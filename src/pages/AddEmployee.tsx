@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Box, Typography, Stepper, Step, StepLabel, Card, CardContent, Grid, TextField, Button, MenuItem, Avatar, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Alert, InputAdornment, Autocomplete, Snackbar } from '@mui/material';
+import React, { useState, useEffect, useRef } from 'react';
+import { Box, Typography, Stepper, Step, StepLabel, Card, CardContent, Grid, TextField, Button, MenuItem, Avatar, Badge, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Alert, InputAdornment, Autocomplete, Snackbar } from '@mui/material';
 import { Camera, ChevronRight, ChevronLeft, Save, User, Briefcase, ShieldCheck, FileText, UploadCloud, CheckCircle2, Trash2, Info, GraduationCap, FileCheck, Eye, EyeOff, X, Search, Bell, UserCheck, Edit2, Sun, MapPin, Upload, Download, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -59,6 +59,9 @@ export default function AddEmployee() {
   const [docFormType, setDocFormType] = useState('');
   const [docFormFile, setDocFormFile] = useState<File | null>(null);
   const [viewingDoc, setViewingDoc] = useState<PendingDoc | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [stepErrors, setStepErrors] = useState<Record<string, string>>({});
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -68,11 +71,56 @@ export default function AddEmployee() {
     }).catch(console.error);
   }, []);
 
-  const handleNext = () => setActiveStep((prev) => prev + 1);
-  const handleBack = () => setActiveStep((prev) => prev - 1);
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => setAvatarPreview(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  const validateStep1 = (): Record<string, string> => {
+    const errs: Record<string, string> = {};
+    if (!formData.firstName.trim()) errs.firstName = 'First name is required';
+    if (!formData.lastName.trim()) errs.lastName = 'Last name is required';
+    if (!formData.email.trim()) errs.email = 'Email address is required';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) errs.email = 'Enter a valid email address';
+    if (!formData.password) errs.password = 'Password is required';
+    else if (formData.password.length < 6) errs.password = 'Must be at least 6 characters';
+    if (!formData.confirmPassword) errs.confirmPassword = 'Please confirm your password';
+    else if (formData.password !== formData.confirmPassword) errs.confirmPassword = 'Passwords do not match';
+    return errs;
+  };
+
+  const validateStep2 = (): Record<string, string> => {
+    const errs: Record<string, string> = {};
+    if (!formData.departmentId) errs.departmentId = 'Please select a department';
+    if (!formData.jobRole.trim()) errs.jobRole = 'Job title is required';
+    if (!formData.baseSalary) errs.baseSalary = 'Base salary is required';
+    else if (parseFloat(formData.baseSalary) <= 0) errs.baseSalary = 'Enter a valid salary amount';
+    return errs;
+  };
+
+  const handleNext = () => {
+    let errs: Record<string, string> = {};
+    if (activeStep === 0) errs = validateStep1();
+    if (activeStep === 1) errs = validateStep2();
+    if (Object.keys(errs).length > 0) {
+      setStepErrors(errs);
+      return;
+    }
+    setStepErrors({});
+    setActiveStep((prev) => prev + 1);
+  };
+
+  const handleBack = () => {
+    setStepErrors({});
+    setActiveStep((prev) => prev - 1);
+  };
 
   const handleInputChange = (field: string) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData(prev => ({ ...prev, [field]: event.target.value }));
+    if (stepErrors[field]) setStepErrors(prev => { const n = { ...prev }; delete n[field]; return n; });
   };
 
   const DOC_TYPES = [
@@ -160,6 +208,7 @@ export default function AddEmployee() {
         licenseExpiryDate: formData.licenseExpiryDate || undefined,
         role: formData.role,
         password: formData.password,
+        avatar: avatarPreview || undefined,
       });
       for (const doc of pendingDocs) {
         try {
@@ -258,22 +307,89 @@ export default function AddEmployee() {
             {activeStep === 0 && (
               <motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
                 <Grid container spacing={4}>
-                  <Grid size={{ xs: 12, md: 4 }} sx={{ textAlign: 'center' }}>
-                    <Avatar sx={{ width: 160, height: 160, mb: 2, bgcolor: 'grey.100', color: 'grey.400', mx: 'auto' }}>
-                      <User size={64} />
-                    </Avatar>
-                    <Typography variant="caption" color="text.secondary">{t('allowedImageFormats')}</Typography>
+                  {/* ── Profile Picture ─────────────────────────── */}
+                  <Grid size={{ xs: 12, md: 4 }} sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', pt: 1 }}>
+                    <input ref={avatarInputRef} type="file" accept="image/*" hidden onChange={handleAvatarChange} />
+                    <Badge
+                      overlap="circular"
+                      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                      badgeContent={
+                        <IconButton
+                          size="small"
+                          onClick={() => avatarInputRef.current?.click()}
+                          sx={{
+                            bgcolor: 'primary.main',
+                            color: 'white',
+                            width: 36, height: 36,
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.25)',
+                            border: '2px solid',
+                            borderColor: 'background.paper',
+                            '&:hover': { bgcolor: 'primary.dark' },
+                          }}
+                        >
+                          <Camera size={16} />
+                        </IconButton>
+                      }
+                    >
+                      <Avatar
+                        src={avatarPreview || undefined}
+                        onClick={() => avatarInputRef.current?.click()}
+                        sx={{
+                          width: 140, height: 140,
+                          mb: 0,
+                          bgcolor: avatarPreview ? 'transparent' : (mode === 'light' ? 'grey.100' : 'rgba(255,255,255,0.08)'),
+                          color: 'grey.400',
+                          cursor: 'pointer',
+                          border: '3px solid',
+                          borderColor: avatarPreview ? 'primary.main' : 'divider',
+                          transition: 'border-color 0.2s',
+                          '&:hover': { borderColor: 'primary.main', opacity: 0.9 },
+                        }}
+                      >
+                        {!avatarPreview && <User size={56} />}
+                      </Avatar>
+                    </Badge>
+                    <Typography variant="caption" color="text.secondary" sx={{ mt: 1.5, display: 'block' }}>
+                      {avatarPreview ? 'Photo selected — click to change' : 'Click avatar to upload photo'}
+                    </Typography>
+                    <Typography variant="caption" color="text.disabled" sx={{ display: 'block' }}>
+                      JPG, PNG, WEBP (max 5 MB)
+                    </Typography>
                   </Grid>
+
+                  {/* ── Personal Fields ─────────────────────────── */}
                   <Grid size={{ xs: 12, md: 8 }}>
                     <Grid container spacing={2}>
                       <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField fullWidth required label={t('firstName')} value={formData.firstName} onChange={handleInputChange('firstName')} />
+                        <TextField
+                          fullWidth required
+                          label={t('firstName')}
+                          value={formData.firstName}
+                          onChange={handleInputChange('firstName')}
+                          error={!!stepErrors.firstName}
+                          helperText={stepErrors.firstName}
+                        />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
-                        <TextField fullWidth required label={t('lastName')} value={formData.lastName} onChange={handleInputChange('lastName')} />
+                        <TextField
+                          fullWidth required
+                          label={t('lastName')}
+                          value={formData.lastName}
+                          onChange={handleInputChange('lastName')}
+                          error={!!stepErrors.lastName}
+                          helperText={stepErrors.lastName}
+                        />
                       </Grid>
                       <Grid size={{ xs: 12 }}>
-                        <TextField fullWidth required label={t('emailAddress')} type="email" value={formData.email} onChange={handleInputChange('email')} />
+                        <TextField
+                          fullWidth required
+                          label={t('emailAddress')}
+                          type="email"
+                          value={formData.email}
+                          onChange={handleInputChange('email')}
+                          error={!!stepErrors.email}
+                          helperText={stepErrors.email}
+                        />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField
@@ -282,7 +398,8 @@ export default function AddEmployee() {
                           type={showPassword ? 'text' : 'password'}
                           value={formData.password}
                           onChange={handleInputChange('password')}
-                          helperText="Min 6 characters"
+                          error={!!stepErrors.password}
+                          helperText={stepErrors.password || 'Min 6 characters'}
                           InputProps={{
                             endAdornment: (
                               <InputAdornment position="end">
@@ -301,8 +418,8 @@ export default function AddEmployee() {
                           type={showPassword ? 'text' : 'password'}
                           value={formData.confirmPassword}
                           onChange={handleInputChange('confirmPassword')}
-                          error={!!formData.confirmPassword && formData.password !== formData.confirmPassword}
-                          helperText={formData.confirmPassword && formData.password !== formData.confirmPassword ? 'Passwords do not match' : ''}
+                          error={!!stepErrors.confirmPassword}
+                          helperText={stepErrors.confirmPassword}
                         />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
@@ -328,7 +445,14 @@ export default function AddEmployee() {
               <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
                 <Grid container spacing={3}>
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField fullWidth required select label={t('department')} value={formData.departmentId} onChange={handleInputChange('departmentId')}>
+                    <TextField
+                      fullWidth required select
+                      label={t('department')}
+                      value={formData.departmentId}
+                      onChange={handleInputChange('departmentId')}
+                      error={!!stepErrors.departmentId}
+                      helperText={stepErrors.departmentId}
+                    >
                       {departments.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
                     </TextField>
                   </Grid>
@@ -337,15 +461,22 @@ export default function AddEmployee() {
                       freeSolo
                       options={JOB_TITLE_SUGGESTIONS}
                       value={formData.jobRole}
-                      onChange={(_, newValue) => setFormData(f => ({ ...f, jobRole: newValue || '' }))}
-                      onInputChange={(_, newInputValue) => setFormData(f => ({ ...f, jobRole: newInputValue }))}
+                      onChange={(_, newValue) => {
+                        setFormData(f => ({ ...f, jobRole: newValue || '' }));
+                        if (stepErrors.jobRole) setStepErrors(p => { const n = { ...p }; delete n.jobRole; return n; });
+                      }}
+                      onInputChange={(_, newInputValue) => {
+                        setFormData(f => ({ ...f, jobRole: newInputValue }));
+                        if (stepErrors.jobRole) setStepErrors(p => { const n = { ...p }; delete n.jobRole; return n; });
+                      }}
                       renderInput={(params) => (
                         <TextField
                           {...params}
                           required
                           label={t('jobTitle')}
                           placeholder="Select or type a custom title…"
-                          helperText="Choose from the list or type any custom title"
+                          error={!!stepErrors.jobRole}
+                          helperText={stepErrors.jobRole || 'Choose from the list or type any custom title'}
                         />
                       )}
                     />
@@ -364,7 +495,16 @@ export default function AddEmployee() {
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField fullWidth required label={t('baseSalary')} type="number" placeholder="Monthly amount in IQD" value={formData.baseSalary} onChange={handleInputChange('baseSalary')} />
+                    <TextField
+                      fullWidth required
+                      label={t('baseSalary')}
+                      type="number"
+                      placeholder="Monthly amount in IQD"
+                      value={formData.baseSalary}
+                      onChange={handleInputChange('baseSalary')}
+                      error={!!stepErrors.baseSalary}
+                      helperText={stepErrors.baseSalary}
+                    />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField fullWidth select label="Role" value={formData.role} onChange={handleInputChange('role')}>

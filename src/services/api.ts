@@ -217,6 +217,28 @@ export const documentsApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Candidates (ATS)
+// ─────────────────────────────────────────────────
+export const candidatesApi = {
+  getAll: (params?: { status?: string; departmentId?: string }) => {
+    const qs = new URLSearchParams(
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))
+    ).toString();
+    return request<any[]>(`/candidates${qs ? `?${qs}` : ''}`);
+  },
+  getById: (id: string) => request<any>(`/candidates/${id}`),
+  create: (data: {
+    firstName: string; lastName: string; email: string; phone?: string;
+    cvUrl?: string; cvFileName?: string; appliedDepartmentId: string; notes?: string;
+  }) => request<any>('/candidates', { method: 'POST', body: JSON.stringify(data) }),
+  updateStatus: (id: string, status: string, extra?: { probationEndDate?: string; notes?: string }) =>
+    request<any>(`/candidates/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, ...extra }) }),
+  hire: (id: string, data?: { jobTitle?: string; baseSalary?: number; role?: string }) =>
+    request<any>(`/candidates/${id}/hire`, { method: 'POST', body: JSON.stringify(data || {}) }),
+  delete: (id: string) => request<any>(`/candidates/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

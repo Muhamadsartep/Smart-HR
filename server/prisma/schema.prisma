@@ -68,6 +68,7 @@ model Department {
   code        String       @unique
   headId      String?
   employees   Employee[]
+  candidates  Candidate[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 }
@@ -198,6 +199,31 @@ model SalaryIncrease {
   reason        String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+}
+
+enum CandidateStatus {
+  APPLIED
+  INTERVIEW
+  PROBATION
+  HIRED
+  REJECTED
+}
+
+model Candidate {
+  id                  String          @id @default(cuid())
+  firstName           String
+  lastName            String
+  email               String          @unique
+  phone               String?
+  cvUrl               String          @db.Text
+  cvFileName          String?
+  appliedDepartmentId String
+  department          Department      @relation(fields: [appliedDepartmentId], references: [id])
+  status              CandidateStatus @default(APPLIED)
+  notes               String?
+  probationEndDate    DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
 }
 
 model Document {

@@ -19,7 +19,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Briefcase
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -72,6 +73,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       items: [
         { text: 'Add Employee', key: 'addEmployee', icon: <PlusCircle size={20} />, path: '/staff/add', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
         { text: 'Employee List', key: 'employeeList', icon: <Users size={20} />, path: '/staff', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
+        { text: 'Recruitment', key: 'recruitment', icon: <Briefcase size={20} />, path: '/recruitment', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
         { text: 'Departments', key: 'departments', icon: <Building2 size={20} />, path: '/departments', roles: [UserRole.SUPER_ADMIN] },
       ]
     },

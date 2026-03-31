@@ -36,6 +36,7 @@ import StaffProfile from './pages/staff/StaffProfile';
 import Compliance from './pages/Compliance';
 import Login from './pages/Login';
 import ShiftManagement from './pages/ShiftManagement';
+import Recruitment from './pages/Recruitment';
 import { useAuth } from './contexts/AuthContext';
 
 function DashboardRouter() {
@@ -126,6 +127,12 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="compliance" element={<Compliance />} />
+
+        <Route path="recruitment" element={
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+            <Recruitment />
+          </ProtectedRoute>
+        } />
 
         {/* Staff Specific Routes */}
         <Route path="leave" element={

@@ -112,10 +112,31 @@ export const payrollApi = {
 // ─────────────────────────────────────────────────
 export const leavesApi = {
   getAll: (params?: { employeeId?: string; status?: string; type?: string }) => {
-    const qs = new URLSearchParams(params as any).toString();
+    const qs = new URLSearchParams(
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))
+    ).toString();
     return request<any[]>(`/leaves${qs ? `?${qs}` : ''}`);
   },
   getStats: () => request<{ pending: number; approved: number; rejected: number; onLeaveToday: number }>('/leaves/stats'),
+  getAnalytics: (year?: number) => {
+    const qs = year ? `?year=${year}` : '';
+    return request<{
+      year: number;
+      monthlyTrends: Array<{ month: string; SICK: number; ANNUAL: number; MATERNITY: number; EMERGENCY: number; UNPAID: number }>;
+      departmentLeaves: Array<{ dept: string; total: number }>;
+      typeBreakdown: Array<{ name: string; value: number }>;
+      detailedRecords: any[];
+    }>(`/leaves/analytics${qs}`);
+  },
+  getBalance: (employeeId: string) =>
+    request<{
+      employeeId: string;
+      year: number;
+      totalEntitlement: number;
+      totalTaken: number;
+      totalRemaining: number;
+      balances: Array<{ type: string; total: number; taken: number; remaining: number }>;
+    }>(`/leaves/balance/${employeeId}`),
   create: (data: {
     employeeId: string;
     type: string;

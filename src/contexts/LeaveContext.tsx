@@ -1,49 +1,89 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { leavesApi } from '../services/api';
 
-export interface LeaveRequest {
-  id: number;
-  employeeName: string;
-  type: string;
-  start: string;
-  end: string;
-  status: 'Pending Head' | 'Pending HR' | 'Approved' | 'Rejected';
+export type LeaveStatus = 'PENDING_HEAD' | 'PENDING_HR' | 'APPROVED' | 'REJECTED';
+export type LeaveType = 'ANNUAL' | 'SICK' | 'MATERNITY' | 'EMERGENCY' | 'UNPAID';
+
+export interface DbLeave {
+  id: string;
+  employeeId: string;
+  employee: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    employeeId: string;
+    jobTitle: string;
+    avatar: string | null;
+    department: { name: string };
+  };
+  type: LeaveType;
+  startDate: string;
+  endDate: string;
+  status: LeaveStatus;
   reason: string;
+  comments: string | null;
+  approvedById: string | null;
+  createdAt: string;
 }
 
 interface LeaveContextType {
-  leaveRequests: LeaveRequest[];
-  addLeaveRequest: (request: Omit<LeaveRequest, 'id' | 'status' | 'employeeName'>) => void;
-  updateLeaveStatus: (id: number, status: 'Pending HR' | 'Approved' | 'Rejected') => void;
+  leaveRequests: DbLeave[];
+  loading: boolean;
+  refresh: () => Promise<void>;
+  addLeaveRequest: (data: {
+    employeeId: string;
+    type: string;
+    startDate: string;
+    endDate: string;
+    reason: string;
+  }) => Promise<void>;
+  updateLeaveStatus: (id: string, status: LeaveStatus, opts?: { approvedById?: string; comments?: string }) => Promise<void>;
 }
 
 const LeaveContext = createContext<LeaveContextType | undefined>(undefined);
 
 export function LeaveProvider({ children }: { children: ReactNode }) {
-  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([
-    { id: 1, employeeName: 'Sarah Jenkins', type: 'Annual', start: '2026-03-10', end: '2026-03-15', status: 'Approved', reason: 'Family Vacation' },
-    { id: 2, employeeName: 'Sarah Jenkins', type: 'Sick', start: '2026-02-01', end: '2026-02-02', status: 'Approved', reason: 'Flu' },
-    { id: 3, employeeName: 'Sarah Jenkins', type: 'Annual', start: '2026-04-20', end: '2026-04-22', status: 'Pending Head', reason: 'Personal' },
-    { id: 4, employeeName: 'Mark Wilson', type: 'Sick', start: '2026-03-05', end: '2026-03-06', status: 'Pending HR', reason: 'Medical appointment' },
-  ]);
+  const [leaveRequests, setLeaveRequests] = useState<DbLeave[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const addLeaveRequest = (request: Omit<LeaveRequest, 'id' | 'status' | 'employeeName'>) => {
-    const newRequest: LeaveRequest = {
-      ...request,
-      id: Date.now(),
-      status: 'Pending Head',
-      employeeName: 'Sarah Jenkins', // Mocking current logged-in user
-    };
-    setLeaveRequests([newRequest, ...leaveRequests]);
-  };
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await leavesApi.getAll();
+      setLeaveRequests(data);
+    } catch (err) {
+      console.error('LeaveContext: failed to fetch leaves', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const updateLeaveStatus = (id: number, status: 'Pending HR' | 'Approved' | 'Rejected') => {
-    setLeaveRequests(prev => 
-      prev.map(req => req.id === id ? { ...req, status } : req)
-    );
-  };
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const addLeaveRequest = useCallback(async (data: {
+    employeeId: string;
+    type: string;
+    startDate: string;
+    endDate: string;
+    reason: string;
+  }) => {
+    await leavesApi.create(data);
+    await refresh();
+  }, [refresh]);
+
+  const updateLeaveStatus = useCallback(async (
+    id: string,
+    status: LeaveStatus,
+    opts?: { approvedById?: string; comments?: string }
+  ) => {
+    await leavesApi.updateStatus(id, status, opts);
+    await refresh();
+  }, [refresh]);
 
   return (
-    <LeaveContext.Provider value={{ leaveRequests, addLeaveRequest, updateLeaveStatus }}>
+    <LeaveContext.Provider value={{ leaveRequests, loading, refresh, addLeaveRequest, updateLeaveStatus }}>
       {children}
     </LeaveContext.Provider>
   );

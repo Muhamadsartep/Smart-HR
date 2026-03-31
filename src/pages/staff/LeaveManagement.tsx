@@ -1,100 +1,119 @@
 import React, { useState, useRef } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Card, 
-  CardContent, 
-  Grid, 
-  TextField, 
-  MenuItem, 
-  Button, 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableContainer, 
-  TableHead, 
-  TableRow, 
-  Chip,
-  IconButton,
-  Paper,
-  Snackbar,
-  Alert,
-  Avatar
+import {
+  Box, Typography, Card, CardContent, Grid, TextField, MenuItem, Button,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Chip,
+  IconButton, Snackbar, Alert, Avatar, CircularProgress
 } from '@mui/material';
-import { FileUp, Send, History, Calendar as CalendarIcon, Info, CheckCircle, XCircle } from 'lucide-react';
+import { FileUp, Send, History, Info, CheckCircle, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { useLeave } from '../../contexts/LeaveContext';
+import { useLeave, LeaveStatus } from '../../contexts/LeaveContext';
 import { UserRole } from '../../types';
+
+const TYPE_LABEL: Record<string, string> = {
+  ANNUAL: 'Annual Leave', SICK: 'Sick Leave',
+  MATERNITY: 'Maternity Leave', EMERGENCY: 'Emergency Leave', UNPAID: 'Unpaid Leave',
+};
+const STATUS_LABEL: Record<string, string> = {
+  PENDING_HEAD: 'Pending Head', PENDING_HR: 'Pending HR',
+  APPROVED: 'Approved', REJECTED: 'Rejected',
+};
+
+function statusStyle(status: string) {
+  if (status === 'APPROVED') return { bgcolor: 'success.light', color: 'success.main' };
+  if (status === 'REJECTED') return { bgcolor: 'error.light', color: 'error.main' };
+  return { bgcolor: 'warning.light', color: 'warning.main' };
+}
 
 export default function LeaveManagement() {
   const { t } = useLanguage();
   const { user } = useAuth();
-  const { leaveRequests, addLeaveRequest, updateLeaveStatus } = useLeave();
-  
-  const [leaveType, setLeaveType] = useState('Annual');
+  const { leaveRequests, loading, addLeaveRequest, updateLeaveStatus } = useLeave();
+
+  const [leaveType, setLeaveType] = useState('ANNUAL');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
 
-  const isAdmin = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER || user?.role === UserRole.DEPT_HEAD;
+  const isAdmin = user?.role === UserRole.SUPER_ADMIN ||
+                  user?.role === UserRole.HR_MANAGER ||
+                  user?.role === UserRole.DEPT_HEAD;
 
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files && event.target.files[0]) {
-      setSelectedFile(event.target.files[0]);
-    }
-  };
-
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!startDate || !endDate || !reason) {
       setSnackbar({ open: true, message: t('fillRequiredFields'), severity: 'error' });
       return;
     }
-
-    const newLeave = {
-      type: leaveType,
-      start: startDate,
-      end: endDate,
-      reason: reason
-    };
-
-    addLeaveRequest(newLeave);
-    
-    // Reset form
-    setStartDate('');
-    setEndDate('');
-    setReason('');
-    setSelectedFile(null);
-    setSnackbar({ open: true, message: t('leaveSubmitted'), severity: 'success' });
+    if (!user) {
+      setSnackbar({ open: true, message: 'Not logged in.', severity: 'error' });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await addLeaveRequest({
+        employeeId: user.id,
+        type: leaveType,
+        startDate,
+        endDate,
+        reason,
+      });
+      setStartDate('');
+      setEndDate('');
+      setReason('');
+      setSelectedFile(null);
+      setSnackbar({ open: true, message: t('leaveSubmitted'), severity: 'success' });
+    } catch (err: any) {
+      setSnackbar({ open: true, message: err.message || 'Failed to submit leave request.', severity: 'error' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleCloseSnackbar = () => {
-    setSnackbar({ ...snackbar, open: false });
+  const handleApprove = async (id: string, currentStatus: LeaveStatus) => {
+    setActionLoading(id);
+    try {
+      const next: LeaveStatus = currentStatus === 'PENDING_HEAD' ? 'PENDING_HR' : 'APPROVED';
+      await updateLeaveStatus(id, next, { approvedById: user?.id });
+      setSnackbar({ open: true, message: t('leaveApproved'), severity: 'success' });
+    } catch {
+      setSnackbar({ open: true, message: 'Failed to approve.', severity: 'error' });
+    } finally {
+      setActionLoading(null);
+    }
   };
 
+  const handleReject = async (id: string) => {
+    setActionLoading(id);
+    try {
+      await updateLeaveStatus(id, 'REJECTED', { approvedById: user?.id });
+      setSnackbar({ open: true, message: t('leaveRejected'), severity: 'error' });
+    } catch {
+      setSnackbar({ open: true, message: 'Failed to reject.', severity: 'error' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  // ─── ADMIN VIEW ───────────────────────────────────────────────────────────
   if (isAdmin) {
     const visibleRequests = leaveRequests.filter(req => {
-      if (user?.role === UserRole.DEPT_HEAD) {
-        return req.status === 'Pending Head' || req.status === 'Pending HR' || req.status === 'Approved' || req.status === 'Rejected';
-      }
+      if (user?.role === UserRole.DEPT_HEAD) return true;
       if (user?.role === UserRole.HR_MANAGER || user?.role === UserRole.SUPER_ADMIN) {
-        return req.status === 'Pending HR' || req.status === 'Approved' || req.status === 'Rejected';
+        return req.status === 'PENDING_HR' || req.status === 'APPROVED' || req.status === 'REJECTED';
       }
       return false;
     });
 
-    const totalLeaves = visibleRequests.length;
-    const approvedLeaves = visibleRequests.filter(l => l.status === 'Approved').length;
-    const rejectedLeaves = visibleRequests.filter(l => l.status === 'Rejected').length;
-    const pendingLeaves = visibleRequests.filter(l => l.status === 'Pending Head' || l.status === 'Pending HR').length;
+    const totalLeaves   = visibleRequests.length;
+    const approvedLeaves = visibleRequests.filter(l => l.status === 'APPROVED').length;
+    const rejectedLeaves = visibleRequests.filter(l => l.status === 'REJECTED').length;
+    const pendingLeaves  = visibleRequests.filter(l => l.status === 'PENDING_HEAD' || l.status === 'PENDING_HR').length;
 
     return (
       <Box sx={{ p: { xs: 2, md: 4 }, pb: { xs: 10, md: 4 } }}>
@@ -102,50 +121,21 @@ export default function LeaveManagement() {
         <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>{t('reviewLeaveRequests')}</Typography>
 
         <Grid container spacing={3} sx={{ mb: 4 }}>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <Card sx={{ p: 3, borderRadius: 4, display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'primary.light', color: 'primary.main' }}>
-                <History size={24} />
-              </Box>
-              <Box>
-                <Typography variant="h4" sx={{ fontWeight: 700 }}>{totalLeaves}</Typography>
-                <Typography variant="body2" color="text.secondary">{t('totalLeaves')}</Typography>
-              </Box>
-            </Card>
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <Card sx={{ p: 3, borderRadius: 4, display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'success.light', color: 'success.main' }}>
-                <CheckCircle size={24} />
-              </Box>
-              <Box>
-                <Typography variant="h4" sx={{ fontWeight: 700 }}>{approvedLeaves}</Typography>
-                <Typography variant="body2" color="text.secondary">{t('approvedLeaves')}</Typography>
-              </Box>
-            </Card>
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <Card sx={{ p: 3, borderRadius: 4, display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'error.light', color: 'error.main' }}>
-                <XCircle size={24} />
-              </Box>
-              <Box>
-                <Typography variant="h4" sx={{ fontWeight: 700 }}>{rejectedLeaves}</Typography>
-                <Typography variant="body2" color="text.secondary">{t('rejectedLeaves')}</Typography>
-              </Box>
-            </Card>
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <Card sx={{ p: 3, borderRadius: 4, display: 'flex', alignItems: 'center', gap: 2 }}>
-              <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'warning.light', color: 'warning.main' }}>
-                <Info size={24} />
-              </Box>
-              <Box>
-                <Typography variant="h4" sx={{ fontWeight: 700 }}>{pendingLeaves}</Typography>
-                <Typography variant="body2" color="text.secondary">{t('pendingLeaves')}</Typography>
-              </Box>
-            </Card>
-          </Grid>
+          {[
+            { label: t('totalLeaves'), value: totalLeaves, color: 'primary' },
+            { label: t('approvedLeaves'), value: approvedLeaves, color: 'success' },
+            { label: t('rejectedLeaves'), value: rejectedLeaves, color: 'error' },
+            { label: t('pendingLeaves'), value: pendingLeaves, color: 'warning' },
+          ].map(({ label, value, color }) => (
+            <Grid size={{ xs: 12, sm: 6, md: 3 }} key={label}>
+              <Card sx={{ p: 3, borderRadius: 4, display: 'flex', alignItems: 'center', gap: 2 }}>
+                <Box>
+                  <Typography variant="h4" sx={{ fontWeight: 700 }}>{value}</Typography>
+                  <Typography variant="body2" color="text.secondary">{label}</Typography>
+                </Box>
+              </Card>
+            </Grid>
+          ))}
         </Grid>
 
         <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
@@ -162,64 +152,78 @@ export default function LeaveManagement() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {visibleRequests.map((leave) => (
-                  <TableRow key={leave.id} hover>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                        <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 700, fontSize: 14 }}>
-                          {leave.employeeName.charAt(0)}
-                        </Avatar>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave.employeeName}</Typography>
-                      </Box>
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 600 }}>{leave.type === 'Annual' ? t('annualLeave') : leave.type === 'Sick' ? t('sickLeave') : leave.type === 'Maternity' ? t('maternityLeave') : t('unpaidLeave')}</TableCell>
-                    <TableCell>
-                      <Typography variant="body2">{leave.start}</Typography>
-                      <Typography variant="caption" color="text.secondary">{t('to')} {leave.end}</Typography>
-                    </TableCell>
-                    <TableCell sx={{ maxWidth: 200 }}>
-                      <Typography variant="body2" noWrap title={leave.reason}>{leave.reason}</Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Chip 
-                        label={leave.status === 'Approved' ? t('approved') : leave.status === 'Rejected' ? t('rejected') : leave.status === 'Pending HR' ? t('pendingHR') : t('pendingHead')} 
-                        size="small" 
-                        sx={{ 
-                          fontWeight: 700, 
-                          fontSize: 10,
-                          bgcolor: leave.status === 'Approved' ? 'success.light' : leave.status === 'Rejected' ? 'error.light' : 'warning.light',
-                          color: leave.status === 'Approved' ? 'success.main' : leave.status === 'Rejected' ? 'error.main' : 'warning.main'
-                        }} 
-                      />
-                    </TableCell>
-                    <TableCell align="right">
-                      {(leave.status === 'Pending Head' && user?.role === UserRole.DEPT_HEAD) || (leave.status === 'Pending HR' && (user?.role === UserRole.HR_MANAGER || user?.role === UserRole.SUPER_ADMIN)) ? (
-                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-                          <IconButton size="small" color="success" onClick={() => { updateLeaveStatus(leave.id, leave.status === 'Pending Head' ? 'Pending HR' : 'Approved'); setSnackbar({ open: true, message: t('leaveApproved'), severity: 'success' }); }}>
-                            <CheckCircle size={18} />
-                          </IconButton>
-                          <IconButton size="small" color="error" onClick={() => { updateLeaveStatus(leave.id, 'Rejected'); setSnackbar({ open: true, message: t('leaveRejected'), severity: 'error' }); }}>
-                            <XCircle size={18} />
-                          </IconButton>
+                {visibleRequests.map(leave => {
+                  const ss = statusStyle(leave.status);
+                  const canApprove =
+                    (leave.status === 'PENDING_HEAD' && user?.role === UserRole.DEPT_HEAD) ||
+                    (leave.status === 'PENDING_HR' && (user?.role === UserRole.HR_MANAGER || user?.role === UserRole.SUPER_ADMIN));
+                  const isActing = actionLoading === leave.id;
+                  return (
+                    <TableRow key={leave.id} hover>
+                      <TableCell>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                          <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 700, fontSize: 14 }}>
+                            {leave.employee.firstName[0]}{leave.employee.lastName[0]}
+                          </Avatar>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {leave.employee.firstName} {leave.employee.lastName}
+                          </Typography>
                         </Box>
-                      ) : (
-                        <Typography variant="caption" color="text.secondary">{t('processed')}</Typography>
-                      )}
+                      </TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{TYPE_LABEL[leave.type] || leave.type}</TableCell>
+                      <TableCell>
+                        <Typography variant="body2">{leave.startDate.slice(0, 10)}</Typography>
+                        <Typography variant="caption" color="text.secondary">to {leave.endDate.slice(0, 10)}</Typography>
+                      </TableCell>
+                      <TableCell sx={{ maxWidth: 200 }}>
+                        <Typography variant="body2" noWrap title={leave.reason}>{leave.reason}</Typography>
+                      </TableCell>
+                      <TableCell>
+                        <Chip label={STATUS_LABEL[leave.status] || leave.status} size="small"
+                          sx={{ fontWeight: 700, fontSize: 10, ...ss }} />
+                      </TableCell>
+                      <TableCell align="right">
+                        {canApprove ? (
+                          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+                            <IconButton size="small" color="success" disabled={isActing}
+                              onClick={() => handleApprove(leave.id, leave.status)}>
+                              {isActing ? <CircularProgress size={16} /> : <CheckCircle size={18} />}
+                            </IconButton>
+                            <IconButton size="small" color="error" disabled={isActing}
+                              onClick={() => handleReject(leave.id)}>
+                              <XCircle size={18} />
+                            </IconButton>
+                          </Box>
+                        ) : (
+                          <Typography variant="caption" color="text.secondary">{t('processed')}</Typography>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {!loading && visibleRequests.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                      No leave requests to display.
                     </TableCell>
                   </TableRow>
-                ))}
+                )}
               </TableBody>
             </Table>
           </TableContainer>
         </Card>
-        <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={handleCloseSnackbar} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
-          <Alert onClose={handleCloseSnackbar} severity={snackbar.severity} sx={{ width: '100%' }}>
-            {snackbar.message}
-          </Alert>
+
+        <Snackbar open={snackbar.open} autoHideDuration={6000}
+          onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+          <Alert severity={snackbar.severity} sx={{ width: '100%' }}>{snackbar.message}</Alert>
         </Snackbar>
       </Box>
     );
   }
+
+  // ─── STAFF VIEW ───────────────────────────────────────────────────────────
+  const myRequests = leaveRequests.filter(r => r.employeeId === user?.id);
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, pb: { xs: 10, md: 4 } }}>
@@ -227,73 +231,63 @@ export default function LeaveManagement() {
       <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>{t('submitTrackLeave')}</Typography>
 
       <Grid container spacing={4}>
-        {/* Application Form */}
         <Grid size={{ xs: 12, lg: 5 }}>
           <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
             <CardContent sx={{ p: 3 }}>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <TextField
-                  select
-                  fullWidth
-                  label={t('leaveType')}
-                  value={leaveType}
-                  onChange={(e) => setLeaveType(e.target.value)}
-                >
-                  <MenuItem value="Annual">{t('annualLeave')}</MenuItem>
-                  <MenuItem value="Sick">{t('sickLeave')}</MenuItem>
-                  <MenuItem value="Maternity">{t('maternityLeave')}</MenuItem>
-                  <MenuItem value="Unpaid">{t('unpaidLeave')}</MenuItem>
+                <TextField select fullWidth label={t('leaveType')} value={leaveType}
+                  onChange={e => setLeaveType(e.target.value)}>
+                  <MenuItem value="ANNUAL">{t('annualLeave')}</MenuItem>
+                  <MenuItem value="SICK">{t('sickLeave')}</MenuItem>
+                  <MenuItem value="MATERNITY">{t('maternityLeave')}</MenuItem>
+                  <MenuItem value="EMERGENCY">Emergency Leave</MenuItem>
+                  <MenuItem value="UNPAID">{t('unpaidLeave')}</MenuItem>
                 </TextField>
 
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 6 }}>
-                    <TextField fullWidth label={t('startDate')} type="date" InputLabelProps={{ shrink: true }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                    <TextField fullWidth label={t('startDate')} type="date" InputLabelProps={{ shrink: true }}
+                      value={startDate} onChange={e => setStartDate(e.target.value)} />
                   </Grid>
                   <Grid size={{ xs: 6 }}>
-                    <TextField fullWidth label={t('endDate')} type="date" InputLabelProps={{ shrink: true }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+                    <TextField fullWidth label={t('endDate')} type="date" InputLabelProps={{ shrink: true }}
+                      value={endDate} onChange={e => setEndDate(e.target.value)} />
                   </Grid>
                 </Grid>
 
-                <TextField fullWidth label={t('reason')} multiline rows={3} placeholder={t('brieflyExplain')} value={reason} onChange={(e) => setReason(e.target.value)} />
+                <TextField fullWidth label={t('reason')} multiline rows={3}
+                  placeholder={t('brieflyExplain')} value={reason}
+                  onChange={e => setReason(e.target.value)} />
 
-                <Box 
-                  onClick={handleUploadClick}
-                  sx={{ 
-                    p: 3, 
-                    border: '2px dashed', 
+                <Box onClick={() => fileInputRef.current?.click()}
+                  sx={{
+                    p: 3, border: '2px dashed',
                     borderColor: selectedFile ? 'primary.main' : 'divider',
-                    background: selectedFile ? 'rgba(99, 102, 241, 0.1)' : 'rgba(255, 255, 255, 0.05)',
-                    backdropFilter: 'blur(10px)',
-                    borderRadius: 3, 
-                    textAlign: 'center',
-                    cursor: 'pointer',
+                    background: selectedFile ? 'rgba(99,102,241,0.1)' : 'rgba(255,255,255,0.05)',
+                    backdropFilter: 'blur(10px)', borderRadius: 3, textAlign: 'center', cursor: 'pointer',
                     transition: 'all 0.2s',
-                    '&:hover': { background: 'rgba(255, 255, 255, 0.1)', borderColor: 'primary.main' }
-                  }}
-                >
-                  <input 
-                    type="file" 
-                    ref={fileInputRef} 
-                    style={{ display: 'none' }} 
-                    onChange={handleFileChange} 
-                    accept=".pdf,.jpg,.jpeg,.png"
-                  />
-                  <FileUp size={32} color={selectedFile ? "#2b7cee" : "#94a3b8"} style={{ marginBottom: '8px' }} />
-                  <Typography variant="body2" color={selectedFile ? "primary.main" : "text.secondary"} sx={{ fontWeight: selectedFile ? 700 : 400 }}>
+                    '&:hover': { background: 'rgba(255,255,255,0.1)', borderColor: 'primary.main' }
+                  }}>
+                  <input type="file" ref={fileInputRef} style={{ display: 'none' }}
+                    onChange={e => e.target.files?.[0] && setSelectedFile(e.target.files[0])}
+                    accept=".pdf,.jpg,.jpeg,.png" />
+                  <FileUp size={32} color={selectedFile ? '#2b7cee' : '#94a3b8'} style={{ marginBottom: 8 }} />
+                  <Typography variant="body2" color={selectedFile ? 'primary.main' : 'text.secondary'}
+                    sx={{ fontWeight: selectedFile ? 700 : 400 }}>
                     {selectedFile ? selectedFile.name : t('uploadReport')}
                   </Typography>
                   {!selectedFile && <Typography variant="caption" color="text.disabled">{t('pdfJpgLimit')}</Typography>}
                 </Box>
 
-                <Button variant="contained" fullWidth size="large" startIcon={<Send size={18} />} sx={{ py: 1.5 }} onClick={handleSubmit}>
-                  {t('submitRequest')}
+                <Button variant="contained" fullWidth size="large" startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : <Send size={18} />}
+                  sx={{ py: 1.5 }} onClick={handleSubmit} disabled={submitting}>
+                  {submitting ? 'Submitting…' : t('submitRequest')}
                 </Button>
               </Box>
             </CardContent>
           </Card>
         </Grid>
 
-        {/* Status Tracker */}
         <Grid size={{ xs: 12, lg: 7 }}>
           <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
             <Box sx={{ p: 3, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -311,30 +305,32 @@ export default function LeaveManagement() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {leaveRequests.filter(req => req.employeeName === 'Sarah Jenkins').map((leave) => (
-                    <TableRow key={leave.id} hover>
-                      <TableCell sx={{ fontWeight: 600 }}>{leave.type === 'Annual' ? t('annualLeave') : leave.type === 'Sick' ? t('sickLeave') : leave.type === 'Maternity' ? t('maternityLeave') : t('unpaidLeave')}</TableCell>
-                      <TableCell>
-                        <Typography variant="body2">{leave.start}</Typography>
-                        <Typography variant="caption" color="text.secondary">{t('to')} {leave.end}</Typography>
-                      </TableCell>
-                      <TableCell>
-                        <Chip 
-                          label={leave.status === 'Approved' ? t('approved') : leave.status === 'Rejected' ? t('rejected') : leave.status === 'Pending HR' ? t('pendingHR') : t('pendingHead')} 
-                          size="small" 
-                          sx={{ 
-                            fontWeight: 700, 
-                            fontSize: 10,
-                            bgcolor: leave.status === 'Approved' ? 'success.light' : leave.status === 'Rejected' ? 'error.light' : 'warning.light',
-                            color: leave.status === 'Approved' ? 'success.main' : leave.status === 'Rejected' ? 'error.main' : 'warning.main'
-                          }} 
-                        />
-                      </TableCell>
-                      <TableCell align="right">
-                        <IconButton size="small"><Info size={16} /></IconButton>
+                  {myRequests.map(leave => {
+                    const ss = statusStyle(leave.status);
+                    return (
+                      <TableRow key={leave.id} hover>
+                        <TableCell sx={{ fontWeight: 600 }}>{TYPE_LABEL[leave.type] || leave.type}</TableCell>
+                        <TableCell>
+                          <Typography variant="body2">{leave.startDate.slice(0, 10)}</Typography>
+                          <Typography variant="caption" color="text.secondary">to {leave.endDate.slice(0, 10)}</Typography>
+                        </TableCell>
+                        <TableCell>
+                          <Chip label={STATUS_LABEL[leave.status] || leave.status} size="small"
+                            sx={{ fontWeight: 700, fontSize: 10, ...ss }} />
+                        </TableCell>
+                        <TableCell align="right">
+                          <IconButton size="small"><Info size={16} /></IconButton>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  {!loading && myRequests.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                        {t('noLeaveRequests')}
                       </TableCell>
                     </TableRow>
-                  ))}
+                  )}
                 </TableBody>
               </Table>
             </TableContainer>
@@ -342,10 +338,10 @@ export default function LeaveManagement() {
         </Grid>
       </Grid>
 
-      <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={handleCloseSnackbar} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
-        <Alert onClose={handleCloseSnackbar} severity={snackbar.severity} sx={{ width: '100%' }}>
-          {snackbar.message}
-        </Alert>
+      <Snackbar open={snackbar.open} autoHideDuration={6000}
+        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+        <Alert severity={snackbar.severity} sx={{ width: '100%' }}>{snackbar.message}</Alert>
       </Snackbar>
     </Box>
   );

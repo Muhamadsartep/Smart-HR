@@ -36,6 +36,11 @@ router.get('/', async (req: Request, res: Response) => {
 // GET leave stats
 router.get('/stats', async (req: Request, res: Response) => {
   try {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayEnd = new Date(today);
+    todayEnd.setHours(23, 59, 59, 999);
+
     const [pending, approved, rejected, onLeaveToday] = await Promise.all([
       prisma.leave.count({ where: { status: { in: ['PENDING_HEAD', 'PENDING_HR'] } } }),
       prisma.leave.count({ where: { status: 'APPROVED' } }),
@@ -43,14 +48,135 @@ router.get('/stats', async (req: Request, res: Response) => {
       prisma.leave.count({
         where: {
           status: 'APPROVED',
-          startDate: { lte: new Date() },
-          endDate: { gte: new Date() }
+          startDate: { lte: todayEnd },
+          endDate: { gte: today }
         }
       })
     ]);
     res.json({ pending, approved, rejected, onLeaveToday });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch leave stats' });
+  }
+});
+
+// GET leave analytics — chart data aggregated by month and department
+router.get('/analytics', async (req: Request, res: Response) => {
+  try {
+    const year = parseInt(req.query.year as string) || new Date().getFullYear();
+    const startOfYear = new Date(`${year}-01-01T00:00:00.000Z`);
+    const endOfYear = new Date(`${year}-12-31T23:59:59.999Z`);
+
+    const leaves = await prisma.leave.findMany({
+      where: { startDate: { gte: startOfYear, lte: endOfYear } },
+      include: {
+        employee: {
+          select: {
+            firstName: true, lastName: true, jobTitle: true,
+            department: { select: { name: true } }
+          }
+        }
+      },
+      orderBy: { startDate: 'asc' }
+    });
+
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+    // Monthly breakdown by leave type
+    const monthlyTrends = MONTHS.map((month, idx) => {
+      const inMonth = leaves.filter(l => new Date(l.startDate).getMonth() === idx);
+      return {
+        month,
+        SICK:      inMonth.filter(l => l.type === 'SICK').length,
+        ANNUAL:    inMonth.filter(l => l.type === 'ANNUAL').length,
+        MATERNITY: inMonth.filter(l => l.type === 'MATERNITY').length,
+        EMERGENCY: inMonth.filter(l => l.type === 'EMERGENCY').length,
+        UNPAID:    inMonth.filter(l => l.type === 'UNPAID').length,
+      };
+    });
+
+    // Department breakdown (count of leave requests)
+    const deptMap: Record<string, number> = {};
+    leaves.forEach(l => {
+      const dept = l.employee?.department?.name || 'Other';
+      deptMap[dept] = (deptMap[dept] || 0) + 1;
+    });
+    const departmentLeaves = Object.entries(deptMap)
+      .map(([dept, total]) => ({ dept, total }))
+      .sort((a, b) => b.total - a.total);
+
+    // Type breakdown for pie chart
+    const typeMap: Record<string, number> = {};
+    leaves.forEach(l => { typeMap[l.type] = (typeMap[l.type] || 0) + 1; });
+    const typeBreakdown = Object.entries(typeMap).map(([name, value]) => ({ name, value }));
+
+    // Detailed records (most recent 50)
+    const detailedRecords = leaves.slice(-50).reverse().map(l => ({
+      id: l.id,
+      name: `${l.employee.firstName} ${l.employee.lastName}`,
+      role: l.employee.jobTitle,
+      dept: l.employee?.department?.name || 'N/A',
+      type: l.type,
+      startDate: l.startDate,
+      endDate: l.endDate,
+      days: Math.ceil((new Date(l.endDate).getTime() - new Date(l.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1,
+      status: l.status,
+      reason: l.reason,
+    }));
+
+    res.json({ year, monthlyTrends, departmentLeaves, typeBreakdown, detailedRecords });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to fetch leave analytics' });
+  }
+});
+
+// GET leave balance for an employee
+router.get('/balance/:employeeId', async (req: Request, res: Response) => {
+  try {
+    const year = new Date().getFullYear();
+    const startOfYear = new Date(`${year}-01-01T00:00:00.000Z`);
+
+    const approvedLeaves = await prisma.leave.findMany({
+      where: {
+        employeeId: req.params.employeeId,
+        status: 'APPROVED',
+        startDate: { gte: startOfYear }
+      }
+    });
+
+    const daysBetween = (start: Date, end: Date) =>
+      Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+
+    const taken: Record<string, number> = {};
+    approvedLeaves.forEach(l => {
+      const days = daysBetween(new Date(l.startDate), new Date(l.endDate));
+      taken[l.type] = (taken[l.type] || 0) + days;
+    });
+
+    const ENTITLEMENT: Record<string, number> = {
+      ANNUAL: 21, SICK: 14, MATERNITY: 90, EMERGENCY: 5, UNPAID: 0
+    };
+
+    const balances = Object.entries(ENTITLEMENT).map(([type, total]) => ({
+      type,
+      total,
+      taken: taken[type] || 0,
+      remaining: Math.max(0, total - (taken[type] || 0))
+    }));
+
+    const totalEntitlement = Object.values(ENTITLEMENT).reduce((a, b) => a + b, 0);
+    const totalTaken = Object.values(taken).reduce((a, b) => a + b, 0);
+
+    res.json({
+      employeeId: req.params.employeeId,
+      year,
+      totalEntitlement,
+      totalTaken,
+      totalRemaining: Math.max(0, totalEntitlement - totalTaken),
+      balances
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch leave balance' });
   }
 });
 
@@ -74,7 +200,8 @@ router.post('/', async (req: Request, res: Response) => {
       include: {
         employee: {
           select: {
-            id: true, firstName: true, lastName: true,
+            id: true, firstName: true, lastName: true, employeeId: true,
+            jobTitle: true, avatar: true,
             department: { select: { name: true } }
           }
         }
@@ -104,7 +231,11 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
       data: { status, approvedById, comments },
       include: {
         employee: {
-          select: { id: true, firstName: true, lastName: true }
+          select: {
+            id: true, firstName: true, lastName: true, employeeId: true,
+            jobTitle: true, avatar: true,
+            department: { select: { name: true } }
+          }
         }
       }
     });

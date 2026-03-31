@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
 import prisma from '../prisma';
 
 const router = Router();
@@ -65,6 +66,11 @@ router.post('/', async (req: Request, res: Response) => {
     // Auto-generate employeeId if not provided
     const empId = employeeId || `EMP-${Date.now().toString().slice(-6)}`;
 
+    // Hash password if provided
+    const passwordHash = req.body.password
+      ? await bcrypt.hash(req.body.password, 12)
+      : undefined;
+
     const employee = await prisma.employee.create({
       data: {
         firstName, lastName, email, phone, gender, address,
@@ -79,6 +85,7 @@ router.post('/', async (req: Request, res: Response) => {
         licenseExpiryDate: licenseExpiryDate ? new Date(licenseExpiryDate) : null,
         employeeId: empId,
         experience: experience || 0,
+        passwordHash,
       },
       include: { department: true }
     });

@@ -150,6 +150,17 @@ export const leavesApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Auth
+// ─────────────────────────────────────────────────
+export const authApi = {
+  login: (data: { email: string; password: string }) =>
+    request<{ token: string; user: { id: string; email: string; name: string; role: string; departmentId?: string; avatar?: string } }>(
+      '/auth/login',
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
+};
+
+// ─────────────────────────────────────────────────
 // Payroll Adjustments (Bonus / Deduction / SalaryIncrease)
 // ─────────────────────────────────────────────────
 export const adjustmentsApi = {

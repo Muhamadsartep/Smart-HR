@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Stepper, Step, StepLabel, Card, CardContent, Grid, TextField, Button, MenuItem, Avatar, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Alert } from '@mui/material';
-import { Camera, ChevronRight, ChevronLeft, Save, User, Briefcase, ShieldCheck, FileText, UploadCloud, CheckCircle2, Trash2, Info, GraduationCap, FileCheck, Eye, X, Search, Bell, UserCheck, Edit2, Sun, MapPin, Upload } from 'lucide-react';
+import { Box, Typography, Stepper, Step, StepLabel, Card, CardContent, Grid, TextField, Button, MenuItem, Avatar, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Alert, InputAdornment } from '@mui/material';
+import { Camera, ChevronRight, ChevronLeft, Save, User, Briefcase, ShieldCheck, FileText, UploadCloud, CheckCircle2, Trash2, Info, GraduationCap, FileCheck, Eye, EyeOff, X, Search, Bell, UserCheck, Edit2, Sun, MapPin, Upload } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { Checkbox, FormControlLabel } from '@mui/material';
@@ -34,7 +34,10 @@ export default function AddEmployee() {
     issuingAuthority: '',
     licenseExpiryDate: '',
     role: 'STAFF',
+    password: '',
+    confirmPassword: '',
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<{ [key: string]: { name: string, size: string, date?: string } }>({});
   const [viewingFile, setViewingFile] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -125,6 +128,14 @@ export default function AddEmployee() {
       setSubmitError('Please fill all required fields.');
       return;
     }
+    if (!formData.password || formData.password.length < 6) {
+      setSubmitError('Password must be at least 6 characters.');
+      return;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      setSubmitError('Passwords do not match.');
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -145,6 +156,7 @@ export default function AddEmployee() {
         issuingAuthority: formData.issuingAuthority || undefined,
         licenseExpiryDate: formData.licenseExpiryDate || undefined,
         role: formData.role,
+        password: formData.password,
       });
       setIsSubmitted(true);
       setTimeout(() => navigate('/staff'), 3000);
@@ -224,6 +236,36 @@ export default function AddEmployee() {
                       </Grid>
                       <Grid size={{ xs: 12 }}>
                         <TextField fullWidth required label={t('emailAddress')} type="email" value={formData.email} onChange={handleInputChange('email')} />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          fullWidth required
+                          label="Password"
+                          type={showPassword ? 'text' : 'password'}
+                          value={formData.password}
+                          onChange={handleInputChange('password')}
+                          helperText="Min 6 characters"
+                          InputProps={{
+                            endAdornment: (
+                              <InputAdornment position="end">
+                                <IconButton size="small" onClick={() => setShowPassword(v => !v)} edge="end" tabIndex={-1}>
+                                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                </IconButton>
+                              </InputAdornment>
+                            )
+                          }}
+                        />
+                      </Grid>
+                      <Grid size={{ xs: 12, sm: 6 }}>
+                        <TextField
+                          fullWidth required
+                          label="Confirm Password"
+                          type={showPassword ? 'text' : 'password'}
+                          value={formData.confirmPassword}
+                          onChange={handleInputChange('confirmPassword')}
+                          error={!!formData.confirmPassword && formData.password !== formData.confirmPassword}
+                          helperText={formData.confirmPassword && formData.password !== formData.confirmPassword ? 'Passwords do not match' : ''}
+                        />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField fullWidth label={t('phoneNumber')} value={formData.phone} onChange={handleInputChange('phone')} />

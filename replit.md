@@ -15,6 +15,18 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - Node.js + Express 5 + TypeScript (tsx watch)
 - Prisma v5 ORM → Replit PostgreSQL
 - 8 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease
+- JWT Auth: bcryptjs + jsonwebtoken; 8h tokens stored in localStorage; decoded client-side
+
+### Auth System
+- `POST /api/auth/login` → verifies bcrypt hash, returns JWT + user object
+- JWT payload: `{sub, email, role, name, departmentId, avatar}`
+- Token key: `hospital_hr_token` in localStorage
+- Demo accounts (set via `cd server && npx tsx src/setPasswords.ts`):
+  - `admin@medicore.com` / `admin123` (SUPER_ADMIN)
+  - `sarah.jenkins@hospital.org` / `hr123` (HR_MANAGER)
+  - `james.lee@medicore.com` / `dept123` (DEPT_HEAD)
+  - `mark.wilson@hospital.org` / `staff123` (STAFF)
+- New employees created with hashed password (min 6 chars required in AddEmployee form)
 
 ## Running the Project
 Two workflows must both be running:

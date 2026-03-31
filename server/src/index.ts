@@ -9,6 +9,7 @@ import attendanceRoutes from './routes/attendance';
 import payrollRoutes from './routes/payroll';
 import leaveRoutes from './routes/leaves';
 import payrollAdjustmentsRoutes from './routes/payrollAdjustments';
+import authRoutes from './routes/auth';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -28,6 +29,7 @@ app.get('/api/health', (req, res) => {
 });
 
 // Routes
+app.use('/api/auth', authRoutes);
 app.use('/api/departments', departmentRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/attendance', attendanceRoutes);

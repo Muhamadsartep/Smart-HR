@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Stepper, Step, StepLabel, Card, CardContent, Grid, TextField, Button, MenuItem, Avatar, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Alert, InputAdornment } from '@mui/material';
+import { Box, Typography, Stepper, Step, StepLabel, Card, CardContent, Grid, TextField, Button, MenuItem, Avatar, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Alert, InputAdornment, Autocomplete, Snackbar } from '@mui/material';
 import { Camera, ChevronRight, ChevronLeft, Save, User, Briefcase, ShieldCheck, FileText, UploadCloud, CheckCircle2, Trash2, Info, GraduationCap, FileCheck, Eye, EyeOff, X, Search, Bell, UserCheck, Edit2, Sun, MapPin, Upload } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +7,13 @@ import { Checkbox, FormControlLabel } from '@mui/material';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { employeesApi, departmentsApi } from '../services/api';
+
+const JOB_TITLE_SUGGESTIONS = [
+  'Doctor', 'Nurse', 'Surgeon', 'Specialist', 'Consultant',
+  'Technician', 'Lab Technician', 'Radiologist', 'Pharmacist',
+  'Administrator', 'Receptionist', 'HR Officer', 'Accountant',
+  'Security Officer', 'Cleaner', 'Paramedic', 'Physiotherapist',
+];
 
 export default function AddEmployee() {
   const { t } = useLanguage();
@@ -25,7 +32,7 @@ export default function AddEmployee() {
     gender: 'male',
     address: '',
     departmentId: '',
-    jobRole: 'doctor',
+    jobRole: '',
     employeeId: '',
     joiningDate: new Date().toISOString().split('T')[0],
     employmentType: 'FULL_TIME',
@@ -40,6 +47,7 @@ export default function AddEmployee() {
   const [showPassword, setShowPassword] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<{ [key: string]: { name: string, size: string, date?: string } }>({});
   const [viewingFile, setViewingFile] = useState<string | null>(null);
+  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -120,20 +128,29 @@ export default function AddEmployee() {
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const handleComplete = async () => {
+    // All validation errors are shown inline in step 4
     if (!declaration) {
-      setSubmitError('Please accept the declaration to proceed.');
+      setSubmitError('Please tick the declaration checkbox before submitting.');
       return;
     }
-    if (!formData.firstName || !formData.lastName || !formData.email || !formData.departmentId || !formData.baseSalary) {
-      setSubmitError('Please fill all required fields.');
+    if (!formData.firstName || !formData.lastName || !formData.email) {
+      setSubmitError('Missing required personal info. Please go back to Step 1 and complete all required fields.');
+      return;
+    }
+    if (!formData.departmentId || !formData.baseSalary) {
+      setSubmitError('Missing required job details. Please go back to Step 2 and complete all required fields.');
+      return;
+    }
+    if (!formData.jobRole.trim()) {
+      setSubmitError('Job title is required. Please go back to Step 2.');
       return;
     }
     if (!formData.password || formData.password.length < 6) {
-      setSubmitError('Password must be at least 6 characters.');
+      setSubmitError('Password must be at least 6 characters. Please go back to Step 1.');
       return;
     }
     if (formData.password !== formData.confirmPassword) {
-      setSubmitError('Passwords do not match.');
+      setSubmitError('Passwords do not match. Please go back to Step 1.');
       return;
     }
     setSubmitting(true);
@@ -158,10 +175,13 @@ export default function AddEmployee() {
         role: formData.role,
         password: formData.password,
       });
-      setIsSubmitted(true);
-      setTimeout(() => navigate('/staff'), 3000);
+      setSnackbar({ open: true, message: 'Employee registered successfully! Redirecting…', severity: 'success' });
+      setTimeout(() => {
+        setIsSubmitted(true);
+        setTimeout(() => navigate('/staff'), 2500);
+      }, 800);
     } catch (err: any) {
-      setSubmitError(err.message || 'Failed to save employee. Please try again.');
+      setSubmitError(err.message || 'Failed to save employee. Please check your inputs and try again.');
     } finally {
       setSubmitting(false);
     }
@@ -186,6 +206,17 @@ export default function AddEmployee() {
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1000, mx: 'auto' }}>
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+      >
+        <Alert severity={snackbar.severity} variant="filled" onClose={() => setSnackbar(s => ({ ...s, open: false }))}>
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+
       <Dialog open={!!viewingFile} onClose={() => setViewingFile(null)} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           Document Details
@@ -211,8 +242,6 @@ export default function AddEmployee() {
       <Stepper activeStep={activeStep} orientation={window.innerWidth < 600 ? 'vertical' : 'horizontal'} sx={{ mb: 6 }}>
         {steps.map((label) => (<Step key={label}><StepLabel>{label}</StepLabel></Step>))}
       </Stepper>
-
-      {submitError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setSubmitError(null)}>{submitError}</Alert>}
 
       <Card>
         <CardContent sx={{ p: { xs: 2, md: 4 } }}>
@@ -295,13 +324,22 @@ export default function AddEmployee() {
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField fullWidth select label={t('jobTitle')} value={formData.jobRole} onChange={handleInputChange('jobRole')}>
-                      <MenuItem value="doctor">Doctor</MenuItem>
-                      <MenuItem value="nurse">Nurse</MenuItem>
-                      <MenuItem value="technician">Technician</MenuItem>
-                      <MenuItem value="administrator">Administrator</MenuItem>
-                      <MenuItem value="surgeon">Surgeon</MenuItem>
-                    </TextField>
+                    <Autocomplete
+                      freeSolo
+                      options={JOB_TITLE_SUGGESTIONS}
+                      value={formData.jobRole}
+                      onChange={(_, newValue) => setFormData(f => ({ ...f, jobRole: newValue || '' }))}
+                      onInputChange={(_, newInputValue) => setFormData(f => ({ ...f, jobRole: newInputValue }))}
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          required
+                          label={t('jobTitle')}
+                          placeholder="Select or type a custom title…"
+                          helperText="Choose from the list or type any custom title"
+                        />
+                      )}
+                    />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField fullWidth label={t('employeeId')} placeholder="e.g. EMP-1029 (auto-generated if blank)" value={formData.employeeId} onChange={handleInputChange('employeeId')} />
@@ -387,8 +425,18 @@ export default function AddEmployee() {
                   </Grid>
                 </Box>
 
+                {submitError && (
+                  <Alert
+                    severity="error"
+                    sx={{ mb: 3, borderRadius: 2 }}
+                    onClose={() => setSubmitError(null)}
+                  >
+                    {submitError}
+                  </Alert>
+                )}
+
                 <FormControlLabel
-                  control={<Checkbox checked={declaration} onChange={(e) => setDeclaration(e.target.checked)} />}
+                  control={<Checkbox checked={declaration} onChange={(e) => { setDeclaration(e.target.checked); setSubmitError(null); }} />}
                   label={<Typography variant="body2">I confirm that all provided information is accurate and complete, and I accept responsibility for this onboarding record.</Typography>}
                   sx={{ mb: 3 }}
                 />

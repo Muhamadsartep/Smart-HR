@@ -14,7 +14,7 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 ### Backend (port 3001)
 - Node.js + Express 5 + TypeScript (tsx watch)
 - Prisma v5 ORM → Replit PostgreSQL
-- 5 entities: Employee, Department, Attendance, Leave, Payroll
+- 8 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease
 
 ## Running the Project
 Two workflows must both be running:
@@ -35,36 +35,68 @@ Two workflows must both be running:
   - Gross = BaseSalary + OT(1.5×) + NightAllowance(15% of daily × nights) + HazardAllowance(10% if ICU/Emergency/Surgery/Pediatrics) + Other
   - Net = Gross − Tax(7%) − Insurance(5%) − Deductions
 
+## API Routes
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET/POST/PUT/DELETE | `/api/employees` | Employee CRUD |
+| GET/POST/PUT/DELETE | `/api/departments` | Department CRUD |
+| GET/POST/PUT/DELETE | `/api/attendance` | Attendance CRUD + clock-in/out |
+| POST | `/api/attendance/clock-in` | Clock in with shift type |
+| POST | `/api/attendance/clock-out` | Clock out (calculates hours) |
+| GET | `/api/attendance/stats/today` | Today's present/late/absent |
+| GET/POST | `/api/payroll` | Payroll records |
+| POST | `/api/payroll/calculate` | Calculate payroll for one employee |
+| POST | `/api/payroll/process-all` | Bulk process all employees |
+| PATCH | `/api/payroll/:id/status` | Update payroll status |
+| GET/POST/DELETE | `/api/leaves` | Leave CRUD |
+| PATCH | `/api/leaves/:id/status` | Approve/reject leave |
+| GET | `/api/leaves/stats` | pending/approved/rejected counts |
+| GET | `/api/leaves/analytics` | Monthly trends, dept breakdown, type pie |
+| GET | `/api/leaves/balance/:employeeId` | Leave balance per employee |
+| GET/POST/DELETE | `/api/adjustments/bonuses` | Bonus records per employee |
+| GET/POST/DELETE | `/api/adjustments/deductions` | Recurring deductions per employee |
+| PATCH | `/api/adjustments/deductions/:id/toggle` | Toggle deduction active/paused |
+| GET/POST/DELETE | `/api/adjustments/salary-increases` | Salary increase history (transactional: also updates Employee.baseSalary) |
+
 ## Key Files
 ```
 server/
   src/
-    index.ts          — Express entry point (port 3001)
-    businessLogic.ts  — Attendance & payroll calculation
-    seed.ts           — Database seeder (8 employees, 8 departments)
+    index.ts                  — Express entry point (port 3001)
+    businessLogic.ts          — Attendance & payroll calculation
+    seed.ts                   — Database seeder (8 employees, 8 departments)
     routes/
-      employees.ts    — CRUD + search/filter
-      departments.ts  — CRUD
-      attendance.ts   — clock-in/out, stats/today, CRUD
-      payroll.ts      — calculate, process-all, update-status
-      leaves.ts       — CRUD, stats, status update
+      employees.ts            — CRUD + search/filter
+      departments.ts          — CRUD
+      attendance.ts           — clock-in/out, stats/today, CRUD
+      payroll.ts              — calculate, process-all, update-status
+      leaves.ts               — CRUD, stats, analytics, balance, status update
+      payrollAdjustments.ts   — Bonus, RecurringDeduction, SalaryIncrease CRUD
   prisma/
-    schema.prisma     — Prisma schema for all 5 tables
+    schema.prisma             — Prisma schema (8 models)
 
 src/
-  services/api.ts         — Typed API client (all 5 entities)
-  contexts/AuthContext.tsx — Auth with real DB employee IDs
+  services/api.ts             — Typed API client (all entities + adjustmentsApi)
+  contexts/
+    AuthContext.tsx           — Auth with real DB employee IDs
+    LeaveContext.tsx          — Real API-backed leave state (no mocks)
   pages/
-    StaffDirectory.tsx    — Live employee grid/list with search
-    AddEmployee.tsx        — 4-step onboarding form → POST /api/employees
-    Attendance.tsx         — Real-time attendance + clock-in modal
-    Payroll.tsx            — Payroll roster + process-all slide-over
+    StaffDirectory.tsx        — Live employee grid/list with search
+    AddEmployee.tsx           — 4-step onboarding form → POST /api/employees
+    Attendance.tsx            — Real-time attendance + clock-in modal
+    Payroll.tsx               — Payroll roster + process-all slide-over
+    PayrollAdjustments.tsx    — Bonus/Deduction/SalaryIncrease CRUD + payroll history
+    Departments.tsx           — Department management (fully wired)
+    LeaveDashboard.tsx        — Live stats, trend charts, approve/reject
+    LeaveAnalytics.tsx        — Year-selector + charts + filterable records table
+    staff/LeaveManagement.tsx — Submit leave (staff) + approve/reject (admin)
 ```
 
 ## Seeded Data
 - 8 Departments: Cardiology, Emergency, Pediatrics, ICU, Surgery, Neurology, Pathology, Administration
 - 8 Employees with roles: SUPER_ADMIN (Alex Rivera), HR_MANAGER (Sarah Jenkins), DEPT_HEAD (Dr. James Lee), STAFF (Mark Wilson + 4 others)
-- Attendance records, Leave requests, and Payroll records pre-created
+- Attendance records, Leave requests (3 seeded), and Payroll records pre-created
 
 ## Auth Users (match DB IDs)
 | Role | Name | DB ID |
@@ -75,8 +107,4 @@ src/
 | STAFF | Mark Wilson | cmnemnlvm000bqk4r7z79z9p8 |
 
 ## Pages Still Using Mock Data
-- Dashboard.tsx — summary stats widgets
-- Departments.tsx — department management
-- LeaveDashboard.tsx / LeaveAnalytics.tsx — leave management
-- PayrollAdjustments.tsx — manual payroll tweaks
-- LeaveContext.tsx — leave state (not wired to API yet)
+- Dashboard.tsx — summary stats widgets and on-call roster

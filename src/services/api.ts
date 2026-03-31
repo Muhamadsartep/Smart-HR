@@ -150,6 +150,45 @@ export const leavesApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Payroll Adjustments (Bonus / Deduction / SalaryIncrease)
+// ─────────────────────────────────────────────────
+export const adjustmentsApi = {
+  getBonuses: (employeeId?: string) => {
+    const qs = employeeId ? `?employeeId=${employeeId}` : '';
+    return request<any[]>(`/adjustments/bonuses${qs}`);
+  },
+  createBonus: (data: { employeeId: string; amount: number; reason: string; date: string }) =>
+    request<any>('/adjustments/bonuses', { method: 'POST', body: JSON.stringify(data) }),
+  deleteBonus: (id: string) =>
+    request<any>(`/adjustments/bonuses/${id}`, { method: 'DELETE' }),
+
+  getDeductions: (employeeId?: string) => {
+    const qs = employeeId ? `?employeeId=${employeeId}` : '';
+    return request<any[]>(`/adjustments/deductions${qs}`);
+  },
+  createDeduction: (data: { employeeId: string; name: string; amount: number }) =>
+    request<any>('/adjustments/deductions', { method: 'POST', body: JSON.stringify(data) }),
+  toggleDeduction: (id: string) =>
+    request<any>(`/adjustments/deductions/${id}/toggle`, { method: 'PATCH' }),
+  deleteDeduction: (id: string) =>
+    request<any>(`/adjustments/deductions/${id}`, { method: 'DELETE' }),
+
+  getSalaryIncreases: (employeeId?: string) => {
+    const qs = employeeId ? `?employeeId=${employeeId}` : '';
+    return request<any[]>(`/adjustments/salary-increases${qs}`);
+  },
+  createSalaryIncrease: (data: {
+    employeeId: string;
+    oldSalary: number;
+    newSalary: number;
+    effectiveDate: string;
+    reason: string;
+  }) => request<any>('/adjustments/salary-increases', { method: 'POST', body: JSON.stringify(data) }),
+  deleteSalaryIncrease: (id: string) =>
+    request<any>(`/adjustments/salary-increases/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

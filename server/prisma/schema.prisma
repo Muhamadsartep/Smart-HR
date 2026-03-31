@@ -73,50 +73,53 @@ model Department {
 }
 
 model Employee {
-  id             String         @id @default(cuid())
-  employeeId     String         @unique
-  firstName      String
-  lastName       String
-  email          String         @unique
-  phone          String?
-  gender         String?
-  address        String?
-  avatar         String?
-  role           UserRole       @default(STAFF)
-  jobTitle       String
-  employmentType EmploymentType @default(FULL_TIME)
-  status         EmployeeStatus @default(ACTIVE)
-  departmentId   String
-  department     Department     @relation(fields: [departmentId], references: [id])
-  joiningDate    DateTime
-  baseSalary     Decimal        @db.Decimal(12, 2)
-  licenseNumber  String?
-  issuingAuthority String?
-  licenseExpiryDate DateTime?
-  experience     Int            @default(0)
-  passwordHash   String?
-  attendances    Attendance[]
-  payrolls       Payroll[]
-  leaveRequests  Leave[]
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id                  String               @id @default(cuid())
+  employeeId          String               @unique
+  firstName           String
+  lastName            String
+  email               String               @unique
+  phone               String?
+  gender              String?
+  address             String?
+  avatar              String?
+  role                UserRole             @default(STAFF)
+  jobTitle            String
+  employmentType      EmploymentType       @default(FULL_TIME)
+  status              EmployeeStatus       @default(ACTIVE)
+  departmentId        String
+  department          Department           @relation(fields: [departmentId], references: [id])
+  joiningDate         DateTime
+  baseSalary          Decimal              @db.Decimal(12, 2)
+  licenseNumber       String?
+  issuingAuthority    String?
+  licenseExpiryDate   DateTime?
+  experience          Int                  @default(0)
+  passwordHash        String?
+  attendances         Attendance[]
+  payrolls            Payroll[]
+  leaveRequests       Leave[]
+  bonuses             Bonus[]
+  recurringDeductions RecurringDeduction[]
+  salaryIncreases     SalaryIncrease[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 }
 
 model Attendance {
-  id          String           @id @default(cuid())
-  employeeId  String
-  employee    Employee         @relation(fields: [employeeId], references: [id])
-  date        DateTime         @db.Date
-  checkIn     DateTime?
-  checkOut    DateTime?
-  shiftType   ShiftType        @default(DAY)
-  status      AttendanceStatus @default(ABSENT)
-  hoursWorked Decimal?         @db.Decimal(5, 2)
-  breakMinutes Int             @default(0)
-  lateMinutes  Int             @default(0)
-  notes       String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  id           String           @id @default(cuid())
+  employeeId   String
+  employee     Employee         @relation(fields: [employeeId], references: [id])
+  date         DateTime         @db.Date
+  checkIn      DateTime?
+  checkOut     DateTime?
+  shiftType    ShiftType        @default(DAY)
+  status       AttendanceStatus @default(ABSENT)
+  hoursWorked  Decimal?         @db.Decimal(5, 2)
+  breakMinutes Int              @default(0)
+  lateMinutes  Int              @default(0)
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
   @@unique([employeeId, date])
 }
@@ -137,27 +140,61 @@ model Leave {
 }
 
 model Payroll {
-  id                String        @id @default(cuid())
-  employeeId        String
-  employee          Employee      @relation(fields: [employeeId], references: [id])
-  periodMonth       Int
-  periodYear        Int
-  baseSalary        Decimal       @db.Decimal(12, 2)
-  overtimeHours     Decimal       @db.Decimal(6, 2)  @default(0)
-  overtimePay       Decimal       @db.Decimal(12, 2) @default(0)
-  nightShiftAllowance Decimal     @db.Decimal(12, 2) @default(0)
-  hazardAllowance   Decimal       @db.Decimal(12, 2) @default(0)
-  otherAllowances   Decimal       @db.Decimal(12, 2) @default(0)
-  taxDeduction      Decimal       @db.Decimal(12, 2) @default(0)
-  insuranceDeduction Decimal      @db.Decimal(12, 2) @default(0)
-  otherDeductions   Decimal       @db.Decimal(12, 2) @default(0)
-  grossPay          Decimal       @db.Decimal(12, 2)
-  netPay            Decimal       @db.Decimal(12, 2)
-  status            PayrollStatus @default(DRAFT)
-  processedAt       DateTime?
-  notes             String?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  id                  String        @id @default(cuid())
+  employeeId          String
+  employee            Employee      @relation(fields: [employeeId], references: [id])
+  periodMonth         Int
+  periodYear          Int
+  baseSalary          Decimal       @db.Decimal(12, 2)
+  overtimeHours       Decimal       @db.Decimal(6, 2)  @default(0)
+  overtimePay         Decimal       @db.Decimal(12, 2) @default(0)
+  nightShiftAllowance Decimal       @db.Decimal(12, 2) @default(0)
+  hazardAllowance     Decimal       @db.Decimal(12, 2) @default(0)
+  otherAllowances     Decimal       @db.Decimal(12, 2) @default(0)
+  taxDeduction        Decimal       @db.Decimal(12, 2) @default(0)
+  insuranceDeduction  Decimal       @db.Decimal(12, 2) @default(0)
+  otherDeductions     Decimal       @db.Decimal(12, 2) @default(0)
+  grossPay            Decimal       @db.Decimal(12, 2)
+  netPay              Decimal       @db.Decimal(12, 2)
+  status              PayrollStatus @default(DRAFT)
+  processedAt         DateTime?
+  notes               String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
   @@unique([employeeId, periodMonth, periodYear])
+}
+
+model Bonus {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  amount     Decimal  @db.Decimal(12, 2)
+  reason     String
+  date       DateTime @db.Date
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model RecurringDeduction {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  name       String
+  amount     Decimal  @db.Decimal(12, 2)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model SalaryIncrease {
+  id            String   @id @default(cuid())
+  employeeId    String
+  employee      Employee @relation(fields: [employeeId], references: [id])
+  oldSalary     Decimal  @db.Decimal(12, 2)
+  newSalary     Decimal  @db.Decimal(12, 2)
+  effectiveDate DateTime @db.Date
+  reason        String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }

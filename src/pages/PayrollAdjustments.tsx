@@ -1,354 +1,290 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Box, Typography, Grid, Card, CardContent, Button, Avatar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Chip, TextField, InputAdornment, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select, MenuItem, Snackbar, Alert, Divider, SelectChangeEvent } from '@mui/material';
-import { Plus, DollarSign, TrendingUp, TrendingDown, Calendar, Edit, Trash2, X, Save, History, User, ArrowRight } from 'lucide-react';
+import {
+  Box, Typography, Grid, Card, CardContent, Button, Avatar, Table, TableBody,
+  TableCell, TableContainer, TableHead, TableRow, Chip, IconButton, Dialog,
+  DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select,
+  MenuItem, Snackbar, Alert, Divider, SelectChangeEvent, TextField, InputAdornment,
+  CircularProgress, Skeleton, Switch, Tooltip
+} from '@mui/material';
+import { Plus, DollarSign, TrendingUp, TrendingDown, Edit, Trash2, X, Save, History, User, ArrowRight } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
+import { employeesApi, adjustmentsApi, payrollApi } from '../services/api';
 
-// Mock Data (Initial State)
-const initialEmployees = [
-  { id: 1, name: 'Dr. Sarah Jenkins', role: 'Senior Cardiologist', department: 'Cardiology', baseSalary: 'IQD 185,000', avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCNLMrA2Q9GJBVI25Q-V8ng9tKE_BEWHIvBZHPkFfOXjnOi_DCs_Oj1KFHUHPHgTM8wm_dFOxEo671sX9WVbR6Jt-xAu69SumW9Vo3_M93d0sSbKjB18K61rICj0PPneoRA1hxgCJRvFCDlwa366dky83qo5v9yzEpMOC8AdgSlPbVZVC74ksSEez9QgVplJBSQiqVkY7RFDVbyTMNI94CFuzDYo6FQtr9v-41nf9Zw77_Bb2Rejb-rRw5HVGPxPh8olocGpfx4SF8' },
-  { id: 2, name: 'Dr. Emily Chen', role: 'Senior Resident', department: 'Cardiology', baseSalary: 'IQD 110,000', avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDxdNJwmk758EkbaL7gBPr64a8wFu5TljQXU9fIYj6h2Iu-wTiWif_yfRurTm1t6wQxU4WufdQUfarzUlT6Z8zTcAXQzokPzYuzaqHQF03KUFHfkNAcy8UiWmDgASp92rgk5-0F7UIYZAEsNkAe9mLT5FCqCrHzOxdFW7A6eGSsV6lUK-BKZmRMIaClNWIKAEQHIi3Qyd5AwOd8EoU4NA19e3Po9mo1V5GMPC8LlXmv7CKz7qs_fKIPCOSVjFe_GhwUC8glk474DTQ' },
-  { id: 3, name: 'Mark Wilson', role: 'Registered Nurse', department: 'Nursing', baseSalary: 'IQD 75,000', avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCRXTq2HqBx3mfSPgjl-5nNlDh9roLTRij3tKMB8SC3EhQNGGta-gt9LAhD0AdYevWXfMSleS-ZIV1st09emj-6Cwg2MncWwmR8Fjst0EpNxVgo179xwCgQQ_BOBJzHGWLuMaPFOik4fDu0XeThEdeQxwJfgdxADZoBD5yYkxyslPRz37MQzEMJThw8wwaf0Tv7srpVda7k22KjuM3w0iUED3IHiDKSxaCn4QAAwtgt8_TQqVwJa4-DDZNCCtHLZtsWtcDDcFM-Vws' },
-];
+const fmt = (n: number) =>
+  `IQD ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
-const departments = ['All Departments', 'Cardiology', 'Nursing', 'Pediatrics', 'Surgery'];
-
-const initialBonuses = [
-  { id: 1, employeeId: 1, type: 'Performance', amount: 'IQD 1,200', date: '2024-03-15', status: 'Approved' },
-  { id: 2, employeeId: 2, type: 'Overtime', amount: 'IQD 500', date: '2024-03-10', status: 'Pending' },
-  { id: 3, employeeId: 1, type: 'Holiday Bonus', amount: 'IQD 5,000', date: '2023-12-20', status: 'Paid' },
-];
-
-const initialIncreases = [
-  { id: 1, employeeId: 1, currentSalary: 'IQD 185,000', increase: '5%', newSalary: 'IQD 194,250', effectiveDate: '2024-01-01' },
-  { id: 2, employeeId: 1, currentSalary: 'IQD 170,000', increase: '8.8%', newSalary: 'IQD 185,000', effectiveDate: '2023-01-01' },
-];
-
-const initialDeductions = [
-  { id: 2, employeeId: 2, type: 'Loan Repayment', amount: 'IQD 200', frequency: 'Monthly', status: 'Active' },
-];
-
-const initialPayrollHistory = [
-  { id: 1, employeeId: 1, period: 'Feb 2024', base: 'IQD 15,416', bonus: 'IQD 0', deductions: 'IQD 1,500', net: 'IQD 13,916', status: 'Paid' },
-  { id: 2, employeeId: 1, period: 'Jan 2024', base: 'IQD 15,416', bonus: 'IQD 0', deductions: 'IQD 1,500', net: 'IQD 13,916', status: 'Paid' },
-  { id: 3, employeeId: 1, period: 'Dec 2023', base: 'IQD 14,166', bonus: 'IQD 5,000', deductions: 'IQD 1,400', net: 'IQD 17,766', status: 'Paid' },
-  { id: 4, employeeId: 2, period: 'Feb 2024', base: 'IQD 9,166', bonus: 'IQD 500', deductions: 'IQD 200', net: 'IQD 9,466', status: 'Paid' },
-];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 export default function PayrollAdjustments() {
   const { t, isRTL } = useLanguage();
-  const [employees, setEmployees] = useState(initialEmployees);
-  const [bonuses, setBonuses] = useState(initialBonuses);
-  const [increases, setIncreases] = useState(initialIncreases);
-  const [deductions, setDeductions] = useState(initialDeductions);
-  const [payrollHistory, setPayrollHistory] = useState(initialPayrollHistory);
-
-  const [selectedDepartment, setSelectedDepartment] = useState('All Departments');
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<number>(1);
   const location = useLocation();
 
-  useEffect(() => {
-    if (location.state?.employeeId) {
-      setSelectedEmployeeId(location.state.employeeId);
-    }
-  }, [location.state]);
+  // ─── Employee list ────────────────────────────────────────
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [empLoading, setEmpLoading] = useState(true);
+  const [selectedDepartment, setSelectedDepartment] = useState('All Departments');
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
+
+  // ─── Per-employee data ────────────────────────────────────
+  const [bonuses, setBonuses] = useState<any[]>([]);
+  const [increases, setIncreases] = useState<any[]>([]);
+  const [deductions, setDeductions] = useState<any[]>([]);
+  const [payrollHistory, setPayrollHistory] = useState<any[]>([]);
+  const [dataLoading, setDataLoading] = useState(false);
+
+  // ─── Dialog ───────────────────────────────────────────────
   const [openDialog, setOpenDialog] = useState(false);
   const [dialogType, setDialogType] = useState<'bonus' | 'increase' | 'deduction'>('bonus');
-  const [snackbarOpen, setSnackbarOpen] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
-
-  const [slipDialogOpen, setSlipDialogOpen] = useState(false);
-  const [selectedSlip, setSelectedSlip] = useState<typeof payrollHistory[0] | null>(null);
-
-  // Form State
+  const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({
-    type: '',
-    amount: '',
-    date: '',
-    frequency: 'Monthly',
-    increaseAmount: '',
-    increasePercent: '',
-    newSalary: '',
-    effectiveDate: ''
+    reason: '', amount: '', date: '',
+    name: '',
+    newSalary: '', effectiveDate: '', increaseReason: ''
   });
 
-  // Filter employees based on department
-  const filteredEmployees = selectedDepartment === 'All Departments' 
-    ? employees 
-    : employees.filter(emp => emp.department === selectedDepartment);
+  // ─── Payslip / snackbar ───────────────────────────────────
+  const [slipDialogOpen, setSlipDialogOpen] = useState(false);
+  const [selectedSlip, setSelectedSlip] = useState<any | null>(null);
+  const [processingPayroll, setProcessingPayroll] = useState(false);
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
+
+  const notify = (message: string, severity: 'success' | 'error' = 'success') =>
+    setSnackbar({ open: true, message, severity });
+
+  // ─── Boot: load employees ─────────────────────────────────
+  useEffect(() => {
+    employeesApi.getAll().then(data => {
+      setEmployees(data);
+      const firstId = data[0]?.id ?? '';
+      const fromNav = location.state?.employeeId;
+      setSelectedEmployeeId(fromNav || firstId);
+      setEmpLoading(false);
+    }).catch(() => setEmpLoading(false));
+  }, [location.state?.employeeId]);
+
+  // ─── Load per-employee data whenever selection changes ────
+  const loadEmployeeData = useCallback(async (empId: string) => {
+    if (!empId) return;
+    setDataLoading(true);
+    try {
+      const [b, d, s, p] = await Promise.all([
+        adjustmentsApi.getBonuses(empId),
+        adjustmentsApi.getDeductions(empId),
+        adjustmentsApi.getSalaryIncreases(empId),
+        payrollApi.getAll({ employeeId: empId }),
+      ]);
+      setBonuses(b);
+      setDeductions(d);
+      setIncreases(s);
+      setPayrollHistory(p.records || []);
+    } catch {
+      notify('Failed to load employee data', 'error');
+    } finally {
+      setDataLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedEmployeeId) loadEmployeeData(selectedEmployeeId);
+  }, [selectedEmployeeId, loadEmployeeData]);
+
+  // ─── Derived ──────────────────────────────────────────────
+  const departments = ['All Departments', ...Array.from(new Set(employees.map(e => e.department?.name).filter(Boolean)))];
+
+  const filteredEmployees = selectedDepartment === 'All Departments'
+    ? employees
+    : employees.filter(e => e.department?.name === selectedDepartment);
 
   const selectedEmployee = employees.find(e => e.id === selectedEmployeeId);
-  const employeeBonuses = bonuses.filter(b => b.employeeId === selectedEmployeeId);
-  const employeeIncreases = increases.filter(i => i.employeeId === selectedEmployeeId);
-  const employeeDeductions = deductions.filter(d => d.employeeId === selectedEmployeeId);
-  const employeeHistory = payrollHistory.filter(h => h.employeeId === selectedEmployeeId);
 
-  const handleDepartmentChange = (event: SelectChangeEvent) => {
-    const newDepartment = event.target.value;
-    setSelectedDepartment(newDepartment);
-    
-    // Reset selected employee if current one is not in the new department
-    const employeesInNewDept = newDepartment === 'All Departments' 
-      ? employees 
-      : employees.filter(emp => emp.department === newDepartment);
-      
-    if (employeesInNewDept.length > 0) {
-      // Check if current selected employee is in the new list
-      const isCurrentEmployeeInList = employeesInNewDept.some(e => e.id === selectedEmployeeId);
-      if (!isCurrentEmployeeInList) {
-        setSelectedEmployeeId(employeesInNewDept[0].id);
-      }
-    } else {
-      setSelectedEmployeeId(0); 
+  // ─── Department change ────────────────────────────────────
+  const handleDepartmentChange = (e: SelectChangeEvent) => {
+    const dept = e.target.value;
+    setSelectedDepartment(dept);
+    const inDept = dept === 'All Departments' ? employees : employees.filter(e => e.department?.name === dept);
+    if (inDept.length > 0 && !inDept.find(e => e.id === selectedEmployeeId)) {
+      setSelectedEmployeeId(inDept[0].id);
     }
   };
 
-  const handleEmployeeChange = (event: SelectChangeEvent<number>) => {
-    setSelectedEmployeeId(Number(event.target.value));
-  };
-
-  const handleOpenDialog = (type: 'bonus' | 'increase' | 'deduction', id?: number) => {
+  // ─── Dialog helpers ───────────────────────────────────────
+  const handleOpenDialog = (type: 'bonus' | 'increase' | 'deduction') => {
     setDialogType(type);
-    setEditingId(id || null);
-    
-    if (id) {
-      // Populate form for editing
-      if (type === 'bonus') {
-        const item = bonuses.find(b => b.id === id);
-        if (item) setFormData({ ...formData, type: item.type, amount: item.amount.replace('$', '').replace(',', ''), date: item.date });
-      } else if (type === 'increase') {
-        const item = increases.find(i => i.id === id);
-        if (item) setFormData({ ...formData, increasePercent: item.increase.replace('%', ''), newSalary: item.newSalary.replace('$', '').replace(',', ''), effectiveDate: item.effectiveDate });
-      } else if (type === 'deduction') {
-        const item = deductions.find(d => d.id === id);
-        if (item) setFormData({ ...formData, type: item.type, amount: item.amount.replace('$', '').replace(',', ''), frequency: item.frequency });
-      }
-    } else {
-      // Reset form
-      setFormData({
-        type: '',
-        amount: '',
-        date: new Date().toISOString().split('T')[0],
-        frequency: 'Monthly',
-        increaseAmount: '',
-        increasePercent: '',
-        newSalary: '',
-        effectiveDate: new Date().toISOString().split('T')[0]
-      });
-    }
+    setFormData({
+      reason: '', amount: '', date: new Date().toISOString().slice(0, 10),
+      name: '',
+      newSalary: '', effectiveDate: new Date().toISOString().slice(0, 10), increaseReason: ''
+    });
     setOpenDialog(true);
   };
 
-  const handleCloseDialog = () => {
-    setOpenDialog(false);
-    setEditingId(null);
-  };
+  const handleCloseDialog = () => { setOpenDialog(false); };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!selectedEmployee) return;
-
-    if (dialogType === 'bonus') {
-      const newBonus = {
-        id: editingId || Math.max(...bonuses.map(b => b.id), 0) + 1,
-        employeeId: selectedEmployee.id,
-        type: formData.type || 'Bonus',
-        amount: `IQD ${formData.amount}`,
-        date: formData.date,
-        status: 'Pending'
-      };
-      
-      if (editingId) {
-        setBonuses(bonuses.map(b => b.id === editingId ? { ...b, ...newBonus } : b));
-      } else {
-        setBonuses([...bonuses, newBonus]);
-      }
-    } else if (dialogType === 'increase') {
-      const newIncrease = {
-        id: editingId || Math.max(...increases.map(i => i.id), 0) + 1,
-        employeeId: selectedEmployee.id,
-        currentSalary: selectedEmployee.baseSalary,
-        increase: `${formData.increasePercent}%`,
-        newSalary: `IQD ${formData.newSalary}`,
-        effectiveDate: formData.effectiveDate
-      };
-
-      if (editingId) {
-        setIncreases(increases.map(i => i.id === editingId ? { ...i, ...newIncrease } : i));
-      } else {
-        setIncreases([...increases, newIncrease]);
-      }
-
-      // Update employee's base salary
-      setEmployees(employees.map(emp => 
-        emp.id === selectedEmployee.id 
-          ? { ...emp, baseSalary: `IQD ${formData.newSalary}` } 
-          : emp
-      ));
-    } else if (dialogType === 'deduction') {
-      const newDeduction = {
-        id: editingId || Math.max(...deductions.map(d => d.id), 0) + 1,
-        employeeId: selectedEmployee.id,
-        type: formData.type || 'Deduction',
-        amount: `IQD ${formData.amount}`,
-        frequency: formData.frequency,
-        status: 'Active'
-      };
-
-      if (editingId) {
-        setDeductions(deductions.map(d => d.id === editingId ? { ...d, ...newDeduction } : d));
-      } else {
-        setDeductions([...deductions, newDeduction]);
-      }
-    }
-
-    setSnackbarMessage(editingId ? t('adjustmentUpdated') : t('adjustmentAdded'));
-    setSnackbarOpen(true);
-    handleCloseDialog();
-  };
-
-  const handleDelete = (id: number, type: 'bonus' | 'increase' | 'deduction') => {
-    if (type === 'bonus') {
-      setBonuses(bonuses.filter(b => b.id !== id));
-    } else if (type === 'increase') {
-      setIncreases(increases.filter(i => i.id !== id));
-    } else if (type === 'deduction') {
-      setDeductions(deductions.filter(d => d.id !== id));
-    }
-    setSnackbarMessage(t('adjustmentDeleted'));
-    setSnackbarOpen(true);
-  };
-
-  // Helper function for currency parsing
-  const parseCurrency = (value: string | undefined | null) => {
-    if (!value) return 0;
-    // Remove all non-numeric characters except dot and minus
-    return parseFloat(value.toString().replace(/[^0-9.-]+/g, '')) || 0;
-  };
-
-  const handleProcessPayroll = () => {
+    setSaving(true);
     try {
-      if (!selectedEmployee) return;
-
-      // 1. Calculate Base Salary
-      const baseSalary = parseCurrency(selectedEmployee.baseSalary) / 12;
-
-      // 2. Calculate Payable Bonuses (Only Pending or Approved)
-      const payableBonuses = employeeBonuses.filter(b => b.status !== 'Paid');
-      const totalBonuses = payableBonuses.reduce((sum, b) => sum + parseCurrency(b.amount), 0);
-
-      // 3. Calculate Payable Deductions (Active ones)
-      // Note: One-time deductions should be marked Completed after payment so they aren't paid again.
-      // Recurring ones stay Active.
-      const activeDeductions = employeeDeductions.filter(d => d.status === 'Active');
-      const totalDeductions = activeDeductions.reduce((sum, d) => sum + parseCurrency(d.amount), 0);
-
-      const netPay = baseSalary + totalBonuses - totalDeductions;
-
-      // 4. Add to History
-      const newHistory = {
-        id: Math.max(...payrollHistory.map(h => h.id), 0) + 1,
-        employeeId: selectedEmployee.id,
-        period: new Date().toLocaleString('default', { month: 'short', year: 'numeric' }),
-        base: `IQD ${baseSalary.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
-        bonus: `IQD ${totalBonuses.toLocaleString()}`,
-        deductions: `IQD ${totalDeductions.toLocaleString()}`,
-        net: `IQD ${netPay.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
-        status: 'Paid'
-      };
-
-      setPayrollHistory([newHistory, ...payrollHistory]);
-
-      // 5. Update Bonuses Status -> Paid
-      const payableBonusIds = new Set(payableBonuses.map(b => b.id));
-      setBonuses(prevBonuses => prevBonuses.map(b => 
-        payableBonusIds.has(b.id) ? { ...b, status: 'Paid' } : b
-      ));
-
-      // 6. Update Deductions Status
-      // One-time -> Completed
-      // Recurring -> Stay Active
-      const oneTimeDeductionIds = new Set(activeDeductions.filter(d => d.frequency === 'One-time').map(d => d.id));
-      setDeductions(prevDeductions => prevDeductions.map(d => 
-        oneTimeDeductionIds.has(d.id) ? { ...d, status: 'Completed' } : d
-      ));
-
-      setSnackbarMessage(t('payrollProcessedSuccess'));
-      setSnackbarOpen(true);
-    } catch (error) {
-      console.error('Payroll processing error:', error);
-      setSnackbarMessage(t('payrollProcessError'));
-      setSnackbarOpen(true);
+      if (dialogType === 'bonus') {
+        if (!formData.reason || !formData.amount || !formData.date) {
+          notify('Please fill in reason, amount, and date', 'error');
+          return;
+        }
+        await adjustmentsApi.createBonus({
+          employeeId: selectedEmployee.id,
+          amount: parseFloat(formData.amount),
+          reason: formData.reason,
+          date: formData.date,
+        });
+        notify(t('adjustmentAdded'));
+      } else if (dialogType === 'deduction') {
+        if (!formData.name || !formData.amount) {
+          notify('Please fill in name and amount', 'error');
+          return;
+        }
+        await adjustmentsApi.createDeduction({
+          employeeId: selectedEmployee.id,
+          name: formData.name,
+          amount: parseFloat(formData.amount),
+        });
+        notify(t('adjustmentAdded'));
+      } else if (dialogType === 'increase') {
+        if (!formData.newSalary || !formData.effectiveDate || !formData.increaseReason) {
+          notify('Please fill in new salary, effective date, and reason', 'error');
+          return;
+        }
+        const currentSalary = parseFloat(selectedEmployee.baseSalary.toString());
+        await adjustmentsApi.createSalaryIncrease({
+          employeeId: selectedEmployee.id,
+          oldSalary: currentSalary,
+          newSalary: parseFloat(formData.newSalary),
+          effectiveDate: formData.effectiveDate,
+          reason: formData.increaseReason,
+        });
+        // Refresh employee list so new base salary shows
+        const updated = await employeesApi.getAll();
+        setEmployees(updated);
+        notify(t('adjustmentAdded'));
+      }
+      handleCloseDialog();
+      await loadEmployeeData(selectedEmployee.id);
+    } catch (err: any) {
+      notify(err.message || 'Failed to save. Please try again.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
+  const handleDeleteBonus = async (id: string) => {
+    try {
+      await adjustmentsApi.deleteBonus(id);
+      setBonuses(prev => prev.filter(b => b.id !== id));
+      notify(t('adjustmentDeleted'));
+    } catch {
+      notify('Failed to delete bonus', 'error');
+    }
+  };
+
+  const handleDeleteDeduction = async (id: string) => {
+    try {
+      await adjustmentsApi.deleteDeduction(id);
+      setDeductions(prev => prev.filter(d => d.id !== id));
+      notify(t('adjustmentDeleted'));
+    } catch {
+      notify('Failed to delete deduction', 'error');
+    }
+  };
+
+  const handleToggleDeduction = async (id: string) => {
+    try {
+      const updated = await adjustmentsApi.toggleDeduction(id);
+      setDeductions(prev => prev.map(d => d.id === id ? { ...d, active: updated.active } : d));
+    } catch {
+      notify('Failed to toggle deduction', 'error');
+    }
+  };
+
+  const handleDeleteIncrease = async (id: string) => {
+    try {
+      await adjustmentsApi.deleteSalaryIncrease(id);
+      setIncreases(prev => prev.filter(i => i.id !== id));
+      notify(t('adjustmentDeleted'));
+    } catch {
+      notify('Failed to delete salary increase', 'error');
+    }
+  };
+
+  // ─── Process Payroll ──────────────────────────────────────
+  const handleProcessPayroll = async () => {
+    if (!selectedEmployee) return;
+    setProcessingPayroll(true);
+    try {
+      const activeBonusTotal = bonuses.reduce((s, b) => s + parseFloat(b.amount.toString()), 0);
+      const activeDeductionTotal = deductions
+        .filter(d => d.active)
+        .reduce((s, d) => s + parseFloat(d.amount.toString()), 0);
+
+      await payrollApi.calculate({
+        employeeId: selectedEmployee.id,
+        otherAllowances: activeBonusTotal,
+        otherDeductions: activeDeductionTotal,
+      });
+      await loadEmployeeData(selectedEmployee.id);
+      notify(t('payrollProcessedSuccess'));
+    } catch (err: any) {
+      notify(err.message || t('payrollProcessError'), 'error');
+    } finally {
+      setProcessingPayroll(false);
+    }
+  };
+
+  // ─── Download CSV ─────────────────────────────────────────
   const handleDownloadHistory = () => {
-    if (!selectedEmployee || employeeHistory.length === 0) return;
-
-    const headers = ['Period', 'Base Salary', 'Bonuses', 'Deductions', 'Net Pay', 'Status'];
-    const rows = employeeHistory.map(h => [
-      h.period,
-      h.base.replace(/,/g, ''), // Remove commas for CSV
-      h.bonus.replace(/,/g, ''),
-      h.deductions.replace(/,/g, ''),
-      h.net.replace(/,/g, ''),
-      h.status
+    if (!selectedEmployee || payrollHistory.length === 0) return;
+    const rows = payrollHistory.map(h => [
+      `${MONTHS[(h.periodMonth ?? 1) - 1]} ${h.periodYear}`,
+      h.baseSalary, h.otherAllowances, h.otherDeductions, h.netPay, h.status
     ]);
-
-    const csvContent = [
-      headers.join(','),
-      ...rows.map(r => r.join(','))
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const csv = [['Period','Base','Allowances','Deductions','Net Pay','Status'], ...rows].map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Payroll_History_${selectedEmployee.name.replace(/\s+/g, '_')}.csv`;
+    link.download = `Payroll_${selectedEmployee.firstName}_${selectedEmployee.lastName}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
-  const handleDownloadSlip = (historyItem: typeof payrollHistory[0]) => {
-    if (!selectedEmployee) return;
-    setSelectedSlip(historyItem);
-    setSlipDialogOpen(true);
-  };
-
   return (
-    <Box sx={{ p: 4 }} dir={isRTL ? 'rtl' : 'ltr'}>
-      {/* Header & Employee Selector */}
+    <Box sx={{ p: { xs: 2, md: 4 } }} dir={isRTL ? 'rtl' : 'ltr'}>
+      {/* Header & Selectors */}
       <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: { xs: 'column', md: 'row' }, gap: 2 }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>{t('employeePayrollProfile')}</Typography>
-          <Typography variant="body1" color="text.secondary">{t('manageIndividualAdjustments')}</Typography>
+          <Typography variant="body1" color="text.secondary">{t('manageIndividualAdjustments')} · Live database</Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
           <FormControl sx={{ minWidth: 200 }}>
             <InputLabel>{t('department')}</InputLabel>
-            <Select
-              value={selectedDepartment}
-              label={t('department')}
-              onChange={handleDepartmentChange}
-            >
-              {departments.map((dept) => (
-                <MenuItem key={dept} value={dept}>{dept}</MenuItem>
-              ))}
+            <Select value={selectedDepartment} label={t('department')} onChange={handleDepartmentChange}>
+              {departments.map(d => <MenuItem key={d} value={d}>{d}</MenuItem>)}
             </Select>
           </FormControl>
-
           <FormControl sx={{ minWidth: 250 }}>
             <InputLabel>{t('selectEmployee')}</InputLabel>
             <Select
-              value={selectedEmployeeId || ''}
+              value={selectedEmployeeId}
               label={t('selectEmployee')}
-              onChange={handleEmployeeChange}
-              startAdornment={<User size={18} style={{ marginRight: isRTL ? 0 : 8, marginLeft: isRTL ? 8 : 0, color: '#64748b' }} />}
+              onChange={e => setSelectedEmployeeId(e.target.value as string)}
+              startAdornment={<User size={18} style={{ marginRight: 8, color: '#64748b' }} />}
+              disabled={empLoading}
             >
-              {filteredEmployees.map((emp) => (
-                <MenuItem key={emp.id} value={emp.id}>{emp.name}</MenuItem>
+              {filteredEmployees.map(emp => (
+                <MenuItem key={emp.id} value={emp.id}>
+                  {emp.firstName} {emp.lastName}
+                </MenuItem>
               ))}
             </Select>
           </FormControl>
@@ -356,52 +292,74 @@ export default function PayrollAdjustments() {
       </Box>
 
       {/* Employee Summary Card */}
-      {selectedEmployee && (
-        <Card sx={{ mb: 4, bgcolor: 'primary.main', color: 'white' }}>
-          <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 3, p: 3, flexDirection: { xs: 'column', sm: 'row' }, textAlign: { xs: 'center', sm: isRTL ? 'right' : 'left' } }}>
-            <Avatar src={selectedEmployee.avatar} sx={{ width: 80, height: 80, border: '3px solid white' }} />
+      {empLoading ? (
+        <Skeleton variant="rectangular" height={120} sx={{ borderRadius: 3, mb: 4 }} />
+      ) : selectedEmployee ? (
+        <Card sx={{ mb: 4, bgcolor: 'primary.main', color: 'white', borderRadius: 3 }}>
+          <CardContent sx={{ display: 'flex', alignItems: 'center', gap: 3, p: 3, flexDirection: { xs: 'column', sm: 'row' }, textAlign: { xs: 'center', sm: 'left' } }}>
+            <Avatar
+              src={selectedEmployee.avatar || undefined}
+              sx={{ width: 80, height: 80, border: '3px solid white', bgcolor: 'primary.light', fontSize: 28, fontWeight: 700 }}
+            >
+              {selectedEmployee.firstName[0]}{selectedEmployee.lastName[0]}
+            </Avatar>
             <Box sx={{ flexGrow: 1 }}>
-              <Typography variant="h5" sx={{ fontWeight: 700 }}>{selectedEmployee.name}</Typography>
-              <Typography variant="body1" sx={{ opacity: 0.9 }}>{selectedEmployee.role}</Typography>
+              <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                {selectedEmployee.firstName} {selectedEmployee.lastName}
+              </Typography>
+              <Typography variant="body1" sx={{ opacity: 0.9 }}>{selectedEmployee.jobTitle}</Typography>
+              <Typography variant="caption" sx={{ opacity: 0.75 }}>
+                {selectedEmployee.department?.name} · #{selectedEmployee.employeeId}
+              </Typography>
             </Box>
-            <Box sx={{ textAlign: { xs: 'center', sm: isRTL ? 'left' : 'right' } }}>
-              <Typography variant="caption" sx={{ textTransform: 'uppercase', opacity: 0.8, fontWeight: 600 }}>{t('currentBaseSalary')}</Typography>
-              <Typography variant="h4" sx={{ fontWeight: 700 }}>{selectedEmployee.baseSalary}</Typography>
+            <Box sx={{ textAlign: 'right' }}>
+              <Typography variant="caption" sx={{ textTransform: 'uppercase', opacity: 0.8, fontWeight: 600 }}>
+                {t('currentBaseSalary')}
+              </Typography>
+              <Typography variant="h4" sx={{ fontWeight: 700 }}>
+                {fmt(parseFloat(selectedEmployee.baseSalary?.toString() ?? '0'))}
+              </Typography>
             </Box>
           </CardContent>
         </Card>
-      )}
+      ) : null}
 
-      {/* 3 Adjustments Sections */}
+      {/* 3 Adjustment Panels */}
       <Grid container spacing={3} sx={{ mb: 4 }}>
         {/* Bonuses */}
         <Grid size={{ xs: 12, lg: 4 }}>
-          <Card sx={{ height: '100%' }}>
+          <Card sx={{ height: '100%', borderRadius: 3 }}>
             <Box sx={{ p: 2, borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: 'grey.50' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <DollarSign size={18} className="text-blue-600" />
+                <DollarSign size={18} color="#2563eb" />
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('bonuses')}</Typography>
               </Box>
-              <Button size="small" startIcon={<Plus size={14} />} onClick={() => handleOpenDialog('bonus')}>{t('add')}</Button>
+              <Button size="small" startIcon={<Plus size={14} />} onClick={() => handleOpenDialog('bonus')} disabled={!selectedEmployee}>{t('add')}</Button>
             </Box>
             <CardContent sx={{ p: 0 }}>
-              {employeeBonuses.length > 0 ? (
+              {dataLoading ? (
+                <Box sx={{ p: 2 }}><Skeleton height={48} /><Skeleton height={48} /></Box>
+              ) : bonuses.length > 0 ? (
                 <TableContainer>
                   <Table size="small">
                     <TableBody>
-                      {employeeBonuses.map((bonus) => (
-                        <TableRow key={bonus.id} hover>
+                      {bonuses.map(b => (
+                        <TableRow key={b.id} hover>
                           <TableCell>
-                            <Typography variant="body2" fontWeight={600}>{bonus.type}</Typography>
-                            <Typography variant="caption" color="text.secondary">{bonus.date}</Typography>
+                            <Typography variant="body2" fontWeight={600}>{b.reason}</Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {typeof b.date === 'string' ? b.date.slice(0, 10) : new Date(b.date).toISOString().slice(0, 10)}
+                            </Typography>
                           </TableCell>
-                          <TableCell align={isRTL ? 'left' : 'right'}>
-                            <Typography variant="body2" color="success.main" fontWeight={600}>{bonus.amount}</Typography>
-                            <Chip label={bonus.status} size="small" sx={{ height: 20, fontSize: 10, mt: 0.5 }} color={bonus.status === 'Approved' || bonus.status === 'Paid' ? 'success' : 'warning'} variant="outlined" />
+                          <TableCell align="right">
+                            <Typography variant="body2" color="success.main" fontWeight={600}>
+                              {fmt(parseFloat(b.amount.toString()))}
+                            </Typography>
                           </TableCell>
-                          <TableCell align={isRTL ? 'left' : 'right'} width={80}>
-                            <IconButton size="small" onClick={() => handleOpenDialog('bonus', bonus.id)}><Edit size={14} /></IconButton>
-                            <IconButton size="small" onClick={() => handleDelete(bonus.id, 'bonus')} color="error"><Trash2 size={14} /></IconButton>
+                          <TableCell align="right" width={60}>
+                            <IconButton size="small" color="error" onClick={() => handleDeleteBonus(b.id)}>
+                              <Trash2 size={14} />
+                            </IconButton>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -417,40 +375,50 @@ export default function PayrollAdjustments() {
           </Card>
         </Grid>
 
-        {/* Increases */}
+        {/* Salary Increases */}
         <Grid size={{ xs: 12, lg: 4 }}>
-          <Card sx={{ height: '100%' }}>
+          <Card sx={{ height: '100%', borderRadius: 3 }}>
             <Box sx={{ p: 2, borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: 'grey.50' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <TrendingUp size={18} className="text-green-600" />
+                <TrendingUp size={18} color="#16a34a" />
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('annualIncreases')}</Typography>
               </Box>
-              <Button size="small" startIcon={<Plus size={14} />} onClick={() => handleOpenDialog('increase')}>{t('add')}</Button>
+              <Button size="small" startIcon={<Plus size={14} />} onClick={() => handleOpenDialog('increase')} disabled={!selectedEmployee}>{t('add')}</Button>
             </Box>
             <CardContent sx={{ p: 0 }}>
-              {employeeIncreases.length > 0 ? (
+              {dataLoading ? (
+                <Box sx={{ p: 2 }}><Skeleton height={48} /><Skeleton height={48} /></Box>
+              ) : increases.length > 0 ? (
                 <TableContainer>
                   <Table size="small">
                     <TableBody>
-                      {employeeIncreases.map((inc) => (
-                        <TableRow key={inc.id} hover>
-                          <TableCell>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <Typography variant="body2" fontWeight={600}>{inc.currentSalary}</Typography>
-                              <ArrowRight size={12} style={{ transform: isRTL ? 'rotate(180deg)' : 'none' }} />
-                              <Typography variant="body2" fontWeight={700}>{inc.newSalary}</Typography>
-                            </Box>
-                            <Typography variant="caption" color="text.secondary">{t('effective')}: {inc.effectiveDate}</Typography>
-                          </TableCell>
-                          <TableCell align={isRTL ? 'left' : 'right'}>
-                            <Chip label={`+${inc.increase}`} size="small" color="success" sx={{ height: 20, fontSize: 10, fontWeight: 700 }} />
-                          </TableCell>
-                          <TableCell align={isRTL ? 'left' : 'right'} width={80}>
-                            <IconButton size="small" onClick={() => handleOpenDialog('increase', inc.id)}><Edit size={14} /></IconButton>
-                            <IconButton size="small" onClick={() => handleDelete(inc.id, 'increase')} color="error"><Trash2 size={14} /></IconButton>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {increases.map(inc => {
+                        const oldS = parseFloat(inc.oldSalary.toString());
+                        const newS = parseFloat(inc.newSalary.toString());
+                        const pct = oldS > 0 ? (((newS - oldS) / oldS) * 100).toFixed(1) : '—';
+                        return (
+                          <TableRow key={inc.id} hover>
+                            <TableCell>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                <Typography variant="body2" fontWeight={600}>{fmt(oldS)}</Typography>
+                                <ArrowRight size={12} />
+                                <Typography variant="body2" fontWeight={700} color="success.main">{fmt(newS)}</Typography>
+                              </Box>
+                              <Typography variant="caption" color="text.secondary">
+                                {t('effective')}: {typeof inc.effectiveDate === 'string' ? inc.effectiveDate.slice(0, 10) : new Date(inc.effectiveDate).toISOString().slice(0, 10)}
+                              </Typography>
+                            </TableCell>
+                            <TableCell align="right">
+                              <Chip label={`+${pct}%`} size="small" color="success" sx={{ height: 20, fontSize: 10, fontWeight: 700 }} />
+                            </TableCell>
+                            <TableCell align="right" width={60}>
+                              <IconButton size="small" color="error" onClick={() => handleDeleteIncrease(inc.id)}>
+                                <Trash2 size={14} />
+                              </IconButton>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 </TableContainer>
@@ -463,40 +431,52 @@ export default function PayrollAdjustments() {
           </Card>
         </Grid>
 
-        {/* Deductions */}
+        {/* Recurring Deductions */}
         <Grid size={{ xs: 12, lg: 4 }}>
-          <Card sx={{ height: '100%' }}>
+          <Card sx={{ height: '100%', borderRadius: 3 }}>
             <Box sx={{ p: 2, borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', bgcolor: 'grey.50' }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <TrendingDown size={18} className="text-red-600" />
+                <TrendingDown size={18} color="#dc2626" />
                 <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('monthlyDeductions')}</Typography>
               </Box>
-              <Button size="small" startIcon={<Plus size={14} />} onClick={() => handleOpenDialog('deduction')}>{t('add')}</Button>
+              <Button size="small" startIcon={<Plus size={14} />} onClick={() => handleOpenDialog('deduction')} disabled={!selectedEmployee}>{t('add')}</Button>
             </Box>
             <CardContent sx={{ p: 0 }}>
-              {employeeDeductions.length > 0 ? (
+              {dataLoading ? (
+                <Box sx={{ p: 2 }}><Skeleton height={48} /><Skeleton height={48} /></Box>
+              ) : deductions.length > 0 ? (
                 <TableContainer>
                   <Table size="small">
                     <TableBody>
-                      {employeeDeductions.map((ded) => (
-                        <TableRow key={ded.id} hover>
+                      {deductions.map(d => (
+                        <TableRow key={d.id} hover>
                           <TableCell>
-                            <Typography variant="body2" fontWeight={600}>{ded.type}</Typography>
-                            <Typography variant="caption" color="text.secondary">{ded.frequency}</Typography>
-                          </TableCell>
-                          <TableCell align={isRTL ? 'left' : 'right'}>
-                            <Typography variant="body2" color="error.main" fontWeight={600}>{ded.amount}</Typography>
-                            <Chip 
-                              label={ded.status} 
-                              size="small" 
-                              sx={{ height: 20, fontSize: 10, mt: 0.5 }} 
-                              color={ded.status === 'Active' ? 'default' : 'default'} 
-                              variant={ded.status === 'Completed' ? 'outlined' : 'filled'}
+                            <Typography variant="body2" fontWeight={600}>{d.name}</Typography>
+                            <Chip
+                              label={d.active ? 'Active' : 'Paused'}
+                              size="small"
+                              color={d.active ? 'success' : 'default'}
+                              variant="outlined"
+                              sx={{ height: 18, fontSize: 10, mt: 0.5 }}
                             />
                           </TableCell>
-                          <TableCell align={isRTL ? 'left' : 'right'} width={80}>
-                            <IconButton size="small" onClick={() => handleOpenDialog('deduction', ded.id)}><Edit size={14} /></IconButton>
-                            <IconButton size="small" onClick={() => handleDelete(ded.id, 'deduction')} color="error"><Trash2 size={14} /></IconButton>
+                          <TableCell align="right">
+                            <Typography variant="body2" color="error.main" fontWeight={600}>
+                              {fmt(parseFloat(d.amount.toString()))}
+                            </Typography>
+                          </TableCell>
+                          <TableCell align="right" width={80}>
+                            <Tooltip title={d.active ? 'Pause' : 'Activate'}>
+                              <Switch
+                                size="small"
+                                checked={d.active}
+                                onChange={() => handleToggleDeduction(d.id)}
+                                color="success"
+                              />
+                            </Tooltip>
+                            <IconButton size="small" color="error" onClick={() => handleDeleteDeduction(d.id)}>
+                              <Trash2 size={14} />
+                            </IconButton>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -513,30 +493,30 @@ export default function PayrollAdjustments() {
         </Grid>
       </Grid>
 
-      {/* History Section */}
-      <Card>
+      {/* Payroll History */}
+      <Card sx={{ borderRadius: 3 }}>
         <Box sx={{ p: 3, borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: { xs: 'column', sm: 'row' }, gap: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <History size={20} />
             <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('payrollHistory')}</Typography>
           </Box>
           <Box sx={{ display: 'flex', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
-            <Button 
-              variant="outlined" 
+            <Button
+              variant="outlined"
               startIcon={<Save size={16} />}
               onClick={handleDownloadHistory}
-              disabled={!selectedEmployee || employeeHistory.length === 0}
+              disabled={!selectedEmployee || payrollHistory.length === 0}
             >
               {t('downloadHistory')}
             </Button>
-            <Button 
-              variant="contained" 
-              color="primary" 
-              startIcon={<Save size={16} />}
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={processingPayroll ? <CircularProgress size={16} color="inherit" /> : <Save size={16} />}
               onClick={handleProcessPayroll}
-              disabled={!selectedEmployee}
+              disabled={!selectedEmployee || processingPayroll}
             >
-              {t('processCurrentMonth')}
+              {processingPayroll ? 'Processing…' : t('processCurrentMonth')}
             </Button>
           </Box>
         </Box>
@@ -547,32 +527,46 @@ export default function PayrollAdjustments() {
                 <TableCell sx={{ fontWeight: 600 }}>{t('period')}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('baseSalary')}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('bonuses')}</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>Tax + Insurance</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('deductions')}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('netPay')}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('status')}</TableCell>
-                <TableCell align={isRTL ? 'left' : 'right'}>{t('actions')}</TableCell>
+                <TableCell align="right">{t('actions')}</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {employeeHistory.length > 0 ? (
-                employeeHistory.map((row) => (
-                  <TableRow key={row.id} hover>
-                    <TableCell sx={{ fontWeight: 500 }}>{row.period}</TableCell>
-                    <TableCell>{row.base}</TableCell>
-                    <TableCell sx={{ color: 'success.main' }}>{row.bonus}</TableCell>
-                    <TableCell sx={{ color: 'error.main' }}>{row.deductions}</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>{row.net}</TableCell>
-                    <TableCell>
-                      <Chip label={row.status} size="small" color="success" variant="outlined" />
-                    </TableCell>
-                    <TableCell align={isRTL ? 'left' : 'right'}>
-                      <Button size="small" variant="text" onClick={() => handleDownloadSlip(row)}>{t('viewSlip')}</Button>
-                    </TableCell>
+              {dataLoading ? (
+                [1,2,3].map(i => (
+                  <TableRow key={i}>
+                    {[1,2,3,4,5,6,7,8].map(j => <TableCell key={j}><Skeleton /></TableCell>)}
                   </TableRow>
                 ))
+              ) : payrollHistory.length > 0 ? (
+                payrollHistory.map(row => {
+                  const month = MONTHS[(row.periodMonth ?? 1) - 1];
+                  const totalDeductions = parseFloat(row.taxDeduction?.toString() ?? '0') + parseFloat(row.insuranceDeduction?.toString() ?? '0');
+                  return (
+                    <TableRow key={row.id} hover>
+                      <TableCell sx={{ fontWeight: 500 }}>{month} {row.periodYear}</TableCell>
+                      <TableCell>{fmt(parseFloat(row.baseSalary?.toString() ?? '0'))}</TableCell>
+                      <TableCell sx={{ color: 'success.main' }}>{fmt(parseFloat(row.otherAllowances?.toString() ?? '0'))}</TableCell>
+                      <TableCell sx={{ color: 'warning.main' }}>{fmt(totalDeductions)}</TableCell>
+                      <TableCell sx={{ color: 'error.main' }}>{fmt(parseFloat(row.otherDeductions?.toString() ?? '0'))}</TableCell>
+                      <TableCell sx={{ fontWeight: 700 }}>{fmt(parseFloat(row.netPay?.toString() ?? '0'))}</TableCell>
+                      <TableCell>
+                        <Chip label={row.status} size="small" color={row.status === 'PROCESSED' ? 'success' : 'default'} variant="outlined" sx={{ fontSize: 10 }} />
+                      </TableCell>
+                      <TableCell align="right">
+                        <Button size="small" variant="text" onClick={() => { setSelectedSlip(row); setSlipDialogOpen(true); }}>
+                          {t('viewSlip')}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                  <TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary' }}>
                     {t('noPayrollHistory')}
                   </TableCell>
                 </TableRow>
@@ -585,180 +579,170 @@ export default function PayrollAdjustments() {
       {/* Add/Edit Dialog */}
       <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth dir={isRTL ? 'rtl' : 'ltr'}>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          {editingId ? t('edit') : t('add')} {dialogType === 'bonus' && t('bonuses')}
+          {t('add')} {dialogType === 'bonus' && t('bonuses')}
           {dialogType === 'increase' && t('annualIncreases')}
           {dialogType === 'deduction' && t('monthlyDeductions')}
           <IconButton onClick={handleCloseDialog} size="small"><X size={20} /></IconButton>
         </DialogTitle>
         <DialogContent dividers>
-          <Box component="form" sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-            
-            {/* Read-only Employee Field */}
-            <TextField label={t('selectEmployee')} value={selectedEmployee?.name} disabled fullWidth />
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
+            <TextField
+              label={t('selectEmployee')}
+              value={selectedEmployee ? `${selectedEmployee.firstName} ${selectedEmployee.lastName}` : ''}
+              disabled fullWidth
+            />
 
             {dialogType === 'bonus' && (
               <>
-                <TextField 
-                  label={t('bonusType')} 
-                  placeholder="e.g. Performance, Overtime" 
-                  fullWidth 
-                  value={formData.type}
-                  onChange={(e) => setFormData({...formData, type: e.target.value})}
+                <TextField
+                  label="Reason / Bonus Type"
+                  placeholder="e.g. Performance, Overtime"
+                  fullWidth required
+                  value={formData.reason}
+                  onChange={e => setFormData(f => ({ ...f, reason: e.target.value }))}
                 />
-                <TextField 
-                  label={t('amount')} 
-                  placeholder="0.00" 
-                  fullWidth 
-                  InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }} 
+                <TextField
+                  label={t('amount')} placeholder="0.00" fullWidth required
+                  InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }}
+                  type="number"
                   value={formData.amount}
-                  onChange={(e) => setFormData({...formData, amount: e.target.value})}
+                  onChange={e => setFormData(f => ({ ...f, amount: e.target.value }))}
                 />
-                <TextField 
-                  label={t('date')} 
-                  type="date" 
-                  fullWidth 
-                  InputLabelProps={{ shrink: true }} 
+                <TextField
+                  label={t('date')} type="date" fullWidth required
+                  InputLabelProps={{ shrink: true }}
                   value={formData.date}
-                  onChange={(e) => setFormData({...formData, date: e.target.value})}
+                  onChange={e => setFormData(f => ({ ...f, date: e.target.value }))}
                 />
               </>
             )}
 
             {dialogType === 'increase' && (
               <>
-                <TextField label={t('currentBaseSalary')} disabled value={selectedEmployee?.baseSalary} fullWidth />
-                <Grid container spacing={2}>
-                  <Grid size={{ xs: 6 }}>
-                    <TextField 
-                      label={t('increaseAmount')} 
-                      placeholder="0.00" 
-                      fullWidth 
-                      InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }} 
-                      value={formData.increaseAmount}
-                      onChange={(e) => setFormData({...formData, increaseAmount: e.target.value})}
-                    />
-                  </Grid>
-                  <Grid size={{ xs: 6 }}>
-                    <TextField 
-                      label={t('increasePercent')} 
-                      placeholder="0" 
-                      fullWidth 
-                      InputProps={{ endAdornment: <InputAdornment position="end">%</InputAdornment> }} 
-                      value={formData.increasePercent}
-                      onChange={(e) => setFormData({...formData, increasePercent: e.target.value})}
-                    />
-                  </Grid>
-                </Grid>
-                <TextField 
-                  label={t('newSalary')} 
-                  placeholder="0.00" 
-                  fullWidth 
-                  InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }} 
-                  value={formData.newSalary}
-                  onChange={(e) => setFormData({...formData, newSalary: e.target.value})}
+                <TextField
+                  label={t('currentBaseSalary')} disabled fullWidth
+                  value={selectedEmployee ? fmt(parseFloat(selectedEmployee.baseSalary?.toString() ?? '0')) : ''}
                 />
-                <TextField 
-                  label={t('effectiveDate')} 
-                  type="date" 
-                  fullWidth 
-                  InputLabelProps={{ shrink: true }} 
+                <TextField
+                  label={t('newSalary')} placeholder="0.00" fullWidth required
+                  InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }}
+                  type="number"
+                  value={formData.newSalary}
+                  onChange={e => setFormData(f => ({ ...f, newSalary: e.target.value }))}
+                  helperText={
+                    formData.newSalary && selectedEmployee
+                      ? (() => {
+                          const curr = parseFloat(selectedEmployee.baseSalary?.toString() ?? '0');
+                          const next = parseFloat(formData.newSalary);
+                          const pct = curr > 0 ? (((next - curr) / curr) * 100).toFixed(1) : '0';
+                          return `${next > curr ? '+' : ''}${pct}% change`;
+                        })()
+                      : undefined
+                  }
+                />
+                <TextField
+                  label={t('effectiveDate')} type="date" fullWidth required
+                  InputLabelProps={{ shrink: true }}
                   value={formData.effectiveDate}
-                  onChange={(e) => setFormData({...formData, effectiveDate: e.target.value})}
+                  onChange={e => setFormData(f => ({ ...f, effectiveDate: e.target.value }))}
+                />
+                <TextField
+                  label="Reason for Increase" fullWidth required
+                  value={formData.increaseReason}
+                  onChange={e => setFormData(f => ({ ...f, increaseReason: e.target.value }))}
                 />
               </>
             )}
 
             {dialogType === 'deduction' && (
               <>
-                <TextField 
-                  label={t('deductionType')} 
-                  placeholder="e.g. Health Insurance" 
-                  fullWidth 
-                  value={formData.type}
-                  onChange={(e) => setFormData({...formData, type: e.target.value})}
+                <TextField
+                  label="Deduction Name"
+                  placeholder="e.g. Loan Repayment, Health Insurance"
+                  fullWidth required
+                  value={formData.name}
+                  onChange={e => setFormData(f => ({ ...f, name: e.target.value }))}
                 />
-                <TextField 
-                  label={t('amount')} 
-                  placeholder="0.00" 
-                  fullWidth 
-                  InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }} 
+                <TextField
+                  label={t('amount')} placeholder="0.00" fullWidth required
+                  InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }}
+                  type="number"
                   value={formData.amount}
-                  onChange={(e) => setFormData({...formData, amount: e.target.value})}
+                  onChange={e => setFormData(f => ({ ...f, amount: e.target.value }))}
                 />
-                <FormControl fullWidth>
-                  <InputLabel>{t('frequency')}</InputLabel>
-                  <Select 
-                    label={t('frequency')} 
-                    value={formData.frequency}
-                    onChange={(e) => setFormData({...formData, frequency: e.target.value})}
-                  >
-                    <MenuItem value="One-time">{t('oneTime')}</MenuItem>
-                    <MenuItem value="Monthly">{t('monthly')}</MenuItem>
-                    <MenuItem value="Quarterly">{t('quarterly')}</MenuItem>
-                    <MenuItem value="Annually">{t('annually')}</MenuItem>
-                  </Select>
-                </FormControl>
               </>
             )}
           </Box>
         </DialogContent>
         <DialogActions>
           <Button onClick={handleCloseDialog}>{t('cancel')}</Button>
-          <Button variant="contained" startIcon={<Save size={16} />} onClick={handleSave}>{t('save')}</Button>
+          <Button variant="contained" startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <Save size={16} />} onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving…' : t('save')}
+          </Button>
         </DialogActions>
       </Dialog>
-
-      <Snackbar
-        open={snackbarOpen}
-        autoHideDuration={4000}
-        onClose={() => setSnackbarOpen(false)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: isRTL ? 'left' : 'right' }}
-      >
-        <Alert onClose={() => setSnackbarOpen(false)} severity={snackbarMessage.includes('Error') || snackbarMessage.includes('هەڵە') ? 'error' : 'success'} sx={{ width: '100%' }}>
-          {snackbarMessage}
-        </Alert>
-      </Snackbar>
 
       {/* Payslip Dialog */}
       <Dialog open={slipDialogOpen} onClose={() => setSlipDialogOpen(false)} maxWidth="sm" fullWidth dir={isRTL ? 'rtl' : 'ltr'}>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          {t('payslip')} - {selectedSlip?.period}
+          {t('payslip')} — {selectedSlip ? `${MONTHS[(selectedSlip.periodMonth ?? 1) - 1]} ${selectedSlip.periodYear}` : ''}
           <IconButton onClick={() => setSlipDialogOpen(false)} size="small"><X size={20} /></IconButton>
         </DialogTitle>
         <DialogContent dividers>
           {selectedSlip && selectedEmployee && (
-            <Box sx={{ p: 2, bgcolor: 'grey.50', borderRadius: 2, fontFamily: 'monospace' }}>
+            <Box sx={{ p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
               <Typography variant="h6" sx={{ textAlign: 'center', mb: 2, fontWeight: 'bold' }}>PAYROLL SLIP</Typography>
               <Divider sx={{ mb: 2 }} />
               <Grid container spacing={1} sx={{ mb: 2 }}>
-                <Grid size={{ xs: 4 }}><Typography variant="body2" fontWeight="bold">Employee:</Typography></Grid>
-                <Grid size={{ xs: 8 }}><Typography variant="body2">{selectedEmployee.name}</Typography></Grid>
-                <Grid size={{ xs: 4 }}><Typography variant="body2" fontWeight="bold">ID:</Typography></Grid>
-                <Grid size={{ xs: 8 }}><Typography variant="body2">{selectedEmployee.id}</Typography></Grid>
-                <Grid size={{ xs: 4 }}><Typography variant="body2" fontWeight="bold">Role:</Typography></Grid>
-                <Grid size={{ xs: 8 }}><Typography variant="body2">{selectedEmployee.role}</Typography></Grid>
-                <Grid size={{ xs: 4 }}><Typography variant="body2" fontWeight="bold">Department:</Typography></Grid>
-                <Grid size={{ xs: 8 }}><Typography variant="body2">{selectedEmployee.department}</Typography></Grid>
-                <Grid size={{ xs: 4 }}><Typography variant="body2" fontWeight="bold">Period:</Typography></Grid>
-                <Grid size={{ xs: 8 }}><Typography variant="body2">{selectedSlip.period}</Typography></Grid>
+                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">Employee:</Typography></Grid>
+                <Grid size={{ xs: 7 }}><Typography variant="body2">{selectedEmployee.firstName} {selectedEmployee.lastName}</Typography></Grid>
+                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">ID:</Typography></Grid>
+                <Grid size={{ xs: 7 }}><Typography variant="body2">{selectedEmployee.employeeId}</Typography></Grid>
+                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">Job Title:</Typography></Grid>
+                <Grid size={{ xs: 7 }}><Typography variant="body2">{selectedEmployee.jobTitle}</Typography></Grid>
+                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">Department:</Typography></Grid>
+                <Grid size={{ xs: 7 }}><Typography variant="body2">{selectedEmployee.department?.name}</Typography></Grid>
+                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">Period:</Typography></Grid>
+                <Grid size={{ xs: 7 }}><Typography variant="body2">{MONTHS[(selectedSlip.periodMonth ?? 1) - 1]} {selectedSlip.periodYear}</Typography></Grid>
               </Grid>
               <Divider sx={{ mb: 2 }} />
-              <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 1 }}>EARNINGS</Typography>
+              <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>EARNINGS</Typography>
               <Grid container spacing={1} sx={{ mb: 2 }}>
-                <Grid size={{ xs: 6 }}><Typography variant="body2">Base Salary:</Typography></Grid>
-                <Grid size={{ xs: 6 }} sx={{ textAlign: 'right' }}><Typography variant="body2">{selectedSlip.base}</Typography></Grid>
-                <Grid size={{ xs: 6 }}><Typography variant="body2">Bonuses:</Typography></Grid>
-                <Grid size={{ xs: 6 }} sx={{ textAlign: 'right' }}><Typography variant="body2">{selectedSlip.bonus}</Typography></Grid>
+                {[
+                  ['Base Salary', parseFloat(selectedSlip.baseSalary?.toString() ?? '0')],
+                  ['Overtime Pay', parseFloat(selectedSlip.overtimePay?.toString() ?? '0')],
+                  ['Night Allowance', parseFloat(selectedSlip.nightShiftAllowance?.toString() ?? '0')],
+                  ['Hazard Allowance', parseFloat(selectedSlip.hazardAllowance?.toString() ?? '0')],
+                  ['Other Allowances / Bonuses', parseFloat(selectedSlip.otherAllowances?.toString() ?? '0')],
+                ].map(([label, val]) => (
+                  <React.Fragment key={label as string}>
+                    <Grid size={{ xs: 7 }}><Typography variant="body2">{label as string}:</Typography></Grid>
+                    <Grid size={{ xs: 5 }} sx={{ textAlign: 'right' }}><Typography variant="body2">{fmt(val as number)}</Typography></Grid>
+                  </React.Fragment>
+                ))}
               </Grid>
-              <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 1 }}>DEDUCTIONS</Typography>
+              <Divider sx={{ mb: 2 }} />
+              <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>DEDUCTIONS</Typography>
               <Grid container spacing={1} sx={{ mb: 2 }}>
-                <Grid size={{ xs: 6 }}><Typography variant="body2">Total Deductions:</Typography></Grid>
-                <Grid size={{ xs: 6 }} sx={{ textAlign: 'right' }}><Typography variant="body2" color="error.main">-{selectedSlip.deductions}</Typography></Grid>
+                {[
+                  ['Income Tax (7%)', parseFloat(selectedSlip.taxDeduction?.toString() ?? '0')],
+                  ['Insurance (5%)', parseFloat(selectedSlip.insuranceDeduction?.toString() ?? '0')],
+                  ['Other Deductions', parseFloat(selectedSlip.otherDeductions?.toString() ?? '0')],
+                ].map(([label, val]) => (
+                  <React.Fragment key={label as string}>
+                    <Grid size={{ xs: 7 }}><Typography variant="body2">{label as string}:</Typography></Grid>
+                    <Grid size={{ xs: 5 }} sx={{ textAlign: 'right' }}><Typography variant="body2" color="error.main">-{fmt(val as number)}</Typography></Grid>
+                  </React.Fragment>
+                ))}
               </Grid>
               <Divider sx={{ mb: 2 }} />
               <Grid container spacing={1} sx={{ mb: 2 }}>
-                <Grid size={{ xs: 6 }}><Typography variant="subtitle1" fontWeight="bold">NET PAY:</Typography></Grid>
-                <Grid size={{ xs: 6 }} sx={{ textAlign: 'right' }}><Typography variant="subtitle1" fontWeight="bold" color="success.main">{selectedSlip.net}</Typography></Grid>
+                <Grid size={{ xs: 7 }}><Typography variant="subtitle1" fontWeight="bold">NET PAY:</Typography></Grid>
+                <Grid size={{ xs: 5 }} sx={{ textAlign: 'right' }}>
+                  <Typography variant="subtitle1" fontWeight="bold" color="success.main">
+                    {fmt(parseFloat(selectedSlip.netPay?.toString() ?? '0'))}
+                  </Typography>
+                </Grid>
               </Grid>
               <Divider sx={{ mb: 2 }} />
               <Grid container spacing={1}>
@@ -774,6 +758,17 @@ export default function PayrollAdjustments() {
           <Button onClick={() => setSlipDialogOpen(false)}>{t('close')}</Button>
         </DialogActions>
       </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: isRTL ? 'left' : 'right' }}
+      >
+        <Alert onClose={() => setSnackbar(s => ({ ...s, open: false }))} severity={snackbar.severity} sx={{ width: '100%' }}>
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

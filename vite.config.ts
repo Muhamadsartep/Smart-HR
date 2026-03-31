@@ -23,6 +23,12 @@ export default defineConfig(({mode}) => {
         port: 24678,
         strictPort: false,
       } : false,
+      proxy: {
+        '/api': {
+          target: 'http://localhost:3001',
+          changeOrigin: true,
+        },
+      },
     },
   };
 });

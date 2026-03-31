@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  HR_MANAGER
+  DEPT_HEAD
+  STAFF
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  PART_TIME
+}
+
+enum AttendanceStatus {
+  ON_TIME
+  LATE
+  ABSENT
+  EARLY_LEAVE
+  DAY_OFF
+}
+
+enum ShiftType {
+  DAY
+  NIGHT
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  MATERNITY
+  EMERGENCY
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING_HEAD
+  PENDING_HR
+  APPROVED
+  REJECTED
+}
+
+enum PayrollStatus {
+  DRAFT
+  READY
+  REVIEW_NEEDED
+  PROCESSED
+}
+
+model Department {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  code        String       @unique
+  headId      String?
+  employees   Employee[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Employee {
+  id             String         @id @default(cuid())
+  employeeId     String         @unique
+  firstName      String
+  lastName       String
+  email          String         @unique
+  phone          String?
+  gender         String?
+  address        String?
+  avatar         String?
+  role           UserRole       @default(STAFF)
+  jobTitle       String
+  employmentType EmploymentType @default(FULL_TIME)
+  status         EmployeeStatus @default(ACTIVE)
+  departmentId   String
+  department     Department     @relation(fields: [departmentId], references: [id])
+  joiningDate    DateTime
+  baseSalary     Decimal        @db.Decimal(12, 2)
+  licenseNumber  String?
+  issuingAuthority String?
+  licenseExpiryDate DateTime?
+  experience     Int            @default(0)
+  passwordHash   String?
+  attendances    Attendance[]
+  payrolls       Payroll[]
+  leaveRequests  Leave[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model Attendance {
+  id          String           @id @default(cuid())
+  employeeId  String
+  employee    Employee         @relation(fields: [employeeId], references: [id])
+  date        DateTime         @db.Date
+  checkIn     DateTime?
+  checkOut    DateTime?
+  shiftType   ShiftType        @default(DAY)
+  status      AttendanceStatus @default(ABSENT)
+  hoursWorked Decimal?         @db.Decimal(5, 2)
+  breakMinutes Int             @default(0)
+  lateMinutes  Int             @default(0)
+  notes       String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([employeeId, date])
+}
+
+model Leave {
+  id           String      @id @default(cuid())
+  employeeId   String
+  employee     Employee    @relation(fields: [employeeId], references: [id])
+  type         LeaveType
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  reason       String
+  status       LeaveStatus @default(PENDING_HEAD)
+  approvedById String?
+  comments     String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Payroll {
+  id                String        @id @default(cuid())
+  employeeId        String
+  employee          Employee      @relation(fields: [employeeId], references: [id])
+  periodMonth       Int
+  periodYear        Int
+  baseSalary        Decimal       @db.Decimal(12, 2)
+  overtimeHours     Decimal       @db.Decimal(6, 2)  @default(0)
+  overtimePay       Decimal       @db.Decimal(12, 2) @default(0)
+  nightShiftAllowance Decimal     @db.Decimal(12, 2) @default(0)
+  hazardAllowance   Decimal       @db.Decimal(12, 2) @default(0)
+  otherAllowances   Decimal       @db.Decimal(12, 2) @default(0)
+  taxDeduction      Decimal       @db.Decimal(12, 2) @default(0)
+  insuranceDeduction Decimal      @db.Decimal(12, 2) @default(0)
+  otherDeductions   Decimal       @db.Decimal(12, 2) @default(0)
+  grossPay          Decimal       @db.Decimal(12, 2)
+  netPay            Decimal       @db.Decimal(12, 2)
+  status            PayrollStatus @default(DRAFT)
+  processedAt       DateTime?
+  notes             String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@unique([employeeId, periodMonth, periodYear])
+}

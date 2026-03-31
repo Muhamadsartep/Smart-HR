@@ -1,0 +1,134 @@
+/**
+ * Central API service for Hospital HR System
+ * All frontend-to-backend communication goes through here
+ */
+
+const API_BASE = '/api';
+
+// ─────────────────────────────────────────────────
+// Generic fetch helper
+// ─────────────────────────────────────────────────
+async function request<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const url = `${API_BASE}${path}`;
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+    ...options,
+  });
+
+  if (!res.ok) {
+    let errorMsg = `HTTP ${res.status}`;
+    try {
+      const err = await res.json();
+      errorMsg = err.error || errorMsg;
+    } catch {}
+    throw new Error(errorMsg);
+  }
+
+  return res.json();
+}
+
+// ─────────────────────────────────────────────────
+// Departments
+// ─────────────────────────────────────────────────
+export const departmentsApi = {
+  getAll: () => request<any[]>('/departments'),
+  getById: (id: string) => request<any>(`/departments/${id}`),
+  create: (data: any) => request<any>('/departments', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: any) => request<any>(`/departments/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/departments/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Employees
+// ─────────────────────────────────────────────────
+export const employeesApi = {
+  getAll: (params?: { search?: string; department?: string; status?: string; role?: string }) => {
+    const qs = new URLSearchParams(params as any).toString();
+    return request<any[]>(`/employees${qs ? `?${qs}` : ''}`);
+  },
+  getById: (id: string) => request<any>(`/employees/${id}`),
+  create: (data: any) => request<any>('/employees', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: any) => request<any>(`/employees/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/employees/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Attendance
+// ─────────────────────────────────────────────────
+export const attendanceApi = {
+  getAll: (params?: {
+    employeeId?: string;
+    date?: string;
+    startDate?: string;
+    endDate?: string;
+    status?: string;
+    department?: string;
+  }) => {
+    const qs = new URLSearchParams(params as any).toString();
+    return request<any[]>(`/attendance${qs ? `?${qs}` : ''}`);
+  },
+  getTodayStats: () => request<{ present: number; late: number; absent: number; onLeave: number }>('/attendance/stats/today'),
+  clockIn: (data: { employeeId: string; shiftType?: 'DAY' | 'NIGHT'; notes?: string }) =>
+    request<any>('/attendance/clock-in', { method: 'POST', body: JSON.stringify(data) }),
+  clockOut: (data: { employeeId: string }) =>
+    request<any>('/attendance/clock-out', { method: 'POST', body: JSON.stringify(data) }),
+  create: (data: any) => request<any>('/attendance', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: any) => request<any>(`/attendance/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/attendance/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Payroll
+// ─────────────────────────────────────────────────
+export const payrollApi = {
+  getAll: (params?: { month?: number; year?: number; department?: string; status?: string; employeeId?: string }) => {
+    const qs = new URLSearchParams(
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
+    ).toString();
+    return request<{ records: any[]; summary: any }>(`/payroll${qs ? `?${qs}` : ''}`);
+  },
+  getById: (id: string) => request<any>(`/payroll/${id}`),
+  calculate: (data: {
+    employeeId: string;
+    month?: number;
+    year?: number;
+    overtimeHours?: number;
+    nightShiftDays?: number;
+    otherAllowances?: number;
+    otherDeductions?: number;
+  }) => request<any>('/payroll/calculate', { method: 'POST', body: JSON.stringify(data) }),
+  processAll: (data?: { month?: number; year?: number }) =>
+    request<any>('/payroll/process-all', { method: 'POST', body: JSON.stringify(data || {}) }),
+  updateStatus: (id: string, status: string) =>
+    request<any>(`/payroll/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  update: (id: string, data: any) => request<any>(`/payroll/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+};
+
+// ─────────────────────────────────────────────────
+// Leaves
+// ─────────────────────────────────────────────────
+export const leavesApi = {
+  getAll: (params?: { employeeId?: string; status?: string; type?: string }) => {
+    const qs = new URLSearchParams(params as any).toString();
+    return request<any[]>(`/leaves${qs ? `?${qs}` : ''}`);
+  },
+  getStats: () => request<{ pending: number; approved: number; rejected: number; onLeaveToday: number }>('/leaves/stats'),
+  create: (data: {
+    employeeId: string;
+    type: string;
+    startDate: string;
+    endDate: string;
+    reason: string;
+  }) => request<any>('/leaves', { method: 'POST', body: JSON.stringify(data) }),
+  updateStatus: (id: string, status: string, params?: { approvedById?: string; comments?: string }) =>
+    request<any>(`/leaves/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, ...params }) }),
+  delete: (id: string) => request<any>(`/leaves/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Health check
+// ─────────────────────────────────────────────────
+export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

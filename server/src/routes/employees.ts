@@ -1,0 +1,130 @@
+import { Router, Request, Response } from 'express';
+import prisma from '../prisma';
+
+const router = Router();
+
+// GET all employees
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const { search, department, status, role } = req.query;
+
+    const where: any = {};
+    if (search) {
+      where.OR = [
+        { firstName: { contains: search as string, mode: 'insensitive' } },
+        { lastName: { contains: search as string, mode: 'insensitive' } },
+        { email: { contains: search as string, mode: 'insensitive' } },
+        { employeeId: { contains: search as string, mode: 'insensitive' } },
+      ];
+    }
+    if (department) where.departmentId = department as string;
+    if (status) where.status = status as string;
+    if (role) where.role = role as string;
+
+    const employees = await prisma.employee.findMany({
+      where,
+      include: { department: { select: { id: true, name: true } } },
+      orderBy: { firstName: 'asc' }
+    });
+
+    res.json(employees);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch employees' });
+  }
+});
+
+// GET single employee
+router.get('/:id', async (req: Request, res: Response) => {
+  try {
+    const employee = await prisma.employee.findUnique({
+      where: { id: req.params.id },
+      include: { department: true }
+    });
+    if (!employee) return res.status(404).json({ error: 'Employee not found' });
+    res.json(employee);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch employee' });
+  }
+});
+
+// POST create employee
+router.post('/', async (req: Request, res: Response) => {
+  try {
+    const {
+      firstName, lastName, email, phone, gender, address,
+      role, jobTitle, employmentType, status,
+      departmentId, joiningDate, baseSalary,
+      licenseNumber, issuingAuthority, licenseExpiryDate,
+      employeeId, experience
+    } = req.body;
+
+    if (!firstName || !lastName || !email || !departmentId || !joiningDate || !baseSalary || !jobTitle) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    // Auto-generate employeeId if not provided
+    const empId = employeeId || `EMP-${Date.now().toString().slice(-6)}`;
+
+    const employee = await prisma.employee.create({
+      data: {
+        firstName, lastName, email, phone, gender, address,
+        role: role || 'STAFF',
+        jobTitle,
+        employmentType: employmentType || 'FULL_TIME',
+        status: status || 'ACTIVE',
+        departmentId,
+        joiningDate: new Date(joiningDate),
+        baseSalary: parseFloat(baseSalary),
+        licenseNumber, issuingAuthority,
+        licenseExpiryDate: licenseExpiryDate ? new Date(licenseExpiryDate) : null,
+        employeeId: empId,
+        experience: experience || 0,
+      },
+      include: { department: true }
+    });
+
+    res.status(201).json(employee);
+  } catch (error: any) {
+    if (error.code === 'P2002') return res.status(409).json({ error: 'Employee with this email or ID already exists' });
+    console.error(error);
+    res.status(500).json({ error: 'Failed to create employee' });
+  }
+});
+
+// PUT update employee
+router.put('/:id', async (req: Request, res: Response) => {
+  try {
+    const {
+      firstName, lastName, email, phone, gender, address,
+      role, jobTitle, employmentType, status,
+      departmentId, baseSalary, experience
+    } = req.body;
+
+    const employee = await prisma.employee.update({
+      where: { id: req.params.id },
+      data: {
+        firstName, lastName, email, phone, gender, address,
+        role, jobTitle, employmentType, status, departmentId,
+        baseSalary: baseSalary ? parseFloat(baseSalary) : undefined,
+        experience
+      },
+      include: { department: true }
+    });
+
+    res.json(employee);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update employee' });
+  }
+});
+
+// DELETE employee
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    await prisma.employee.delete({ where: { id: req.params.id } });
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete employee' });
+  }
+});
+
+export default router;

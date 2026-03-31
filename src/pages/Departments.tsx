@@ -1,89 +1,118 @@
-import React, { useState } from 'react';
-import { Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip, LinearProgress, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem, Snackbar, Alert } from '@mui/material';
-import { Building2, Users, MoreVertical, Plus, TrendingUp, Stethoscope, Heart, Brain, Baby, Activity, X } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Box, Typography, Grid, Card, CardContent, Button, Chip, LinearProgress,
+  IconButton, Dialog, DialogTitle, DialogContent, DialogActions, TextField,
+  Snackbar, Alert, Skeleton, Tooltip
+} from '@mui/material';
+import { Building2, Users, Plus, Stethoscope, Heart, Brain, Baby, Activity, X, Trash2, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
+import { departmentsApi } from '../services/api';
 
-const initialDepartments = [
-  { 
-    name: 'Cardiology', 
-    head: 'Dr. Sarah Jenkins', 
-    staffCount: 42, 
-    occupancy: 85, 
-    budget: 'IQD 1.2M', 
-    icon: <Heart size={24} />, 
-    color: '#ef4444',
-    avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCNLMrA2Q9GJBVI25Q-V8ng9tKE_BEWHIvBZHPkFfOXjnOi_DCs_Oj1KFHUHPHgTM8wm_dFOxEo671sX9WVbR6Jt-xAu69SumW9Vo3_M93d0sSbKjB18K61rICj0PPneoRA1hxgCJRvFCDlwa366dky83qo5v9yzEpMOC8AdgSlPbVZVC74ksSEez9QgVplJBSQiqVkY7RFDVbyTMNI94CFuzDYo6FQtr9v-41nf9Zw77_Bb2Rejb-rRw5HVGPxPh8olocGpfx4SF8'
-  },
-  { 
-    name: 'Neurology', 
-    head: 'Dr. Linda Kim', 
-    staffCount: 28, 
-    occupancy: 72, 
-    budget: 'IQD 950K', 
-    icon: <Brain size={24} />, 
-    color: '#8b5cf6',
-    avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDsjCCVVt3rMPxIyGeUqMzTyhvVHWF8N5edEwS1ARC08hOYFDTx3-ljAFDT1Bky6AvSog9mrYkpLXsOvQfRSG2xusEElCmD1ULuBfY7VnXVTTc_4O5A7uwQR4T8gZ6Wm-6tR7NC3svMb6rSfJphYLBUwR90nmDg6I5MfVSlm0m-GSM2CZ984NgWQjlHt-HmEQwtTHSpUpVgIsJj4ojvKRdhPze73QwvxHWp9Z9H9_sIapMUL2VXklLCKazbUA8JEa7B5icXwDDp-HA'
-  },
-  { 
-    name: 'Pediatrics', 
-    head: 'Dr. Marcus Ray', 
-    staffCount: 35, 
-    occupancy: 94, 
-    budget: 'IQD 820K', 
-    icon: <Baby size={24} />, 
-    color: '#f59e0b',
-    avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBXGTXuSXu64yRsCq5WNHf1b-jXHbAEOyfQUh7YLvqRCzLiomW9i8NNT5fN7Cb2JDD1JsTgDEoX0cH8CzQ9Jq1U2gPF7yOFBsA1wAwgPmcasofj3wB_OL7MHmHYzs-TnBBhOZGOG33Ln4j0FR_aAqW1eob2WVNJbNwPTW961AutFOGPpQf3X10huxvPLasGhk70xDFoOI7OJUHDZz-Tjh5g1IJcu5_dwxslSkNjKVJ-XxjxRoJRn6YMzD5khKu3oa-Zu3ZXydpR7i4'
-  },
-  { 
-    name: 'Emergency', 
-    head: 'Dr. James Lee', 
-    staffCount: 56, 
-    occupancy: 98, 
-    budget: 'IQD 2.1M', 
-    icon: <Activity size={24} />, 
-    color: '#ef4444',
-    avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDLo-uE5TQiX4CEGqdd7qnwz6NDEoTwCSSDAK9S3rS60llQRCPKEpjBHJVmqSszMDEITfRjZfqrSXmz_FKy4j4R0h5Vyomo1QgpSi_uW7eLf0k7Qt_nBy9jzDo9OCKDE0XQRK4gdcgxMCmmzqGbGasi_21Z7kUL7cagKB-Razght0kN45hPxFBgVOeX__HZnIXEdCscy_UAndP-8Ph_bRUhdOleYeCNstQEosWv9lVR5XuEfXuhFinLeKEqKyfuOPmBljWAQY3-K0Q'
-  },
-];
+interface Department {
+  id: string;
+  name: string;
+  code: string;
+  headId: string | null;
+  _count: { employees: number };
+  createdAt: string;
+}
 
-const iconMap: { [key: string]: any } = {
-  Heart: <Heart size={24} />,
-  Brain: <Brain size={24} />,
-  Baby: <Baby size={24} />,
-  Activity: <Activity size={24} />,
-  Stethoscope: <Stethoscope size={24} />,
-  Building2: <Building2 size={24} />
+const DEPT_STYLES: Record<string, { color: string; icon: React.ReactNode }> = {
+  Cardiology:     { color: '#ef4444', icon: <Heart size={24} /> },
+  Neurology:      { color: '#8b5cf6', icon: <Brain size={24} /> },
+  NEURO:          { color: '#8b5cf6', icon: <Brain size={24} /> },
+  Pediatrics:     { color: '#f59e0b', icon: <Baby size={24} /> },
+  PEDS:           { color: '#f59e0b', icon: <Baby size={24} /> },
+  Emergency:      { color: '#ef4444', icon: <Activity size={24} /> },
+  ER:             { color: '#ef4444', icon: <Activity size={24} /> },
+  ICU:            { color: '#06b6d4', icon: <Activity size={24} /> },
+  Surgery:        { color: '#10b981', icon: <Stethoscope size={24} /> },
+  SURG:           { color: '#10b981', icon: <Stethoscope size={24} /> },
+  Administration: { color: '#64748b', icon: <Building2 size={24} /> },
+  ADMIN:          { color: '#64748b', icon: <Building2 size={24} /> },
+  Pathology:      { color: '#a16207', icon: <Stethoscope size={24} /> },
+  PATH:           { color: '#a16207', icon: <Stethoscope size={24} /> },
 };
 
-export default function Departments() {
-  const [depts, setDepts] = useState(initialDepartments);
-  const [open, setOpen] = useState(false);
-  const [snackbar, setSnackbar] = useState({ open: false, message: '' });
-  const [newDept, setNewDept] = useState({
-    name: '',
-    head: '',
-    budget: '',
-    icon: 'Stethoscope',
-    color: '#2b7cee'
-  });
+function getDeptStyle(name: string, code: string) {
+  return (
+    DEPT_STYLES[name] ||
+    DEPT_STYLES[code] ||
+    { color: '#2b7cee', icon: <Building2 size={24} /> }
+  );
+}
 
-  const handleOpen = () => setOpen(true);
-  const handleClose = () => {
-    setOpen(false);
-    setNewDept({ name: '', head: '', budget: '', icon: 'Stethoscope', color: '#2b7cee' });
+const EMPTY_FORM = { name: '', code: '' };
+
+export default function Departments() {
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [formError, setFormError] = useState('');
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
+
+  const fetchDepartments = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await departmentsApi.getAll();
+      setDepartments(data);
+    } catch (err: any) {
+      setSnackbar({ open: true, message: err.message || 'Failed to load departments', severity: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDepartments();
+  }, [fetchDepartments]);
+
+  const handleOpen = () => {
+    setForm(EMPTY_FORM);
+    setFormError('');
+    setOpen(true);
   };
 
-  const handleAdd = () => {
-    if (newDept.name && newDept.head) {
-      setDepts([...depts, {
-        ...newDept,
-        staffCount: 0,
-        occupancy: 0,
-        icon: iconMap[newDept.icon],
-        avatar: `https://picsum.photos/seed/${newDept.name}/200`
-      }]);
-      setSnackbar({ open: true, message: `Department "${newDept.name}" created successfully!` });
+  const handleClose = () => {
+    if (submitting) return;
+    setOpen(false);
+    setForm(EMPTY_FORM);
+    setFormError('');
+  };
+
+  const handleAdd = async () => {
+    if (!form.name.trim() || !form.code.trim()) {
+      setFormError('Both Department Name and Code are required.');
+      return;
+    }
+    setFormError('');
+    setSubmitting(true);
+    try {
+      await departmentsApi.create({ name: form.name.trim(), code: form.code.trim().toUpperCase() });
+      setSnackbar({ open: true, message: `Department "${form.name}" created successfully!`, severity: 'success' });
       handleClose();
+      await fetchDepartments();
+    } catch (err: any) {
+      setFormError(err.message || 'Failed to create department. Code or name may already exist.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (dept: Department) => {
+    if (!window.confirm(`Delete "${dept.name}"? This cannot be undone.`)) return;
+    setDeleting(dept.id);
+    try {
+      await departmentsApi.delete(dept.id);
+      setSnackbar({ open: true, message: `"${dept.name}" deleted.`, severity: 'success' });
+      setDepartments(prev => prev.filter(d => d.id !== dept.id));
+    } catch (err: any) {
+      setSnackbar({ open: true, message: err.message || 'Failed to delete department.', severity: 'error' });
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -92,145 +121,199 @@ export default function Departments() {
       <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>Departments</Typography>
-          <Typography variant="body1" color="text.secondary">Overview of hospital units and departmental performance.</Typography>
+          <Typography variant="body1" color="text.secondary">
+            {loading ? 'Loading…' : `${departments.length} department${departments.length !== 1 ? 's' : ''} · Live data from database`}
+          </Typography>
         </Box>
-        <Button 
-          variant="contained" 
-          startIcon={<Plus size={18} />} 
-          sx={{ px: 3, py: 1.2 }}
-          onClick={handleOpen}
-        >
-          Add Department
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Tooltip title="Refresh">
+            <IconButton onClick={fetchDepartments} disabled={loading} size="medium">
+              <RefreshCw size={18} />
+            </IconButton>
+          </Tooltip>
+          <Button
+            variant="contained"
+            startIcon={<Plus size={18} />}
+            sx={{ px: 3, py: 1.2 }}
+            onClick={handleOpen}
+          >
+            Add Department
+          </Button>
+        </Box>
       </Box>
 
       <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           Add New Department
-          <IconButton onClick={handleClose} size="small"><X size={20} /></IconButton>
+          <IconButton onClick={handleClose} size="small" disabled={submitting}><X size={20} /></IconButton>
         </DialogTitle>
         <DialogContent dividers>
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid size={12}>
-              <TextField 
-                fullWidth 
-                label="Department Name" 
-                value={newDept.name}
-                onChange={(e) => setNewDept({ ...newDept, name: e.target.value })}
+              <TextField
+                fullWidth
+                label="Department Name"
+                placeholder="e.g. Radiology"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                disabled={submitting}
               />
             </Grid>
             <Grid size={12}>
-              <TextField 
-                fullWidth 
-                label="Department Head" 
-                value={newDept.head}
-                onChange={(e) => setNewDept({ ...newDept, head: e.target.value })}
+              <TextField
+                fullWidth
+                label="Department Code"
+                placeholder="e.g. RAD  (short, uppercase)"
+                value={form.code}
+                onChange={(e) => setForm({ ...form, code: e.target.value })}
+                disabled={submitting}
+                inputProps={{ maxLength: 10 }}
+                helperText="Unique short code used as identifier (e.g. ER, ICU, CARD)"
               />
             </Grid>
-            <Grid size={6}>
-              <TextField 
-                fullWidth 
-                label="Annual Budget" 
-                placeholder="e.g. IQD 1.5M"
-                value={newDept.budget}
-                onChange={(e) => setNewDept({ ...newDept, budget: e.target.value })}
-              />
-            </Grid>
-            <Grid size={6}>
-              <TextField 
-                fullWidth 
-                select 
-                label="Icon" 
-                value={newDept.icon}
-                onChange={(e) => setNewDept({ ...newDept, icon: e.target.value })}
-              >
-                {Object.keys(iconMap).map((key) => (
-                  <MenuItem key={key} value={key}>{key}</MenuItem>
-                ))}
-              </TextField>
-            </Grid>
+            {formError && (
+              <Grid size={12}>
+                <Alert severity="error" sx={{ mt: 0 }}>{formError}</Alert>
+              </Grid>
+            )}
           </Grid>
         </DialogContent>
         <DialogActions sx={{ p: 2.5 }}>
-          <Button onClick={handleClose} sx={{ color: 'text.secondary' }}>Cancel</Button>
-          <Button variant="contained" onClick={handleAdd} disabled={!newDept.name || !newDept.head}>Create Department</Button>
+          <Button onClick={handleClose} sx={{ color: 'text.secondary' }} disabled={submitting}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleAdd}
+            disabled={submitting || !form.name.trim() || !form.code.trim()}
+          >
+            {submitting ? 'Creating…' : 'Create Department'}
+          </Button>
         </DialogActions>
       </Dialog>
 
       <Grid container spacing={3}>
-        {depts.map((dept, index) => (
-          <Grid size={{ xs: 12, md: 6, lg: 4 }} key={dept.name}>
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: index * 0.1 }}
-            >
-              <Card sx={{ 
-                height: '100%', 
-                position: 'relative',
-                '&:hover': { boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)', transform: 'translateY(-4px)', transition: '0.3s' }
-              }}>
-                <CardContent sx={{ p: 3 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
-                    <Box sx={{ p: 1.5, bgcolor: `${dept.color}15`, color: dept.color, borderRadius: 3 }}>
-                      {dept.icon}
-                    </Box>
-                    <IconButton size="small"><MoreVertical size={20} /></IconButton>
-                  </Box>
+        {loading
+          ? Array.from({ length: 6 }).map((_, i) => (
+              <Grid size={{ xs: 12, md: 6, lg: 4 }} key={i}>
+                <Card sx={{ height: '100%' }}>
+                  <CardContent sx={{ p: 3 }}>
+                    <Skeleton variant="rounded" width={48} height={48} sx={{ mb: 2 }} />
+                    <Skeleton width="60%" height={28} sx={{ mb: 1 }} />
+                    <Skeleton width="40%" height={20} sx={{ mb: 3 }} />
+                    <Skeleton width="80%" height={20} />
+                  </CardContent>
+                </Card>
+              </Grid>
+            ))
+          : departments.map((dept, index) => {
+              const { color, icon } = getDeptStyle(dept.name, dept.code);
+              const staffCount = dept._count?.employees ?? 0;
+              const isDeleting = deleting === dept.id;
 
-                  <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>{dept.name}</Typography>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
-                    <Avatar src={dept.avatar} sx={{ width: 24, height: 24 }} />
-                    <Typography variant="body2" color="text.secondary">Head: <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{dept.head}</Box></Typography>
-                  </Box>
+              return (
+                <Grid size={{ xs: 12, md: 6, lg: 4 }} key={dept.id}>
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: index * 0.07 }}
+                    style={{ height: '100%' }}
+                  >
+                    <Card sx={{
+                      height: '100%',
+                      position: 'relative',
+                      opacity: isDeleting ? 0.5 : 1,
+                      transition: 'opacity 0.2s',
+                      '&:hover': {
+                        boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)',
+                        transform: 'translateY(-4px)',
+                        transition: '0.3s'
+                      }
+                    }}>
+                      <CardContent sx={{ p: 3 }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
+                          <Box sx={{ p: 1.5, bgcolor: `${color}15`, color, borderRadius: 3 }}>
+                            {icon}
+                          </Box>
+                          <Tooltip title="Delete department">
+                            <IconButton
+                              size="small"
+                              onClick={() => handleDelete(dept)}
+                              disabled={isDeleting}
+                              sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
+                            >
+                              <Trash2 size={18} />
+                            </IconButton>
+                          </Tooltip>
+                        </Box>
 
-                  <Grid container spacing={2} sx={{ mb: 3 }}>
-                    <Grid size={6}>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>Staff Count</Typography>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Users size={16} color="#64748b" />
-                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{dept.staffCount}</Typography>
+                        <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>{dept.name}</Typography>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
+                          <Chip
+                            label={dept.code}
+                            size="small"
+                            sx={{ fontWeight: 700, fontSize: '0.7rem', bgcolor: `${color}15`, color }}
+                          />
+                          <Typography variant="caption" color="text.secondary">Department Code</Typography>
+                        </Box>
+
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
+                          <Users size={16} color="#64748b" />
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {staffCount}
+                          </Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            active staff member{staffCount !== 1 ? 's' : ''}
+                          </Typography>
+                        </Box>
+
+                        <Box>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                            <Typography variant="caption" sx={{ fontWeight: 600 }}>Staff Capacity</Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 700, color: staffCount > 40 ? 'error.main' : 'primary.main' }}>
+                              {staffCount} staff
+                            </Typography>
+                          </Box>
+                          <LinearProgress
+                            variant="determinate"
+                            value={Math.min(100, (staffCount / 60) * 100)}
+                            sx={{
+                              height: 6,
+                              borderRadius: 3,
+                              bgcolor: 'grey.100',
+                              '& .MuiLinearProgress-bar': { bgcolor: staffCount > 40 ? 'error.main' : color }
+                            }}
+                          />
+                        </Box>
+                      </CardContent>
+
+                      <Box sx={{ p: 2, borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="caption" color="text.disabled">
+                          Added {new Date(dept.createdAt).toLocaleDateString()}
+                        </Typography>
+                        <Button variant="text" size="small" sx={{ fontWeight: 700 }}>View Details</Button>
                       </Box>
-                    </Grid>
-                    <Grid size={6}>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>Annual Budget</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{dept.budget}</Typography>
-                    </Grid>
-                  </Grid>
-
-                  <Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                      <Typography variant="caption" sx={{ fontWeight: 600 }}>Unit Occupancy</Typography>
-                      <Typography variant="caption" sx={{ fontWeight: 700, color: dept.occupancy > 90 ? 'error.main' : 'primary.main' }}>{dept.occupancy}%</Typography>
-                    </Box>
-                    <LinearProgress 
-                      variant="determinate" 
-                      value={dept.occupancy} 
-                      sx={{ 
-                        height: 6, 
-                        borderRadius: 3, 
-                        bgcolor: 'grey.100',
-                        '& .MuiLinearProgress-bar': { bgcolor: dept.occupancy > 90 ? 'error.main' : dept.color }
-                      }} 
-                    />
-                  </Box>
-                </CardContent>
-                <Box sx={{ p: 2, borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'center' }}>
-                  <Button fullWidth variant="text" size="small" sx={{ fontWeight: 700 }}>View Details</Button>
-                </Box>
-              </Card>
-            </motion.div>
-          </Grid>
-        ))}
+                    </Card>
+                  </motion.div>
+                </Grid>
+              );
+            })}
       </Grid>
 
-      <Snackbar 
-        open={snackbar.open} 
-        autoHideDuration={4000} 
-        onClose={() => setSnackbar({ ...snackbar, open: false })}
+      {!loading && departments.length === 0 && (
+        <Box sx={{ textAlign: 'center', py: 10 }}>
+          <Building2 size={48} color="#cbd5e1" />
+          <Typography variant="h6" color="text.secondary" sx={{ mt: 2, fontWeight: 600 }}>No departments yet</Typography>
+          <Typography variant="body2" color="text.disabled" sx={{ mb: 3 }}>Click "Add Department" to create your first one.</Typography>
+          <Button variant="contained" startIcon={<Plus size={18} />} onClick={handleOpen}>Add Department</Button>
+        </Box>
+      )}
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       >
-        <Alert severity="success" variant="filled" sx={{ width: '100%', fontWeight: 600 }}>
+        <Alert severity={snackbar.severity} variant="filled" sx={{ width: '100%', fontWeight: 600 }}>
           {snackbar.message}
         </Alert>
       </Snackbar>

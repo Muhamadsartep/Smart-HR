@@ -282,13 +282,20 @@ export default function Dashboard() {
         });
 
         // Format alerts from expiring licenses
-        const realAlerts = expiringStaff.map((e: any) => ({
-          name: `${e.firstName} ${e.lastName}`,
-          type: t("urgent"),
-          typeCode: "error",
-          message: `License expires on ${new Date(e.licenseExpiryDate).toLocaleDateString()}`,
-          avatar: e.avatar || "",
-        }));
+        const realAlerts = expiringStaff.map((e: any) => {
+          const expiryDate = new Date(e.licenseExpiryDate);
+          const daysLeft = Math.ceil((expiryDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          return {
+            name: `${e.firstName} ${e.lastName}`,
+            jobTitle: e.jobTitle || 'Staff',
+            department: e.department?.name || '',
+            type: daysLeft <= 7 ? 'URGENT' : 'WARNING',
+            typeCode: daysLeft <= 7 ? 'error' : 'warning',
+            message: `License expires in ${daysLeft} day${daysLeft !== 1 ? 's' : ''} — ${expiryDate.toLocaleDateString()}`,
+            daysLeft,
+            avatar: e.avatar || '',
+          };
+        }).sort((a: any, b: any) => a.daysLeft - b.daysLeft);
 
         setDashboardData({
           activeStaffCount: activeStaff,
@@ -815,35 +822,44 @@ export default function Dashboard() {
                         sx={{
                           display: "flex",
                           justifyContent: "space-between",
+                          alignItems: "flex-start",
                           mb: 0.5,
                         }}
                       >
-                        <Typography
-                          variant="subtitle2"
-                          sx={{ color: "text.primary", fontWeight: 600 }}
-                        >
-                          {alert.name}
-                        </Typography>
-                        <Typography
-                          variant="caption"
+                        <Box>
+                          <Typography
+                            variant="subtitle2"
+                            sx={{ color: "text.primary", fontWeight: 600 }}
+                          >
+                            {alert.name}
+                          </Typography>
+                          {alert.jobTitle && (
+                            <Typography variant="caption" color="text.secondary">
+                              {alert.jobTitle}{alert.department ? ` · ${alert.department}` : ''}
+                            </Typography>
+                          )}
+                        </Box>
+                        <Chip
+                          label={`${alert.daysLeft ?? '?'}d left`}
+                          size="small"
                           sx={{
+                            height: 22,
+                            fontSize: '0.68rem',
                             fontWeight: 700,
-                            color:
-                              alert.typeCode === "error"
-                                ? "#ef4444"
-                                : "#f59e0b",
-                            textTransform: "uppercase",
-                            letterSpacing: "0.05em",
+                            bgcolor: alert.typeCode === "error" ? "#ef444420" : "#f59e0b20",
+                            color: alert.typeCode === "error" ? "#ef4444" : "#f59e0b",
+                            border: `1px solid ${alert.typeCode === "error" ? "#ef444440" : "#f59e0b40"}`,
+                            ml: 1,
+                            flexShrink: 0,
                           }}
-                        >
-                          {alert.type}
-                        </Typography>
+                        />
                       </Box>
                       <Typography
                         variant="body2"
                         sx={{
                           display: "block",
                           mb: 1.5,
+                          mt: 0.5,
                           color: "text.secondary",
                         }}
                       >

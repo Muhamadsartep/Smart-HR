@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Typography, Stepper, Step, StepLabel, Card, CardContent, Grid, TextField, Button, MenuItem, Avatar, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Alert, InputAdornment, Autocomplete, Snackbar } from '@mui/material';
-import { Camera, ChevronRight, ChevronLeft, Save, User, Briefcase, ShieldCheck, FileText, UploadCloud, CheckCircle2, Trash2, Info, GraduationCap, FileCheck, Eye, EyeOff, X, Search, Bell, UserCheck, Edit2, Sun, MapPin, Upload } from 'lucide-react';
+import { Camera, ChevronRight, ChevronLeft, Save, User, Briefcase, ShieldCheck, FileText, UploadCloud, CheckCircle2, Trash2, Info, GraduationCap, FileCheck, Eye, EyeOff, X, Search, Bell, UserCheck, Edit2, Sun, MapPin, Upload, Download, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { Checkbox, FormControlLabel } from '@mui/material';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { employeesApi, departmentsApi } from '../services/api';
+import { employeesApi, departmentsApi, documentsApi } from '../services/api';
 
 const JOB_TITLE_SUGGESTIONS = [
   'Doctor', 'Nurse', 'Surgeon', 'Specialist', 'Consultant',
@@ -45,9 +45,20 @@ export default function AddEmployee() {
     confirmPassword: '',
   });
   const [showPassword, setShowPassword] = useState(false);
-  const [uploadedFiles, setUploadedFiles] = useState<{ [key: string]: { name: string, size: string, date?: string } }>({});
-  const [viewingFile, setViewingFile] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
+
+  interface PendingDoc {
+    localId: string;
+    documentType: string;
+    fileName: string;
+    fileUrl: string;
+    size: string;
+    mimeType: string;
+  }
+  const [pendingDocs, setPendingDocs] = useState<PendingDoc[]>([]);
+  const [docFormType, setDocFormType] = useState('');
+  const [docFormFile, setDocFormFile] = useState<File | null>(null);
+  const [viewingDoc, setViewingDoc] = useState<PendingDoc | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -64,65 +75,40 @@ export default function AddEmployee() {
     setFormData(prev => ({ ...prev, [field]: event.target.value }));
   };
 
-  const handleFileUpload = (key: string) => (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      setUploadedFiles(prev => ({
-        ...prev,
-        [key]: { name: file.name, size: `${(file.size / (1024 * 1024)).toFixed(1)} MB` }
-      }));
-    }
+  const DOC_TYPES = [
+    'Medical License', 'National ID', 'Academic Degree / Diploma',
+    'Background Check', 'Professional Certificate',
+    'Passport / Travel Document', 'Work Permit', 'Insurance Card',
+    'Vaccination Record', 'Other',
+  ];
+
+  const handleAddDocument = () => {
+    if (!docFormFile || !docFormType) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const fileUrl = e.target?.result as string;
+      const doc: PendingDoc = {
+        localId: Math.random().toString(36).substr(2, 9),
+        documentType: docFormType,
+        fileName: docFormFile.name,
+        fileUrl,
+        size: docFormFile.size < 1024 * 1024
+          ? `${(docFormFile.size / 1024).toFixed(0)} KB`
+          : `${(docFormFile.size / (1024 * 1024)).toFixed(1)} MB`,
+        mimeType: docFormFile.type,
+      };
+      setPendingDocs(prev => [...prev, doc]);
+      setDocFormType('');
+      setDocFormFile(null);
+    };
+    reader.readAsDataURL(docFormFile);
   };
 
-  const removeFile = (key: string) => {
-    setUploadedFiles(prev => {
-      const newState = { ...prev };
-      delete newState[key];
-      return newState;
-    });
-  };
-
-  const FileUploadBox = ({ id, label, icon: Icon, description }: { id: string, label: string, icon: any, description: string }) => {
-    const file = uploadedFiles[id];
-    const inputId = `file-input-${id}`;
-    if (file) {
-      return (
-        <Grid size={{ xs: 12, md: 6 }}>
-          <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block', color: 'text.secondary' }}>{label}</Typography>
-          <Box sx={{ p: 2, border: '2px solid', borderColor: 'primary.main', borderRadius: 2, bgcolor: mode === 'light' ? 'primary.light' : 'rgba(43, 124, 238, 0.1)', display: 'flex', alignItems: 'center', gap: 2 }}>
-            <Box sx={{ p: 1, bgcolor: 'primary.main', borderRadius: 1, color: 'white' }}><FileText size={24} /></Box>
-            <Box sx={{ flex: 1 }}>
-              <Typography variant="body2" sx={{ fontWeight: 700 }}>{file.name}</Typography>
-              <Typography variant="caption" color="text.secondary">{file.size} • Uploaded</Typography>
-            </Box>
-            <CheckCircle2 size={20} color="#22c55e" />
-            <Box sx={{ display: 'flex', gap: 0.5 }}>
-              <IconButton size="small" sx={{ color: 'primary.main' }} onClick={() => setViewingFile(file.name)}><Eye size={18} /></IconButton>
-              <IconButton size="small" sx={{ color: 'error.main' }} onClick={() => removeFile(id)}><Trash2 size={18} /></IconButton>
-            </Box>
-          </Box>
-        </Grid>
-      );
-    }
-    return (
-      <Grid size={{ xs: 12, md: 6 }}>
-        <Typography variant="caption" sx={{ fontWeight: 600, mb: 1, display: 'block', color: 'text.secondary' }}>{label}</Typography>
-        <input type="file" id={inputId} style={{ display: 'none' }} onChange={handleFileUpload(id)} />
-        <label htmlFor={inputId}>
-          <Box sx={{
-            p: 3, border: '2px dashed', borderColor: 'divider', borderRadius: 2,
-            bgcolor: mode === 'light' ? 'grey.50' : 'rgba(255,255,255,0.02)',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
-            cursor: 'pointer', transition: 'all 0.2s ease',
-            '&:hover': { bgcolor: mode === 'light' ? 'grey.100' : 'rgba(255,255,255,0.05)', borderColor: 'primary.main' }
-          }}>
-            <Icon size={24} color="#94a3b8" />
-            <Typography variant="body2"><Box component="span" sx={{ color: 'primary.main', fontWeight: 700 }}>Click to upload</Box> or drag and drop</Typography>
-            <Typography variant="caption" color="text.secondary">{description}</Typography>
-          </Box>
-        </label>
-      </Grid>
-    );
+  const handleDownloadDoc = (doc: PendingDoc) => {
+    const a = document.createElement('a');
+    a.href = doc.fileUrl;
+    a.download = doc.fileName;
+    a.click();
   };
 
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -156,7 +142,7 @@ export default function AddEmployee() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await employeesApi.create({
+      const createdEmployee = await employeesApi.create({
         firstName: formData.firstName,
         lastName: formData.lastName,
         email: formData.email,
@@ -175,6 +161,18 @@ export default function AddEmployee() {
         role: formData.role,
         password: formData.password,
       });
+      for (const doc of pendingDocs) {
+        try {
+          await documentsApi.create({
+            employeeId: createdEmployee.id,
+            documentType: doc.documentType,
+            fileName: doc.fileName,
+            fileUrl: doc.fileUrl,
+          });
+        } catch (docErr) {
+          console.warn('Document upload failed:', doc.fileName, docErr);
+        }
+      }
       setSnackbar({ open: true, message: 'Employee registered successfully! Redirecting…', severity: 'success' });
       setTimeout(() => {
         setIsSubmitted(true);
@@ -217,20 +215,31 @@ export default function AddEmployee() {
         </Alert>
       </Snackbar>
 
-      <Dialog open={!!viewingFile} onClose={() => setViewingFile(null)} maxWidth="sm" fullWidth>
+      <Dialog open={!!viewingDoc} onClose={() => setViewingDoc(null)} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          Document Details
-          <IconButton onClick={() => setViewingFile(null)} size="small"><X size={20} /></IconButton>
-        </DialogTitle>
-        <DialogContent dividers>
-          <Box sx={{ p: 2, textAlign: 'center' }}>
-            <FileText size={64} color="#2b7cee" style={{ marginBottom: 16 }} />
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>{viewingFile}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Document verified and encrypted.</Typography>
+          <Box>
+            <Typography fontWeight={700}>{viewingDoc?.fileName}</Typography>
+            <Typography variant="caption" color="text.secondary">{viewingDoc?.documentType} · {viewingDoc?.size}</Typography>
           </Box>
+          <IconButton onClick={() => setViewingDoc(null)} size="small"><X size={20} /></IconButton>
+        </DialogTitle>
+        <DialogContent dividers sx={{ p: 0 }}>
+          {viewingDoc?.mimeType?.startsWith('image/') ? (
+            <Box sx={{ textAlign: 'center', p: 2 }}>
+              <img src={viewingDoc.fileUrl} alt={viewingDoc.fileName} style={{ maxWidth: '100%', maxHeight: 400, borderRadius: 8 }} />
+            </Box>
+          ) : viewingDoc?.mimeType === 'application/pdf' ? (
+            <iframe src={viewingDoc.fileUrl} title={viewingDoc.fileName} style={{ width: '100%', height: 480, border: 'none' }} />
+          ) : (
+            <Box sx={{ p: 4, textAlign: 'center' }}>
+              <FileText size={64} color="#2b7cee" style={{ marginBottom: 16 }} />
+              <Typography variant="body2" color="text.secondary">Preview not available for this file type.</Typography>
+            </Box>
+          )}
         </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setViewingFile(null)} variant="outlined">Close</Button>
+        <DialogActions sx={{ p: 2, gap: 1 }}>
+          <Button startIcon={<Download size={16} />} onClick={() => viewingDoc && handleDownloadDoc(viewingDoc)} variant="outlined">Download</Button>
+          <Button onClick={() => setViewingDoc(null)} variant="contained">Close</Button>
         </DialogActions>
       </Dialog>
 
@@ -371,16 +380,81 @@ export default function AddEmployee() {
 
             {activeStep === 2 && (
               <motion.div key="step3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
-                <Box sx={{ mb: 4 }}>
+                <Box sx={{ mb: 3 }}>
                   <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>{t('documentsCompliance')}</Typography>
-                  <Typography variant="body2" color="text.secondary">{t('uploadMandatoryDocs')}</Typography>
+                  <Typography variant="body2" color="text.secondary">Upload any number of documents. Files are stored securely and linked to this employee's profile.</Typography>
                 </Box>
-                <Grid container spacing={3} sx={{ mb: 4 }}>
-                  <FileUploadBox id="license" label={t('medicalLicense')} icon={FileText} description="Medical board certification" />
-                  <FileUploadBox id="id" label={t('nationalId')} icon={UploadCloud} description="PDF, JPG, or PNG (max 10MB)" />
-                  <FileUploadBox id="degrees" label={t('academicDegrees')} icon={GraduationCap} description="Certified copies only" />
-                  <FileUploadBox id="background" label={t('backgroundCheck')} icon={FileCheck} description="Security clearance report" />
-                </Grid>
+
+                {/* ── Add Document Row ─────────────────────────────── */}
+                <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', mb: 3, p: 2.5, border: '1px dashed', borderColor: 'divider', borderRadius: 2, bgcolor: mode === 'light' ? 'grey.50' : 'rgba(255,255,255,0.02)' }}>
+                  <TextField
+                    select
+                    label="Document Type"
+                    value={docFormType}
+                    onChange={e => setDocFormType(e.target.value)}
+                    sx={{ flex: '1 1 200px', minWidth: 180 }}
+                    size="small"
+                  >
+                    {DOC_TYPES.map(dt => <MenuItem key={dt} value={dt}>{dt}</MenuItem>)}
+                  </TextField>
+
+                  <Button
+                    component="label"
+                    variant="outlined"
+                    startIcon={<UploadCloud size={16} />}
+                    size="small"
+                    sx={{ flex: '1 1 160px', py: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                  >
+                    {docFormFile ? docFormFile.name.slice(0, 22) + (docFormFile.name.length > 22 ? '…' : '') : 'Choose File'}
+                    <input type="file" hidden onChange={e => setDocFormFile(e.target.files?.[0] || null)} />
+                  </Button>
+
+                  <Button
+                    variant="contained"
+                    size="small"
+                    startIcon={<Plus size={16} />}
+                    onClick={handleAddDocument}
+                    disabled={!docFormType || !docFormFile}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    Add Document
+                  </Button>
+                </Box>
+
+                {/* ── Attached Documents List ─────────────────────── */}
+                {pendingDocs.length === 0 ? (
+                  <Box sx={{ py: 4, textAlign: 'center', color: 'text.disabled' }}>
+                    <FileText size={36} style={{ marginBottom: 8, opacity: 0.3 }} />
+                    <Typography variant="body2">No documents attached yet. Use the form above to add files.</Typography>
+                  </Box>
+                ) : (
+                  <Box sx={{ mb: 3 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', mb: 1.5 }}>
+                      Attached Documents ({pendingDocs.length})
+                    </Typography>
+                    {pendingDocs.map(doc => (
+                      <Box key={doc.localId} sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 2, mb: 1, bgcolor: 'background.paper', transition: 'all 0.2s', '&:hover': { boxShadow: 1 } }}>
+                        <Box sx={{ p: 1, bgcolor: 'primary.main', borderRadius: 1, color: 'white', flexShrink: 0 }}>
+                          {doc.mimeType?.startsWith('image/') ? <Camera size={18} /> : <FileText size={18} />}
+                        </Box>
+                        <Box sx={{ flex: 1, overflow: 'hidden' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{doc.fileName}</Typography>
+                          <Typography variant="caption" color="text.secondary">{doc.documentType} · {doc.size}</Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
+                          <IconButton size="small" title="View" onClick={() => setViewingDoc(doc)} sx={{ color: 'primary.main' }}><Eye size={16} /></IconButton>
+                          <IconButton size="small" title="Download" onClick={() => handleDownloadDoc(doc)} sx={{ color: 'text.secondary' }}><Download size={16} /></IconButton>
+                          <IconButton size="small" title="Remove" onClick={() => setPendingDocs(p => p.filter(d => d.localId !== doc.localId))} sx={{ color: 'error.main' }}><Trash2 size={16} /></IconButton>
+                        </Box>
+                      </Box>
+                    ))}
+                  </Box>
+                )}
+
+                {/* ── License Fields ──────────────────────────────── */}
+                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', mb: 2, mt: 1 }}>
+                  Primary License Info
+                </Typography>
                 <Grid container spacing={3}>
                   <Grid size={{ xs: 12, md: 4 }}>
                     <TextField fullWidth label={t('licenseNumber')} value={formData.licenseNumber} onChange={handleInputChange('licenseNumber')} />

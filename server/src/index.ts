@@ -10,6 +10,7 @@ import payrollRoutes from './routes/payroll';
 import leaveRoutes from './routes/leaves';
 import payrollAdjustmentsRoutes from './routes/payrollAdjustments';
 import authRoutes from './routes/auth';
+import documentRoutes from './routes/documents';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -36,6 +37,7 @@ app.use('/api/attendance', attendanceRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/leaves', leaveRoutes);
 app.use('/api/adjustments', payrollAdjustmentsRoutes);
+app.use('/api/documents', documentRoutes);
 
 // 404 handler
 app.use((req, res) => {

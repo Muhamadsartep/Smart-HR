@@ -200,6 +200,23 @@ export const adjustmentsApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Documents
+// ─────────────────────────────────────────────────
+export const documentsApi = {
+  getByEmployee: (employeeId: string) =>
+    request<any[]>(`/documents?employeeId=${employeeId}`),
+  getExpiring: (days = 30) =>
+    request<Array<{
+      id: string; firstName: string; lastName: string; jobTitle: string;
+      email: string; avatar: string | null; licenseExpiryDate: string;
+      daysLeft: number; department: { name: string };
+    }>>(`/documents/expiring?days=${days}`),
+  create: (data: { employeeId: string; documentType: string; fileName: string; fileUrl: string; expiryDate?: string }) =>
+    request<any>('/documents', { method: 'POST', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/documents/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

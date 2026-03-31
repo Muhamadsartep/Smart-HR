@@ -1,181 +1,402 @@
-import React, { useState } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Grid, 
-  Card, 
-  CardContent, 
-  Button, 
-  TextField, 
-  MenuItem, 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableContainer, 
-  TableHead, 
-  TableRow, 
-  Avatar, 
-  Chip,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions
+import React, { useState, useEffect } from 'react';
+import {
+  Box, Typography, Grid, Card, CardContent, Button, TextField, MenuItem,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+  Avatar, Chip, IconButton, Dialog, DialogTitle, DialogContent, DialogActions,
+  CircularProgress, Alert, Snackbar, InputAdornment, Divider
 } from '@mui/material';
-import { 
-  ShieldCheck, 
-  UserPlus, 
-  MoreVertical, 
-  Trash2, 
-  Edit2,
-  Lock
-} from 'lucide-react';
+import { ShieldCheck, UserPlus, Trash2, Edit2, Eye, EyeOff } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { UserRole } from '../types';
+import { employeesApi, departmentsApi } from '../services/api';
 
-interface UserData {
+interface UserRow {
   id: string;
+  firstName: string;
+  lastName: string;
   name: string;
   email: string;
   role: UserRole;
+  departmentId: string;
   avatar: string;
 }
 
-const INITIAL_USERS: UserData[] = [
-  { id: '1', name: 'Alex Rivera', email: 'admin@medicore.com', role: UserRole.SUPER_ADMIN, avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuC9y7evbRG9tVWPoi7S7zwVW51A06Zao1MJIbU1l655XcK-J-cAPO1PWpj6EvqMB7tTAZ5S0hgA0yZfuIy_ARownrlKndSUNcQMerpqV-WeNksg0CXYFZ-ISq0znQbNrCUytV4Qc8V9CiBKzzR2hRAHjUz_5KnThE9By1qLdRUMjhKPrnkigznGlQJfjFxXWS6tAMScOgNy0m8nRPTXHLOEtByi5y2HZwi_fG6r54rGcrrRRbNAkZJXUVGQ74w8SfoakHk8LViDIbE' },
-  { id: '2', name: 'Sarah Jenkins', email: 'sarah.hr@medicore.com', role: UserRole.HR_MANAGER, avatar: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCNLMrA2Q9GJBVI25Q-V8ng9tKE_BEWHIvBZHPkFfOXjnOi_DCs_Oj1KFHUHPHgTM8wm_dFOxEo671sX9WVbR6Jt-xAu69SumW9Vo3_M93d0sSbKjB18K61rICj0PPneoRA1hxgCJRvFCDlwa366dky83qo5v9yzEpMOC8AdgSlPbVZVC74ksSEez9QgVplJBSQiqVkY7RFDVbyTMNI94CFuzDYo6FQtr9v-41nf9Zw77_Bb2Rejb-rRw5HVGPxPh8olocGpfx4SF8' },
-];
+const EMPTY_FORM = {
+  firstName: '',
+  lastName: '',
+  email: '',
+  role: UserRole.STAFF,
+  departmentId: '',
+  password: '',
+};
+
+const ROLE_PERMISSIONS: Record<UserRole, string> = {
+  [UserRole.SUPER_ADMIN]: 'Full System Access',
+  [UserRole.HR_MANAGER]: 'HR & Payroll Management',
+  [UserRole.DEPT_HEAD]: 'Department Management',
+  [UserRole.STAFF]: 'Personal Data Only',
+};
+
+const ROLE_COLORS: Record<UserRole, 'error' | 'primary' | 'warning' | 'default'> = {
+  [UserRole.SUPER_ADMIN]: 'error',
+  [UserRole.HR_MANAGER]: 'primary',
+  [UserRole.DEPT_HEAD]: 'warning',
+  [UserRole.STAFF]: 'default',
+};
 
 export default function AccessControl() {
   const { t } = useLanguage();
-  const [users, setUsers] = useState<UserData[]>(INITIAL_USERS);
+
+  const [users, setUsers] = useState<UserRow[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
+    open: false, message: '', severity: 'success'
+  });
+
   const [open, setOpen] = useState(false);
-  const [newUser, setNewUser] = useState({ name: '', email: '', role: UserRole.STAFF });
+  const [editingUser, setEditingUser] = useState<UserRow | null>(null);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
-  const handleCreateUser = () => {
-    const user: UserData = {
-      id: Math.random().toString(36).substr(2, 9),
-      name: newUser.name,
-      email: newUser.email,
-      role: newUser.role,
-      avatar: `https://picsum.photos/seed/${newUser.name}/100/100`
-    };
-    setUsers([...users, user]);
-    setOpen(false);
-    setNewUser({ name: '', email: '', role: UserRole.STAFF });
-  };
-
-  const getRoleColor = (role: UserRole) => {
-    switch (role) {
-      case UserRole.SUPER_ADMIN: return 'error';
-      case UserRole.HR_MANAGER: return 'primary';
-      case UserRole.DEPT_HEAD: return 'warning';
-      default: return 'default';
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const [emps, depts] = await Promise.all([
+        employeesApi.getAll(),
+        departmentsApi.getAll(),
+      ]);
+      setUsers(emps.map((e: any) => ({
+        id: e.id,
+        firstName: e.firstName,
+        lastName: e.lastName,
+        name: `${e.firstName} ${e.lastName}`,
+        email: e.email,
+        role: e.role as UserRole,
+        departmentId: e.departmentId || '',
+        avatar: e.avatar || `https://picsum.photos/seed/${e.firstName.toLowerCase()}/100/100`,
+      })));
+      setDepartments(depts);
+      setError(null);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load users');
+    } finally {
+      setLoading(false);
     }
   };
 
+  useEffect(() => { loadData(); }, []);
+
+  // ── Open Create ────────────────────────────────
+  const handleOpenCreate = () => {
+    setEditingUser(null);
+    setForm(EMPTY_FORM);
+    setFormError('');
+    setShowPassword(false);
+    setOpen(true);
+  };
+
+  // ── Open Edit ──────────────────────────────────
+  const handleOpenEdit = (user: UserRow) => {
+    setEditingUser(user);
+    setForm({
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      role: user.role,
+      departmentId: user.departmentId,
+      password: '',          // blank = don't change password
+    });
+    setFormError('');
+    setShowPassword(false);
+    setOpen(true);
+  };
+
+  const handleClose = () => {
+    if (!submitting) setOpen(false);
+  };
+
+  // ── Submit (Create or Edit) ────────────────────
+  const handleSubmit = async () => {
+    setFormError('');
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.email.trim() || !form.departmentId) {
+      setFormError('Name, email and department are required.');
+      return;
+    }
+    if (!editingUser && (!form.password || form.password.length < 6)) {
+      setFormError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (editingUser) {
+        // Edit mode — update basic info + role
+        const payload: any = {
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          email: form.email.trim(),
+          role: form.role,
+          departmentId: form.departmentId,
+        };
+        if (form.password && form.password.length >= 6) {
+          payload.password = form.password;
+        }
+        await employeesApi.update(editingUser.id, payload);
+        showSnackbar('User updated successfully', 'success');
+      } else {
+        // Create mode
+        await employeesApi.create({
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          email: form.email.trim(),
+          role: form.role,
+          departmentId: form.departmentId,
+          password: form.password,
+          jobTitle: form.role.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()),
+          joiningDate: new Date().toISOString().split('T')[0],
+          baseSalary: 0,
+        });
+        showSnackbar('User created successfully', 'success');
+      }
+      setOpen(false);
+      await loadData();
+    } catch (err: any) {
+      setFormError(err.message || 'Operation failed. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ── Delete ─────────────────────────────────────
+  const handleDelete = async (user: UserRow) => {
+    if (!window.confirm(`Delete user "${user.name}"? This action cannot be undone.`)) return;
+    try {
+      await employeesApi.delete(user.id);
+      setUsers(prev => prev.filter(u => u.id !== user.id));
+      showSnackbar('User deleted successfully', 'success');
+    } catch (err: any) {
+      showSnackbar(err.message || 'Failed to delete user', 'error');
+    }
+  };
+
+  const showSnackbar = (message: string, severity: 'success' | 'error') => {
+    setSnackbar({ open: true, message, severity });
+  };
+
+  const isCreateMode = !editingUser;
+
   return (
-    <Box sx={{ p: 4 }}>
-      <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <Box sx={{ p: { xs: 2, md: 4 } }}>
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <Alert severity={snackbar.severity} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
+
+      {/* Header */}
+      <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 2 }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>{t('accessControl')}</Typography>
+          <Typography variant="h4" sx={{ fontWeight: 700, mb: 0.5 }}>{t('accessControl')}</Typography>
           <Typography variant="body1" color="text.secondary">Manage system users, roles, and permissions.</Typography>
         </Box>
-        <Button 
-          variant="contained" 
-          startIcon={<UserPlus size={18} />} 
-          onClick={() => setOpen(true)}
+        <Button
+          variant="contained"
+          startIcon={<UserPlus size={18} />}
+          onClick={handleOpenCreate}
           sx={{ px: 3, py: 1.2 }}
         >
           {t('createUser')}
         </Button>
       </Box>
 
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
       <Grid container spacing={3}>
         <Grid size={{ xs: 12 }}>
           <Card>
-            <TableContainer>
-              <Table>
-                <TableHead sx={{ bgcolor: 'grey.50' }}>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase' }}>{t('username')}</TableCell>
-                    <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase' }}>{t('email')}</TableCell>
-                    <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase' }}>{t('role')}</TableCell>
-                    <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase' }}>{t('permissions')}</TableCell>
-                    <TableCell align="right"></TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {users.map((user) => (
-                    <TableRow key={user.id} hover>
-                      <TableCell>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                          <Avatar src={user.avatar} sx={{ width: 36, height: 36 }} />
-                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{user.name}</Typography>
-                        </Box>
-                      </TableCell>
-                      <TableCell sx={{ fontSize: 14 }}>{user.email}</TableCell>
-                      <TableCell>
-                        <Chip 
-                          label={user.role.replace('_', ' ')} 
-                          size="small" 
-                          color={getRoleColor(user.role)}
-                          sx={{ fontWeight: 700, fontSize: 10 }} 
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="caption" color="text.secondary">
-                          {user.role === UserRole.SUPER_ADMIN ? 'Full System Access' : 'Limited Access'}
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="right">
-                        <IconButton size="small"><Edit2 size={16} /></IconButton>
-                        <IconButton size="small" color="error"><Trash2 size={16} /></IconButton>
-                      </TableCell>
+            {loading ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+                <CircularProgress />
+              </Box>
+            ) : (
+              <TableContainer>
+                <Table>
+                  <TableHead sx={{ bgcolor: 'grey.50' }}>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase' }}>User</TableCell>
+                      <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase' }}>{t('email')}</TableCell>
+                      <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase' }}>{t('role')}</TableCell>
+                      <TableCell sx={{ fontWeight: 600, color: 'text.secondary', fontSize: 12, textTransform: 'uppercase' }}>Permissions</TableCell>
+                      <TableCell align="right" sx={{ width: 90 }}></TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+                  </TableHead>
+                  <TableBody>
+                    {users.map((user) => (
+                      <TableRow key={user.id} hover>
+                        <TableCell>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                            <Avatar src={user.avatar} sx={{ width: 36, height: 36 }} />
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{user.name}</Typography>
+                          </Box>
+                        </TableCell>
+                        <TableCell sx={{ fontSize: 14, color: 'text.secondary' }}>{user.email}</TableCell>
+                        <TableCell>
+                          <Chip
+                            label={user.role.replace(/_/g, ' ')}
+                            size="small"
+                            color={ROLE_COLORS[user.role]}
+                            sx={{ fontWeight: 700, fontSize: 10 }}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                            <ShieldCheck size={14} color="#64748b" />
+                            <Typography variant="caption" color="text.secondary">
+                              {ROLE_PERMISSIONS[user.role]}
+                            </Typography>
+                          </Box>
+                        </TableCell>
+                        <TableCell align="right">
+                          <IconButton
+                            size="small"
+                            title="Edit user"
+                            onClick={() => handleOpenEdit(user)}
+                          >
+                            <Edit2 size={16} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            title="Delete user"
+                            onClick={() => handleDelete(user)}
+                          >
+                            <Trash2 size={16} />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {users.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={5} align="center" sx={{ py: 6, color: 'text.secondary' }}>
+                          No users found
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
           </Card>
         </Grid>
       </Grid>
 
-      <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>{t('createUser')}</DialogTitle>
-        <DialogContent sx={{ pt: 2 }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mt: 1 }}>
-            <TextField 
-              fullWidth 
-              label={t('username')} 
-              value={newUser.name}
-              onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-            />
-            <TextField 
-              fullWidth 
-              label={t('email')} 
-              value={newUser.email}
-              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+      {/* Create / Edit Dialog */}
+      <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700 }}>
+          {isCreateMode ? t('createUser') : 'Edit User'}
+        </DialogTitle>
+        <Divider />
+        <DialogContent sx={{ pt: 3 }}>
+          {formError && (
+            <Alert severity="error" sx={{ mb: 2 }}>{formError}</Alert>
+          )}
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <TextField
+                fullWidth required
+                label="First Name"
+                value={form.firstName}
+                onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))}
+                disabled={submitting}
+              />
+              <TextField
+                fullWidth required
+                label="Last Name"
+                value={form.lastName}
+                onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))}
+                disabled={submitting}
+              />
+            </Box>
+            <TextField
+              fullWidth required
+              label={t('email')}
+              type="email"
+              value={form.email}
+              onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
+              disabled={submitting}
             />
             <TextField
-              select
-              fullWidth
-              label={t('role')}
-              value={newUser.role}
-              onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })}
+              select fullWidth required
+              label="Department"
+              value={form.departmentId}
+              onChange={e => setForm(f => ({ ...f, departmentId: e.target.value }))}
+              disabled={submitting}
             >
-              {Object.values(UserRole).map((role) => (
+              {departments.map(d => (
+                <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select fullWidth
+              label={t('role')}
+              value={form.role}
+              onChange={e => setForm(f => ({ ...f, role: e.target.value as UserRole }))}
+              disabled={submitting}
+            >
+              {Object.values(UserRole).map(role => (
                 <MenuItem key={role} value={role}>
-                  {role.replace('_', ' ')}
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 1 }}>
+                    <span>{role.replace(/_/g, ' ')}</span>
+                    <Typography variant="caption" color="text.secondary">{ROLE_PERMISSIONS[role]}</Typography>
+                  </Box>
                 </MenuItem>
               ))}
             </TextField>
+            <TextField
+              fullWidth
+              required={isCreateMode}
+              label={isCreateMode ? 'Password' : 'New Password (leave blank to keep current)'}
+              type={showPassword ? 'text' : 'password'}
+              value={form.password}
+              onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+              disabled={submitting}
+              helperText={isCreateMode ? 'Minimum 6 characters' : 'Only fill to change the password'}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton size="small" onClick={() => setShowPassword(v => !v)} edge="end" tabIndex={-1}>
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </IconButton>
+                  </InputAdornment>
+                )
+              }}
+            />
           </Box>
         </DialogContent>
-        <DialogActions sx={{ p: 3 }}>
-          <Button onClick={() => setOpen(false)} color="inherit">{t('cancel')}</Button>
-          <Button variant="contained" onClick={handleCreateUser}>{t('createUser')}</Button>
+        <DialogActions sx={{ p: 3, pt: 1 }}>
+          <Button onClick={handleClose} color="inherit" disabled={submitting}>
+            {t('cancel')}
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleSubmit}
+            disabled={submitting}
+            startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : null}
+          >
+            {submitting
+              ? (isCreateMode ? 'Creating…' : 'Saving…')
+              : (isCreateMode ? t('createUser') : 'Save Changes')}
+          </Button>
         </DialogActions>
       </Dialog>
     </Box>

@@ -83,25 +83,27 @@ export default function Header({ onMenuClick }: HeaderProps) {
   };
 
   return (
-    <Box sx={{
-      height: 72,
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      px: { xs: 2, md: 3.5 },
-      position: 'sticky',
-      top: 0,
-      zIndex: 10,
-      background: isDark
-        ? 'rgba(2,6,23,0.88)'
-        : 'rgba(248,250,252,0.88)',
-      backdropFilter: 'blur(20px) saturate(180%)',
-      WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-      borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'}`,
-      boxShadow: isDark
-        ? '0 1px 3px rgba(0,0,0,0.3)'
-        : '0 1px 3px rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.04)',
-    }}>
+    <Box
+      className="glass-header"
+      sx={{
+        height: 72,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        px: { xs: 2, md: 3.5 },
+        position: 'sticky',
+        top: 0,
+        zIndex: 10,
+        background: isDark
+          ? 'rgba(2,6,23,0.88)'
+          : 'rgba(248,250,252,0.88)',
+        backdropFilter: 'blur(20px) saturate(180%)',
+        WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+        borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'}`,
+        boxShadow: isDark
+          ? '0 1px 3px rgba(0,0,0,0.3)'
+          : '0 1px 3px rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.04)',
+      }}>
       {/* ── Left: search ────────────────────────────────────── */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%', maxWidth: { xs: 'none', md: 380 } }}>
         <IconButton

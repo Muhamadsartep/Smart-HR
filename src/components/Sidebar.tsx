@@ -117,24 +117,26 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
   const labelColor = isDark ? 'rgba(255,255,255,0.3)'  : '#94A3B8';
 
   return (
-    <Box sx={{
-      width: { xs: 272, sm: sidebarW },
-      height: '100vh',
-      display: 'flex',
-      flexDirection: 'column',
-      background: sidebarBg,
-      backdropFilter: 'blur(24px) saturate(180%)',
-      WebkitBackdropFilter: 'blur(24px) saturate(180%)',
-      borderRight: isRTL ? 'none' : `1px solid ${borderCol}`,
-      borderLeft:  isRTL ? `1px solid ${borderCol}` : 'none',
-      boxShadow: isDark
-        ? '4px 0 32px rgba(0,0,0,0.3)'
-        : '4px 0 24px rgba(15,23,42,0.04)',
-      transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-      overflowX: 'hidden',
-      position: 'relative',
-      zIndex: 100,
-    }}>
+    <Box
+      className="glass-sidebar"
+      sx={{
+        width: { xs: 272, sm: sidebarW },
+        height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        background: sidebarBg,
+        backdropFilter: 'blur(24px) saturate(180%)',
+        WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+        borderRight: isRTL ? 'none' : `1px solid ${borderCol}`,
+        borderLeft:  isRTL ? `1px solid ${borderCol}` : 'none',
+        boxShadow: isDark
+          ? '4px 0 32px rgba(0,0,0,0.3)'
+          : '4px 0 24px rgba(15,23,42,0.04)',
+        transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+        overflowX: 'hidden',
+        position: 'relative',
+        zIndex: 100,
+      }}>
 
       {/* ── Brand area ───────────────────────────────────────────────── */}
       <Box sx={{

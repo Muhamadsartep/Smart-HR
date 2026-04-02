@@ -205,13 +205,12 @@ export default function Announcements() {
     [...new Set(announcements.filter(a => a.targetDepartment).map(a => a.targetDepartment!.name))],
     [announcements]);
 
-  // ── Design tokens ──────────────────────────────────────────────────
-  const surface   = isDark ? '#1E293B' : '#FFFFFF';
-  const surfaceSub = isDark ? '#0F172A' : '#F8FAFC';
-  const border    = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)';
-  const textSec   = isDark ? '#94A3B8' : '#64748B';
-  const shadow    = isDark ? '0 4px 24px rgba(0,0,0,0.3)' : '0 4px 24px rgba(15,23,42,0.05)';
-  const hoverShadow = isDark ? '0 8px 32px rgba(0,0,0,0.4)' : '0 8px 32px rgba(15,23,42,0.09)';
+  // ── Design tokens — glass surfaces, NOT solid overrides ────────────
+  const surface     = isDark ? 'rgba(22,28,45,0.85)' : 'rgba(255,255,255,0.80)';
+  const border      = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)';
+  const textSec     = isDark ? '#94A3B8' : '#64748B';
+  const shadow      = isDark ? '0 4px 24px rgba(0,0,0,0.4)' : '0 4px 24px rgba(15,23,42,0.06)';
+  const hoverShadow = isDark ? '0 12px 40px rgba(0,0,0,0.5)' : '0 12px 40px rgba(15,23,42,0.10)';
 
   return (
     <Box sx={{ p: { xs: 0, md: 0 }, maxWidth: 860, mx: 'auto' }}>

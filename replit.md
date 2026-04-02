@@ -14,9 +14,8 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 ### Backend (port 3001)
 - Node.js + Express 5 + TypeScript (tsx watch)
 - Prisma v5 ORM → Replit PostgreSQL
-- 8 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease
+- 13 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease, Document, Candidate, Shift, PerformanceReview, **Announcement**
 - JWT Auth: bcryptjs + jsonwebtoken; 8h tokens stored in localStorage; decoded client-side
-- 12 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease, Document, Candidate, **Shift**, **PerformanceReview**
 
 ### Auth System
 - `POST /api/auth/login` → verifies bcrypt hash, returns JWT + user object

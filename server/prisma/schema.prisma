@@ -67,10 +67,11 @@ model Department {
   name        String       @unique
   code        String       @unique
   headId      String?
-  employees   Employee[]
-  candidates  Candidate[]
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  employees     Employee[]
+  candidates    Candidate[]
+  announcements Announcement[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 }
 
 model Employee {
@@ -105,6 +106,7 @@ model Employee {
   documents           Document[]
   shifts              Shift[]
   performanceReviews  PerformanceReview[]
+  announcements       Announcement[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 }
@@ -237,6 +239,17 @@ model Document {
   fileUrl      String    @db.Text
   expiryDate   DateTime?
   uploadedAt   DateTime  @default(now())
+}
+
+model Announcement {
+  id                 String      @id @default(cuid())
+  senderId           String
+  sender             Employee    @relation(fields: [senderId], references: [id])
+  title              String
+  content            String      @db.Text
+  targetDepartmentId String?
+  targetDepartment   Department? @relation(fields: [targetDepartmentId], references: [id])
+  createdAt          DateTime    @default(now())
 }
 
 model Shift {

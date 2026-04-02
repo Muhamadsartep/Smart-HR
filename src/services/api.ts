@@ -282,6 +282,16 @@ export const reportsApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Announcements
+// ─────────────────────────────────────────────────
+export const announcementsApi = {
+  getAll: () => request<any[]>('/announcements'),
+  create: (data: { title: string; content: string; targetDepartmentId?: string | null }) =>
+    request<any>('/announcements', { method: 'POST', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/announcements/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

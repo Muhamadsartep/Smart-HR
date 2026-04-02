@@ -40,6 +40,7 @@ import Recruitment from './pages/Recruitment';
 import Reports from './pages/Reports';
 import OrganizationChart from './pages/OrganizationChart';
 import Performance from './pages/Performance';
+import Announcements from './pages/Announcements';
 import { useAuth } from './contexts/AuthContext';
 
 function DashboardRouter() {
@@ -168,6 +169,11 @@ function AppRoutes() {
         <Route path="performance" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
             <Performance />
+          </ProtectedRoute>
+        } />
+        <Route path="announcements" element={
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]}>
+            <Announcements />
           </ProtectedRoute>
         } />
       </Route>

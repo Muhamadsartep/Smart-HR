@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { useLanguage } from '../contexts/LanguageContext';
+import InstallAppButton from './InstallAppButton';
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -107,6 +108,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
       {/* ── Right: icons + user card ─────────────────────── */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <InstallAppButton />
+
         <Tooltip title={mode === 'light' ? 'Dark mode' : 'Light mode'}>
           <IconButton size="small" onClick={toggleTheme} sx={{ color: 'text.secondary' }}>
             {mode === 'light' ? <Moon size={20} /> : <Sun size={20} />}

@@ -62,7 +62,7 @@ router.get('/', async (req: Request, res: Response) => {
     const announcements = await prisma.announcement.findMany({
       where,
       include: {
-        sender: { select: { firstName: true, lastName: true, jobTitle: true, avatar: true } },
+        sender: { select: { firstName: true, lastName: true, jobTitle: true, role: true, avatar: true } },
         targetDepartment: { select: { name: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -94,7 +94,7 @@ router.post('/', async (req: Request, res: Response) => {
         targetDepartmentId: targetDepartmentId || null,
       },
       include: {
-        sender: { select: { firstName: true, lastName: true, jobTitle: true, avatar: true } },
+        sender: { select: { firstName: true, lastName: true, jobTitle: true, role: true, avatar: true } },
         targetDepartment: { select: { name: true } },
       },
     });

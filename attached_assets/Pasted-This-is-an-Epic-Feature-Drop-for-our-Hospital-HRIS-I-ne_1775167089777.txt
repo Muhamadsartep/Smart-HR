@@ -1,0 +1,55 @@
+This is an Epic Feature Drop for our Hospital HRIS. I need you to act as a Staff-Level Full-Stack Engineer and implement 4 "Killer Features" in a single massive update. Please execute these exactly in this order:
+
+Step 1: Database Schema Expansion (schema.prisma)
+
+Add Shift model: id, employeeId, date (DateTime), type (String: MORNING, EVENING, NIGHT), status (String).
+
+Add PerformanceReview model: id, employeeId, score (Int 1-100), notes (String), date (DateTime).
+
+Run npx prisma db push to update the DB.
+
+Step 2: Localization & Sidebar Navigation
+
+Update the translation files (English and Kurdish ku) with these keys:
+
+reports: "Reports" / "ڕاپۆرتەکان"
+
+shifts: "Shift Management" / "بەڕێوەبردنی شەفتەکان"
+
+orgChart: "Organization Chart" / "هێڵکاری کارگێڕی"
+
+performance: "Performance & Appraisals" / "هەڵسەنگاندن و پاداشت"
+
+Add these 4 exact pages to the main Sidebar navigation menu with appropriate icons.
+
+Step 3: Feature 1 - Advanced Reporting (src/pages/Reports.tsx)
+
+Install jspdf, jspdf-autotable, and xlsx in the client.
+
+Create a highly professional Reports.tsx page. Include two main sections: "HR Report" (Staff list & departments) and "Payroll Report".
+
+Add buttons to Export as PDF (with a clean table layout) and Export as Excel.
+
+Build the backend route /api/reports if needed to aggregate this data.
+
+Step 4: Feature 2 - Smart Shifts (src/pages/ShiftManagement.tsx)
+
+Create a weekly grid UI where admins can assign MORNING, EVENING, or NIGHT shifts to employees.
+
+Include an API route /api/shifts to fetch, create, and update shifts.
+
+Step 5: Feature 3 - Visual Org Chart (src/pages/OrganizationChart.tsx)
+
+Create a visual tree diagram page mapping out the hospital's hierarchy.
+
+Fetch all departments and employees, and render them as a visual Flexbox tree (e.g., Super Admin at the top -> Departments -> Doctors/Nurses under each). Make it look beautiful and interactive.
+
+Step 6: Feature 4 - Performance & Appraisals (src/pages/Performance.tsx)
+
+Create an evaluation page to rate employees (Score out of 100).
+
+Create /api/performance routes.
+
+Killer UX: If an Admin submits a score > 90 for an employee, display a stunning Popup/Modal that says "Exceptional Performance! Would you like to grant a Bonus?" with a button that automatically creates a Bonus record in the /api/adjustments endpoint.
+
+Please execute this comprehensively. Start with the DB schema, install dependencies, build the APIs, and finally build the 4 React pages and link them to the Sidebar.

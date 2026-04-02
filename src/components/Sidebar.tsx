@@ -21,7 +21,10 @@ import {
   ChevronDown,
   ChevronUp,
   Briefcase,
-  ClipboardList
+  ClipboardList,
+  BarChart3,
+  Network,
+  Star
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -77,6 +80,9 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         { text: 'Recruitment', key: 'recruitment', icon: <Briefcase size={20} />, path: '/recruitment', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
         { text: 'Compliance & Licenses', key: 'compliance', icon: <ClipboardList size={20} />, path: '/compliance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD] },
         { text: 'Departments', key: 'departments', icon: <Building2 size={20} />, path: '/departments', roles: [UserRole.SUPER_ADMIN] },
+        { text: 'Reports', key: 'reports', icon: <BarChart3 size={20} />, path: '/reports', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
+        { text: 'Org Chart', key: 'orgChart', icon: <Network size={20} />, path: '/org-chart', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD] },
+        { text: 'Performance', key: 'performance', icon: <Star size={20} />, path: '/performance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
       ]
     },
     {

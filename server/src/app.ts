@@ -12,6 +12,9 @@ import payrollAdjustmentsRoutes from './routes/payrollAdjustments';
 import authRoutes from './routes/auth';
 import documentRoutes from './routes/documents';
 import candidateRoutes from './routes/candidates';
+import shiftsRoutes from './routes/shifts';
+import performanceRoutes from './routes/performance';
+import reportsRoutes from './routes/reports';
 
 const app = express();
 
@@ -33,6 +36,9 @@ app.use('/api/leaves', leaveRoutes);
 app.use('/api/adjustments', payrollAdjustmentsRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/candidates', candidateRoutes);
+app.use('/api/shifts', shiftsRoutes);
+app.use('/api/performance', performanceRoutes);
+app.use('/api/reports', reportsRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });

@@ -1,0 +1,277 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Box, Typography, Card, CardContent, Grid, Button, Table,
+  TableBody, TableCell, TableHead, TableRow, TableContainer,
+  Tabs, Tab, Chip, CircularProgress, MenuItem, TextField, Divider
+} from '@mui/material';
+import { BarChart3, FileText, Download, RefreshCw } from 'lucide-react';
+import { motion } from 'motion/react';
+import { reportsApi, adjustmentsApi } from '../services/api';
+import { useLanguage } from '../contexts/LanguageContext';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import * as XLSX from 'xlsx';
+
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+export default function Reports() {
+  const { t } = useLanguage();
+  const [tab, setTab] = useState(0);
+  const [hrData, setHrData] = useState<any>(null);
+  const [payrollData, setPayrollData] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const now = new Date();
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [year, setYear] = useState(now.getFullYear());
+
+  const loadHR = useCallback(async () => {
+    setLoading(true);
+    try { setHrData(await reportsApi.getHR()); } finally { setLoading(false); }
+  }, []);
+
+  const loadPayroll = useCallback(async () => {
+    setLoading(true);
+    try { setPayrollData(await reportsApi.getPayroll({ month, year })); } finally { setLoading(false); }
+  }, [month, year]);
+
+  useEffect(() => { if (tab === 0) loadHR(); else loadPayroll(); }, [tab, loadHR, loadPayroll]);
+
+  /* ── Export HR PDF ── */
+  const exportHRPdf = () => {
+    if (!hrData) return;
+    const doc = new jsPDF({ orientation: 'landscape' });
+    doc.setFontSize(18);
+    doc.text('HR Report — Garmyan Medical City', 14, 18);
+    doc.setFontSize(10);
+    doc.text(`Generated: ${new Date().toLocaleDateString()}  |  Total Staff: ${hrData.summary?.total}`, 14, 26);
+    autoTable(doc, {
+      startY: 32,
+      head: [['ID', 'Full Name', 'Job Title', 'Department', 'Status', 'Type', 'Join Date']],
+      body: hrData.employees.map((e: any) => [
+        e.employeeId, e.fullName, e.jobTitle, e.department, e.status, e.employmentType,
+        new Date(e.joiningDate).toLocaleDateString(),
+      ]),
+      styles: { fontSize: 8, cellPadding: 3 },
+      headStyles: { fillColor: [43, 124, 238], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [245, 248, 255] },
+    });
+    doc.save(`HR_Report_${new Date().toISOString().slice(0,10)}.pdf`);
+  };
+
+  /* ── Export HR Excel ── */
+  const exportHRExcel = () => {
+    if (!hrData) return;
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(hrData.employees);
+    XLSX.utils.book_append_sheet(wb, ws, 'Employees');
+    const ws2 = XLSX.utils.json_to_sheet(hrData.departments);
+    XLSX.utils.book_append_sheet(wb, ws2, 'Departments');
+    XLSX.writeFile(wb, `HR_Report_${new Date().toISOString().slice(0,10)}.xlsx`);
+  };
+
+  /* ── Export Payroll PDF ── */
+  const exportPayrollPdf = () => {
+    if (!payrollData) return;
+    const doc = new jsPDF({ orientation: 'landscape' });
+    doc.setFontSize(18);
+    doc.text(`Payroll Report — ${MONTHS[payrollData.month - 1]} ${payrollData.year}`, 14, 18);
+    doc.setFontSize(10);
+    const s = payrollData.summary;
+    doc.text(`Total Gross: $${s.totalGross.toFixed(2)}  |  Total Net: $${s.totalNet.toFixed(2)}  |  Staff: ${s.count}`, 14, 26);
+    autoTable(doc, {
+      startY: 32,
+      head: [['Name', 'Department', 'Base', 'OT Pay', 'Gross', 'Tax', 'Insurance', 'Net', 'Status']],
+      body: payrollData.records.map((r: any) => [
+        r.fullName, r.department,
+        `$${r.baseSalary.toFixed(0)}`,
+        `$${r.overtimePay.toFixed(0)}`,
+        `$${r.grossPay.toFixed(0)}`,
+        `$${r.taxDeduction.toFixed(0)}`,
+        `$${r.insuranceDeduction.toFixed(0)}`,
+        `$${r.netPay.toFixed(0)}`,
+        r.status,
+      ]),
+      styles: { fontSize: 8, cellPadding: 3 },
+      headStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [240, 255, 248] },
+      foot: [[`TOTAL (${s.count} records)`, '', '', '', `$${s.totalGross.toFixed(0)}`, `$${s.totalTax.toFixed(0)}`, `$${s.totalInsurance.toFixed(0)}`, `$${s.totalNet.toFixed(0)}`, '']],
+      footStyles: { fillColor: [220, 252, 231], fontStyle: 'bold' },
+    });
+    doc.save(`Payroll_Report_${MONTHS[payrollData.month-1]}_${payrollData.year}.pdf`);
+  };
+
+  /* ── Export Payroll Excel ── */
+  const exportPayrollExcel = () => {
+    if (!payrollData) return;
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(payrollData.records);
+    XLSX.utils.book_append_sheet(wb, ws, 'Payroll');
+    XLSX.writeFile(wb, `Payroll_Report_${MONTHS[payrollData.month-1]}_${payrollData.year}.xlsx`);
+  };
+
+  const statusColor = (s: string): 'success' | 'warning' | 'error' | 'default' => {
+    if (s === 'ACTIVE' || s === 'PROCESSED') return 'success';
+    if (s === 'ON_LEAVE' || s === 'READY') return 'warning';
+    if (s === 'SUSPENDED') return 'error';
+    return 'default';
+  };
+
+  return (
+    <Box sx={{ p: { xs: 2, md: 4 } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
+        <BarChart3 size={28} color="#2b7cee" />
+        <Typography variant="h4" fontWeight={700}>{t('reports')}</Typography>
+      </Box>
+      <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+        Export HR and Payroll data as PDF or Excel
+      </Typography>
+
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
+        <Tab label="HR Report" />
+        <Tab label="Payroll Report" />
+      </Tabs>
+
+      {/* ─── HR REPORT TAB ─── */}
+      {tab === 0 && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          {/* Summary Cards */}
+          {hrData?.summary && (
+            <Grid container spacing={3} sx={{ mb: 4 }}>
+              {[
+                { label: 'Total Staff', value: hrData.summary.total, color: '#2b7cee' },
+                { label: 'Active', value: hrData.summary.active, color: '#10b981' },
+                { label: 'On Leave', value: hrData.summary.onLeave, color: '#f59e0b' },
+                { label: 'Full-Time', value: hrData.summary.fullTime, color: '#8b5cf6' },
+              ].map(c => (
+                <Grid size={{ xs: 6, md: 3 }} key={c.label}>
+                  <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3, textAlign: 'center', p: 2 }}>
+                    <Typography variant="h3" fontWeight={800} sx={{ color: c.color }}>{c.value}</Typography>
+                    <Typography variant="body2" color="text.secondary">{c.label}</Typography>
+                  </Card>
+                </Grid>
+              ))}
+            </Grid>
+          )}
+
+          <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
+            <CardContent sx={{ p: 3 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
+                <Typography variant="h6" fontWeight={700}>Staff Directory</Typography>
+                <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+                  <Button variant="outlined" startIcon={<FileText size={16} />} onClick={exportHRPdf} disabled={loading || !hrData}>Export PDF</Button>
+                  <Button variant="contained" startIcon={<Download size={16} />} onClick={exportHRExcel} disabled={loading || !hrData}>Export Excel</Button>
+                  <Button variant="text" startIcon={<RefreshCw size={16} />} onClick={loadHR} disabled={loading}>Refresh</Button>
+                </Box>
+              </Box>
+              {loading ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
+              ) : (
+                <TableContainer>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow sx={{ bgcolor: 'action.hover' }}>
+                        {['Employee ID','Full Name','Job Title','Department','Status','Type','Joining Date'].map(h => (
+                          <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
+                        ))}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {hrData?.employees?.map((e: any) => (
+                        <TableRow key={e.id} hover>
+                          <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{e.employeeId}</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>{e.fullName}</TableCell>
+                          <TableCell>{e.jobTitle}</TableCell>
+                          <TableCell>{e.department}</TableCell>
+                          <TableCell><Chip label={e.status} size="small" color={statusColor(e.status)} /></TableCell>
+                          <TableCell>{e.employmentType}</TableCell>
+                          <TableCell>{new Date(e.joiningDate).toLocaleDateString()}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+      )}
+
+      {/* ─── PAYROLL REPORT TAB ─── */}
+      {tab === 1 && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
+            <CardContent sx={{ p: 3 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
+                <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Typography variant="h6" fontWeight={700}>Payroll Report</Typography>
+                  <TextField select size="small" label="Month" value={month} onChange={e => setMonth(Number(e.target.value))} sx={{ width: 140 }}>
+                    {MONTHS.map((m, i) => <MenuItem key={i} value={i+1}>{m}</MenuItem>)}
+                  </TextField>
+                  <TextField size="small" label="Year" type="number" value={year} onChange={e => setYear(Number(e.target.value))} sx={{ width: 100 }} />
+                  <Button variant="outlined" size="small" onClick={loadPayroll} disabled={loading}>Go</Button>
+                </Box>
+                <Box sx={{ display: 'flex', gap: 1.5 }}>
+                  <Button variant="outlined" startIcon={<FileText size={16} />} onClick={exportPayrollPdf} disabled={loading || !payrollData}>Export PDF</Button>
+                  <Button variant="contained" startIcon={<Download size={16} />} onClick={exportPayrollExcel} disabled={loading || !payrollData}>Export Excel</Button>
+                </Box>
+              </Box>
+
+              {payrollData?.summary && (
+                <Grid container spacing={2} sx={{ mb: 3 }}>
+                  {[
+                    { label: 'Total Gross', value: `$${payrollData.summary.totalGross.toFixed(0)}`, color: '#2b7cee' },
+                    { label: 'Total Net', value: `$${payrollData.summary.totalNet.toFixed(0)}`, color: '#10b981' },
+                    { label: 'Total Tax', value: `$${payrollData.summary.totalTax.toFixed(0)}`, color: '#ef4444' },
+                    { label: 'Records', value: payrollData.summary.count, color: '#8b5cf6' },
+                  ].map(c => (
+                    <Grid size={{ xs: 6, md: 3 }} key={c.label}>
+                      <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 2, textAlign: 'center' }}>
+                        <Typography variant="h5" fontWeight={800} sx={{ color: c.color }}>{c.value}</Typography>
+                        <Typography variant="caption" color="text.secondary">{c.label}</Typography>
+                      </Box>
+                    </Grid>
+                  ))}
+                </Grid>
+              )}
+
+              {loading ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
+              ) : payrollData?.records?.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+                  No payroll records for {MONTHS[month - 1]} {year}
+                </Typography>
+              ) : (
+                <TableContainer>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow sx={{ bgcolor: 'action.hover' }}>
+                        {['Name','Department','Base Salary','OT Pay','Gross','Tax','Insurance','Net','Status'].map(h => (
+                          <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
+                        ))}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {payrollData?.records?.map((r: any, i: number) => (
+                        <TableRow key={i} hover>
+                          <TableCell sx={{ fontWeight: 600 }}>{r.fullName}</TableCell>
+                          <TableCell>{r.department}</TableCell>
+                          <TableCell>${r.baseSalary.toFixed(0)}</TableCell>
+                          <TableCell>${r.overtimePay.toFixed(0)}</TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>${r.grossPay.toFixed(0)}</TableCell>
+                          <TableCell sx={{ color: 'error.main' }}>-${r.taxDeduction.toFixed(0)}</TableCell>
+                          <TableCell sx={{ color: 'warning.main' }}>-${r.insuranceDeduction.toFixed(0)}</TableCell>
+                          <TableCell sx={{ fontWeight: 700, color: 'success.main' }}>${r.netPay.toFixed(0)}</TableCell>
+                          <TableCell><Chip label={r.status} size="small" color={statusColor(r.status)} /></TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+      )}
+    </Box>
+  );
+}

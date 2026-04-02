@@ -239,6 +239,49 @@ export const candidatesApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Shifts
+// ─────────────────────────────────────────────────
+export const shiftsApi = {
+  getAll: (params?: { weekStart?: string; employeeId?: string }) => {
+    const qs = new URLSearchParams(
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))
+    ).toString();
+    return request<any[]>(`/shifts${qs ? `?${qs}` : ''}`);
+  },
+  create: (data: { employeeId: string; date: string; type: string; status?: string }) =>
+    request<any>('/shifts', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: { type?: string; status?: string }) =>
+    request<any>(`/shifts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/shifts/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Performance Reviews
+// ─────────────────────────────────────────────────
+export const performanceApi = {
+  getAll: () => request<any[]>('/performance'),
+  getByEmployee: (employeeId: string) => request<any[]>(`/performance/employee/${employeeId}`),
+  create: (data: { employeeId: string; score: number; notes: string; date?: string }) =>
+    request<any>('/performance', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: { score?: number; notes?: string; date?: string }) =>
+    request<any>(`/performance/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/performance/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Reports
+// ─────────────────────────────────────────────────
+export const reportsApi = {
+  getHR: () => request<any>('/reports/hr'),
+  getPayroll: (params?: { month?: number; year?: number }) => {
+    const qs = new URLSearchParams(
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
+    ).toString();
+    return request<any>(`/reports/payroll${qs ? `?${qs}` : ''}`);
+  },
+};
+
+// ─────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

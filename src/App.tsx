@@ -37,6 +37,9 @@ import Compliance from './pages/Compliance';
 import Login from './pages/Login';
 import ShiftManagement from './pages/ShiftManagement';
 import Recruitment from './pages/Recruitment';
+import Reports from './pages/Reports';
+import OrganizationChart from './pages/OrganizationChart';
+import Performance from './pages/Performance';
 import { useAuth } from './contexts/AuthContext';
 
 function DashboardRouter() {
@@ -151,6 +154,22 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="profile" element={<StaffProfile />} />
+
+        <Route path="reports" element={
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+            <Reports />
+          </ProtectedRoute>
+        } />
+        <Route path="org-chart" element={
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
+            <OrganizationChart />
+          </ProtectedRoute>
+        } />
+        <Route path="performance" element={
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+            <Performance />
+          </ProtectedRoute>
+        } />
       </Route>
     </Routes>
   );

@@ -16,7 +16,7 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - Prisma v5 ORM → Replit PostgreSQL
 - 8 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease
 - JWT Auth: bcryptjs + jsonwebtoken; 8h tokens stored in localStorage; decoded client-side
-- 10 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease, Document, **Candidate**
+- 12 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease, Document, Candidate, **Shift**, **PerformanceReview**
 
 ### Auth System
 - `POST /api/auth/login` → verifies bcrypt hash, returns JWT + user object
@@ -71,6 +71,10 @@ Two workflows must both be running:
 | GET/POST/DELETE | `/api/adjustments/deductions` | Recurring deductions per employee |
 | PATCH | `/api/adjustments/deductions/:id/toggle` | Toggle deduction active/paused |
 | GET/POST/DELETE | `/api/adjustments/salary-increases` | Salary increase history (transactional: also updates Employee.baseSalary) |
+| GET/POST/PUT/DELETE | `/api/shifts` | Weekly shift assignments (upsert by employeeId+date) |
+| GET/POST/PUT/DELETE | `/api/performance` | Performance reviews; GET /employee/:id |
+| GET | `/api/reports/hr` | HR report: employees + departments + summary |
+| GET | `/api/reports/payroll` | Payroll report for a given month/year |
 
 ## Key Files
 ```
@@ -118,6 +122,13 @@ src/
 | HR_MANAGER | Sarah Jenkins | cmnemnlvc0009qk4rfb1fwtcz |
 | DEPT_HEAD | Dr. James Lee | cmnemnlwf000lqk4r1n6ehelf |
 | STAFF | Mark Wilson | cmnemnlvm000bqk4r7z79z9p8 |
+
+## New Features (Epic Drop)
+- **Reports** (`/reports`) — HR + Payroll reports with PDF (jsPDF + autoTable) and Excel (xlsx) export
+- **Shift Management** (`/shifts`) — Weekly grid: assign MORNING/EVENING/NIGHT/OFF per employee per day; persisted via /api/shifts
+- **Organization Chart** (`/org-chart`) — Visual flexbox tree: Leadership → Departments → Staff; searchable, collapsible departments
+- **Performance & Appraisals** (`/performance`) — Score 1-100 with slider; exceptional >90 triggers bonus popup; auto-creates bonus via /api/adjustments; full history table
+- Client packages added: `jspdf`, `jspdf-autotable`, `xlsx`
 
 ## Pages Still Using Mock Data
 - Dashboard.tsx — summary stats widgets and on-call roster

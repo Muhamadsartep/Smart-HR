@@ -1,362 +1,306 @@
-import React, { useState } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Button, 
-  Card, 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableContainer, 
-  TableHead, 
-  TableRow,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Chip,
-  MenuItem,
-  Select,
-  InputLabel,
-  FormControl,
-  OutlinedInput,
-  SelectChangeEvent,
-  useTheme,
-  List,
-  ListItem,
-  ListItemText
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Box, Typography, Card, CardContent, Avatar, Button, Chip,
+  CircularProgress, Select, MenuItem, FormControl,
+  IconButton, Table, TableBody, TableCell, TableHead,
+  TableRow, TableContainer, Snackbar, Alert, TextField
 } from '@mui/material';
-import { Plus, Edit2, Trash2, Clock, Building2 } from 'lucide-react';
+import { Clock, ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
+import { motion } from 'motion/react';
+import { shiftsApi, employeesApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
 
-// Mock departments
-const DEPARTMENTS = [
-  'Cardiology',
-  'Emergency',
-  'Pediatrics',
-  'Surgery',
-  'ICU',
-  'General',
-  'Neurology',
-  'Orthopedics'
-];
+const SHIFT_TYPES = ['MORNING', 'EVENING', 'NIGHT', 'OFF'] as const;
+type ShiftType = typeof SHIFT_TYPES[number];
 
-interface Shift {
-  id: string;
-  name: string;
-  startTime: string;
-  endTime: string;
-  departments: string[];
+const SHIFT_META: Record<ShiftType, { label: string; color: string; bg: string }> = {
+  MORNING: { label: 'Morning',  color: '#f59e0b', bg: '#fef3c7' },
+  EVENING: { label: 'Evening',  color: '#2b7cee', bg: '#dbeafe' },
+  NIGHT:   { label: 'Night',    color: '#8b5cf6', bg: '#ede9fe' },
+  OFF:     { label: 'Day Off',  color: '#94a3b8', bg: '#f1f5f9' },
+};
+
+function getWeekStart(date: Date) {
+  const d = new Date(date);
+  const day = d.getDay();
+  d.setDate(d.getDate() - day);
+  d.setHours(0, 0, 0, 0);
+  return d;
 }
 
-const INITIAL_SHIFTS: Shift[] = [
-  { id: '1', name: 'Morning Shift', startTime: '08:00', endTime: '16:00', departments: ['Cardiology', 'Emergency', 'Pediatrics', 'General'] },
-  { id: '2', name: 'Evening Shift', startTime: '16:00', endTime: '00:00', departments: ['Emergency', 'ICU', 'Surgery'] },
-  { id: '3', name: 'Night Shift', startTime: '00:00', endTime: '08:00', departments: ['Emergency', 'ICU'] },
-];
+function addDays(date: Date, days: number) {
+  const d = new Date(date);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+function toDateStr(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function ShiftManagement() {
   const { t } = useLanguage();
-  const theme = useTheme();
-  const [shifts, setShifts] = useState<Shift[]>(INITIAL_SHIFTS);
-  const [departmentsList, setDepartmentsList] = useState<string[]>(DEPARTMENTS);
-  const [openDialog, setOpenDialog] = useState(false);
-  const [editingShift, setEditingShift] = useState<Shift | null>(null);
-  const [newDepartmentName, setNewDepartmentName] = useState('');
-  const [isAddingDepartment, setIsAddingDepartment] = useState(false);
-  
-  const [formData, setFormData] = useState<Omit<Shift, 'id'>>({
-    name: '',
-    startTime: '',
-    endTime: '',
-    departments: []
-  });
+  const [weekStart, setWeekStart] = useState(getWeekStart(new Date()));
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
 
-  const handleOpenDialog = (shift?: Shift) => {
-    if (shift) {
-      setEditingShift(shift);
-      setFormData({
-        name: shift.name,
-        startTime: shift.startTime,
-        endTime: shift.endTime,
-        departments: shift.departments
-      });
-    } else {
-      setEditingShift(null);
-      setFormData({
-        name: '',
-        startTime: '',
-        endTime: '',
-        departments: []
-      });
-    }
-    setOpenDialog(true);
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [emps, sh] = await Promise.all([
+        employeesApi.getAll(),
+        shiftsApi.getAll({ weekStart: toDateStr(weekStart) }),
+      ]);
+      setEmployees(Array.isArray(emps) ? emps : []);
+      setShifts(Array.isArray(sh) ? sh : []);
+    } catch {
+      setSnackbar({ open: true, message: 'Failed to load data.', severity: 'error' });
+    } finally { setLoading(false); }
+  }, [weekStart]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const getShift = (employeeId: string, date: Date): ShiftType | null => {
+    const ds = toDateStr(date);
+    const found = shifts.find(s => s.employeeId === employeeId && toDateStr(new Date(s.date)) === ds);
+    return found ? (found.type as ShiftType) : null;
   };
 
-  const handleCloseDialog = () => {
-    setOpenDialog(false);
-    setEditingShift(null);
+  const handleAssign = async (employeeId: string, date: Date, type: ShiftType) => {
+    const key = `${employeeId}-${toDateStr(date)}`;
+    setSaving(key);
+    try {
+      if (type === 'OFF') {
+        const existing = shifts.find(s => s.employeeId === employeeId && toDateStr(new Date(s.date)) === toDateStr(date));
+        if (existing) {
+          await shiftsApi.delete(existing.id);
+          setShifts(prev => prev.filter(s => s.id !== existing.id));
+        }
+      } else {
+        const saved = await shiftsApi.create({ employeeId, date: toDateStr(date), type });
+        setShifts(prev => {
+          const filtered = prev.filter(s => !(s.employeeId === employeeId && toDateStr(new Date(s.date)) === toDateStr(date)));
+          return [...filtered, saved];
+        });
+      }
+    } catch {
+      setSnackbar({ open: true, message: 'Failed to save shift.', severity: 'error' });
+    } finally { setSaving(null); }
   };
 
-  const handleSaveShift = () => {
-    if (editingShift) {
-      setShifts(shifts.map(s => s.id === editingShift.id ? { ...formData, id: s.id } : s));
-    } else {
-      const newShift: Shift = {
-        ...formData,
-        id: Math.random().toString(36).substr(2, 9)
-      };
-      setShifts([...shifts, newShift]);
-    }
-    handleCloseDialog();
-  };
+  const filtered = filter
+    ? employees.filter(e => `${e.firstName} ${e.lastName} ${e.jobTitle} ${e.department?.name}`.toLowerCase().includes(filter.toLowerCase()))
+    : employees;
 
-  const handleDeleteShift = (id: string) => {
-    setShifts(shifts.filter(s => s.id !== id));
-  };
+  const shiftCounts: Record<ShiftType, number> = { MORNING: 0, EVENING: 0, NIGHT: 0, OFF: 0 };
+  shifts.forEach(s => { if (s.type in shiftCounts) shiftCounts[s.type as ShiftType]++; });
 
-  const handleDepartmentChange = (event: SelectChangeEvent<typeof formData.departments>) => {
-    const {
-      target: { value },
-    } = event;
-    setFormData({
-      ...formData,
-      departments: typeof value === 'string' ? value.split(',') : value,
-    });
-  };
-
-  const handleAddDepartment = () => {
-    if (newDepartmentName.trim() && !departmentsList.includes(newDepartmentName.trim())) {
-      setDepartmentsList([...departmentsList, newDepartmentName.trim()]);
-      setNewDepartmentName('');
-    }
-  };
-
-  const handleDeleteDepartment = (deptToDelete: string) => {
-    setDepartmentsList(departmentsList.filter(d => d !== deptToDelete));
-    // Also remove from any shifts that have it assigned
-    setShifts(shifts.map(shift => ({
-      ...shift,
-      departments: shift.departments.filter(d => d !== deptToDelete)
-    })));
-  };
+  const weekLabel = `${weekDays[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Clock size={28} color={theme.palette.primary.main} />
-            {t('shiftManagement')}
-          </Typography>
-          <Typography variant="body1" color="text.secondary">
-            Manage work shifts and assign them to departments
-          </Typography>
+    <Box sx={{ p: { xs: 2, md: 4 } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
+        <Clock size={28} color="#2b7cee" />
+        <Typography variant="h4" fontWeight={700}>{t('shiftManagement')}</Typography>
+      </Box>
+      <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+        Assign weekly shifts — {employees.length} employees
+      </Typography>
+
+      {/* ── Week Stats ── */}
+      <Box sx={{ display: 'flex', gap: 2, mb: 4, flexWrap: 'wrap' }}>
+        {SHIFT_TYPES.filter(s => s !== 'OFF').map(type => (
+          <Card key={type} sx={{ border: '1px solid', borderColor: SHIFT_META[type].color, borderRadius: 3, minWidth: 100 }}>
+            <CardContent sx={{ py: 1.5, px: 2.5, textAlign: 'center' }}>
+              <Typography variant="h5" fontWeight={800} sx={{ color: SHIFT_META[type].color }}>
+                {shiftCounts[type]}
+              </Typography>
+              <Typography variant="caption" sx={{ color: SHIFT_META[type].color, fontWeight: 600 }}>
+                {SHIFT_META[type].label}
+              </Typography>
+            </CardContent>
+          </Card>
+        ))}
+      </Box>
+
+      {/* ── Week Nav ── */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3, flexWrap: 'wrap' }}>
+        <IconButton onClick={() => setWeekStart(w => addDays(w, -7))}>
+          <ChevronLeft size={20} />
+        </IconButton>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Calendar size={18} color="#2b7cee" />
+          <Typography fontWeight={700}>{weekLabel}</Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 2 }}>
-          <Button 
-            variant="outlined" 
-            startIcon={<Building2 size={20} />}
-            onClick={() => setIsAddingDepartment(true)}
-            sx={{ borderRadius: 2, px: 3 }}
-          >
-            {t('manageDepartments')}
-          </Button>
-          <Button 
-            variant="contained" 
-            startIcon={<Plus size={20} />}
-            onClick={() => handleOpenDialog()}
-            sx={{ borderRadius: 2, px: 3 }}
-          >
-            {t('addShift')}
-          </Button>
+        <IconButton onClick={() => setWeekStart(w => addDays(w, 7))}>
+          <ChevronRight size={20} />
+        </IconButton>
+        <Button variant="text" size="small" onClick={() => setWeekStart(getWeekStart(new Date()))}>
+          This Week
+        </Button>
+
+        <Box sx={{ ml: 'auto' }}>
+          <TextField
+            size="small"
+            placeholder="Filter employees..."
+            value={filter}
+            onChange={e => setFilter(e.target.value)}
+            sx={{ width: 220 }}
+          />
         </Box>
       </Box>
 
-      <Card sx={{ borderRadius: 3, overflow: 'hidden', boxShadow: theme.shadows[2] }}>
-        <TableContainer>
-          <Table>
-            <TableHead sx={{ bgcolor: 'grey.50' }}>
-              <TableRow>
-                <TableCell sx={{ fontWeight: 600 }}>{t('shiftName')}</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>{t('startTime')}</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>{t('endTime')}</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>{t('assignedDepartments')}</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>{t('actionsCol')}</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {shifts.length === 0 ? (
+      {/* ── Weekly Grid ── */}
+      <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, overflow: 'hidden' }}>
+        {loading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress /></Box>
+        ) : (
+          <TableContainer>
+            <Table stickyHeader size="small">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
-                    <Typography color="text.secondary">{t('noShifts')}</Typography>
+                  <TableCell sx={{ fontWeight: 700, minWidth: 180, bgcolor: 'background.paper' }}>
+                    Employee
                   </TableCell>
+                  {weekDays.map(day => {
+                    const today = toDateStr(new Date()) === toDateStr(day);
+                    return (
+                      <TableCell
+                        key={day.toISOString()}
+                        align="center"
+                        sx={{
+                          fontWeight: 700, minWidth: 110,
+                          bgcolor: today ? 'primary.main' : 'background.paper',
+                          color: today ? 'white' : 'text.primary',
+                        }}
+                      >
+                        {DAY_NAMES[day.getDay()]}
+                        <br />
+                        <Typography variant="caption" sx={{ opacity: 0.8 }}>
+                          {day.getDate()}/{day.getMonth() + 1}
+                        </Typography>
+                      </TableCell>
+                    );
+                  })}
                 </TableRow>
-              ) : (
-                shifts.map((shift) => (
-                  <TableRow key={shift.id} hover>
-                    <TableCell sx={{ fontWeight: 500 }}>{shift.name}</TableCell>
-                    <TableCell>
-                      <Chip label={shift.startTime} size="small" sx={{ bgcolor: 'primary.50', color: 'primary.700', fontWeight: 600 }} />
-                    </TableCell>
-                    <TableCell>
-                      <Chip label={shift.endTime} size="small" sx={{ bgcolor: 'error.50', color: 'error.700', fontWeight: 600 }} />
-                    </TableCell>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                        {shift.departments.map((dept) => (
-                          <Chip key={dept} label={dept} size="small" variant="outlined" />
-                        ))}
+              </TableHead>
+              <TableBody>
+                {filtered.map((emp, idx) => (
+                  <motion.tr
+                    key={emp.id}
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: idx * 0.02 }}
+                    component={TableRow}
+                    hover
+                  >
+                    <TableCell sx={{ borderRight: '1px solid', borderColor: 'divider' }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                        <Avatar src={emp.avatar} sx={{ width: 32, height: 32 }} />
+                        <Box>
+                          <Typography variant="body2" fontWeight={600} noWrap>
+                            {emp.firstName} {emp.lastName}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap>
+                            {emp.jobTitle}
+                          </Typography>
+                        </Box>
                       </Box>
                     </TableCell>
-                    <TableCell align="right">
-                      <IconButton color="primary" onClick={() => handleOpenDialog(shift)}>
-                        <Edit2 size={18} />
-                      </IconButton>
-                      <IconButton color="error" onClick={() => handleDeleteShift(shift.id)}>
-                        <Trash2 size={18} />
-                      </IconButton>
+
+                    {weekDays.map(day => {
+                      const current = getShift(emp.id, day);
+                      const key = `${emp.id}-${toDateStr(day)}`;
+                      const isSaving = saving === key;
+                      return (
+                        <TableCell key={day.toISOString()} align="center" sx={{ p: 0.5 }}>
+                          {isSaving ? (
+                            <CircularProgress size={20} />
+                          ) : (
+                            <FormControl size="small" fullWidth>
+                              <Select
+                                value={current ?? 'OFF'}
+                                onChange={e => handleAssign(emp.id, day, e.target.value as ShiftType)}
+                                displayEmpty
+                                sx={{
+                                  fontSize: 11,
+                                  '& .MuiSelect-select': {
+                                    py: 0.7,
+                                    bgcolor: current ? SHIFT_META[current].bg : 'transparent',
+                                    color: current ? SHIFT_META[current].color : 'text.secondary',
+                                    fontWeight: 700,
+                                    borderRadius: 1,
+                                  },
+                                }}
+                                renderValue={val => {
+                                  const type = val as ShiftType;
+                                  return (
+                                    <Typography variant="caption" sx={{ fontWeight: 700, color: SHIFT_META[type].color }}>
+                                      {SHIFT_META[type].label}
+                                    </Typography>
+                                  );
+                                }}
+                              >
+                                {SHIFT_TYPES.map(type => (
+                                  <MenuItem key={type} value={type}>
+                                    <Chip
+                                      label={SHIFT_META[type].label}
+                                      size="small"
+                                      sx={{ bgcolor: SHIFT_META[type].bg, color: SHIFT_META[type].color, fontWeight: 700 }}
+                                    />
+                                  </MenuItem>
+                                ))}
+                              </Select>
+                            </FormControl>
+                          )}
+                        </TableCell>
+                      );
+                    })}
+                  </motion.tr>
+                ))}
+
+                {filtered.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
+                      <Typography color="text.secondary">No employees match the filter.</Typography>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
       </Card>
 
-      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          {editingShift ? t('editShift') : t('createShift')}
-        </DialogTitle>
-        <DialogContent dividers>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, pt: 1 }}>
-            <TextField
-              label={t('shiftName')}
-              fullWidth
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="e.g. Morning Shift"
-            />
-            
-            <Box sx={{ display: 'flex', gap: 2 }}>
-              <TextField
-                label={t('startTime')}
-                type="time"
-                fullWidth
-                value={formData.startTime}
-                onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-                InputLabelProps={{ shrink: true }}
-                inputProps={{ step: 300 }} // 5 min
-              />
-              <TextField
-                label={t('endTime')}
-                type="time"
-                fullWidth
-                value={formData.endTime}
-                onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                InputLabelProps={{ shrink: true }}
-                inputProps={{ step: 300 }} // 5 min
-              />
-            </Box>
+      {/* ── Legend ── */}
+      <Box sx={{ display: 'flex', gap: 2, mt: 3, flexWrap: 'wrap' }}>
+        {SHIFT_TYPES.map(type => (
+          <Chip
+            key={type}
+            label={SHIFT_META[type].label}
+            size="small"
+            sx={{ bgcolor: SHIFT_META[type].bg, color: SHIFT_META[type].color, fontWeight: 600 }}
+          />
+        ))}
+      </Box>
 
-            <FormControl fullWidth>
-              <InputLabel id="departments-label">{t('assignedDepartments')}</InputLabel>
-              <Select<string[]>
-                labelId="departments-label"
-                multiple
-                value={formData.departments}
-                onChange={handleDepartmentChange}
-                input={<OutlinedInput label={t('assignedDepartments')} />}
-                renderValue={(selected) => (
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                    {selected.map((value) => (
-                      <Chip key={value} label={value} size="small" />
-                    ))}
-                  </Box>
-                )}
-              >
-                {departmentsList.map((name) => (
-                  <MenuItem key={name} value={name}>
-                    {name}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
-        </DialogContent>
-        <DialogActions sx={{ p: 2.5 }}>
-          <Button onClick={handleCloseDialog} color="inherit">
-            {t('cancel')}
-          </Button>
-          <Button 
-            onClick={handleSaveShift} 
-            variant="contained"
-            disabled={!formData.name || !formData.startTime || !formData.endTime || formData.departments.length === 0}
-          >
-            {editingShift ? t('saveChanges') : t('createShift')}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={isAddingDepartment} onClose={() => { setIsAddingDepartment(false); setNewDepartmentName(''); }} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          {t('manageDepartments')}
-        </DialogTitle>
-        <DialogContent dividers>
-          <List sx={{ mb: 2, bgcolor: 'background.paper', borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>
-            {departmentsList.map(dept => (
-              <ListItem 
-                key={dept} 
-                secondaryAction={
-                  <IconButton edge="end" color="error" onClick={() => handleDeleteDepartment(dept)}>
-                    <Trash2 size={18} />
-                  </IconButton>
-                }
-                sx={{ borderBottom: '1px solid', borderColor: 'divider', '&:last-child': { borderBottom: 'none' } }}
-              >
-                <ListItemText primary={dept} />
-              </ListItem>
-            ))}
-            {departmentsList.length === 0 && (
-              <ListItem>
-                <ListItemText primary={t('noShifts')} sx={{ color: 'text.secondary', textAlign: 'center' }} />
-              </ListItem>
-            )}
-          </List>
-          
-          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 3 }}>
-            <TextField
-              size="small"
-              label={t('addDepartment')}
-              value={newDepartmentName}
-              onChange={(e) => setNewDepartmentName(e.target.value)}
-              fullWidth
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddDepartment();
-                }
-              }}
-            />
-            <Button 
-              onClick={handleAddDepartment} 
-              variant="contained"
-              disabled={!newDepartmentName.trim()}
-              sx={{ whiteSpace: 'nowrap' }}
-            >
-              {t('add')}
-            </Button>
-          </Box>
-        </DialogContent>
-        <DialogActions sx={{ p: 2.5 }}>
-          <Button onClick={() => { setIsAddingDepartment(false); setNewDepartmentName(''); }} color="inherit">
-            {t('cancel')}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <Snackbar
+        open={snackbar.open} autoHideDuration={4000}
+        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      >
+        <Alert severity={snackbar.severity} sx={{ width: '100%' }}>
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

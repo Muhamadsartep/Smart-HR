@@ -2,7 +2,8 @@ export enum UserRole {
   SUPER_ADMIN = 'SUPER_ADMIN',
   HR_MANAGER = 'HR_MANAGER',
   DEPT_HEAD = 'DEPT_HEAD',
-  STAFF = 'STAFF'
+  STAFF = 'STAFF',
+  ACCOUNTING = 'ACCOUNTING'
 }
 
 export interface User {
@@ -41,5 +42,11 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'view_personal_schedule',
     'request_leave',
     'view_personal_payroll'
+  ],
+  [UserRole.ACCOUNTING]: [
+    'view_dashboard',
+    'view_payroll',
+    'manage_payroll',
+    'send_department_messages'
   ]
 };

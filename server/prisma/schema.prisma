@@ -12,6 +12,7 @@ enum UserRole {
   HR_MANAGER
   DEPT_HEAD
   STAFF
+  ACCOUNTING
 }
 
 enum EmploymentType {

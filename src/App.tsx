@@ -41,6 +41,7 @@ import Reports from './pages/Reports';
 import OrganizationChart from './pages/OrganizationChart';
 import Performance from './pages/Performance';
 import Announcements from './pages/Announcements';
+import AccountingMessages from './pages/AccountingMessages';
 import { useAuth } from './contexts/AuthContext';
 
 function DashboardRouter() {
@@ -172,8 +173,13 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="announcements" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING]}>
             <Announcements />
+          </ProtectedRoute>
+        } />
+        <Route path="accounting-messages" element={
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.ACCOUNTING]}>
+            <AccountingMessages />
           </ProtectedRoute>
         } />
       </Route>

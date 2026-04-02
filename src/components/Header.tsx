@@ -18,6 +18,7 @@ const ROLE_LABELS: Record<string, { label: string; color: string; bg: string }> 
   HR_MANAGER:   { label: 'HR Manager',   color: '#34d399', bg: 'rgba(52,211,153,0.12)'  },
   DEPT_HEAD:    { label: 'Dept Head',    color: '#fbbf24', bg: 'rgba(251,191,36,0.12)'  },
   STAFF:        { label: 'Staff',        color: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
+  ACCOUNTING:   { label: 'Accounting',   color: '#fb923c', bg: 'rgba(251,146,60,0.12)'  },
 };
 
 export default function Header({ onMenuClick }: HeaderProps) {

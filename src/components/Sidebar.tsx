@@ -25,7 +25,8 @@ import {
   BarChart3,
   Network,
   Star,
-  Megaphone
+  Megaphone,
+  Calculator
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -84,7 +85,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         { text: 'Reports', key: 'reports', icon: <BarChart3 size={20} />, path: '/reports', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
         { text: 'Org Chart', key: 'orgChart', icon: <Network size={20} />, path: '/org-chart', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD] },
         { text: 'Performance', key: 'performance', icon: <Star size={20} />, path: '/performance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
-        { text: 'Announcements', key: 'announcements', icon: <Megaphone size={20} />, path: '/announcements', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF] },
+        { text: 'Announcements', key: 'announcements', icon: <Megaphone size={20} />, path: '/announcements', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING] },
+        { text: 'Accounting Center', key: 'accountingCenter', icon: <Calculator size={20} />, path: '/accounting-messages', roles: [UserRole.SUPER_ADMIN, UserRole.ACCOUNTING] },
       ]
     },
     {

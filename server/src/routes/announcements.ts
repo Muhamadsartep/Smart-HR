@@ -14,14 +14,50 @@ function getUser(req: Request): { sub: string; role: string; departmentId?: stri
   } catch { return null; }
 }
 
-const ANNOUNCE_ROLES = ['SUPER_ADMIN', 'HR_MANAGER'];
+const ANNOUNCE_ROLES = ['SUPER_ADMIN', 'HR_MANAGER', 'ACCOUNTING'];
 
+// ── GET /api/announcements/history — must be BEFORE /:id ──────────────────
+router.get('/history', async (req: Request, res: Response) => {
+  try {
+    const user = getUser(req);
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+
+    const history = await prisma.announcement.findMany({
+      where: { senderId: user.sub },
+      include: {
+        targetDepartment: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json(history);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to fetch history' });
+  }
+});
+
+// ── GET /api/announcements — strict department filtering ───────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
     const user = getUser(req);
-    const where: any = user?.departmentId
-      ? { OR: [{ targetDepartmentId: null }, { targetDepartmentId: user.departmentId }] }
-      : {};
+
+    let where: any = {};
+    if (user?.role === 'SUPER_ADMIN') {
+      // Admins see everything
+      where = {};
+    } else if (user?.departmentId) {
+      // Staff/Dept heads/Accounting: see only messages addressed to their dept OR broadcast (null)
+      where = {
+        OR: [
+          { targetDepartmentId: null },
+          { targetDepartmentId: user.departmentId },
+        ],
+      };
+    } else {
+      // No departmentId — only broadcast messages
+      where = { targetDepartmentId: null };
+    }
 
     const announcements = await prisma.announcement.findMany({
       where,
@@ -39,11 +75,12 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// ── POST /api/announcements ────────────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
     const user = getUser(req);
     if (!user || !ANNOUNCE_ROLES.includes(user.role)) {
-      return res.status(403).json({ error: 'Only Admins and HR Managers can post announcements' });
+      return res.status(403).json({ error: 'Only Admins, HR Managers, and Accounting can post announcements' });
     }
     const { title, content, targetDepartmentId } = req.body;
     if (!title?.trim() || !content?.trim()) {
@@ -68,6 +105,7 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
+// ── DELETE /api/announcements/:id ──────────────────────────────────────────
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const user = getUser(req);

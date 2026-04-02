@@ -286,6 +286,7 @@ export const reportsApi = {
 // ─────────────────────────────────────────────────
 export const announcementsApi = {
   getAll: () => request<any[]>('/announcements'),
+  history: () => request<any[]>('/announcements/history'),
   create: (data: { title: string; content: string; targetDepartmentId?: string | null }) =>
     request<any>('/announcements', { method: 'POST', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/announcements/${id}`, { method: 'DELETE' }),

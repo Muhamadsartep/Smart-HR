@@ -1,163 +1,192 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Box, Typography, Grid, Card, CardContent, Avatar, Chip } from '@mui/material';
-import { Clock, Umbrella, CalendarClock, Users } from 'lucide-react';
+import { Clock, Umbrella, CalendarClock, Users, Stethoscope, Sunrise, Sun, Sunset, Moon } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
+
+// ── Glass card style ──────────────────────────────────────────────
+const glassCard = {
+  background: 'rgba(255,255,255,0.72)',
+  backdropFilter: 'blur(20px) saturate(180%)',
+  WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+  border: '1px solid rgba(255,255,255,0.55)',
+  borderRadius: '24px',
+  boxShadow: '0 8px 32px rgba(31,38,135,0.07)',
+};
 
 export default function StaffDashboard() {
   const { t } = useLanguage();
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: { 
-      opacity: 1,
-      transition: { staggerChildren: 0.1 }
-    }
-  };
+  // ── Time-aware greeting ───────────────────────────────────────
+  const { greeting, greetingIcon } = useMemo(() => {
+    const h = new Date().getHours();
+    if (h < 6)  return { greeting: 'شەوباش', greetingIcon: <Moon size={18} color="#8b5cf6" /> };
+    if (h < 12) return { greeting: 'بەیانیباش', greetingIcon: <Sunrise size={18} color="#f59e0b" /> };
+    if (h < 17) return { greeting: 'ڕۆژباش', greetingIcon: <Sun size={18} color="#f97316" /> };
+    if (h < 21) return { greeting: 'ئێوارباش', greetingIcon: <Sunset size={18} color="#ef4444" /> };
+    return { greeting: 'شەوباش', greetingIcon: <Moon size={18} color="#8b5cf6" /> };
+  }, []);
 
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: { opacity: 1, y: 0 }
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  const containerVariants = {
+    hidden:  { opacity: 0 },
+    visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
+  } as const;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const itemVariants: any = {
+    hidden:  { opacity: 0, y: 18 },
+    visible: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 380, damping: 24 } },
   };
 
   return (
-    <Box sx={{ 
-      p: { xs: 2, md: 4 }, 
-      pb: { xs: 12, md: 4 },
-      minHeight: '100%'
-    }}>
-      {/* App Header Section - Native App Style */}
-      <Box sx={{ mb: 3, display: { xs: 'block', md: 'none' } }}>
-        <Typography variant="h5" sx={{ fontWeight: 900, letterSpacing: '-0.04em', color: 'text.primary' }}>
-          {t('hello')}, Sarah
-        </Typography>
-        <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>
-          Wednesday, Feb 25
+    <Box sx={{ pb: { xs: 2, md: 0 } }}>
+      {/* ── Greeting Header ───────────────────────────────────── */}
+      <Box sx={{ mb: 3.5, display: { xs: 'block', md: 'none' } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+          {greetingIcon}
+          <Typography variant="h5" sx={{ fontWeight: 900, letterSpacing: '-0.03em', color: 'text.primary' }}>
+            {greeting}، {user?.name?.split(' ')[0] || 'Sarah'}
+          </Typography>
+        </Box>
+        <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+          {today}
         </Typography>
       </Box>
 
       <motion.div variants={containerVariants} initial="hidden" animate="visible">
         <Grid container spacing={2.5}>
-          {/* Main Dashboard Content */}
 
-          {/* Upcoming Shift Card - Native App Style */}
-          <Grid size={{ xs: 12, md: 6 }}>
-            <motion.div
-              variants={itemVariants}
-              whileTap={{ scale: 0.98 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-            >
-              <Card sx={{ 
-                borderRadius: '40px', 
-                border: 'none',
-                boxShadow: '0 10px 25px -5px rgba(43, 124, 238, 0.15)',
-                background: 'linear-gradient(135deg, #2b7cee 0%, #1e40af 100%)',
+          {/* ── Upcoming Shift Card ─────────────────────────────── */}
+          <Grid size={{ xs: 12 }}>
+            <motion.div variants={itemVariants} whileTap={{ scale: 0.985 }}>
+              <Box sx={{
+                borderRadius: '28px',
+                background: 'linear-gradient(135deg, #1e40af 0%, #2b7cee 45%, #0ea5e9 100%)',
                 color: 'white',
                 position: 'relative',
                 overflow: 'hidden',
-                py: 2
+                p: 3,
+                boxShadow: '0 16px 40px rgba(43,124,238,0.25)',
               }}>
-                {/* Decorative Circle */}
-                <Box sx={{ 
-                  position: 'absolute', top: -20, right: -20, 
-                  width: 150, height: 150, borderRadius: '50%', 
-                  bgcolor: 'rgba(255,255,255,0.05)', zIndex: 0 
-                }} />
-                
-                <CardContent sx={{ p: 3, position: 'relative', zIndex: 1, textAlign: 'center' }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3 }}>
-                    <Chip 
-                      label={t('upcoming')} 
-                      size="small" 
-                      sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: 'white', fontWeight: 700, fontSize: 11, px: 1 }} 
+                {/* Decorative blobs */}
+                <Box sx={{ position: 'absolute', top: -30, right: -30, width: 160, height: 160, borderRadius: '50%', bgcolor: 'rgba(255,255,255,0.06)', zIndex: 0 }} />
+                <Box sx={{ position: 'absolute', bottom: -20, left: '30%', width: 100, height: 100, borderRadius: '50%', bgcolor: 'rgba(255,255,255,0.04)', zIndex: 0 }} />
+
+                <Box sx={{ position: 'relative', zIndex: 1 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2.5 }}>
+                    <Chip
+                      label={t('upcoming')}
+                      size="small"
+                      sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: 'white', fontWeight: 800, fontSize: 11, px: 0.5, border: '1px solid rgba(255,255,255,0.3)' }}
                     />
-                    <Box sx={{ p: 1.5, bgcolor: 'rgba(255,255,255,0.1)', borderRadius: '50%', border: '1px solid rgba(255,255,255,0.2)' }}>
-                      <CalendarClock size={24} />
+                    <Box sx={{ p: 1.2, bgcolor: 'rgba(255,255,255,0.12)', borderRadius: '50%', border: '1px solid rgba(255,255,255,0.2)', display: 'flex' }}>
+                      <CalendarClock size={22} />
                     </Box>
                   </Box>
-                  
-                  <Typography variant="h3" sx={{ fontWeight: 900, mb: 1, letterSpacing: '-0.02em', fontSize: '2.5rem' }}>
-                    16:00 - 08:00
-                  </Typography>
-                  <Typography variant="body1" sx={{ opacity: 0.9, fontWeight: 600, mb: 4 }}>
-                    ICU - Ward 4A • {t('today')}
-                  </Typography>
 
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pt: 2, borderTop: '1px solid rgba(255,255,255,0.2)' }}>
+                  <Typography sx={{ fontSize: '2.2rem', fontWeight: 900, letterSpacing: '-0.03em', mb: 0.5, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+                    16:00 → 08:00
+                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
+                    <Stethoscope size={14} style={{ opacity: 0.8 }} />
+                    <Typography variant="body2" sx={{ opacity: 0.9, fontWeight: 600 }}>
+                      ICU — Ward 4A &nbsp;·&nbsp; {t('today')}
+                    </Typography>
+                  </Box>
+
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pt: 2, borderTop: '1px solid rgba(255,255,255,0.18)' }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, opacity: 0.9, fontSize: 12 }}>
                       {t('colleaguesOnShift')} 4+
                     </Typography>
                     <Box sx={{ display: 'flex' }}>
                       {[1, 2, 3].map((i) => (
-                        <Avatar 
+                        <Avatar
                           key={i}
-                          src={`https://i.pravatar.cc/150?u=${i + 10}`} 
-                          sx={{ 
-                            width: 32, height: 32, 
-                            border: '2px solid #1e40af',
-                            ml: i === 1 ? 0 : -1.5
-                          }} 
+                          src={`https://i.pravatar.cc/150?u=${i + 10}`}
+                          sx={{ width: 30, height: 30, border: '2px solid rgba(255,255,255,0.4)', ml: i === 1 ? 0 : -1.2 }}
                         />
                       ))}
                     </Box>
                   </Box>
-                </CardContent>
-              </Card>
+                </Box>
+              </Box>
             </motion.div>
           </Grid>
 
-          {/* Quick Actions Grid - Native App Style */}
+          {/* ── Quick Actions ─────────────────────────────────── */}
           <Grid size={{ xs: 12 }}>
-            <Box sx={{ 
-              display: 'flex', 
-              justifyContent: 'space-between',
-              gap: 2, 
-              mt: 2,
-              mb: 2
-            }}>
-              {[
-                { label: t('requestLeave'), icon: <Umbrella size={24} />, color: '#ef4444', path: '/leave' },
-                { label: t('swapShift'), icon: <Users size={24} />, color: '#f59e0b', path: '/roster' },
-                { label: t('clockIn'), icon: <Clock size={24} />, color: '#10b981', path: '/attendance' }
-              ].map((action) => (
-                <Box 
-                  key={action.label}
-                  onClick={() => navigate(action.path)}
-                  sx={{ 
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Box sx={{ 
-                    width: 72, height: 72, borderRadius: '50%', 
-                    bgcolor: 'background.paper', color: action.color,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    mb: 1.5,
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-                    border: '1px solid',
-                    borderColor: 'divider'
-                  }}>
-                    {action.icon}
+            <motion.div variants={itemVariants}>
+              <Box sx={{ display: 'flex', gap: 2, justifyContent: 'space-around' }}>
+                {[
+                  { label: t('requestLeave'), icon: <Umbrella size={26} />, color: '#ef4444', gradient: 'linear-gradient(135deg,rgba(254,226,226,0.9) 0%,rgba(252,165,165,0.6) 100%)', path: '/leave' },
+                  { label: t('swapShift'), icon: <Users size={26} />, color: '#f59e0b', gradient: 'linear-gradient(135deg,rgba(254,243,199,0.9) 0%,rgba(253,230,138,0.6) 100%)', path: '/roster' },
+                  { label: t('clockIn'), icon: <Clock size={26} />, color: '#10b981', gradient: 'linear-gradient(135deg,rgba(220,252,231,0.9) 0%,rgba(167,243,208,0.6) 100%)', path: '/attendance' },
+                ].map((action) => (
+                  <Box
+                    key={action.label}
+                    onClick={() => navigate(action.path)}
+                    component={motion.div}
+                    whileTap={{ scale: 0.93 }}
+                    sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', gap: 1 }}
+                  >
+                    <Box sx={{
+                      width: 70, height: 70, borderRadius: '22px',
+                      background: action.gradient,
+                      ...glassCard,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      color: action.color,
+                      transition: 'transform 0.2s',
+                      '&:hover': { transform: 'scale(1.06)' },
+                    }}>
+                      {action.icon}
+                    </Box>
+                    <Typography variant="caption" sx={{
+                      fontWeight: 700, textAlign: 'center', lineHeight: 1.3,
+                      color: 'text.secondary', fontSize: 11, maxWidth: 72,
+                    }}>
+                      {action.label}
+                    </Typography>
                   </Box>
-                  <Typography variant="caption" sx={{ fontWeight: 700, textAlign: 'center', lineHeight: 1.2, color: 'text.secondary' }}>
-                    {action.label.split(' ').map((word, i) => (
-                      <React.Fragment key={i}>
-                        {word}
-                        {i < action.label.split(' ').length - 1 && <br />}
-                      </React.Fragment>
-                    ))}
-                  </Typography>
-                </Box>
-              ))}
-            </Box>
+                ))}
+              </Box>
+            </motion.div>
           </Grid>
+
+          {/* ── Today's Stats Row ─────────────────────────────── */}
+          <Grid size={{ xs: 12 }}>
+            <motion.div variants={itemVariants}>
+              <Box sx={{ ...glassCard, p: 2.5 }}>
+                <Typography variant="caption" sx={{ fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'text.secondary', mb: 2, display: 'block' }}>
+                  ئامارەکانی ئەمڕۆ
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 0, '& > *:not(:last-child)': { borderRight: '1px solid', borderColor: 'divider' } }}>
+                  {[
+                    { label: 'مۆڵەت', value: '12', sub: 'ڕۆژ ماوە', color: '#3b82f6' },
+                    { label: 'شیفتەکان', value: '6', sub: 'ئەم مانگە', color: '#10b981' },
+                    { label: 'کاتی زیادە', value: '4h', sub: 'کاتی زیادە', color: '#f59e0b' },
+                  ].map((stat, i) => (
+                    <Box key={i} sx={{ flex: 1, textAlign: 'center', px: 1 }}>
+                      <Typography sx={{ fontSize: '1.6rem', fontWeight: 900, color: stat.color, lineHeight: 1, mb: 0.3 }}>
+                        {stat.value}
+                      </Typography>
+                      <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.primary', display: 'block', fontSize: 11 }}>
+                        {stat.label}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>
+                        {stat.sub}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Box>
+              </Box>
+            </motion.div>
+          </Grid>
+
         </Grid>
       </motion.div>
     </Box>

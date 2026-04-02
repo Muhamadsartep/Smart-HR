@@ -1,0 +1,27 @@
+I want to completely redesign the Mobile PWA UI for the Attendance/Dashboard screens shown in my screenshots. It currently looks too basic and web-like. Please act as an Expert UI/UX Designer and Mobile App Developer and execute this premium transformation:
+
+1. Premium Mobile Aesthetics (iOS/Native Feel):
+
+Replace the flat background with a very subtle, light medical "Mesh Gradient" (soft blends of #F0FDF4 and #EFF6FF).
+
+Convert the main cards (Shift info, Verification Status, Timer) into premium Glassmorphism components: use backdrop-filter: blur(20px), a semi-transparent white background (rgba(255, 255, 255, 0.7)), and a delicate 1px solid rgba(255,255,255,0.4) border. Increase border-radius to 24px for that modern native app look.
+
+2. The Clock-In Screen (Attendance Focus):
+
+Typography: Make the "00:00:00" timer massive and bold (like the iOS lock screen clock). Use font-variant-numeric: tabular-nums so it doesn't jump around.
+
+Smart Logic: The "Clock In" (دەستپێکردنی دەوام) button MUST become active/clickable if EITHER Geofencing is valid OR Hospital Wi-Fi is connected. Do not block the user if one fails but the other succeeds.
+
+Button UX: When the Clock-in button is active, give it a prominent, sweeping gradient (e.g., medical green/blue) and a soft pulsing animation (box-shadow pulse) to draw the user's thumb.
+
+3. Status Indicators & Alerts:
+
+Redesign the "Verification Status" badges. Instead of generic text, use solid pill shapes. If Wi-Fi is verified, use a vibrant green dot/pill. If Geofencing is out of range, use a soft amber/red pill.
+
+Turn the warning message ("پێویستە دەستت بە شوێن ڕابگات...") into a dismissible, soft-edged banner, not a hard yellow box.
+
+4. Bottom Navigation Bar:
+
+Ensure the bottom nav bar uses a glass effect, floats slightly above the bottom edge (safe-area padding for iPhones), and has clear active/inactive icon states.
+
+Please apply these CSS and Logic updates directly to the mobile view components (Attendance and mobile Dashboard). Ensure all text remains in Kurdish (Sorani).

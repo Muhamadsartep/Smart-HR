@@ -53,6 +53,7 @@ export default function Departments() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState('');
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
+  const [detailDept, setDetailDept] = useState<Department | null>(null);
 
   const fetchDepartments = useCallback(async () => {
     setLoading(true);
@@ -285,11 +286,16 @@ export default function Departments() {
                         </Box>
                       </CardContent>
 
-                      <Box sx={{ p: 2, borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Box sx={{ p: 2, borderTop: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Typography variant="caption" color="text.disabled">
                           Added {new Date(dept.createdAt).toLocaleDateString()}
                         </Typography>
-                        <Button variant="text" size="small" sx={{ fontWeight: 700 }}>View Details</Button>
+                        <Button
+                          variant="text" size="small" sx={{ fontWeight: 700 }}
+                          onClick={() => setDetailDept(dept)}
+                        >
+                          View Details
+                        </Button>
                       </Box>
                     </Card>
                   </motion.div>
@@ -306,6 +312,50 @@ export default function Departments() {
           <Button variant="contained" startIcon={<Plus size={18} />} onClick={handleOpen}>Add Department</Button>
         </Box>
       )}
+
+      {/* ── Department Details Modal ─────────────────────── */}
+      <Dialog
+        open={Boolean(detailDept)}
+        onClose={() => setDetailDept(null)}
+        maxWidth="xs"
+        fullWidth
+      >
+        {detailDept && (() => {
+          const { color, icon } = getDeptStyle(detailDept.name, detailDept.code);
+          const staffCount = detailDept._count?.employees ?? 0;
+          return (
+            <>
+              <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}>
+                Department Details
+                <IconButton size="small" onClick={() => setDetailDept(null)}><X size={20} /></IconButton>
+              </DialogTitle>
+              <DialogContent dividers>
+                <Box sx={{ textAlign: 'center', mb: 3 }}>
+                  <Box sx={{ p: 2, bgcolor: `${color}18`, color, borderRadius: 3, display: 'inline-flex', mb: 2 }}>
+                    {icon}
+                  </Box>
+                  <Typography variant="h5" fontWeight={800}>{detailDept.name}</Typography>
+                  <Chip label={detailDept.code} size="small" sx={{ mt: 1, fontWeight: 700, bgcolor: `${color}15`, color }} />
+                </Box>
+                {[
+                  { label: 'Active Staff Members', value: staffCount },
+                  { label: 'Department Code', value: detailDept.code },
+                  { label: 'Created On', value: new Date(detailDept.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) },
+                  { label: 'Staff Capacity Usage', value: `${Math.round((staffCount / 60) * 100)}% of 60` },
+                ].map(row => (
+                  <Box key={row.label} sx={{ display: 'flex', justifyContent: 'space-between', py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+                    <Typography variant="body2" color="text.secondary" fontWeight={600}>{row.label}</Typography>
+                    <Typography variant="body2" fontWeight={700}>{row.value}</Typography>
+                  </Box>
+                ))}
+              </DialogContent>
+              <DialogActions sx={{ p: 2 }}>
+                <Button onClick={() => setDetailDept(null)} variant="contained" fullWidth>Close</Button>
+              </DialogActions>
+            </>
+          );
+        })()}
+      </Dialog>
 
       <Snackbar
         open={snackbar.open}

@@ -196,6 +196,7 @@ export default function Recruitment() {
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [deptFilterId, setDeptFilterId] = useState('all');
 
   // Add Candidate dialog
   const [addOpen, setAddOpen] = useState(false);
@@ -322,6 +323,8 @@ export default function Recruitment() {
 
   // ── Filter ────────────────────────────────────
   const filtered = candidates.filter(c => {
+    const matchDept = deptFilterId === 'all' || c.appliedDepartmentId === deptFilterId;
+    if (!matchDept) return false;
     if (!search) return true;
     const q = search.toLowerCase();
     return (
@@ -390,6 +393,34 @@ export default function Recruitment() {
             sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover', '& .MuiLinearProgress-bar': { bgcolor: '#34d399', borderRadius: 3 } }} />
           <Typography variant="caption" color="text.disabled">{hired} hired of {total} total</Typography>
         </Box>
+      </Box>
+
+      {/* ── Department + Role Filter Bar ────────── */}
+      <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
+        <TextField
+          select size="small"
+          label="Filter by Department"
+          value={deptFilterId}
+          onChange={e => setDeptFilterId(e.target.value)}
+          sx={{ minWidth: 220 }}
+        >
+          <MenuItem value="all">All Departments</MenuItem>
+          {departments.map(d => (
+            <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+          ))}
+        </TextField>
+        {deptFilterId !== 'all' && (
+          <Button size="small" variant="text" onClick={() => setDeptFilterId('all')} sx={{ fontWeight: 600 }}>
+            Clear Filter
+          </Button>
+        )}
+        {deptFilterId !== 'all' && (
+          <Chip
+            size="small"
+            label={`${filtered.length} of ${candidates.length} candidates`}
+            sx={{ fontWeight: 700, bgcolor: 'action.hover' }}
+          />
+        )}
       </Box>
 
       {/* ── Kanban Board ────────────────────────── */}

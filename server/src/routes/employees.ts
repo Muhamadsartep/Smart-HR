@@ -4,12 +4,14 @@ import prisma from '../prisma';
 
 const router = Router();
 
-// GET all employees
+// GET all employees — active by default; ?archived=true for deactivated
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { search, department, status, role } = req.query;
+    const { search, department, status, role, archived } = req.query;
 
-    const where: any = {};
+    const where: any = {
+      isActive: archived === 'true' ? false : true,
+    };
     if (search) {
       where.OR = [
         { firstName: { contains: search as string, mode: 'insensitive' } },
@@ -121,6 +123,34 @@ router.put('/:id', async (req: Request, res: Response) => {
     res.json(employee);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update employee' });
+  }
+});
+
+// PATCH archive (deactivate) employee — keeps all payroll/leave history
+router.patch('/:id/archive', async (req: Request, res: Response) => {
+  try {
+    const employee = await prisma.employee.update({
+      where: { id: req.params.id },
+      data: { isActive: false },
+      include: { department: { select: { id: true, name: true } } },
+    });
+    res.json({ success: true, employee });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to archive employee' });
+  }
+});
+
+// PATCH restore (re-activate) archived employee
+router.patch('/:id/restore', async (req: Request, res: Response) => {
+  try {
+    const employee = await prisma.employee.update({
+      where: { id: req.params.id },
+      data: { isActive: true },
+      include: { department: { select: { id: true, name: true } } },
+    });
+    res.json({ success: true, employee });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to restore employee' });
   }
 });
 

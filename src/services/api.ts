@@ -47,7 +47,7 @@ export const departmentsApi = {
 // Employees
 // ─────────────────────────────────────────────────
 export const employeesApi = {
-  getAll: (params?: { search?: string; department?: string; status?: string; role?: string }) => {
+  getAll: (params?: { search?: string; department?: string; status?: string; role?: string; archived?: string }) => {
     const qs = new URLSearchParams(params as any).toString();
     return request<any[]>(`/employees${qs ? `?${qs}` : ''}`);
   },
@@ -55,6 +55,8 @@ export const employeesApi = {
   create: (data: any) => request<any>('/employees', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => request<any>(`/employees/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/employees/${id}`, { method: 'DELETE' }),
+  archive: (id: string) => request<any>(`/employees/${id}/archive`, { method: 'PATCH' }),
+  restore: (id: string) => request<any>(`/employees/${id}/restore`, { method: 'PATCH' }),
 };
 
 // ─────────────────────────────────────────────────

@@ -1,15 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Grid, Card, CardContent, Avatar, Chip, Button, TextField, InputAdornment, Pagination, useMediaQuery, useTheme, CircularProgress, Alert, Snackbar } from '@mui/material';
+import {
+  Box, Typography, Grid, Card, CardContent, Avatar, Chip, Button,
+  TextField, InputAdornment, Pagination, useMediaQuery, useTheme,
+  CircularProgress, Alert, Snackbar, Dialog, DialogTitle, DialogContent,
+  DialogActions, IconButton, Tooltip
+} from '@mui/material';
 import { DataGrid, GridColDef, GridToolbar } from '@mui/x-data-grid';
-import { Search, Plus, LayoutGrid, List as ListIcon, Stethoscope, Clock } from 'lucide-react';
+import { Search, Plus, LayoutGrid, List as ListIcon, Stethoscope, Clock, Archive, RotateCcw, AlertTriangle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
 import { employeesApi } from '../services/api';
+import { UserRole } from '../types';
 
 export default function StaffDirectory() {
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const { user } = useAuth();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -18,13 +26,21 @@ export default function StaffDirectory() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [showArchived, setShowArchived] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<any | null>(null);
+  const [archiveLoading, setArchiveLoading] = useState(false);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
   const pageSize = 6;
 
-  const loadEmployees = async (searchTerm?: string) => {
+  const canManageArchive = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER;
+
+  const loadEmployees = async (searchTerm?: string, archived = false) => {
     try {
       setLoading(true);
-      const data = await employeesApi.getAll(searchTerm ? { search: searchTerm } : undefined);
+      const params: any = {};
+      if (searchTerm) params.search = searchTerm;
+      if (archived) params.archived = 'true';
+      const data = await employeesApi.getAll(params);
       setStaffRows(data.map((e: any) => ({
         id: e.id,
         dbId: e.id,
@@ -37,6 +53,7 @@ export default function StaffDirectory() {
         employeeId: e.employeeId,
         email: e.email,
         rawStatus: e.status,
+        isActive: e.isActive,
       })));
       setError(null);
     } catch (err: any) {
@@ -47,14 +64,39 @@ export default function StaffDirectory() {
   };
 
   useEffect(() => {
-    loadEmployees();
-  }, []);
+    loadEmployees(search || undefined, showArchived);
+  }, [showArchived]);
 
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value);
     setPage(1);
-    const timer = setTimeout(() => loadEmployees(e.target.value), 400);
+    const timer = setTimeout(() => loadEmployees(e.target.value, showArchived), 400);
     return () => clearTimeout(timer);
+  };
+
+  const handleArchive = async () => {
+    if (!archiveTarget) return;
+    setArchiveLoading(true);
+    try {
+      await employeesApi.archive(archiveTarget.dbId);
+      setSnackbar({ open: true, message: `${archiveTarget.name} has been archived.`, severity: 'success' });
+      setArchiveTarget(null);
+      loadEmployees(search || undefined, showArchived);
+    } catch (err: any) {
+      setSnackbar({ open: true, message: err.message || 'Failed to archive employee.', severity: 'error' });
+    } finally {
+      setArchiveLoading(false);
+    }
+  };
+
+  const handleRestore = async (person: any) => {
+    try {
+      await employeesApi.restore(person.dbId);
+      setSnackbar({ open: true, message: `${person.name} has been restored.`, severity: 'success' });
+      loadEmployees(search || undefined, showArchived);
+    } catch (err: any) {
+      setSnackbar({ open: true, message: err.message || 'Failed to restore employee.', severity: 'error' });
+    }
   };
 
   const paginatedRows = staffRows.slice((page - 1) * pageSize, page * pageSize);
@@ -90,12 +132,28 @@ export default function StaffDirectory() {
       )
     },
     {
-      field: 'actions', headerName: t('actionsCol'), width: 100, sortable: false,
+      field: 'actions', headerName: t('actionsCol'), width: 140, sortable: false,
       renderCell: (params) => (
-        <Button size="small" variant="text" sx={{ fontWeight: 700 }}
-          onClick={() => navigate('/profile', { state: { staffMember: params.row } })}>
-          {t('view')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
+          <Button size="small" variant="text" sx={{ fontWeight: 700, minWidth: 0, px: 1 }}
+            onClick={() => navigate('/profile', { state: { staffMember: params.row } })}>
+            {t('view')}
+          </Button>
+          {canManageArchive && !showArchived && (
+            <Tooltip title={t('deactivateEmployee')}>
+              <IconButton size="small" color="error" onClick={() => setArchiveTarget(params.row)}>
+                <Archive size={15} />
+              </IconButton>
+            </Tooltip>
+          )}
+          {canManageArchive && showArchived && (
+            <Tooltip title={t('restoreEmployee')}>
+              <IconButton size="small" color="success" onClick={() => handleRestore(params.row)}>
+                <RotateCcw size={15} />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Box>
       )
     }
   ];
@@ -106,18 +164,40 @@ export default function StaffDirectory() {
         <Alert severity={snackbar.severity} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>{snackbar.message}</Alert>
       </Snackbar>
 
+      {/* ── Header ─────────────────────────────────────────── */}
       <Box sx={{ mb: 4, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'flex-end' }, gap: 2 }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>{t('staffDirectory')}</Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
+            <Typography variant="h4" sx={{ fontWeight: 700 }}>{t('staffDirectory')}</Typography>
+            {showArchived && (
+              <Chip label={t('archived')} size="small" sx={{ fontWeight: 700, bgcolor: 'error.light', color: 'error.main' }} />
+            )}
+          </Box>
           <Typography variant="body1" color="text.secondary">{t('manageStaffAccess')}</Typography>
         </Box>
-        <Button variant="contained" startIcon={<Plus size={18} />}
-          sx={{ px: 3, py: 1.2, width: { xs: '100%', sm: 'auto' } }}
-          onClick={() => navigate('/staff/add')}>
-          {t('addNewEmployee')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+          {canManageArchive && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={showArchived ? <RotateCcw size={16} /> : <Archive size={16} />}
+              onClick={() => { setShowArchived(v => !v); setPage(1); }}
+              sx={{ fontWeight: 700 }}
+            >
+              {showArchived ? t('viewActiveStaff') : t('viewArchivedStaff')}
+            </Button>
+          )}
+          {!showArchived && (
+            <Button variant="contained" startIcon={<Plus size={18} />}
+              sx={{ px: 3, py: 1.2 }}
+              onClick={() => navigate('/staff/add')}>
+              {t('addNewEmployee')}
+            </Button>
+          )}
+        </Box>
       </Box>
 
+      {/* ── Search & View Toggle ─────────────────────────── */}
       <Box sx={{ mb: 3, display: 'flex', gap: 2, flexDirection: { xs: 'column', sm: 'row' }, alignItems: 'center', justifyContent: 'space-between' }}>
         <TextField
           size="small" placeholder={`${t('search')}...`} value={search} onChange={handleSearch}
@@ -170,9 +250,22 @@ export default function StaffDirectory() {
                     >
                       <Card sx={{
                         textAlign: 'center', position: 'relative',
+                        opacity: !person.isActive ? 0.75 : 1,
                         '&:hover': { boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)', transform: 'translateY(-4px)', transition: '0.3s' }
                       }}>
-                        <Box sx={{ position: 'absolute', top: 16, right: 16 }}>
+                        {/* Archive badge */}
+                        {!person.isActive && (
+                          <Box sx={{
+                            position: 'absolute', top: 0, left: 0, right: 0,
+                            bgcolor: 'error.main', py: 0.5,
+                            borderRadius: '20px 20px 0 0',
+                          }}>
+                            <Typography variant="caption" sx={{ color: 'white', fontWeight: 800, letterSpacing: '0.1em', fontSize: '0.65rem' }}>
+                              {t('archived')}
+                            </Typography>
+                          </Box>
+                        )}
+                        <Box sx={{ position: 'absolute', top: !person.isActive ? 36 : 16, right: 16 }}>
                           <Chip
                             label={person.status}
                             size="small"
@@ -183,11 +276,11 @@ export default function StaffDirectory() {
                             }}
                           />
                         </Box>
-                        <CardContent sx={{ p: 4 }}>
+                        <CardContent sx={{ p: 4, pt: !person.isActive ? 6 : 4 }}>
                           <Avatar src={person.avatar} sx={{ width: 96, height: 96, mx: 'auto', mb: 2, border: '4px solid', borderColor: 'background.paper' }} />
                           <Typography variant="h6" sx={{ fontWeight: 700 }}>{person.name}</Typography>
                           <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{person.role}</Typography>
-                          <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2, mb: 4 }}>
+                          <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2, mb: 3 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
                               <Stethoscope size={14} />
                               <Typography variant="caption" sx={{ fontWeight: 600 }}>{person.dept}</Typography>
@@ -198,10 +291,34 @@ export default function StaffDirectory() {
                               <Typography variant="caption" sx={{ fontWeight: 600 }}>{person.exp} Exp</Typography>
                             </Box>
                           </Box>
-                          <Button fullWidth variant="outlined" sx={{ fontWeight: 700 }}
-                            onClick={() => navigate('/profile', { state: { staffMember: person } })}>
-                            {t('viewProfile')}
-                          </Button>
+
+                          {/* Action buttons */}
+                          <Box sx={{ display: 'flex', gap: 1, flexDirection: 'column' }}>
+                            <Button fullWidth variant="outlined" sx={{ fontWeight: 700 }}
+                              onClick={() => navigate('/profile', { state: { staffMember: person } })}>
+                              {t('viewProfile')}
+                            </Button>
+                            {canManageArchive && !showArchived && (
+                              <Button
+                                fullWidth variant="outlined" color="error" size="small"
+                                startIcon={<Archive size={14} />}
+                                sx={{ fontWeight: 700 }}
+                                onClick={() => setArchiveTarget(person)}
+                              >
+                                {t('deactivateEmployee')}
+                              </Button>
+                            )}
+                            {canManageArchive && showArchived && (
+                              <Button
+                                fullWidth variant="outlined" color="success" size="small"
+                                startIcon={<RotateCcw size={14} />}
+                                sx={{ fontWeight: 700 }}
+                                onClick={() => handleRestore(person)}
+                              >
+                                {t('restoreEmployee')}
+                              </Button>
+                            )}
+                          </Box>
                         </CardContent>
                       </Card>
                     </motion.div>
@@ -209,9 +326,18 @@ export default function StaffDirectory() {
                 ))}
               </Grid>
 
+              {staffRows.length === 0 && !loading && (
+                <Box sx={{ textAlign: 'center', py: 10 }}>
+                  <Archive size={48} color="#cbd5e1" />
+                  <Typography variant="h6" color="text.secondary" sx={{ mt: 2, fontWeight: 600 }}>
+                    {showArchived ? 'No archived employees' : 'No active employees'}
+                  </Typography>
+                </Box>
+              )}
+
               <Box sx={{ mt: 6, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
                 <Typography variant="body2" color="text.secondary">
-                  {t('showing')} <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{(page - 1) * pageSize + 1}</Box> {t('to')} <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{Math.min(page * pageSize, staffRows.length)}</Box> {t('of')} <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{staffRows.length}</Box> {t('results')}
+                  {t('showing')} <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{Math.min((page - 1) * pageSize + 1, staffRows.length)}</Box> {t('to')} <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{Math.min(page * pageSize, staffRows.length)}</Box> {t('of')} <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{staffRows.length}</Box> {t('results')}
                 </Typography>
                 <Pagination count={Math.ceil(staffRows.length / pageSize)} page={page} onChange={(_, v) => setPage(v)} color="primary" shape="rounded" size="small" siblingCount={0} />
               </Box>
@@ -219,6 +345,36 @@ export default function StaffDirectory() {
           )}
         </>
       )}
+
+      {/* ── Archive Confirmation Modal ─────────────────────── */}
+      <Dialog open={Boolean(archiveTarget)} onClose={() => setArchiveTarget(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 700 }}>
+          <Box sx={{ p: 1, bgcolor: 'error.light', borderRadius: 2, color: 'error.main', display: 'flex' }}>
+            <AlertTriangle size={20} />
+          </Box>
+          {t('archiveConfirmTitle')}
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body1" sx={{ mb: 2 }}>
+            You are about to archive <strong>{archiveTarget?.name}</strong>.
+          </Typography>
+          <Alert severity="warning" sx={{ borderRadius: 2 }}>
+            {t('archiveConfirmText')}
+          </Alert>
+        </DialogContent>
+        <DialogActions sx={{ p: 2.5, gap: 1 }}>
+          <Button onClick={() => setArchiveTarget(null)} variant="outlined" sx={{ flex: 1 }}>Cancel</Button>
+          <Button
+            onClick={handleArchive}
+            variant="contained" color="error"
+            disabled={archiveLoading}
+            startIcon={archiveLoading ? <CircularProgress size={16} color="inherit" /> : <Archive size={16} />}
+            sx={{ flex: 1, fontWeight: 700 }}
+          >
+            {t('confirmArchive')}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

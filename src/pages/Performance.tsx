@@ -1,12 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, Button, Avatar,
   TextField, MenuItem, Slider, Chip, CircularProgress, Dialog,
   DialogTitle, DialogContent, DialogActions, IconButton, LinearProgress,
   Table, TableBody, TableCell, TableHead, TableRow, TableContainer,
-  Snackbar, Alert, Tooltip
+  Snackbar, Alert, Tooltip, InputAdornment
 } from '@mui/material';
-import { Star, Plus, Trash2, Trophy, X, Gift } from 'lucide-react';
+import { Star, Plus, Trash2, Trophy, X, Gift, Search, Filter } from 'lucide-react';
 import { motion } from 'motion/react';
 import { performanceApi, employeesApi, adjustmentsApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -35,7 +35,13 @@ export default function Performance() {
   const [submitting, setSubmitting] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' | 'info' });
 
+  // ── Form state ────────────────────────────────────────────
   const [form, setForm] = useState({ employeeId: '', score: 75, notes: '', date: new Date().toISOString().slice(0, 10) });
+
+  // ── Column filters ────────────────────────────────────────
+  const [nameFilter, setNameFilter] = useState('');
+  const [deptFilter, setDeptFilter] = useState('All');
+  const [minScore, setMinScore] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,6 +53,27 @@ export default function Performance() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // ── Auto-fill department from selected employee ───────────
+  const selectedEmployee = useMemo(
+    () => employees.find(e => e.id === form.employeeId) || null,
+    [employees, form.employeeId]
+  );
+
+  // ── Unique departments from reviews ──────────────────────
+  const reviewDepts = useMemo(() => {
+    const depts = [...new Set(reviews.map(r => r.employee?.department?.name).filter(Boolean))];
+    return ['All', ...depts];
+  }, [reviews]);
+
+  // ── Filtered reviews ─────────────────────────────────────
+  const filteredReviews = useMemo(() => reviews.filter(r => {
+    const name = `${r.employee?.firstName} ${r.employee?.lastName}`.toLowerCase();
+    const matchName = !nameFilter || name.includes(nameFilter.toLowerCase());
+    const matchDept = deptFilter === 'All' || r.employee?.department?.name === deptFilter;
+    const matchScore = r.score >= minScore;
+    return matchName && matchDept && matchScore;
+  }), [reviews, nameFilter, deptFilter, minScore]);
 
   const handleSubmit = async () => {
     if (!form.employeeId || !form.notes.trim()) {
@@ -94,12 +121,12 @@ export default function Performance() {
     }
   };
 
-  /* ── Stats ── */
   const avgScore = reviews.length ? Math.round(reviews.reduce((s, r) => s + r.score, 0) / reviews.length) : 0;
   const exceptional = reviews.filter(r => r.score > 90).length;
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 } }}>
+      {/* ── Header ─────────────────────────────────────────── */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1, flexWrap: 'wrap', gap: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <Star size={28} color="#f59e0b" />
@@ -111,17 +138,17 @@ export default function Performance() {
           onClick={() => setDialogOpen(true)}
           sx={{ borderRadius: 2 }}
         >
-          New Review
+          {t('newReview')}
         </Button>
       </Box>
       <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-        Evaluate staff and automatically reward top performers
+        {t('evaluateStaff')}
       </Typography>
 
-      {/* ── Summary Cards ── */}
+      {/* ── Summary Cards ─────────────────────────────────── */}
       <Grid container spacing={3} sx={{ mb: 4 }}>
         {[
-          { label: 'Total Reviews', value: reviews.length, color: '#2b7cee', icon: <Star size={22} /> },
+          { label: t('reviewHistory'), value: reviews.length, color: '#2b7cee', icon: <Star size={22} /> },
           { label: 'Average Score', value: `${avgScore}/100`, color: scoreColor(avgScore), icon: <Trophy size={22} /> },
           { label: 'Exceptional (>90)', value: exceptional, color: '#10b981', icon: <Gift size={22} /> },
         ].map(c => (
@@ -141,28 +168,85 @@ export default function Performance() {
         ))}
       </Grid>
 
-      {/* ── Reviews Table ── */}
+      {/* ── Reviews Table with Column Filters ────────────── */}
       <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
         <CardContent sx={{ p: 3 }}>
-          <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Review History</Typography>
+          <Typography variant="h6" fontWeight={700} sx={{ mb: 2.5 }}>{t('reviewHistory')}</Typography>
+
+          {/* Column Filters */}
+          <Grid container spacing={2} sx={{ mb: 3 }}>
+            <Grid size={{ xs: 12, sm: 4 }}>
+              <TextField
+                size="small" fullWidth
+                placeholder={t('filterByName')}
+                value={nameFilter}
+                onChange={e => setNameFilter(e.target.value)}
+                InputProps={{ startAdornment: <InputAdornment position="start"><Search size={16} /></InputAdornment> }}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 4 }}>
+              <TextField
+                select size="small" fullWidth
+                label={t('filterByDept')}
+                value={deptFilter}
+                onChange={e => setDeptFilter(e.target.value)}
+              >
+                {reviewDepts.map(d => (
+                  <MenuItem key={d} value={d}>{d === 'All' ? t('allDepartments') : d}</MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid size={{ xs: 12, sm: 4 }}>
+              <Box sx={{ px: 1 }}>
+                <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                  {t('filterByScore')}: ≥ {minScore}
+                </Typography>
+                <Slider
+                  size="small"
+                  value={minScore}
+                  min={0} max={100} step={10}
+                  onChange={(_, v) => setMinScore(v as number)}
+                  sx={{ mt: 0.5 }}
+                  marks={[{ value: 0, label: '0' }, { value: 50, label: '50' }, { value: 90, label: '90' }]}
+                />
+              </Box>
+            </Grid>
+          </Grid>
+
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Chip
+              label={`${filteredReviews.length} / ${reviews.length} records`}
+              size="small"
+              icon={<Filter size={12} />}
+              sx={{ bgcolor: 'action.hover', fontWeight: 600 }}
+            />
+            {(nameFilter || deptFilter !== 'All' || minScore > 0) && (
+              <Button size="small" variant="text" onClick={() => { setNameFilter(''); setDeptFilter('All'); setMinScore(0); }}>
+                Clear Filters
+              </Button>
+            )}
+          </Box>
+
           {loading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
-          ) : reviews.length === 0 ? (
+          ) : filteredReviews.length === 0 ? (
             <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 6 }}>
-              No reviews yet. Click "New Review" to add the first one.
+              {reviews.length === 0
+                ? `No reviews yet. Click "${t('newReview')}" to add the first one.`
+                : 'No reviews match the current filters.'}
             </Typography>
           ) : (
             <TableContainer>
               <Table size="small">
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'action.hover' }}>
-                    {['Employee', 'Department', 'Score', 'Rating', 'Notes', 'Date', ''].map(h => (
+                    {[t('reviewEmployee'), t('reviewDepartment'), t('reviewScore'), t('reviewRating'), t('reviewNotes'), t('reviewDate'), ''].map(h => (
                       <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
                     ))}
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {reviews.map((r, i) => (
+                  {filteredReviews.map((r, i) => (
                     <motion.tr
                       key={r.id}
                       initial={{ opacity: 0, x: -10 }}
@@ -182,7 +266,9 @@ export default function Performance() {
                           </Box>
                         </Box>
                       </TableCell>
-                      <TableCell>{r.employee?.department?.name}</TableCell>
+                      <TableCell>
+                        <Typography variant="body2" fontWeight={600}>{r.employee?.department?.name || '—'}</Typography>
+                      </TableCell>
                       <TableCell>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <Typography fontWeight={800} sx={{ color: scoreColor(r.score), minWidth: 36 }}>
@@ -218,7 +304,7 @@ export default function Performance() {
                       <TableCell>
                         <Box sx={{ display: 'flex', gap: 0.5 }}>
                           {r.score > 90 && (
-                            <Tooltip title="Grant Bonus">
+                            <Tooltip title={t('grantBonus')}>
                               <IconButton
                                 size="small"
                                 sx={{ color: '#f59e0b' }}
@@ -244,17 +330,17 @@ export default function Performance() {
         </CardContent>
       </Card>
 
-      {/* ── New Review Dialog ── */}
+      {/* ── New Review Dialog ─────────────────────────────── */}
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 4 } }}>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}>
-          New Performance Review
+          {t('newReview')}
           <IconButton onClick={() => setDialogOpen(false)} size="small"><X size={20} /></IconButton>
         </DialogTitle>
         <DialogContent dividers sx={{ p: 3 }}>
           <Grid container spacing={3}>
             <Grid size={{ xs: 12 }}>
               <TextField
-                select fullWidth label="Employee" value={form.employeeId}
+                select fullWidth label={t('reviewEmployee')} value={form.employeeId}
                 onChange={e => setForm(f => ({ ...f, employeeId: e.target.value }))}
               >
                 {employees.map(e => (
@@ -264,9 +350,23 @@ export default function Performance() {
                 ))}
               </TextField>
             </Grid>
+
+            {/* Read-only Department auto-fill */}
+            {selectedEmployee && (
+              <Grid size={{ xs: 12 }}>
+                <TextField
+                  fullWidth
+                  label={t('reviewDepartment')}
+                  value={selectedEmployee.department?.name || '—'}
+                  InputProps={{ readOnly: true }}
+                  sx={{ '& .MuiOutlinedInput-root': { bgcolor: 'action.hover' } }}
+                />
+              </Grid>
+            )}
+
             <Grid size={{ xs: 12 }}>
               <Typography gutterBottom fontWeight={600}>
-                Score: <span style={{ color: scoreColor(form.score), fontWeight: 800 }}>{form.score}/100</span>
+                {t('reviewScore')}: <span style={{ color: scoreColor(form.score), fontWeight: 800 }}>{form.score}/100</span>
                 <Chip
                   label={scoreLabel(form.score)}
                   size="small"
@@ -287,7 +387,7 @@ export default function Performance() {
             </Grid>
             <Grid size={{ xs: 12 }}>
               <TextField
-                fullWidth multiline rows={3} label="Notes & Comments"
+                fullWidth multiline rows={3} label={t('reviewNotes')}
                 value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
                 placeholder="Describe the employee's performance, strengths, areas for improvement..."
@@ -295,7 +395,7 @@ export default function Performance() {
             </Grid>
             <Grid size={{ xs: 12 }}>
               <TextField
-                fullWidth type="date" label="Review Date"
+                fullWidth type="date" label={t('reviewDate')}
                 value={form.date}
                 onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
                 InputLabelProps={{ shrink: true }}
@@ -307,12 +407,12 @@ export default function Performance() {
           <Button onClick={() => setDialogOpen(false)} color="inherit">Cancel</Button>
           <Button variant="contained" onClick={handleSubmit} disabled={submitting}
             startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : <Star size={16} />}>
-            Submit Review
+            {t('submitReview')}
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* ── Exceptional Performance Bonus Dialog ── */}
+      {/* ── Exceptional Performance Bonus Dialog ──────────── */}
       <Dialog open={bonusDialog.open} onClose={() => setBonusDialog({ open: false, review: null })} maxWidth="xs" fullWidth
         PaperProps={{ sx: { borderRadius: 4, overflow: 'visible' } }}>
         <Box sx={{
@@ -324,7 +424,7 @@ export default function Performance() {
           <Trophy size={36} color="white" />
         </Box>
         <DialogTitle sx={{ textAlign: 'center', pt: 7, fontWeight: 800, fontSize: '1.3rem' }}>
-          Exceptional Performance!
+          {t('exceptionalPerformance')}
         </DialogTitle>
         <DialogContent sx={{ textAlign: 'center', pb: 1 }}>
           <Typography variant="body1" sx={{ mb: 3 }}>
@@ -334,7 +434,7 @@ export default function Performance() {
           </Typography>
           <TextField
             fullWidth
-            label="Bonus Amount ($)"
+            label={`${t('bonusAmount')} ($)`}
             type="number"
             value={bonusAmount}
             onChange={e => setBonusAmount(e.target.value)}
@@ -349,15 +449,15 @@ export default function Performance() {
             onClick={handleGrantBonus}
             disabled={submitting}
           >
-            Grant Bonus
+            {t('grantBonus')}
           </Button>
           <Button fullWidth color="inherit" onClick={() => setBonusDialog({ open: false, review: null })}>
-            Maybe Later
+            {t('maybeLater')}
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* ── Snackbar ── */}
+      {/* ── Snackbar ───────────────────────────────────────── */}
       <Snackbar open={snackbar.open} autoHideDuration={5000}
         onClose={() => setSnackbar(s => ({ ...s, open: false }))}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>

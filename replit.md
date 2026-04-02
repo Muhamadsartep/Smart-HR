@@ -3,6 +3,13 @@
 ## Overview
 Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
 
+## Recent Features Added
+- **Employee Archive/Offboarding**: `isActive` field on Employee; archive/restore endpoints; StaffDirectory with toggle between active/archived views, confirmation modal, ARCHIVED badge, role-gated to SUPER_ADMIN/HR_MANAGER
+- **Performance Review Overhaul**: Department auto-fill based on selected employee, column filters (name search, dept dropdown, score range slider), exceptional performance bonus dialog
+- **Recruitment ATS Dept Filter**: Department dropdown filter above Kanban board, filters candidates by `appliedDepartmentId`
+- **Leave Analytics Employee Section**: Employee-specific leave analytics section at bottom of page — select employee → see year/month/week totals + leave breakdown by type + full history table
+- **Departments "View Details"**: Clicking "View Details" on a department card now opens a modal showing staff count, code, created date, and capacity usage
+
 ## Architecture
 
 ### Frontend (port 5000)

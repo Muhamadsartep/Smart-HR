@@ -82,6 +82,36 @@ export default function LeaveAnalytics() {
 
   const handleApplyFilters = () => setSearch(searchInput);
 
+  // ── Employee-specific analytics ─────────────────────────────
+  const [selectedEmpName, setSelectedEmpName] = useState('');
+
+  const uniqueEmployeeNames = useMemo(() => {
+    if (!data) return [];
+    const names = [...new Set(data.detailedRecords.map(r => r.name))].sort();
+    return names;
+  }, [data]);
+
+  const empRecords = useMemo(() => {
+    if (!data || !selectedEmpName) return [];
+    return data.detailedRecords.filter(r => r.name === selectedEmpName);
+  }, [data, selectedEmpName]);
+
+  const now = new Date();
+  const empStats = useMemo(() => {
+    const approved = empRecords.filter(r => r.status === 'APPROVED');
+    const startOfWeek = new Date(now); startOfWeek.setDate(now.getDate() - now.getDay());
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const thisYear = approved.reduce((s, r) => s + r.days, 0);
+    const thisMonth = approved.filter(r => new Date(r.startDate) >= startOfMonth).reduce((s, r) => s + r.days, 0);
+    const thisWeek = approved.filter(r => new Date(r.startDate) >= startOfWeek).reduce((s, r) => s + r.days, 0);
+
+    const byType: Record<string, number> = {};
+    approved.forEach(r => { byType[r.type] = (byType[r.type] || 0) + r.days; });
+
+    return { thisYear, thisMonth, thisWeek, byType };
+  }, [empRecords]);
+
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1600, mx: 'auto' }}>
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, mb: 4, gap: 2 }}>
@@ -298,6 +328,124 @@ export default function LeaveAnalytics() {
             </TableBody>
           </Table>
         </TableContainer>
+      </Card>
+
+      {/* ── Employee-Specific Analytics ─────────────────────── */}
+      <Card sx={{ mt: 4, borderRadius: 3, boxShadow: '0 4px 20px rgba(0,0,0,0.05)', border: '1px solid', borderColor: 'divider' }}>
+        <CardContent sx={{ p: 3 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
+            <Box sx={{ p: 1.5, bgcolor: '#8b5cf618', borderRadius: 2, color: '#8b5cf6', display: 'flex' }}>
+              <Search size={20} />
+            </Box>
+            <Box>
+              <Typography variant="h6" fontWeight={700}>{t('employeeLeaveAnalytics')}</Typography>
+              <Typography variant="body2" color="text.secondary">Select an employee to see their leave breakdown</Typography>
+            </Box>
+          </Box>
+
+          <TextField
+            select fullWidth size="small"
+            label={t('selectEmployee')}
+            value={selectedEmpName}
+            onChange={e => setSelectedEmpName(e.target.value)}
+            sx={{ mb: 3, maxWidth: 360 }}
+          >
+            <MenuItem value="">— {t('selectEmployee')} —</MenuItem>
+            {uniqueEmployeeNames.map(name => (
+              <MenuItem key={name} value={name}>{name}</MenuItem>
+            ))}
+          </TextField>
+
+          {selectedEmpName && (
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+              {/* Summary stats */}
+              <Grid container spacing={3} sx={{ mb: 3 }}>
+                {[
+                  { label: t('totalThisYear'), value: empStats.thisYear, color: '#8b5cf6', icon: <TrendingUp size={18} /> },
+                  { label: t('totalThisMonth'), value: empStats.thisMonth, color: '#3b82f6', icon: <FileText size={18} /> },
+                  { label: t('totalThisWeek'), value: empStats.thisWeek, color: '#10b981', icon: <PieIcon size={18} /> },
+                  { label: 'Total Records', value: empRecords.length, color: '#f59e0b', icon: <Filter size={18} /> },
+                ].map(stat => (
+                  <Grid size={{ xs: 6, md: 3 }} key={stat.label}>
+                    <Box sx={{
+                      p: 2.5, borderRadius: 3, border: '1px solid', borderColor: stat.color + '30',
+                      bgcolor: stat.color + '08', textAlign: 'center',
+                    }}>
+                      <Box sx={{ color: stat.color, display: 'flex', justifyContent: 'center', mb: 1 }}>{stat.icon}</Box>
+                      <Typography variant="h4" fontWeight={800} sx={{ color: stat.color, lineHeight: 1 }}>{stat.value}</Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>days</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontWeight: 600 }}>{stat.label}</Typography>
+                    </Box>
+                  </Grid>
+                ))}
+              </Grid>
+
+              {/* By type breakdown */}
+              {Object.keys(empStats.byType).length > 0 && (
+                <Box>
+                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>Leave Breakdown by Type (Approved)</Typography>
+                  <Grid container spacing={2}>
+                    {Object.entries(empStats.byType).map(([type, days]) => {
+                      const style = TYPE_STYLE[type] || { bg: '#f1f5f9', color: '#64748b' };
+                      return (
+                        <Grid size={{ xs: 12, sm: 6, md: 4 }} key={type}>
+                          <Box sx={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                            p: 2, borderRadius: 2, bgcolor: style.bg, border: '1px solid', borderColor: style.color + '30',
+                          }}>
+                            <Chip label={TYPE_LABEL[type] || type} size="small"
+                              sx={{ bgcolor: 'transparent', color: style.color, fontWeight: 700, border: 'none' }} />
+                            <Typography fontWeight={800} sx={{ color: style.color }}>{days} days</Typography>
+                          </Box>
+                        </Grid>
+                      );
+                    })}
+                  </Grid>
+                </Box>
+              )}
+
+              {/* Employee's leave history table */}
+              {empRecords.length > 0 && (
+                <Box sx={{ mt: 3 }}>
+                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>All Leave Records — {selectedEmpName}</Typography>
+                  <TableContainer sx={{ borderRadius: 2, border: '1px solid', borderColor: 'divider', maxHeight: 300, overflow: 'auto' }}>
+                    <Table size="small" stickyHeader>
+                      <TableHead>
+                        <TableRow sx={{ bgcolor: 'action.hover' }}>
+                          {['Type', 'Start', 'End', 'Days', 'Status'].map(h => (
+                            <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
+                          ))}
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {empRecords.map(r => {
+                          const ts = TYPE_STYLE[r.type] || { bg: '#f1f5f9', color: '#64748b' };
+                          const ss = STATUS_STYLE[r.status] || { bg: '#fef3c7', color: '#d97706' };
+                          return (
+                            <TableRow key={r.id} hover>
+                              <TableCell><Chip label={TYPE_LABEL[r.type] || r.type} size="small" sx={{ bgcolor: ts.bg, color: ts.color, fontWeight: 700 }} /></TableCell>
+                              <TableCell><Typography variant="caption" fontWeight={600}>{r.startDate.slice(0, 10)}</Typography></TableCell>
+                              <TableCell><Typography variant="caption" fontWeight={600}>{r.endDate.slice(0, 10)}</Typography></TableCell>
+                              <TableCell><Typography variant="body2" fontWeight={800}>{r.days}</Typography></TableCell>
+                              <TableCell><Chip label={STATUS_LABEL[r.status] || r.status} size="small" sx={{ bgcolor: ss.bg, color: ss.color, fontWeight: 700 }} /></TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </Box>
+              )}
+            </motion.div>
+          )}
+
+          {!selectedEmpName && (
+            <Box sx={{ textAlign: 'center', py: 6, color: 'text.disabled' }}>
+              <Search size={40} />
+              <Typography variant="body1" sx={{ mt: 2, fontWeight: 600 }}>Select an employee above to view their leave analytics</Typography>
+            </Box>
+          )}
+        </CardContent>
       </Card>
     </Box>
   );

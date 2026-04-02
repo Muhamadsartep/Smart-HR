@@ -266,7 +266,7 @@ export default function Payroll() {
               className="py-2 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white w-full sm:w-40"
             >
               {DEPARTMENTS.map(dept => (
-                <option key={dept} value={dept}>{dept === 'All' ? t('allDepartments') || 'All Departments' : dept}</option>
+                <option key={dept} value={dept}>{dept === 'All' ? t('leaveAllDeptLabel') || 'All Departments' : dept}</option>
               ))}
             </select>
             <input

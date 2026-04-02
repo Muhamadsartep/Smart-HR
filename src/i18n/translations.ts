@@ -328,7 +328,7 @@ export const translations = {
     comprehensiveAnalysis:
       "Comprehensive analysis and detailed records of all employee leaves.",
     exportFullReport: "Export Full Report",
-    allDepartments: "All Departments",
+    leaveAllDeptLabel: "All Departments",
     cardiology: "Cardiology",
     neurology: "Neurology",
     pediatrics: "Pediatrics",
@@ -813,7 +813,7 @@ export const translations = {
     comprehensiveAnalysis:
       "شیکاری گشتگیر و تۆماری وردی هەموو مۆڵەتەکانی کارمەندان.",
     exportFullReport: "هەناردەکردنی ڕاپۆرتی تەواو",
-    allDepartments: "هەموو بەشەکان",
+    leaveAllDeptLabel: "هەموو بەشەکان",
     cardiology: "نەخۆشییەکانی دڵ",
     neurology: "دەمارزانی",
     pediatrics: "پزیشکی منداڵان",

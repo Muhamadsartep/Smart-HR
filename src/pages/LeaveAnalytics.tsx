@@ -117,7 +117,7 @@ export default function LeaveAnalytics() {
               <TextField select fullWidth label={t('department')} value={deptFilter}
                 onChange={e => setDeptFilter(e.target.value)} variant="outlined" size="small">
                 {departments.map(d => (
-                  <MenuItem key={d} value={d}>{d === 'All' ? t('allDepartments') : d}</MenuItem>
+                  <MenuItem key={d} value={d}>{d === 'All' ? t('leaveAllDeptLabel') : d}</MenuItem>
                 ))}
               </TextField>
             </Grid>

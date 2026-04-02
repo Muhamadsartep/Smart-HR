@@ -417,6 +417,11 @@ export const translations = {
     startProbation: "Start Probation",
     acceptAndHire: "Accept & Hire",
     cv: "CV",
+    loginTitleGarmyanMedicalCity: "Login to Garmyan Medical City",
+    loginHeader: "Sign In",
+    usernameOrEmailLabel: "Username or Email",
+    passwordLabel: "Password",
+    logInBtn: "Log In",
   },
   ku: {
     dashboard: "داشبۆرد",
@@ -836,6 +841,11 @@ export const translations = {
     startProbation: "دەستپێکردنی تاقیکردنەوە",
     acceptAndHire: "پەسەندکردن و وەرگرتن",
     cv: "سی ڤی (CV)",
+    loginTitleGarmyanMedicalCity: "چوونەژوورەوەی شاری پزیشکی گەرمیان",
+    loginHeader: "بڕۆ ژوورەوە",
+    usernameOrEmailLabel: "ناوی بەکارهێنەر یان ئیمەیڵ",
+    passwordLabel: "پاسۆرد",
+    logInBtn: "چوونەژوورەوە",
   },
 };
 

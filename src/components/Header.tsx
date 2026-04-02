@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
-import { Box, Typography, TextField, InputAdornment, IconButton, Badge, Avatar, Popover, List, ListItem, ListItemText, ListItemAvatar, Divider, Button, ListItemButton, Chip, Tooltip } from '@mui/material';
-import { Search, Bell, Settings, HelpCircle, Menu, Sun, Moon, Info, AlertTriangle, CheckCircle, X, Clock, LogOut, User, ChevronDown } from 'lucide-react';
+import {
+  Box, Typography, TextField, InputAdornment, IconButton, Badge,
+  Avatar, Popover, List, ListItem, ListItemText, ListItemAvatar,
+  Divider, Button, ListItemButton, Chip, Tooltip
+} from '@mui/material';
+import {
+  Search, Bell, Settings, Menu, Sun, Moon, Info, AlertTriangle,
+  CheckCircle, X, Clock, LogOut, User, ChevronDown
+} from 'lucide-react';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useNotifications, NotificationType } from '../contexts/NotificationContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -14,11 +21,11 @@ interface HeaderProps {
 }
 
 const ROLE_LABELS: Record<string, { label: string; color: string; bg: string }> = {
-  SUPER_ADMIN:  { label: 'Super Admin',  color: '#818cf8', bg: 'rgba(129,140,248,0.12)' },
-  HR_MANAGER:   { label: 'HR Manager',   color: '#34d399', bg: 'rgba(52,211,153,0.12)'  },
-  DEPT_HEAD:    { label: 'Dept Head',    color: '#fbbf24', bg: 'rgba(251,191,36,0.12)'  },
-  STAFF:        { label: 'Staff',        color: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
-  ACCOUNTING:   { label: 'Accounting',   color: '#fb923c', bg: 'rgba(251,146,60,0.12)'  },
+  SUPER_ADMIN: { label: 'Super Admin',  color: '#818CF8', bg: 'rgba(129,140,248,0.1)' },
+  HR_MANAGER:  { label: 'HR Manager',   color: '#34D399', bg: 'rgba(52,211,153,0.1)'  },
+  DEPT_HEAD:   { label: 'Dept Head',    color: '#FBBF24', bg: 'rgba(251,191,36,0.1)'  },
+  STAFF:       { label: 'Staff',        color: '#94A3B8', bg: 'rgba(148,163,184,0.1)' },
+  ACCOUNTING:  { label: 'Accounting',   color: '#FB923C', bg: 'rgba(251,146,60,0.1)'  },
 };
 
 export default function Header({ onMenuClick }: HeaderProps) {
@@ -29,10 +36,11 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const [userAnchorEl, setUserAnchorEl] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const isDark = mode === 'dark';
 
-  const handleBellClick = (event: React.MouseEvent<HTMLButtonElement>) => setAnchorEl(event.currentTarget);
+  const handleBellClick = (e: React.MouseEvent<HTMLButtonElement>) => setAnchorEl(e.currentTarget);
   const handleBellClose = () => setAnchorEl(null);
-  const handleUserClick = (event: React.MouseEvent<HTMLElement>) => setUserAnchorEl(event.currentTarget);
+  const handleUserClick = (e: React.MouseEvent<HTMLElement>) => setUserAnchorEl(e.currentTarget);
   const handleUserClose = () => setUserAnchorEl(null);
 
   const handleNotificationClick = (id: string, link?: string) => {
@@ -47,265 +55,364 @@ export default function Header({ onMenuClick }: HeaderProps) {
   };
 
   const bellOpen = Boolean(anchorEl);
-  const bellId = bellOpen ? 'notification-popover' : undefined;
   const userOpen = Boolean(userAnchorEl);
 
   const getIcon = (type: NotificationType) => {
+    const iconProps = { size: 16 };
     switch (type) {
-      case 'info':    return <Info size={20} color="#3b82f6" />;
-      case 'warning': return <AlertTriangle size={20} color="#f59e0b" />;
-      case 'success': return <CheckCircle size={20} color="#10b981" />;
-      case 'error':   return <AlertTriangle size={20} color="#ef4444" />;
-      default:        return <Info size={20} />;
+      case 'info':    return <Info {...iconProps} color="#3B82F6" />;
+      case 'warning': return <AlertTriangle {...iconProps} color="#F59E0B" />;
+      case 'success': return <CheckCircle {...iconProps} color="#10B981" />;
+      case 'error':   return <AlertTriangle {...iconProps} color="#EF4444" />;
+      default:        return <Info {...iconProps} />;
     }
   };
 
   const roleInfo = ROLE_LABELS[user?.role ?? ''] ?? ROLE_LABELS.STAFF;
   const initials = user?.name ? user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : '?';
 
+  // ── Shared glass popover style ─────────────────────────────────────
+  const popoverPaperSx = {
+    borderRadius: 3,
+    boxShadow: isDark
+      ? '0 16px 48px rgba(0,0,0,0.5), 0 4px 16px rgba(0,0,0,0.4)'
+      : '0 16px 48px rgba(15,23,42,0.12), 0 4px 16px rgba(15,23,42,0.06)',
+    background: isDark ? 'rgba(9,12,23,0.95)' : 'rgba(255,255,255,0.96)',
+    backdropFilter: 'blur(20px)',
+    border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}`,
+  };
+
   return (
     <Box sx={{
-      height: 80,
+      height: 72,
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      px: { xs: 2, md: 4 },
+      px: { xs: 2, md: 3.5 },
       position: 'sticky',
       top: 0,
       zIndex: 10,
-      background: mode === 'light' ? 'rgba(255, 255, 255, 0.6)' : 'rgba(24, 24, 27, 0.8)',
-      backdropFilter: 'blur(24px)',
-      WebkitBackdropFilter: 'blur(24px)',
-      borderBottom: mode === 'light' ? '1px solid rgba(255, 255, 255, 0.8)' : '1px solid rgba(255, 255, 255, 0.05)',
+      background: isDark
+        ? 'rgba(2,6,23,0.88)'
+        : 'rgba(248,250,252,0.88)',
+      backdropFilter: 'blur(20px) saturate(180%)',
+      WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+      borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'}`,
+      boxShadow: isDark
+        ? '0 1px 3px rgba(0,0,0,0.3)'
+        : '0 1px 3px rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.04)',
     }}>
-      {/* ── Left: search ────────────────────────────────── */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%', maxWidth: { xs: 'none', md: 400 } }}>
-        <IconButton onClick={onMenuClick} sx={{ display: { xs: 'flex', md: 'none' }, color: 'text.secondary' }}>
-          <Menu size={24} />
+      {/* ── Left: search ────────────────────────────────────── */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%', maxWidth: { xs: 'none', md: 380 } }}>
+        <IconButton
+          onClick={onMenuClick}
+          sx={{ display: { xs: 'flex', md: 'none' }, color: 'text.secondary', borderRadius: 2 }}
+        >
+          <Menu size={22} />
         </IconButton>
+
         <TextField
           fullWidth
           placeholder={t('search')}
-          sx={{ display: { xs: 'none', sm: 'flex' } }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start"><Search size={18} color="#94a3b8" /></InputAdornment>
-            ),
-            endAdornment: (
-              <InputAdornment position="end" sx={{ display: { xs: 'none', md: 'flex' } }}>
-                <Box sx={{ bgcolor: 'grey.100', px: 1, py: 0.2, borderRadius: 1, fontSize: 10, fontWeight: 700, color: 'text.secondary', border: '1px solid #e2e8f0' }}>⌘K</Box>
-              </InputAdornment>
-            ),
-            sx: {
-              borderRadius: 3,
-              bgcolor: 'background.paper',
-              '& .MuiOutlinedInput-notchedOutline': { borderColor: '#e2e8f0' },
-              '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'primary.main' },
+          size="small"
+          sx={{
+            display: { xs: 'none', sm: 'flex' },
+            '& .MuiOutlinedInput-root': {
+              borderRadius: '12px',
+              bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.1)'}`,
+              '& fieldset': { border: 'none' },
+              '&:hover': {
+                bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F8FAFC',
+              },
+              '&.Mui-focused': {
+                bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#fff',
+                boxShadow: '0 0 0 3px rgba(37,99,235,0.1)',
+              },
             },
           }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <Search size={16} color={isDark ? '#475569' : '#94A3B8'} />
+              </InputAdornment>
+            ),
+            endAdornment: (
+              <InputAdornment position="end" sx={{ display: { xs: 'none', lg: 'flex' } }}>
+                <Box sx={{
+                  bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
+                  px: 0.9,
+                  py: 0.2,
+                  borderRadius: '6px',
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  color: isDark ? '#475569' : '#94A3B8',
+                  border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'}`,
+                  letterSpacing: '0.02em',
+                }}>
+                  ⌘K
+                </Box>
+              </InputAdornment>
+            ),
+          }}
         />
-        <Typography variant="h6" sx={{ display: { xs: 'block', sm: 'none' }, fontWeight: 700, color: 'primary.main' }}>HCPA</Typography>
+
+        <Typography variant="h6" sx={{ display: { xs: 'block', sm: 'none' }, fontWeight: 800, color: 'text.primary', fontSize: '1rem' }}>
+          GMC
+        </Typography>
       </Box>
 
-      {/* ── Right: icons + user card ─────────────────────── */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      {/* ── Right: actions + user ────────────────────────────── */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <InstallAppButton />
 
-        <Tooltip title={mode === 'light' ? 'Dark mode' : 'Light mode'}>
-          <IconButton size="small" onClick={toggleTheme} sx={{ color: 'text.secondary' }}>
-            {mode === 'light' ? <Moon size={20} /> : <Sun size={20} />}
+        <Tooltip title={isDark ? 'Light mode' : 'Dark mode'} arrow>
+          <IconButton
+            size="small"
+            onClick={toggleTheme}
+            sx={{
+              color: 'text.secondary',
+              borderRadius: '10px',
+              width: 36, height: 36,
+              '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' },
+            }}
+          >
+            {isDark ? <Sun size={18} /> : <Moon size={18} />}
           </IconButton>
         </Tooltip>
 
-        <Tooltip title="Notifications">
-          <IconButton size="small" sx={{ color: 'text.secondary' }} onClick={handleBellClick}>
-            <Badge badgeContent={unreadCount} color="error" max={99}>
-              <Bell size={20} />
+        <Tooltip title={t('notifications')} arrow>
+          <IconButton
+            size="small"
+            onClick={handleBellClick}
+            sx={{
+              color: 'text.secondary',
+              borderRadius: '10px',
+              width: 36, height: 36,
+              '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' },
+            }}
+          >
+            <Badge
+              badgeContent={unreadCount}
+              color="error"
+              max={99}
+              sx={{ '& .MuiBadge-badge': { fontSize: '0.6rem', minWidth: 16, height: 16, fontWeight: 700 } }}
+            >
+              <Bell size={18} />
             </Badge>
           </IconButton>
         </Tooltip>
 
-        {/* ── Notification Popover ─────────────────────── */}
+        {/* Notification Popover */}
         <Popover
-          id={bellId}
           open={bellOpen}
           anchorEl={anchorEl}
           onClose={handleBellClose}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-          PaperProps={{
-            sx: {
-              width: 360, maxHeight: 500, mt: 1.5, borderRadius: 3,
-              boxShadow: mode === 'light' ? '0px 4px 20px rgba(0,0,0,0.1)' : '0px 4px 20px rgba(0,0,0,0.4)',
-              background: mode === 'light' ? 'rgba(255,255,255,0.9)' : 'rgba(15,23,42,0.9)',
-              backdropFilter: 'blur(24px)',
-            },
-          }}
+          PaperProps={{ sx: { ...popoverPaperSx, width: 360, maxHeight: 500, mt: 1 } }}
         >
-          <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Typography variant="subtitle1" fontWeight={700}>{t('notifications')}</Typography>
+          <Box sx={{ px: 2.5, py: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}` }}>
+            <Typography sx={{ fontWeight: 700, fontSize: '0.88rem', color: isDark ? '#F8FAFC' : '#0F172A' }}>
+              {t('notifications')}
+            </Typography>
             {unreadCount > 0 && (
-              <Button size="small" onClick={markAllAsRead} sx={{ fontSize: 12 }}>{t('markAllAsRead')}</Button>
+              <Button size="small" onClick={markAllAsRead} sx={{ fontSize: '0.72rem', color: '#2563EB', fontWeight: 600 }}>
+                {t('markAllAsRead')}
+              </Button>
             )}
           </Box>
+
           <List sx={{ p: 0 }}>
             {notifications.length === 0 ? (
-              <Box sx={{ p: 4, textAlign: 'center', color: 'text.secondary' }}>
-                <Bell size={40} style={{ opacity: 0.2, marginBottom: 8 }} />
-                <Typography variant="body2">{t('noNotifications')}</Typography>
+              <Box sx={{ py: 6, textAlign: 'center' }}>
+                <Box sx={{
+                  width: 48, height: 48, borderRadius: '14px',
+                  bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
+                  border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  mx: 'auto', mb: 2,
+                }}>
+                  <Bell size={20} color={isDark ? '#334155' : '#CBD5E1'} />
+                </Box>
+                <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: isDark ? '#475569' : '#94A3B8' }}>
+                  {t('noNotifications')}
+                </Typography>
               </Box>
             ) : (
-              notifications.map((notification) => (
-                <React.Fragment key={notification.id}>
+              notifications.map((notif) => (
+                <React.Fragment key={notif.id}>
                   <ListItem
                     alignItems="flex-start"
                     secondaryAction={
-                      <IconButton edge="end" size="small" onClick={(e) => { e.stopPropagation(); clearNotification(notification.id); }}>
-                        <X size={14} />
+                      <IconButton edge="end" size="small" onClick={(e) => { e.stopPropagation(); clearNotification(notif.id); }} sx={{ color: '#94A3B8', '&:hover': { color: '#0F172A' } }}>
+                        <X size={13} />
                       </IconButton>
                     }
                     disablePadding
                   >
                     <ListItemButton
-                      onClick={() => handleNotificationClick(notification.id, notification.link)}
+                      onClick={() => handleNotificationClick(notif.id, notif.link)}
                       sx={{
-                        background: notification.read ? 'rgba(255,255,255,0)' : 'action.hover',
-                        borderLeft: notification.read ? '3px solid rgba(255,255,255,0)' : '3px solid #3b82f6',
+                        px: 2.5, py: 1.5,
+                        background: notif.read ? 'transparent' : (isDark ? 'rgba(37,99,235,0.05)' : 'rgba(37,99,235,0.03)'),
+                        borderLeft: notif.read ? '3px solid transparent' : '3px solid #2563EB',
+                        '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.03)' },
                       }}
                     >
                       <ListItemAvatar sx={{ minWidth: 40 }}>
-                        <Box sx={{ width: 32, height: 32, borderRadius: '50%', bgcolor: 'background.paper', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: 1 }}>
-                          {getIcon(notification.type)}
+                        <Box sx={{
+                          width: 32, height: 32, borderRadius: '10px',
+                          bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F8FAFC',
+                          border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.07)'}`,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        }}>
+                          {getIcon(notif.type)}
                         </Box>
                       </ListItemAvatar>
                       <ListItemText
-                        primary={<Typography variant="subtitle2" sx={{ fontWeight: notification.read ? 400 : 600 }}>{notification.title}</Typography>}
+                        primary={
+                          <Typography sx={{ fontSize: '0.81rem', fontWeight: notif.read ? 500 : 700, color: isDark ? '#E2E8F0' : '#0F172A', mb: 0.25 }}>
+                            {notif.title}
+                          </Typography>
+                        }
                         secondary={
                           <React.Fragment>
-                            <Typography component="span" variant="body2" color="text.primary" sx={{ display: 'block', mb: 0.5, fontSize: 13 }}>
-                              {notification.message}
+                            <Typography component="span" sx={{ display: 'block', fontSize: '0.75rem', color: isDark ? '#64748B' : '#94A3B8', mb: 0.5 }}>
+                              {notif.message}
                             </Typography>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
-                              <Clock size={12} />
-                              <Typography variant="caption">{formatDistanceToNow(notification.timestamp, { addSuffix: true })}</Typography>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: '#94A3B8' }}>
+                              <Clock size={11} />
+                              <Typography sx={{ fontSize: '0.7rem', color: '#94A3B8' }}>
+                                {formatDistanceToNow(notif.timestamp, { addSuffix: true })}
+                              </Typography>
                             </Box>
                           </React.Fragment>
                         }
                       />
                     </ListItemButton>
                   </ListItem>
-                  <Divider component="li" />
+                  <Divider sx={{ borderColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)' }} />
                 </React.Fragment>
               ))
             )}
           </List>
         </Popover>
 
-        <Tooltip title="Settings">
-          <IconButton size="small" sx={{ color: 'text.secondary' }}>
-            <Settings size={20} />
+        <Tooltip title="Settings" arrow>
+          <IconButton
+            size="small"
+            sx={{
+              color: 'text.secondary',
+              borderRadius: '10px',
+              width: 36, height: 36,
+              '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' },
+            }}
+          >
+            <Settings size={18} />
           </IconButton>
         </Tooltip>
 
-        {/* ── User Profile Button ──────────────────────── */}
+        {/* ── User profile button ───────────────────────────── */}
         <Box
           onClick={handleUserClick}
           sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1.5,
-            ml: 1,
-            pl: 1.5,
-            pr: 1,
-            py: 0.75,
-            borderRadius: 3,
+            display: 'flex', alignItems: 'center', gap: 1.25,
+            ml: 0.5, pl: 1.25, pr: 1, py: 0.75,
+            borderRadius: '12px',
             cursor: 'pointer',
-            border: '1px solid',
-            borderColor: userOpen ? 'primary.main' : 'divider',
+            border: `1px solid ${userOpen
+              ? (isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.2)')
+              : (isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.1)')
+            }`,
             bgcolor: userOpen
-              ? (mode === 'light' ? 'rgba(99,102,241,0.06)' : 'rgba(99,102,241,0.1)')
-              : (mode === 'light' ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.04)'),
+              ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)')
+              : (isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.8)'),
+            backdropFilter: 'blur(12px)',
+            boxShadow: userOpen
+              ? `0 0 0 3px ${isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)'}`
+              : '0 1px 3px rgba(15,23,42,0.06)',
             transition: 'all 0.2s ease',
             '&:hover': {
-              borderColor: 'primary.main',
-              bgcolor: mode === 'light' ? 'rgba(99,102,241,0.06)' : 'rgba(99,102,241,0.1)',
+              bgcolor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.05)',
+              borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.16)',
             },
           }}
         >
           <Avatar
             src={user?.avatar || undefined}
             sx={{
-              width: 34, height: 34,
-              bgcolor: 'primary.main',
-              fontSize: 13, fontWeight: 700,
-              border: '2px solid',
-              borderColor: 'primary.light',
+              width: 30, height: 30,
+              bgcolor: isDark ? '#1E293B' : '#0F172A',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              border: `2px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.9)'}`,
+              boxShadow: '0 0 0 1px rgba(15,23,42,0.1)',
             }}
           >
             {!user?.avatar && initials}
           </Avatar>
           <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
-            <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2, fontSize: 13 }}>
+            <Typography sx={{ fontWeight: 700, fontSize: '0.78rem', lineHeight: 1.2, color: isDark ? '#E2E8F0' : '#0F172A' }}>
               {user?.name?.split(' ')[0] ?? 'User'}
             </Typography>
-            <Typography variant="caption" sx={{ color: roleInfo.color, fontWeight: 600, fontSize: 10 }}>
+            <Typography sx={{ fontSize: '0.65rem', fontWeight: 600, color: roleInfo.color }}>
               {roleInfo.label}
             </Typography>
           </Box>
-          <ChevronDown size={14} style={{ color: '#94a3b8', flexShrink: 0, transform: userOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+          <ChevronDown
+            size={13}
+            style={{
+              color: '#94A3B8',
+              flexShrink: 0,
+              transform: userOpen ? 'rotate(180deg)' : 'none',
+              transition: 'transform 0.2s ease',
+            }}
+          />
         </Box>
 
-        {/* ── User Profile Popover ─────────────────────── */}
+        {/* ── User profile popover ──────────────────────────── */}
         <Popover
           open={userOpen}
           anchorEl={userAnchorEl}
           onClose={handleUserClose}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-          PaperProps={{
-            sx: {
-              width: 280, mt: 1.5, borderRadius: 3, overflow: 'hidden',
-              boxShadow: mode === 'light' ? '0px 8px 32px rgba(0,0,0,0.12)' : '0px 8px 32px rgba(0,0,0,0.5)',
-              background: mode === 'light' ? 'rgba(255,255,255,0.95)' : 'rgba(15,23,42,0.95)',
-              backdropFilter: 'blur(24px)',
-              border: '1px solid',
-              borderColor: mode === 'light' ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)',
-            },
-          }}
+          PaperProps={{ sx: { ...popoverPaperSx, width: 280, mt: 1, overflow: 'hidden' } }}
         >
-          {/* Header section */}
+          {/* Header */}
           <Box sx={{
             p: 2.5,
-            background: mode === 'light'
-              ? 'linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(139,92,246,0.05) 100%)'
-              : 'linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(139,92,246,0.1) 100%)',
+            background: isDark
+              ? 'linear-gradient(135deg, rgba(30,41,59,0.8) 0%, rgba(15,23,42,0.6) 100%)'
+              : 'linear-gradient(135deg, rgba(248,250,252,1) 0%, rgba(241,245,249,1) 100%)',
             display: 'flex', alignItems: 'center', gap: 2,
+            borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
           }}>
             <Avatar
               src={user?.avatar || undefined}
               sx={{
-                width: 52, height: 52,
-                bgcolor: 'primary.main',
-                fontSize: 18, fontWeight: 700,
-                border: '3px solid',
-                borderColor: mode === 'light' ? 'white' : 'rgba(255,255,255,0.2)',
-                boxShadow: '0 4px 12px rgba(99,102,241,0.3)',
+                width: 46, height: 46,
+                bgcolor: isDark ? '#1E293B' : '#0F172A',
+                fontSize: '1rem', fontWeight: 800,
+                border: `2.5px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.9)'}`,
+                boxShadow: '0 4px 12px rgba(15,23,42,0.15)',
               }}
             >
               {!user?.avatar && initials}
             </Avatar>
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <Typography sx={{ fontWeight: 800, fontSize: '0.88rem', color: isDark ? '#F8FAFC' : '#0F172A', mb: 0.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {user?.name ?? 'Unknown User'}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', mb: 0.5 }}>
+              <Typography sx={{ fontSize: '0.72rem', color: '#64748B', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', mb: 0.6 }}>
                 {user?.email}
               </Typography>
               <Chip
                 label={roleInfo.label}
                 size="small"
                 sx={{
-                  height: 20, fontSize: '0.65rem', fontWeight: 700,
+                  height: 18, fontSize: '0.62rem', fontWeight: 700,
                   bgcolor: roleInfo.bg, color: roleInfo.color,
                   border: `1px solid ${roleInfo.color}30`,
                 }}
@@ -313,40 +420,43 @@ export default function Header({ onMenuClick }: HeaderProps) {
             </Box>
           </Box>
 
-          <Divider />
-
-          {/* Menu items */}
+          {/* Menu */}
           <List sx={{ p: 1 }}>
-            <ListItemButton
-              sx={{ borderRadius: 2, gap: 1.5, py: 1, mb: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary', bgcolor: mode === 'light' ? 'grey.50' : 'rgba(255,255,255,0.05)' } }}
-              onClick={() => { handleUserClose(); }}
-            >
-              <User size={16} />
-              <Typography variant="body2" fontWeight={500}>My Profile</Typography>
-            </ListItemButton>
-            <ListItemButton
-              sx={{ borderRadius: 2, gap: 1.5, py: 1, mb: 0.5, color: 'text.secondary', '&:hover': { color: 'text.primary', bgcolor: mode === 'light' ? 'grey.50' : 'rgba(255,255,255,0.05)' } }}
-              onClick={() => { handleUserClose(); }}
-            >
-              <Settings size={16} />
-              <Typography variant="body2" fontWeight={500}>Settings</Typography>
-            </ListItemButton>
+            {[
+              { icon: <User size={15} />, label: 'My Profile' },
+              { icon: <Settings size={15} />, label: 'Settings' },
+            ].map(({ icon, label }) => (
+              <ListItemButton
+                key={label}
+                onClick={handleUserClose}
+                sx={{
+                  borderRadius: '10px', gap: 1.5, py: 0.9, mb: 0.25,
+                  color: isDark ? '#64748B' : '#64748B',
+                  '&:hover': {
+                    bgcolor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
+                    color: isDark ? '#E2E8F0' : '#0F172A',
+                  },
+                }}
+              >
+                {icon}
+                <Typography sx={{ fontSize: '0.82rem', fontWeight: 500 }}>{label}</Typography>
+              </ListItemButton>
+            ))}
           </List>
 
-          <Divider />
+          <Divider sx={{ borderColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }} />
 
-          {/* Logout */}
           <Box sx={{ p: 1 }}>
             <ListItemButton
               onClick={handleLogout}
               sx={{
-                borderRadius: 2, gap: 1.5, py: 1,
-                color: '#ef4444',
-                '&:hover': { bgcolor: 'rgba(239,68,68,0.08)', color: '#ef4444' },
+                borderRadius: '10px', gap: 1.5, py: 0.9,
+                color: '#E11D48',
+                '&:hover': { bgcolor: 'rgba(225,29,72,0.08)' },
               }}
             >
-              <LogOut size={16} />
-              <Typography variant="body2" fontWeight={600}>Sign Out</Typography>
+              <LogOut size={15} />
+              <Typography sx={{ fontSize: '0.82rem', fontWeight: 600, color: '#E11D48' }}>Sign Out</Typography>
             </ListItemButton>
           </Box>
         </Popover>

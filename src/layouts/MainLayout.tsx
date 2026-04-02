@@ -26,7 +26,7 @@ export default function MainLayout() {
   };
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', position: 'relative', overflow: 'hidden', bgcolor: mode === 'dark' ? '#000000' : '#f8fafc' }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh', position: 'relative', overflow: 'hidden', bgcolor: mode === 'dark' ? '#020617' : '#F8FAFC' }}>
       {/* Premium Dark Mode Background Effects */}
       {mode === 'dark' && (
         <>

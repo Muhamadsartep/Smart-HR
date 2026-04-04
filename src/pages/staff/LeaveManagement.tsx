@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, TextField, MenuItem, Button,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Chip,
@@ -41,6 +41,21 @@ export default function LeaveManagement() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
 
+  // Today's date as "YYYY-MM-DD" — used as the `min` constraint on both date pickers
+  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+
+  // Inclusive day count between the two selected dates
+  const totalDays = useMemo(() => {
+    if (!startDate || !endDate) return 0;
+    const start = new Date(startDate);
+    const end   = new Date(endDate);
+    const diff  = end.getTime() - start.getTime();
+    return Math.round(diff / (1000 * 60 * 60 * 24)) + 1; // +1 to include start day
+  }, [startDate, endDate]);
+
+  // True when the user has filled both dates but end is before start
+  const dateError = startDate !== '' && endDate !== '' && totalDays <= 0;
+
   const isAdmin = user?.role === UserRole.SUPER_ADMIN ||
                   user?.role === UserRole.HR_MANAGER ||
                   user?.role === UserRole.DEPT_HEAD;
@@ -48,6 +63,14 @@ export default function LeaveManagement() {
   const handleSubmit = async () => {
     if (!startDate || !endDate || !reason) {
       setSnackbar({ open: true, message: t('fillRequiredFields'), severity: 'error' });
+      return;
+    }
+    if (startDate < todayStr) {
+      setSnackbar({ open: true, message: 'بەرواری دەستپێکردن نابێت لە ئەمڕۆ پێش بێت', severity: 'error' });
+      return;
+    }
+    if (dateError || totalDays <= 0) {
+      setSnackbar({ open: true, message: 'بەرواری کۆتایی هەڵەیە — دەبێت لە بەرواری دەستپێکردن دواتر بێت', severity: 'error' });
       return;
     }
     if (!user) {
@@ -246,14 +269,49 @@ export default function LeaveManagement() {
 
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 6 }}>
-                    <TextField fullWidth label={t('startDate')} type="date" InputLabelProps={{ shrink: true }}
-                      value={startDate} onChange={e => setStartDate(e.target.value)} />
+                    <TextField
+                      fullWidth label={t('startDate')} type="date"
+                      InputLabelProps={{ shrink: true }}
+                      inputProps={{ min: todayStr }}
+                      value={startDate}
+                      onChange={e => setStartDate(e.target.value)}
+                    />
                   </Grid>
                   <Grid size={{ xs: 6 }}>
-                    <TextField fullWidth label={t('endDate')} type="date" InputLabelProps={{ shrink: true }}
-                      value={endDate} onChange={e => setEndDate(e.target.value)} />
+                    <TextField
+                      fullWidth label={t('endDate')} type="date"
+                      InputLabelProps={{ shrink: true }}
+                      inputProps={{ min: startDate || todayStr }}
+                      value={endDate}
+                      onChange={e => setEndDate(e.target.value)}
+                      error={dateError}
+                      helperText={dateError ? 'بەرواری کۆتایی هەڵەیە' : ''}
+                    />
                   </Grid>
                 </Grid>
+
+                {/* Total days badge — only shown when both dates are valid */}
+                {totalDays > 0 && !dateError && (
+                  <Box sx={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    px: 2, py: 1.5, borderRadius: 3,
+                    background: 'linear-gradient(135deg, rgba(43,124,238,0.08) 0%, rgba(14,165,233,0.08) 100%)',
+                    border: '1px solid rgba(43,124,238,0.2)',
+                  }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>
+                      کۆی ڕۆژەکانی مۆڵەت
+                    </Typography>
+                    <Box sx={{
+                      px: 2, py: 0.5, borderRadius: 99,
+                      background: 'linear-gradient(135deg, #2b7cee 0%, #0ea5e9 100%)',
+                      boxShadow: '0 2px 8px rgba(43,124,238,0.3)',
+                    }}>
+                      <Typography variant="body2" sx={{ fontWeight: 900, color: 'white', fontSize: 14 }}>
+                        {totalDays} ڕۆژ
+                      </Typography>
+                    </Box>
+                  </Box>
+                )}
 
                 <TextField fullWidth label={t('reason')} multiline rows={3}
                   placeholder={t('brieflyExplain')} value={reason}
@@ -279,8 +337,11 @@ export default function LeaveManagement() {
                   {!selectedFile && <Typography variant="caption" color="text.disabled">{t('pdfJpgLimit')}</Typography>}
                 </Box>
 
-                <Button variant="contained" fullWidth size="large" startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : <Send size={18} />}
-                  sx={{ py: 1.5 }} onClick={handleSubmit} disabled={submitting}>
+                <Button variant="contained" fullWidth size="large"
+                  startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : <Send size={18} />}
+                  sx={{ py: 1.5 }}
+                  onClick={handleSubmit}
+                  disabled={submitting || dateError || (startDate !== '' && endDate !== '' && totalDays <= 0)}>
                   {submitting ? 'Submitting…' : t('submitRequest')}
                 </Button>
               </Box>

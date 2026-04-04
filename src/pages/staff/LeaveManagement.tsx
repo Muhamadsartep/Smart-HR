@@ -56,6 +56,39 @@ export default function LeaveManagement() {
   // True when the user has filled both dates but end is before start
   const dateError = startDate !== '' && endDate !== '' && totalDays <= 0;
 
+  // Per-employee base allocations (from JWT; fall back to system defaults)
+  const annualBase = user?.annualLeaveBalance ?? 14;
+  const sickBase   = user?.sickLeaveBalance   ?? 7;
+
+  // Days already consumed (APPROVED requests only, current calendar year)
+  const thisYear = new Date().getFullYear();
+  const annualUsed = useMemo(() => {
+    return leaveRequests
+      .filter(r => r.employeeId === user?.id &&
+                   r.type === 'ANNUAL' &&
+                   r.status === 'APPROVED' &&
+                   new Date(r.startDate).getFullYear() === thisYear)
+      .reduce((sum, r) => {
+        const d = Math.round((new Date(r.endDate).getTime() - new Date(r.startDate).getTime()) / 86400000) + 1;
+        return sum + d;
+      }, 0);
+  }, [leaveRequests, user?.id, thisYear]);
+
+  const sickUsed = useMemo(() => {
+    return leaveRequests
+      .filter(r => r.employeeId === user?.id &&
+                   r.type === 'SICK' &&
+                   r.status === 'APPROVED' &&
+                   new Date(r.startDate).getFullYear() === thisYear)
+      .reduce((sum, r) => {
+        const d = Math.round((new Date(r.endDate).getTime() - new Date(r.startDate).getTime()) / 86400000) + 1;
+        return sum + d;
+      }, 0);
+  }, [leaveRequests, user?.id, thisYear]);
+
+  const annualRemaining = Math.max(0, annualBase - annualUsed);
+  const sickRemaining   = Math.max(0, sickBase   - sickUsed);
+
   const isAdmin = user?.role === UserRole.SUPER_ADMIN ||
                   user?.role === UserRole.HR_MANAGER ||
                   user?.role === UserRole.DEPT_HEAD;
@@ -251,7 +284,56 @@ export default function LeaveManagement() {
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, pb: { xs: 10, md: 4 } }}>
       <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>{t('applyLeave')}</Typography>
-      <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>{t('submitTrackLeave')}</Typography>
+      <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>{t('submitTrackLeave')}</Typography>
+
+      {/* ── Leave Balance Cards ──────────────────────────────────────── */}
+      <Grid container spacing={2} sx={{ mb: 4 }}>
+        {[
+          {
+            label: 'مۆڵەتی ساڵانە',
+            used: annualUsed,
+            base: annualBase,
+            remaining: annualRemaining,
+            color: '#2b7cee',
+            bgColor: 'rgba(43,124,238,0.08)',
+          },
+          {
+            label: 'مۆڵەتی نەخۆشی',
+            used: sickUsed,
+            base: sickBase,
+            remaining: sickRemaining,
+            color: '#0ea5e9',
+            bgColor: 'rgba(14,165,233,0.08)',
+          },
+        ].map(({ label, used, base, remaining, color, bgColor }) => (
+          <Grid size={{ xs: 12, sm: 6 }} key={label}>
+            <Card sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+              <CardContent sx={{ p: 2.5 }}>
+                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  {label}
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mt: 0.5, mb: 1.5 }}>
+                  <Typography variant="h3" sx={{ fontWeight: 800, color }}>{remaining}</Typography>
+                  <Typography variant="body2" color="text.secondary">/ {base} ڕۆژ</Typography>
+                </Box>
+                {/* Progress bar */}
+                <Box sx={{ height: 6, borderRadius: 3, bgcolor: bgColor, overflow: 'hidden' }}>
+                  <Box sx={{
+                    height: '100%',
+                    borderRadius: 3,
+                    bgcolor: color,
+                    width: `${base > 0 ? Math.round((remaining / base) * 100) : 0}%`,
+                    transition: 'width 0.4s ease',
+                  }} />
+                </Box>
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.75, display: 'block' }}>
+                  {used} ڕۆژ بەکارهێنراوە · {remaining} ڕۆژ ماوە
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+        ))}
+      </Grid>
 
       <Grid container spacing={4}>
         <Grid size={{ xs: 12, lg: 5 }}>

@@ -4,6 +4,8 @@
 Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
 
 ## Recent Features Added
+- **Per-Employee Leave Balance**: `annualLeaveBalance Int @default(14)` + `sickLeaveBalance Int @default(7)` added to Employee schema; HR can set custom values per employee in Add Employee form (Step 2); values baked into JWT so no extra API call needed; LeaveManagement staff view shows two balance cards (مۆڵەتی ساڵانە / مۆڵەتی نەخۆشی) with remaining days, progress bar, and used/remaining caption; balance deducted by approved leave requests in the current calendar year
+- **Leave Date Validation**: `todayStr` min constraint, `totalDays` inclusive useMemo, `dateError` guard, Submit button disabled on invalid dates; Kurdish error messages
 - **Employee Archive/Offboarding**: `isActive` field on Employee; archive/restore endpoints; StaffDirectory with toggle between active/archived views, confirmation modal, ARCHIVED badge, role-gated to SUPER_ADMIN/HR_MANAGER
 - **Performance Review Overhaul**: Department auto-fill based on selected employee, column filters (name search, dept dropdown, score range slider), exceptional performance bonus dialog
 - **Recruitment ATS Dept Filter**: Department dropdown filter above Kanban board, filters candidates by `appliedDepartmentId`
@@ -26,7 +28,7 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 
 ### Auth System
 - `POST /api/auth/login` → verifies bcrypt hash, returns JWT + user object
-- JWT payload: `{sub, email, role, name, departmentId, avatar}`
+- JWT payload: `{sub, email, role, name, departmentId, avatar, annualLeaveBalance, sickLeaveBalance}`
 - Token key: `hospital_hr_token` in localStorage
 - Demo accounts (set via `cd server && npx tsx src/setPasswords.ts`):
   - `admin@medicore.com` / `admin123` (SUPER_ADMIN)

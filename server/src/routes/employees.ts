@@ -58,7 +58,8 @@ router.post('/', async (req: Request, res: Response) => {
       role, jobTitle, employmentType, status,
       departmentId, joiningDate, baseSalary,
       licenseNumber, issuingAuthority, licenseExpiryDate,
-      employeeId, experience
+      employeeId, experience,
+      annualLeaveBalance, sickLeaveBalance
     } = req.body;
 
     if (!firstName || !lastName || !email || !departmentId || !joiningDate || !baseSalary || !jobTitle) {
@@ -87,6 +88,8 @@ router.post('/', async (req: Request, res: Response) => {
         licenseExpiryDate: licenseExpiryDate ? new Date(licenseExpiryDate) : null,
         employeeId: empId,
         experience: experience || 0,
+        annualLeaveBalance: annualLeaveBalance !== undefined ? parseInt(annualLeaveBalance) : 14,
+        sickLeaveBalance: sickLeaveBalance !== undefined ? parseInt(sickLeaveBalance) : 7,
         passwordHash,
       },
       include: { department: true }

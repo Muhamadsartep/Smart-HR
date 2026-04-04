@@ -13,6 +13,8 @@ export interface User {
   role: UserRole;
   departmentId?: string; // For DEPT_HEAD and STAFF
   avatar?: string;
+  annualLeaveBalance?: number;
+  sickLeaveBalance?: number;
 }
 
 export interface Permission {

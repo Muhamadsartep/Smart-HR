@@ -24,6 +24,8 @@ function tokenToUser(token: string): User | null {
     role: payload.role as UserRole,
     departmentId: payload.departmentId,
     avatar: payload.avatar,
+    annualLeaveBalance: payload.annualLeaveBalance,
+    sickLeaveBalance: payload.sickLeaveBalance,
   };
 }
 
@@ -79,6 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: userData.role as UserRole,
       departmentId: userData.departmentId,
       avatar: userData.avatar,
+      annualLeaveBalance: userData.annualLeaveBalance,
+      sickLeaveBalance: userData.sickLeaveBalance,
     });
   };
 

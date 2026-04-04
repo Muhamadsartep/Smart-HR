@@ -43,6 +43,8 @@ export default function AddEmployee() {
     role: 'STAFF',
     password: '',
     confirmPassword: '',
+    annualLeaveBalance: '14',
+    sickLeaveBalance: '7',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
@@ -209,6 +211,8 @@ export default function AddEmployee() {
         role: formData.role,
         password: formData.password,
         avatar: avatarPreview || undefined,
+        annualLeaveBalance: parseInt(formData.annualLeaveBalance) || 14,
+        sickLeaveBalance: parseInt(formData.sickLeaveBalance) || 7,
       });
       for (const doc of pendingDocs) {
         try {
@@ -513,6 +517,30 @@ export default function AddEmployee() {
                       <MenuItem value="HR_MANAGER">HR Manager</MenuItem>
                       <MenuItem value="SUPER_ADMIN">Super Admin</MenuItem>
                     </TextField>
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      fullWidth
+                      type="number"
+                      label="باڵانسی مۆڵەتی ساڵانە"
+                      placeholder="ژمارەی ڕۆژەکانی مۆڵەتی ساڵانە"
+                      value={formData.annualLeaveBalance}
+                      onChange={handleInputChange('annualLeaveBalance')}
+                      inputProps={{ min: 0, max: 365 }}
+                      helperText="Default: 14 ڕۆژ"
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12, sm: 6 }}>
+                    <TextField
+                      fullWidth
+                      type="number"
+                      label="باڵانسی مۆڵەتی نەخۆشی"
+                      placeholder="ژمارەی ڕۆژەکانی مۆڵەتی نەخۆشی"
+                      value={formData.sickLeaveBalance}
+                      onChange={handleInputChange('sickLeaveBalance')}
+                      inputProps={{ min: 0, max: 365 }}
+                      helperText="Default: 7 ڕۆژ"
+                    />
                   </Grid>
                 </Grid>
               </motion.div>

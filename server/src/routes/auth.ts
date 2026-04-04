@@ -41,6 +41,8 @@ router.post('/login', async (req: Request, res: Response) => {
       name: `${employee.firstName} ${employee.lastName}`,
       departmentId: employee.departmentId,
       avatar: employee.avatar,
+      annualLeaveBalance: employee.annualLeaveBalance,
+      sickLeaveBalance: employee.sickLeaveBalance,
     };
 
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
@@ -54,6 +56,8 @@ router.post('/login', async (req: Request, res: Response) => {
         role: employee.role,
         departmentId: employee.departmentId,
         avatar: employee.avatar,
+        annualLeaveBalance: employee.annualLeaveBalance,
+        sickLeaveBalance: employee.sickLeaveBalance,
       }
     });
   } catch (error) {
@@ -80,6 +84,8 @@ router.post('/refresh', async (req: Request, res: Response) => {
       name: `${employee.firstName} ${employee.lastName}`,
       departmentId: employee.departmentId,
       avatar: employee.avatar,
+      annualLeaveBalance: employee.annualLeaveBalance,
+      sickLeaveBalance: employee.sickLeaveBalance,
     }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 
     res.json({ token: newToken });

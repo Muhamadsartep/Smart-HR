@@ -97,6 +97,8 @@ model Employee {
   issuingAuthority    String?
   licenseExpiryDate   DateTime?
   experience          Int                  @default(0)
+  annualLeaveBalance  Int                  @default(14)
+  sickLeaveBalance    Int                  @default(7)
   isActive            Boolean              @default(true)
   passwordHash        String?
   attendances         Attendance[]

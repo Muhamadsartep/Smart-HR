@@ -74,6 +74,8 @@ export const attendanceApi = {
     const qs = new URLSearchParams(params as any).toString();
     return request<any[]>(`/attendance${qs ? `?${qs}` : ''}`);
   },
+  getHistory: (employeeId: string) =>
+    request<any[]>(`/attendance/history?employeeId=${encodeURIComponent(employeeId)}`),
   getTodayStats: () => request<{ present: number; late: number; absent: number; onLeave: number }>('/attendance/stats/today'),
   clockIn: (data: { employeeId: string; shiftType?: 'DAY' | 'NIGHT'; notes?: string }) =>
     request<any>('/attendance/clock-in', { method: 'POST', body: JSON.stringify(data) }),

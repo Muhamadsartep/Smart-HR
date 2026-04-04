@@ -46,6 +46,31 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// GET /history — last 7 days for a specific employee (mobile rolling log)
+router.get('/history', async (req: Request, res: Response) => {
+  try {
+    const { employeeId } = req.query;
+    if (!employeeId) return res.status(400).json({ error: 'employeeId required' });
+
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+
+    const records = await prisma.attendance.findMany({
+      where: {
+        employeeId: employeeId as string,
+        date: { gte: sevenDaysAgo },
+      },
+      orderBy: { date: 'desc' },
+    });
+
+    res.json(records);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to fetch attendance history' });
+  }
+});
+
 // GET attendance stats for today
 router.get('/stats/today', async (req: Request, res: Response) => {
   try {

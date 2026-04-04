@@ -51,12 +51,6 @@ export default function StaffDashboard() {
     { label: t('clockIn'),      icon: Clock,    color: '#10b981', bg: 'rgba(220,252,231,0.9)', path: '/attendance' },
   ];
 
-  const stats = [
-    { label: 'مۆڵەت',   value: '12', sub: 'ڕۆژ ماوە',   color: '#3b82f6' },
-    { label: 'شیفتەکان', value: '6',  sub: 'ئەم مانگە',  color: '#10b981' },
-    { label: 'کاتی زیادە', value: '4h', sub: 'ئەم هەفتەیە', color: '#f59e0b' },
-  ];
-
   return (
     <Box sx={{ pb: { xs: 2, md: 0 } }}>
       {/* ── Greeting ─────────────────────────────────────────── */}
@@ -158,29 +152,6 @@ export default function StaffDashboard() {
           </Box>
         </motion.div>
 
-        {/* ── Stats Row ─────────────────────────────────────── */}
-        <motion.div variants={itemVariants}>
-          <Box sx={{ ...glassCard, p: 2.5 }}>
-            <Typography variant="caption" sx={{ fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'text.secondary', mb: 2, display: 'block' }}>
-              ئامارەکانی ئەمڕۆ
-            </Typography>
-            <Box sx={{ display: 'flex', '& > *:not(:last-child)': { borderRight: '1px solid', borderColor: 'divider' } }}>
-              {stats.map((stat, i) => (
-                <Box key={i} sx={{ flex: 1, textAlign: 'center', px: 1 }}>
-                  <Typography sx={{ fontSize: '1.6rem', fontWeight: 900, color: stat.color, lineHeight: 1, mb: 0.3 }}>
-                    {stat.value}
-                  </Typography>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.primary', display: 'block', fontSize: 11 }}>
-                    {stat.label}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>
-                    {stat.sub}
-                  </Typography>
-                </Box>
-              ))}
-            </Box>
-          </Box>
-        </motion.div>
 
       </motion.div>
     </Box>

@@ -12,7 +12,12 @@ import { Html5QrcodeScanner } from 'html5-qrcode';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { attendanceApi } from '../../services/api';
-import { calculateDistance, HOSPITAL_COORDS } from '../../utils/geo';
+import { calculateDistance } from '../../utils/geo';
+
+// ── Geofence constants (HR-approved — do NOT change without authorisation) ──
+const TARGET_LAT         = 34.623994; // Garmyan Medical City latitude
+const TARGET_LON         = 45.299989; // Garmyan Medical City longitude
+const GEOFENCE_RADIUS_M  = 30;        // Strict 30-metre boundary
 
 // ── Glass card style ───────────────────────────────────────────
 const glass = {
@@ -90,6 +95,7 @@ export default function StaffAttendance() {
   const [locationStatus, setLocationStatus] = useState<'verifying' | 'success' | 'error'>('verifying');
   const [wifiStatus, setWifiStatus]         = useState<'verifying' | 'success' | 'error'>('verifying');
   const [distance, setDistance]             = useState<number | null>(null);
+  const [gpsError, setGpsError]             = useState<string | null>(null);  // GPS denied / unavailable
   const [verifying, setVerifying]           = useState(true);
   const [bannerVisible, setBannerVisible]   = useState(true);
 
@@ -175,22 +181,54 @@ export default function StaffAttendance() {
     return () => clearInterval(interval);
   }, [clockInTime]);
 
-  // ── 3. Verify geo + wifi ───────────────────────────────────
+  // ── 3. Verify geo (strict 30m geofence) + wifi ───────────
   const verifyAttendance = () => {
     setVerifying(true);
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
-          const dist = calculateDistance(coords.latitude, coords.longitude, HOSPITAL_COORDS.latitude, HOSPITAL_COORDS.longitude);
-          setDistance(dist);
-          setLocationStatus(dist <= HOSPITAL_COORDS.radius ? 'success' : 'error');
-        },
-        () => setLocationStatus('error')
-      );
-    } else {
+    setGpsError(null);
+
+    if (!('geolocation' in navigator)) {
+      setGpsError('پێویستە ڕێگە بە لۆکەیشن بدەیت بۆ دەستپێکردنی دەوام');
       setLocationStatus('error');
+      setVerifying(false);
+      return;
     }
-    // Simulated Wi-Fi check (production: backend IP verification)
+
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const dist = calculateDistance(
+          coords.latitude,
+          coords.longitude,
+          TARGET_LAT,
+          TARGET_LON,
+        );
+        setDistance(dist);
+
+        if (dist <= GEOFENCE_RADIUS_M) {
+          setLocationStatus('success');
+          setGpsError(null);
+        } else {
+          setLocationStatus('error');
+          setGpsError(null); // permission granted — just out of range
+        }
+      },
+      (err) => {
+        setLocationStatus('error');
+        if (err.code === err.PERMISSION_DENIED) {
+          setGpsError('پێویستە ڕێگە بە لۆکەیشن بدەیت بۆ دەستپێکردنی دەوام');
+        } else if (err.code === err.POSITION_UNAVAILABLE) {
+          setGpsError('سیگنالی GPS بەردەست نییە — تکایە لە دەرەوە هەوڵ بدەرەوە');
+        } else {
+          setGpsError('نەتوانرا شوێنەکەت دیاری بکرێت — دووبارە هەوڵبدەرەوە');
+        }
+      },
+      {
+        enableHighAccuracy: true, // request GPS chip precision, not cell-tower estimate
+        timeout: 10_000,
+        maximumAge: 0,            // never use cached position
+      },
+    );
+
+    // Wi-Fi verification (simulated — production: server-side IP check)
     setTimeout(() => { setWifiStatus('success'); setVerifying(false); }, 1500);
   };
 
@@ -206,10 +244,10 @@ export default function StaffAttendance() {
     return () => { qrRef.current?.clear().catch(() => {}); };
   }, [qrScanning]);
 
-  // ── Smart logic: geo OR wifi ───────────────────────────────
-  const canClockIn = locationStatus === 'success' || wifiStatus === 'success';
+  // ── Strict geofence gate — ONLY location unlocks clock-in ──
+  // Wi-Fi status is informational only and CANNOT override the geo boundary.
+  const canClockIn  = locationStatus === 'success'; // geo-only, no fallback
   const needsWarning = !canClockIn && !verifying;
-  const warningMsg = locationStatus !== 'error' ? t('wifiRequired') : t('locationRequired');
 
   // ── 5. Clock In / Out ─────────────────────────────────────
   const handleClockAction = () => {
@@ -329,30 +367,82 @@ export default function StaffAttendance() {
           دابینکردنی ناسنامە
         </Typography>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {/* Geo */}
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <Box sx={{ p: 1, borderRadius: 2, bgcolor: locationStatus === 'success' ? 'rgba(220,252,231,0.8)' : 'rgba(241,245,249,0.8)' }}>
-                <MapPin size={18} color={locationStatus === 'success' ? '#10b981' : '#94a3b8'} />
+
+          {/* ── Geofence row ─────────────────────────────────── */}
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, minWidth: 0 }}>
+              <Box sx={{ flexShrink: 0, p: 1, borderRadius: 2,
+                bgcolor: locationStatus === 'success'
+                  ? 'rgba(220,252,231,0.8)'
+                  : locationStatus === 'error'
+                  ? 'rgba(254,226,226,0.8)'
+                  : 'rgba(241,245,249,0.8)' }}>
+                <MapPin size={18} color={
+                  locationStatus === 'success' ? '#10b981' :
+                  locationStatus === 'error'   ? '#ef4444' : '#94a3b8'
+                } />
               </Box>
-              <Box>
-                <Typography variant="body2" sx={{ fontWeight: 700 }}>جیۆفێنسینگ</Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {distance !== null ? `${Math.round(distance)}m دوورییە لە نەخۆشخانەوە` : t('verifyingLocation')}
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                  جیۆفێنسینگ — ناو {GEOFENCE_RADIUS_M}m
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4 }}>
+                  {locationStatus === 'verifying'
+                    ? 'شوێن دادەمەزرێت…'
+                    : gpsError
+                    ? gpsError
+                    : distance !== null
+                    ? locationStatus === 'success'
+                      ? `تۆ ${Math.round(distance)} مەتر لە نەخۆشخانەوەیت — ژەوری مەودا`
+                      : `تۆ ${Math.round(distance)} مەتر دووریت — دەرەوەی مەودا`
+                    : 'شوێن نادیاراە'}
                 </Typography>
               </Box>
             </Box>
-            <StatusPill ok={locationStatus === 'success'} okLabel={t('withinRange')} failLabel={t('outOfRange')} loading={locationStatus === 'verifying'} />
+
+            {/* Geo pill */}
+            {locationStatus === 'verifying' ? (
+              <StatusPill ok={false} okLabel="" failLabel="" loading />
+            ) : locationStatus === 'success' ? (
+              <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 0.6,
+                px: 1.4, py: 0.5, borderRadius: 99,
+                bgcolor: 'rgba(220,252,231,0.9)', border: '1px solid rgba(134,239,172,0.7)' }}>
+                <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#10b981',
+                  boxShadow: '0 0 0 3px rgba(16,185,129,0.25)' }} />
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#059669', fontSize: 10, whiteSpace: 'nowrap' }}>
+                  لە ناو مەودایە
+                </Typography>
+              </Box>
+            ) : (
+              <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 0.6,
+                px: 1.4, py: 0.5, borderRadius: 99,
+                bgcolor: 'rgba(254,226,226,0.9)', border: '1px solid rgba(252,165,165,0.7)' }}>
+                <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#ef4444',
+                  boxShadow: '0 0 0 3px rgba(239,68,68,0.2)' }} />
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#dc2626', fontSize: 10, whiteSpace: 'nowrap' }}>
+                  لە دەرەوەی مەودایە
+                </Typography>
+              </Box>
+            )}
           </Box>
 
-          {/* Wi-Fi */}
+          {/* ── Wi-Fi row (informational only) ───────────────── */}
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <Box sx={{ p: 1, borderRadius: 2, bgcolor: wifiStatus === 'success' ? 'rgba(219,234,254,0.8)' : 'rgba(241,245,249,0.8)' }}>
-                {wifiStatus === 'success' ? <Wifi size={18} color="#3b82f6" /> : <WifiOff size={18} color="#94a3b8" />}
+              <Box sx={{ p: 1, borderRadius: 2,
+                bgcolor: wifiStatus === 'success' ? 'rgba(219,234,254,0.8)' : 'rgba(241,245,249,0.8)' }}>
+                {wifiStatus === 'success'
+                  ? <Wifi size={18} color="#3b82f6" />
+                  : <WifiOff size={18} color="#94a3b8" />}
               </Box>
               <Box>
-                <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('hospitalWifi')}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('hospitalWifi')}</Typography>
+                  <Typography variant="caption" sx={{ fontSize: 9, fontWeight: 700, color: '#94a3b8',
+                    textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    (زانیاری)
+                  </Typography>
+                </Box>
                 <Typography variant="caption" color="text.secondary">
                   {wifiStatus === 'success' ? 'IP: 192.168.1.45 (تەواوکرا)' : 'پەیوەندی نییە'}
                 </Typography>
@@ -360,12 +450,45 @@ export default function StaffAttendance() {
             </Box>
             <StatusPill ok={wifiStatus === 'success'} okLabel={t('connected')} failLabel={t('notConnected')} loading={wifiStatus === 'verifying'} />
           </Box>
+
         </Box>
       </Box>
 
-      {/* ── Dismissible Warning Banner ──────────────────────── */}
+      {/* ── GPS Denied / Error Prominent Alert ───────────────── */}
       <AnimatePresence>
-        {needsWarning && bannerVisible && (
+        {gpsError && (
+          <motion.div
+            initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+            animate={{ opacity: 1, height: 'auto', marginBottom: 20 }}
+            exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, p: 2.5, borderRadius: '18px',
+              background: 'rgba(254,226,226,0.9)', backdropFilter: 'blur(12px)',
+              border: '1.5px solid rgba(252,165,165,0.8)', boxShadow: '0 6px 20px rgba(239,68,68,0.12)' }}>
+              <AlertTriangle size={20} color="#dc2626" style={{ flexShrink: 0, marginTop: 1 }} />
+              <Box sx={{ flex: 1 }}>
+                <Typography variant="body2" sx={{ fontWeight: 800, color: '#991b1b', mb: 0.3 }}>
+                  ئەرکی شوێن ناکامبوو
+                </Typography>
+                <Typography variant="caption" sx={{ fontWeight: 600, color: '#b91c1c', lineHeight: 1.7 }}>
+                  {gpsError}
+                </Typography>
+              </Box>
+              <Button size="small" variant="text"
+                onClick={verifyAttendance}
+                sx={{ flexShrink: 0, fontWeight: 800, color: '#dc2626', fontSize: 11,
+                  borderRadius: 99, py: 0.3, px: 1.2, minHeight: 0 }}>
+                دووبارە
+              </Button>
+            </Box>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── Out-of-Range Warning Banner (dismissible) ─────────── */}
+      <AnimatePresence>
+        {needsWarning && !gpsError && bannerVisible && (
           <motion.div
             initial={{ opacity: 0, height: 0, marginBottom: 0 }}
             animate={{ opacity: 1, height: 'auto', marginBottom: 20 }}
@@ -373,13 +496,16 @@ export default function StaffAttendance() {
             transition={{ duration: 0.3 }}
           >
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, p: 2, borderRadius: '16px',
-              background: 'rgba(254,243,199,0.85)', backdropFilter: 'blur(12px)',
-              border: '1px solid rgba(253,230,138,0.7)', boxShadow: '0 4px 16px rgba(245,158,11,0.1)' }}>
+              background: 'rgba(254,243,199,0.9)', backdropFilter: 'blur(12px)',
+              border: '1px solid rgba(253,230,138,0.8)', boxShadow: '0 4px 16px rgba(245,158,11,0.1)' }}>
               <AlertTriangle size={18} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
-              <Typography variant="caption" sx={{ flex: 1, fontWeight: 600, color: '#92400e', lineHeight: 1.6 }}>
-                {warningMsg}
+              <Typography variant="caption" sx={{ flex: 1, fontWeight: 600, color: '#92400e', lineHeight: 1.7 }}>
+                {distance !== null
+                  ? `تۆ ${Math.round(distance)} مەتر دووریت لە نەخۆشخانەوە. دەبێت لە ناو ${GEOFENCE_RADIUS_M} مەتری نەخۆشخانەدا بیت بۆ دەستپێکردنی دەوام.`
+                  : 'شوێنەکەت دادەمەزرێت — تکایە مۆڵەت بدە'}
               </Typography>
-              <IconButton size="small" onClick={() => setBannerVisible(false)} sx={{ color: '#d97706', p: 0.3 }}>
+              <IconButton size="small" onClick={() => setBannerVisible(false)}
+                sx={{ color: '#d97706', p: 0.3, flexShrink: 0 }}>
                 <X size={14} />
               </IconButton>
             </Box>

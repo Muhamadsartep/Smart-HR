@@ -23,6 +23,9 @@ export default function Reports() {
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
+  const [hrPage, setHrPage] = useState(1);
+  const [prPage, setPrPage] = useState(1);
+  const rptPageSize = 20;
 
   const loadHR = useCallback(async () => {
     setLoading(true);
@@ -176,7 +179,7 @@ export default function Reports() {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {hrData?.employees?.map((e: any) => (
+                      {hrData?.employees?.slice((hrPage - 1) * rptPageSize, hrPage * rptPageSize).map((e: any) => (
                         <TableRow key={e.id} hover>
                           <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{e.employeeId}</TableCell>
                           <TableCell sx={{ fontWeight: 600 }}>{e.fullName}</TableCell>
@@ -190,6 +193,15 @@ export default function Reports() {
                     </TableBody>
                   </Table>
                 </TableContainer>
+                {hrData?.employees?.length > rptPageSize && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+                    <Typography variant="caption" color="text.secondary">{(hrPage - 1) * rptPageSize + 1}–{Math.min(hrPage * rptPageSize, hrData.employees.length)} of {hrData.employees.length}</Typography>
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <Button size="small" disabled={hrPage === 1} onClick={() => setHrPage(p => p - 1)}>←</Button>
+                      <Button size="small" disabled={hrPage * rptPageSize >= hrData.employees.length} onClick={() => setHrPage(p => p + 1)}>→</Button>
+                    </Box>
+                  </Box>
+                )}
               )}
             </CardContent>
           </Card>
@@ -251,7 +263,7 @@ export default function Reports() {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {payrollData?.records?.map((r: any, i: number) => (
+                      {payrollData?.records?.slice((prPage - 1) * rptPageSize, prPage * rptPageSize).map((r: any, i: number) => (
                         <TableRow key={i} hover>
                           <TableCell sx={{ fontWeight: 600 }}>{r.fullName}</TableCell>
                           <TableCell>{r.department}</TableCell>
@@ -267,6 +279,15 @@ export default function Reports() {
                     </TableBody>
                   </Table>
                 </TableContainer>
+                {payrollData?.records?.length > rptPageSize && (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+                    <Typography variant="caption" color="text.secondary">{(prPage - 1) * rptPageSize + 1}–{Math.min(prPage * rptPageSize, payrollData.records.length)} of {payrollData.records.length}</Typography>
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <Button size="small" disabled={prPage === 1} onClick={() => setPrPage(p => p - 1)}>←</Button>
+                      <Button size="small" disabled={prPage * rptPageSize >= payrollData.records.length} onClick={() => setPrPage(p => p + 1)}>→</Button>
+                    </Box>
+                  </Box>
+                )}
               )}
             </CardContent>
           </Card>

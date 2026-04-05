@@ -325,7 +325,7 @@ export default function Dashboard() {
     };
 
     fetchDashboardData();
-  }, [t]);
+  }, []);
 
   const stats = [
     {

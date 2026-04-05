@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback, useMemo } from 'react';
 import { translations, Language, TranslationKey } from '../i18n/translations';
 
 interface LanguageContextType {
@@ -13,9 +13,9 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>('ku');
 
-  const t = (key: TranslationKey) => {
+  const t = useCallback((key: TranslationKey) => {
     return translations[language][key] || key;
-  };
+  }, [language]);
 
   const isRTL = language === 'ku';
 
@@ -24,8 +24,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = language;
   }, [isRTL, language]);
 
+  const value = useMemo(() => ({ language, setLanguage, t, isRTL }), [language, t, isRTL]);
+
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t, isRTL }}>
+    <LanguageContext.Provider value={value}>
       <div style={{ direction: isRTL ? 'rtl' : 'ltr' }}>
         {children}
       </div>

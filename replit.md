@@ -17,6 +17,13 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - **Sidebar nav text**: All nav links font-weight 600 (inactive) / 700 (active), dark #374151 color
 - **Animations**: Minimal — 0.2s page transitions, `scale(0.98)` button press, no translateY hover lifts
 
+## Performance Optimizations
+- **Route Code Splitting**: All 28 page components use `React.lazy()` with `<Suspense>` boundaries — initial bundle loads only the active page
+- **Memoized Context**: `LanguageContext.t()` wrapped in `useCallback`, context value in `useMemo` — prevents cascading re-renders from context changes
+- **Component Memoization**: `Sidebar` wrapped in `React.memo`; `MainLayout` handlers use `useCallback`
+- **Table Pagination**: Attendance (15/page), Payroll (15/page), Reports HR + Payroll tabs (20/page) — all use `.slice()` with pagination controls; filters reset page to 1
+- **Dashboard fetch fix**: `useEffect` dependency changed from `[t]` to `[]` — prevents re-fetching on every render
+
 ## Recent Features Added
 - **Per-Employee Leave Balance**: `annualLeaveBalance Int @default(14)` + `sickLeaveBalance Int @default(7)` added to Employee schema; HR can set custom values per employee in Add Employee form (Step 2); values baked into JWT so no extra API call needed; LeaveManagement staff view shows two balance cards (مۆڵەتی ساڵانە / مۆڵەتی نەخۆشی) with remaining days, progress bar, and used/remaining caption; balance deducted by approved leave requests in the current calendar year
 - **Leave Date Validation**: `todayStr` min constraint, `totalDays` inclusive useMemo, `dateError` guard, Submit button disabled on invalid dates; Kurdish error messages

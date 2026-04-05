@@ -85,6 +85,8 @@ export default function Attendance() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [actionAnchorEl, setActionAnchorEl] = useState<null | HTMLElement>(null);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const [attPage, setAttPage] = useState(1);
+  const attPageSize = 15;
 
   const loadData = async () => {
     try {
@@ -318,13 +320,13 @@ export default function Attendance() {
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
               <TextField
                 size="small" placeholder="Search staff..." value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => { setSearchTerm(e.target.value); setAttPage(1); }}
                 InputProps={{ startAdornment: <Search size={16} style={{ marginRight: 8, color: '#94a3b8' }} /> }}
                 sx={{ width: 200 }}
               />
               <TextField type="date" size="small" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} sx={{ width: 180 }} />
               <FormControl size="small" sx={{ minWidth: 140 }}>
-                <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setAttPage(1); }}>
                   <MenuItem value="All">All Statuses</MenuItem>
                   <MenuItem value="ON_TIME">On Time</MenuItem>
                   <MenuItem value="LATE">Late</MenuItem>
@@ -343,51 +345,64 @@ export default function Attendance() {
               <Typography>No attendance records found for this date.</Typography>
             </Box>
           ) : (
-            <Box sx={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
-                    {['Employee', 'Role', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (
-                      <th key={h} style={{ padding: '12px 16px', textAlign: 'left', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredData.map((row) => (
-                    <tr key={row.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '14px 16px' }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                          <Avatar src={row.employee?.avatar} sx={{ width: 36, height: 36 }}>
-                            {row.employee?.firstName?.[0]}
-                          </Avatar>
-                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.employee?.firstName} {row.employee?.lastName}</Typography>
-                        </Box>
-                      </td>
-                      <td style={{ padding: '14px 16px' }}><Typography variant="body2" color="text.secondary">{row.employee?.jobTitle || '—'}</Typography></td>
-                      <td style={{ padding: '14px 16px' }}><Typography variant="body2">{format(new Date(row.date), 'MMM d, yyyy')}</Typography></td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {row.checkIn ? format(new Date(row.checkIn), 'hh:mm a') : '—'}
-                          {row.lateMinutes > 10 && <Typography component="span" variant="caption" sx={{ color: 'warning.main', ml: 1 }}>(+{row.lateMinutes}m late)</Typography>}
-                        </Typography>
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <Typography variant="body2">{row.checkOut ? format(new Date(row.checkOut), 'hh:mm a') : '—'}</Typography>
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {row.hoursWorked ? `${row.hoursWorked}h` : '—'}
-                          {row.breakMinutes > 0 && <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>(−{row.breakMinutes}m break)</Typography>}
-                        </Typography>
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <PulsingChip status={row.status} mode={mode} />
-                      </td>
+            <>
+              <Box sx={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
+                      {['Employee', 'Role', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (
+                        <th key={h} style={{ padding: '12px 16px', textAlign: 'left', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>{h}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Box>
+                  </thead>
+                  <tbody>
+                    {filteredData.slice((attPage - 1) * attPageSize, attPage * attPageSize).map((row) => (
+                      <tr key={row.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '14px 16px' }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                            <Avatar src={row.employee?.avatar} sx={{ width: 36, height: 36 }}>
+                              {row.employee?.firstName?.[0]}
+                            </Avatar>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.employee?.firstName} {row.employee?.lastName}</Typography>
+                          </Box>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}><Typography variant="body2" color="text.secondary">{row.employee?.jobTitle || '—'}</Typography></td>
+                        <td style={{ padding: '14px 16px' }}><Typography variant="body2">{format(new Date(row.date), 'MMM d, yyyy')}</Typography></td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {row.checkIn ? format(new Date(row.checkIn), 'hh:mm a') : '—'}
+                            {row.lateMinutes > 10 && <Typography component="span" variant="caption" sx={{ color: 'warning.main', ml: 1 }}>(+{row.lateMinutes}m late)</Typography>}
+                          </Typography>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <Typography variant="body2">{row.checkOut ? format(new Date(row.checkOut), 'hh:mm a') : '—'}</Typography>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {row.hoursWorked ? `${row.hoursWorked}h` : '—'}
+                            {row.breakMinutes > 0 && <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>(−{row.breakMinutes}m break)</Typography>}
+                          </Typography>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <PulsingChip status={row.status} mode={mode} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Box>
+              {filteredData.length > attPageSize && (
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid #e2e8f0' }}>
+                  <Typography variant="caption" color="text.secondary">
+                    {(attPage - 1) * attPageSize + 1}–{Math.min(attPage * attPageSize, filteredData.length)} of {filteredData.length}
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Button size="small" disabled={attPage === 1} onClick={() => setAttPage(p => p - 1)} sx={{ minWidth: 32 }}>←</Button>
+                    <Button size="small" disabled={attPage * attPageSize >= filteredData.length} onClick={() => setAttPage(p => p + 1)} sx={{ minWidth: 32 }}>→</Button>
+                  </Box>
+                </Box>
+              )}
+            </>
           )}
         </CardContent>
       </Card>

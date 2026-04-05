@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { ThemeProvider, CssBaseline } from '@mui/material';
+import { CssBaseline, CircularProgress, Box } from '@mui/material';
 import { ThemeModeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { AuthProvider } from './contexts/AuthContext';
@@ -14,35 +14,44 @@ import { NotificationProvider } from './contexts/NotificationContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import { UserRole } from './types';
 import MainLayout from './layouts/MainLayout';
-import Dashboard from './pages/Dashboard';
-import StaffDashboard from './pages/staff/StaffDashboard';
-import StaffDirectory from './pages/StaffDirectory';
-import ShiftRoster from './pages/ShiftRoster';
-import StaffSchedule from './pages/staff/StaffSchedule';
-import AddEmployee from './pages/AddEmployee';
-import Departments from './pages/Departments';
-import Attendance from './pages/Attendance';
-import AttendanceAutomation from './pages/AttendanceAutomation';
-import StaffAttendance from './pages/staff/StaffAttendance';
-import Payroll from './pages/Payroll';
-import StaffPayroll from './pages/staff/StaffPayroll';
-import PayrollAdjustments from './pages/PayrollAdjustments';
-import Settings from './pages/Settings';
-import AccessControl from './pages/AccessControl';
-import LeaveManagement from './pages/staff/LeaveManagement';
-import LeaveDashboard from './pages/LeaveDashboard';
-import LeaveAnalytics from './pages/LeaveAnalytics';
-import StaffProfile from './pages/staff/StaffProfile';
-import Compliance from './pages/Compliance';
-import Login from './pages/Login';
-import ShiftManagement from './pages/ShiftManagement';
-import Recruitment from './pages/Recruitment';
-import Reports from './pages/Reports';
-import OrganizationChart from './pages/OrganizationChart';
-import Performance from './pages/Performance';
-import Announcements from './pages/Announcements';
-import AccountingMessages from './pages/AccountingMessages';
 import { useAuth } from './contexts/AuthContext';
+
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const StaffDashboard = lazy(() => import('./pages/staff/StaffDashboard'));
+const StaffDirectory = lazy(() => import('./pages/StaffDirectory'));
+const ShiftRoster = lazy(() => import('./pages/ShiftRoster'));
+const StaffSchedule = lazy(() => import('./pages/staff/StaffSchedule'));
+const AddEmployee = lazy(() => import('./pages/AddEmployee'));
+const Departments = lazy(() => import('./pages/Departments'));
+const Attendance = lazy(() => import('./pages/Attendance'));
+const AttendanceAutomation = lazy(() => import('./pages/AttendanceAutomation'));
+const StaffAttendance = lazy(() => import('./pages/staff/StaffAttendance'));
+const Payroll = lazy(() => import('./pages/Payroll'));
+const StaffPayroll = lazy(() => import('./pages/staff/StaffPayroll'));
+const PayrollAdjustments = lazy(() => import('./pages/PayrollAdjustments'));
+const Settings = lazy(() => import('./pages/Settings'));
+const AccessControl = lazy(() => import('./pages/AccessControl'));
+const LeaveManagement = lazy(() => import('./pages/staff/LeaveManagement'));
+const LeaveDashboard = lazy(() => import('./pages/LeaveDashboard'));
+const LeaveAnalytics = lazy(() => import('./pages/LeaveAnalytics'));
+const StaffProfile = lazy(() => import('./pages/staff/StaffProfile'));
+const Compliance = lazy(() => import('./pages/Compliance'));
+const ShiftManagement = lazy(() => import('./pages/ShiftManagement'));
+const Recruitment = lazy(() => import('./pages/Recruitment'));
+const Reports = lazy(() => import('./pages/Reports'));
+const OrganizationChart = lazy(() => import('./pages/OrganizationChart'));
+const Performance = lazy(() => import('./pages/Performance'));
+const Announcements = lazy(() => import('./pages/Announcements'));
+const AccountingMessages = lazy(() => import('./pages/AccountingMessages'));
+
+function PageLoader() {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
+      <CircularProgress size={32} sx={{ color: '#6B7280' }} />
+    </Box>
+  );
+}
 
 function DashboardRouter() {
   const { user } = useAuth();
@@ -73,113 +82,125 @@ function AppRoutes() {
 
   if (!isAuthenticated) {
     return (
-      <Routes>
-        <Route path="*" element={<Login />} />
-      </Routes>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="*" element={<Login />} />
+        </Routes>
+      </Suspense>
     );
   }
 
   return (
     <Routes>
       <Route path="/" element={<MainLayout />}>
-        <Route index element={<DashboardRouter />} />
+        <Route index element={
+          <Suspense fallback={<PageLoader />}><DashboardRouter /></Suspense>
+        } />
         
-        {/* HR and Admin only */}
         <Route path="staff" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
-            <StaffDirectory />
+            <Suspense fallback={<PageLoader />}><StaffDirectory /></Suspense>
           </ProtectedRoute>
         } />
         
         <Route path="staff/add" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
-            <AddEmployee />
+            <Suspense fallback={<PageLoader />}><AddEmployee /></Suspense>
           </ProtectedRoute>
         } />
 
-        {/* Super Admin only */}
         <Route path="departments" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]}>
-            <Departments />
+            <Suspense fallback={<PageLoader />}><Departments /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="settings" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]}>
-            <Settings />
+            <Suspense fallback={<PageLoader />}><Settings /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="access-control" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]}>
-            <AccessControl />
+            <Suspense fallback={<PageLoader />}><AccessControl /></Suspense>
           </ProtectedRoute>
         } />
 
-        {/* Common routes with internal role-based filtering */}
         <Route path="shifts" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
-            <ShiftManagement />
+            <Suspense fallback={<PageLoader />}><ShiftManagement /></Suspense>
           </ProtectedRoute>
         } />
-        <Route path="roster" element={<ScheduleRouter />} />
-        <Route path="attendance" element={<AttendanceRouter />} />
-        <Route path="attendance/automation" element={<AttendanceAutomation />} />
-        <Route path="payroll" element={<PayrollRouter />} />
+        <Route path="roster" element={
+          <Suspense fallback={<PageLoader />}><ScheduleRouter /></Suspense>
+        } />
+        <Route path="attendance" element={
+          <Suspense fallback={<PageLoader />}><AttendanceRouter /></Suspense>
+        } />
+        <Route path="attendance/automation" element={
+          <Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>
+        } />
+        <Route path="payroll" element={
+          <Suspense fallback={<PageLoader />}><PayrollRouter /></Suspense>
+        } />
         <Route path="payroll/adjustments" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
-            <PayrollAdjustments />
+            <Suspense fallback={<PageLoader />}><PayrollAdjustments /></Suspense>
           </ProtectedRoute>
         } />
-        <Route path="compliance" element={<Compliance />} />
+        <Route path="compliance" element={
+          <Suspense fallback={<PageLoader />}><Compliance /></Suspense>
+        } />
 
         <Route path="recruitment" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
-            <Recruitment />
+            <Suspense fallback={<PageLoader />}><Recruitment /></Suspense>
           </ProtectedRoute>
         } />
 
-        {/* Staff Specific Routes */}
         <Route path="leave" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]}>
-            <LeaveManagement />
+            <Suspense fallback={<PageLoader />}><LeaveManagement /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="leave-dashboard" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]}>
-            <LeaveDashboard />
+            <Suspense fallback={<PageLoader />}><LeaveDashboard /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="leave-analytics" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
-            <LeaveAnalytics />
+            <Suspense fallback={<PageLoader />}><LeaveAnalytics /></Suspense>
           </ProtectedRoute>
         } />
-        <Route path="profile" element={<StaffProfile />} />
+        <Route path="profile" element={
+          <Suspense fallback={<PageLoader />}><StaffProfile /></Suspense>
+        } />
 
         <Route path="reports" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
-            <Reports />
+            <Suspense fallback={<PageLoader />}><Reports /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="org-chart" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
-            <OrganizationChart />
+            <Suspense fallback={<PageLoader />}><OrganizationChart /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="performance" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
-            <Performance />
+            <Suspense fallback={<PageLoader />}><Performance /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="announcements" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING]}>
-            <Announcements />
+            <Suspense fallback={<PageLoader />}><Announcements /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="accounting-messages" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.ACCOUNTING]}>
-            <AccountingMessages />
+            <Suspense fallback={<PageLoader />}><AccountingMessages /></Suspense>
           </ProtectedRoute>
         } />
       </Route>

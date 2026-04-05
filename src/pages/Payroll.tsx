@@ -136,6 +136,8 @@ export default function Payroll() {
   const [summary, setSummary] = useState<any>(null);
   const [processing, setProcessing] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
+  const [payPage, setPayPage] = useState(1);
+  const payPageSize = 15;
 
   const loadPayroll = async () => {
     try {
@@ -296,7 +298,7 @@ export default function Payroll() {
                     No payroll records found. Click "Process Current Month" to generate payroll.
                   </td>
                 </tr>
-              ) : filteredData.map((emp) => (
+              ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp) => (
                 <tr key={emp.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="px-6 py-4">
                     <div className="flex flex-col">
@@ -327,6 +329,17 @@ export default function Payroll() {
             </tbody>
           </table>
         </div>
+        {filteredData.length > payPageSize && (
+          <div className="flex justify-between items-center px-6 py-3 border-t border-slate-200">
+            <span className="text-xs text-slate-500">
+              {(payPage - 1) * payPageSize + 1}–{Math.min(payPage * payPageSize, filteredData.length)} of {filteredData.length}
+            </span>
+            <div className="flex gap-2">
+              <button disabled={payPage === 1} onClick={() => setPayPage(p => p - 1)} className="px-3 py-1 text-sm border rounded disabled:opacity-30">←</button>
+              <button disabled={payPage * payPageSize >= filteredData.length} onClick={() => setPayPage(p => p + 1)} className="px-3 py-1 text-sm border rounded disabled:opacity-30">→</button>
+            </div>
+          </div>
+        )}
       </div>
 
       <PayslipSlideOver

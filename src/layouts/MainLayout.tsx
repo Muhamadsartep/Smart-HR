@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, memo } from 'react';
 import { Box, Drawer, Typography, IconButton, Avatar } from '@mui/material';
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
@@ -12,6 +12,8 @@ import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Sun, Moon } from 'lucide-react';
 
+const MemoizedSidebar = memo(Sidebar);
+
 export default function MainLayout() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -24,9 +26,17 @@ export default function MainLayout() {
   const isDark = mode === 'dark';
   const borderCol = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';
 
-  const handleDrawerToggle = () => {
-    setMobileOpen(!mobileOpen);
-  };
+  const handleDrawerToggle = useCallback(() => {
+    setMobileOpen(prev => !prev);
+  }, []);
+
+  const handleMobileClose = useCallback(() => {
+    setMobileOpen(false);
+  }, []);
+
+  const handleNavigateProfile = useCallback(() => {
+    navigate('/profile');
+  }, [navigate]);
 
   return (
     <Box
@@ -44,7 +54,7 @@ export default function MainLayout() {
         zIndex: 10,
         position: 'relative',
       }}>
-        <Sidebar />
+        <MemoizedSidebar />
       </Box>
 
       <Drawer
@@ -63,7 +73,7 @@ export default function MainLayout() {
           },
         }}
       >
-        <Sidebar onMobileClose={() => setMobileOpen(false)} />
+        <MemoizedSidebar onMobileClose={handleMobileClose} />
       </Drawer>
 
       <Box sx={{
@@ -103,7 +113,7 @@ export default function MainLayout() {
             <Typography variant="subtitle1" sx={{ fontWeight: 600, color: isDark ? '#F1F5F9' : '#111827' }}>
               {t('hcpaStaff')}
             </Typography>
-            <IconButton size="small" onClick={() => navigate('/profile')}>
+            <IconButton size="small" onClick={handleNavigateProfile}>
               <Avatar src={user?.avatar} sx={{ width: 30, height: 30 }} />
             </IconButton>
           </Box>

@@ -29,12 +29,14 @@ export default function MainLayout() {
   };
 
   return (
-    <Box sx={{
-      display: 'flex',
-      flexDirection: isRTL ? 'row-reverse' : 'row',
-      minHeight: '100vh',
-      bgcolor: isDark ? '#09090B' : '#F9FAFB',
-    }}>
+    <Box
+      dir={isRTL ? 'rtl' : 'ltr'}
+      sx={{
+        display: 'flex',
+        flexDirection: 'row',
+        minHeight: '100vh',
+        bgcolor: isDark ? '#09090B' : '#F9FAFB',
+      }}>
 
       <Box sx={{
         display: isStaff ? 'none' : { xs: 'none', md: 'block' },

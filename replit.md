@@ -3,17 +3,17 @@
 ## Overview
 Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
 
-## UI/UX Overhaul (Latest)
-- **Premium background**: `#F4F7FE` (soft off-white) with subtle radial gradient accents
-- **Theme primary colors**: Vibrant accents in light mode — blue `#2563EB`, emerald `#059669`, violet `#7C3AED`, amber `#D97706`, rose `#E11D48` (previously all used dark `#0F172A`)
-- **Sidebar**: Solid white `#FFFFFF` with RTL-aware shadow; pill-shaped active nav items with accent-color background; accent-colored icons + text for active state
-- **Header**: Clean white floating bar (95% opacity + backdrop blur) with soft bottom border and shadow; accent-colored search focus ring; icon buttons with subtle gray hover
-- **Cards**: Solid white `#FFFFFF` background (no glass), `border-radius: 20px`, ultra-soft shadow `0 10px 40px rgba(15,23,42,0.08)`
-- **Tables**: `padding: 16px 24px`; header row `#F8FAFC`; row hover with subtle accent tint; no vertical borders; last row no bottom border; `MuiTableContainer` with 16px radius + border
-- **Buttons**: Primary gradient using accent color with `box-shadow: 0 4px 14px ${accent}40`; `transform: translateY(-2px)` on hover
-- **Inputs**: Soft `#F8FAFC` idle background; accent-colored 2px focus border with `0 0 0 3px ${accent}18` ring
-- **Chips/Badges**: Full pill shape `borderRadius: 999`; semantic palette (success=green, warning=yellow, error=red, info=blue)
-- **RTL Sidebar**: Uses CSS `direction: rtl` (set by LanguageContext) + `order` flex property to position sidebar on right for Kurdish
+## UI Design System (Latest — Flat Minimalist SaaS)
+- **Background**: Solid `#F9FAFB` — strictly NO gradients, no radial effects
+- **Primary buttons**: Dark navy `#111827` with white text; NO gradient, NO colored accent buttons
+- **Sidebar**: Pure white `#FFFFFF` with 1px solid `#E5E7EB` border, NO shadow; active item = `#F3F4F6` bg + bold dark `#111827` text (no accent color); uppercase gray `#9CA3AF` category headers with top margin
+- **Header**: Flat white `#FFFFFF`, 56px height, 1px bottom border `#E5E7EB`, NO backdrop blur, NO shadow
+- **Cards**: White `#FFFFFF`, `border-radius: 12px`, `border: 1px solid #E5E7EB`, micro-shadow `0 1px 2px rgba(0,0,0,0.05)` — NO heavy drop shadows
+- **Tables**: Transparent header bg, small gray `#6B7280` header text, 12px 20px cell padding, no vertical dividers, row hover `#F9FAFB`
+- **Inputs**: White bg, `#E5E7EB` border, dark `#111827` focus border (1.5px), no glow ring
+- **Chips**: Pill shape `borderRadius: 999`; semantic colors (green `#DCFCE7`/`#166534`, red `#FEE2E2`/`#991B1B`, yellow `#FEF3C7`/`#92400E`, blue `#DBEAFE`/`#1E40AF`)
+- **RTL Sidebar**: LanguageContext sets `direction: rtl`, MainLayout uses flex `order` to position sidebar right for Kurdish
+- **Animations**: Minimal — 0.2s page transitions, `scale(0.98)` button press, no translateY hover lifts
 
 ## Recent Features Added
 - **Per-Employee Leave Balance**: `annualLeaveBalance Int @default(14)` + `sickLeaveBalance Int @default(7)` added to Employee schema; HR can set custom values per employee in Add Employee form (Step 2); values baked into JWT so no extra API call needed; LeaveManagement staff view shows two balance cards (مۆڵەتی ساڵانە / مۆڵەتی نەخۆشی) with remaining days, progress bar, and used/remaining caption; balance deducted by approved leave requests in the current calendar year

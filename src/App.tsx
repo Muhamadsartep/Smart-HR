@@ -189,19 +189,19 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <ThemeModeProvider>
-      <CssBaseline />
-      <AuthProvider>
-        <LeaveProvider>
-          <NotificationProvider>
-            <LanguageProvider>
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
-            </LanguageProvider>
-          </NotificationProvider>
-        </LeaveProvider>
-    </AuthProvider>
-    </ThemeModeProvider>
+    <LanguageProvider>
+      <ThemeModeProvider>
+        <CssBaseline />
+        <AuthProvider>
+          <LeaveProvider>
+            <NotificationProvider>
+                <BrowserRouter>
+                  <AppRoutes />
+                </BrowserRouter>
+            </NotificationProvider>
+          </LeaveProvider>
+        </AuthProvider>
+      </ThemeModeProvider>
+    </LanguageProvider>
   );
 }

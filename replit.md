@@ -12,7 +12,9 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - **Tables**: Transparent header bg, small gray `#6B7280` header text, 12px 20px cell padding, no vertical dividers, row hover `#F9FAFB`
 - **Inputs**: White bg, `#E5E7EB` border, dark `#111827` focus border (1.5px), no glow ring
 - **Chips**: Pill shape `borderRadius: 999`; semantic colors (green `#DCFCE7`/`#166534`, red `#FEE2E2`/`#991B1B`, yellow `#FEF3C7`/`#92400E`, blue `#DBEAFE`/`#1E40AF`)
-- **RTL Sidebar**: LanguageContext sets `direction: rtl`, MainLayout uses flex `order` to position sidebar right for Kurdish
+- **RTL**: MUI theme `direction: 'rtl'` + `stylis-plugin-rtl` + `@emotion/cache` CacheProvider for full CSS RTL flipping; LanguageProvider wraps ThemeModeProvider in App.tsx; MainLayout uses flex `order` for sidebar positioning
+- **Sidebar icon colors**: Each nav item has a unique soft color — blue (#3B82F6) for Dashboard/Employees, green (#10B981) for Add Employee/Attendance/Payroll, purple (#8B5CF6) for Recruitment/Departments/Leave Dashboard, amber (#F59E0B) for Shifts/Performance/Leave, red (#EF4444) for Compliance/Access Control, pink (#EC4899) for Announcements, cyan (#06B6D4) for Reports, indigo (#6366F1) for Org Chart/Automation
+- **Sidebar nav text**: All nav links font-weight 600 (inactive) / 700 (active), dark #374151 color
 - **Animations**: Minimal — 0.2s page transitions, `scale(0.98)` button press, no translateY hover lifts
 
 ## Recent Features Added

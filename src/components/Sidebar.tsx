@@ -52,58 +52,52 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
 
   const menuSections: {
     titleKey: TranslationKey;
-    icon?: React.ReactNode;
-    items: { text: string; key: TranslationKey; icon: React.ReactNode; path: string; roles: UserRole[] }[];
+    items: { text: string; key: TranslationKey; icon: React.ReactNode; path: string; roles: UserRole[]; iconColor: string }[];
   }[] = [
     {
       titleKey: 'menuOverview',
-      icon: <LayoutDashboard size={16} />,
       items: [
-        { text: 'Dashboard', key: 'dashboard', icon: <LayoutDashboard size={18} />, path: '/', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF] },
+        { text: 'Dashboard', key: 'dashboard', icon: <LayoutDashboard size={18} />, path: '/', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#3B82F6' },
       ],
     },
     {
       titleKey: 'menuHR',
-      icon: <Users size={16} />,
       items: [
-        { text: 'Add Employee', key: 'addEmployee', icon: <PlusCircle size={18} />, path: '/staff/add', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
-        { text: 'Employee List', key: 'employeeList', icon: <Users size={18} />, path: '/staff', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
-        { text: 'Recruitment', key: 'recruitment', icon: <Briefcase size={18} />, path: '/recruitment', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
-        { text: 'Compliance & Licenses', key: 'compliance', icon: <ClipboardList size={18} />, path: '/compliance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD] },
-        { text: 'Departments', key: 'departments', icon: <Building2 size={18} />, path: '/departments', roles: [UserRole.SUPER_ADMIN] },
-        { text: 'Reports', key: 'reports', icon: <BarChart3 size={18} />, path: '/reports', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
-        { text: 'Org Chart', key: 'orgChart', icon: <Network size={18} />, path: '/org-chart', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD] },
-        { text: 'Performance', key: 'performance', icon: <Star size={18} />, path: '/performance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
-        { text: 'Announcements', key: 'announcements', icon: <Megaphone size={18} />, path: '/announcements', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING] },
-        { text: 'Accounting Center', key: 'accountingCenter', icon: <Calculator size={18} />, path: '/accounting-messages', roles: [UserRole.SUPER_ADMIN, UserRole.ACCOUNTING] },
+        { text: 'Add Employee', key: 'addEmployee', icon: <PlusCircle size={18} />, path: '/staff/add', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#10B981' },
+        { text: 'Employee List', key: 'employeeList', icon: <Users size={18} />, path: '/staff', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#3B82F6' },
+        { text: 'Recruitment', key: 'recruitment', icon: <Briefcase size={18} />, path: '/recruitment', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#8B5CF6' },
+        { text: 'Compliance & Licenses', key: 'compliance', icon: <ClipboardList size={18} />, path: '/compliance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#EF4444' },
+        { text: 'Departments', key: 'departments', icon: <Building2 size={18} />, path: '/departments', roles: [UserRole.SUPER_ADMIN], iconColor: '#8B5CF6' },
+        { text: 'Reports', key: 'reports', icon: <BarChart3 size={18} />, path: '/reports', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#06B6D4' },
+        { text: 'Org Chart', key: 'orgChart', icon: <Network size={18} />, path: '/org-chart', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#6366F1' },
+        { text: 'Performance', key: 'performance', icon: <Star size={18} />, path: '/performance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#F59E0B' },
+        { text: 'Announcements', key: 'announcements', icon: <Megaphone size={18} />, path: '/announcements', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING], iconColor: '#EC4899' },
+        { text: 'Accounting Center', key: 'accountingCenter', icon: <Calculator size={18} />, path: '/accounting-messages', roles: [UserRole.SUPER_ADMIN, UserRole.ACCOUNTING], iconColor: '#10B981' },
       ],
     },
     {
       titleKey: 'menuOperations',
-      icon: <Clock size={16} />,
       items: [
-        { text: 'Shifts', key: 'shiftManagement', icon: <Clock size={18} />, path: '/shifts', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD] },
-        { text: 'Attendance', key: 'attendance', icon: <Activity size={18} />, path: '/attendance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD] },
-        { text: 'Automation', key: 'attendanceAutomation', icon: <Bot size={18} />, path: '/attendance/automation', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER] },
-        { text: 'Schedules', key: 'schedules', icon: <CalendarDays size={18} />, path: '/roster', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF] },
-        { text: 'Leave Dashboard', key: 'leaveDashboard', icon: <PieChart size={18} />, path: '/leave-dashboard', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF] },
-        { text: 'Leave', key: 'applyLeave', icon: <Umbrella size={18} />, path: '/leave', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF, UserRole.DEPT_HEAD] },
+        { text: 'Shifts', key: 'shiftManagement', icon: <Clock size={18} />, path: '/shifts', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#F59E0B' },
+        { text: 'Attendance', key: 'attendance', icon: <Activity size={18} />, path: '/attendance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#10B981' },
+        { text: 'Automation', key: 'attendanceAutomation', icon: <Bot size={18} />, path: '/attendance/automation', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#6366F1' },
+        { text: 'Schedules', key: 'schedules', icon: <CalendarDays size={18} />, path: '/roster', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#3B82F6' },
+        { text: 'Leave Dashboard', key: 'leaveDashboard', icon: <PieChart size={18} />, path: '/leave-dashboard', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#8B5CF6' },
+        { text: 'Leave', key: 'applyLeave', icon: <Umbrella size={18} />, path: '/leave', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF, UserRole.DEPT_HEAD], iconColor: '#F59E0B' },
       ],
     },
     {
       titleKey: 'menuFinance',
-      icon: <CreditCard size={16} />,
       items: [
-        { text: 'Payroll', key: 'payroll', icon: <CreditCard size={18} />, path: '/payroll', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF] },
+        { text: 'Payroll', key: 'payroll', icon: <CreditCard size={18} />, path: '/payroll', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF], iconColor: '#10B981' },
       ],
     },
     {
       titleKey: 'menuSystem',
-      icon: <Settings size={16} />,
       items: [
-        { text: 'Profile', key: 'personalDetails', icon: <User size={18} />, path: '/profile', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF] },
-        { text: 'Settings', key: 'settings', icon: <Settings size={18} />, path: '/settings', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF] },
-        { text: 'Access Control', key: 'accessControl', icon: <ShieldCheck size={18} />, path: '/access-control', roles: [UserRole.SUPER_ADMIN] },
+        { text: 'Profile', key: 'personalDetails', icon: <User size={18} />, path: '/profile', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#6B7280' },
+        { text: 'Settings', key: 'settings', icon: <Settings size={18} />, path: '/settings', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#6B7280' },
+        { text: 'Access Control', key: 'accessControl', icon: <ShieldCheck size={18} />, path: '/access-control', roles: [UserRole.SUPER_ADMIN], iconColor: '#EF4444' },
       ],
     },
   ];
@@ -232,23 +226,20 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
 
                             '&.Mui-selected': {
                               background: isDark ? 'rgba(255,255,255,0.08)' : '#F3F4F6',
-                              '& .MuiListItemIcon-root': { color: isDark ? '#F1F5F9' : '#111827' },
-                              '& .MuiListItemText-primary': { color: isDark ? '#F1F5F9' : '#111827', fontWeight: 600 },
+                              '& .MuiListItemText-primary': { color: isDark ? '#F1F5F9' : '#111827', fontWeight: 700 },
                               '&:hover': { background: isDark ? 'rgba(255,255,255,0.1)' : '#EDEFF2' },
                             },
 
                             '&:not(.Mui-selected):hover': {
                               background: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
-                              '& .MuiListItemIcon-root': { color: isDark ? '#CBD5E1' : '#374151' },
                               '& .MuiListItemText-primary': { color: isDark ? '#CBD5E1' : '#374151' },
                             },
                           }}
                         >
                           <ListItemIcon sx={{
                             minWidth: isCollapsed ? 'auto' : 34,
-                            color: isActive ? (isDark ? '#F1F5F9' : '#111827') : (isDark ? '#4B5563' : '#9CA3AF'),
+                            color: item.iconColor,
                             justifyContent: 'center',
-                            transition: 'color 0.1s',
                           }}>
                             {item.icon}
                           </ListItemIcon>
@@ -260,9 +251,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                               primaryTypographyProps={{
                                 sx: {
                                   fontSize: '0.8125rem',
-                                  fontWeight: isActive ? 600 : 400,
-                                  color: isActive ? (isDark ? '#F1F5F9' : '#111827') : (isDark ? '#6B7280' : '#6B7280'),
-                                  transition: 'color 0.1s',
+                                  fontWeight: isActive ? 700 : 600,
+                                  color: isActive ? (isDark ? '#F1F5F9' : '#111827') : (isDark ? '#94A3B8' : '#374151'),
                                 },
                               }}
                             />

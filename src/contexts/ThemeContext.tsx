@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
 import { createTheme, ThemeProvider as MuiThemeProvider } from '@mui/material/styles';
+import { CacheProvider } from '@emotion/react';
+import createCache from '@emotion/cache';
+import rtlPlugin from 'stylis-plugin-rtl';
+import { prefixer } from 'stylis';
+import { useLanguage } from './LanguageContext';
 
 type ThemeMode = 'light' | 'dark';
 type PrimaryColor = 'blue' | 'emerald' | 'violet' | 'amber' | 'rose';
@@ -27,7 +32,19 @@ export const useThemeMode = () => {
   return context;
 };
 
+const rtlCache = createCache({
+  key: 'muirtl',
+  stylisPlugins: [prefixer, rtlPlugin],
+});
+
+const ltrCache = createCache({
+  key: 'muiltr',
+  stylisPlugins: [prefixer],
+});
+
 export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isRTL } = useLanguage();
+
   const [mode, setMode] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem('theme-mode');
     return (saved as ThemeMode) || 'light';
@@ -72,6 +89,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       : '0 4px 20px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.06)';
 
     return createTheme({
+      direction: isRTL ? 'rtl' : 'ltr',
       palette: {
         mode,
         primary: {
@@ -440,13 +458,15 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         },
       },
     });
-  }, [mode, primaryColor]);
+  }, [mode, primaryColor, isRTL]);
 
   return (
     <ThemeContext.Provider value={{ mode, primaryColor, toggleTheme, setPrimaryColor }}>
-      <MuiThemeProvider theme={theme}>
-        {children}
-      </MuiThemeProvider>
+      <CacheProvider value={isRTL ? rtlCache : ltrCache}>
+        <MuiThemeProvider theme={theme}>
+          {children}
+        </MuiThemeProvider>
+      </CacheProvider>
     </ThemeContext.Provider>
   );
 };

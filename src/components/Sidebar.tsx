@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   Box, List, ListItem, ListItemButton, ListItemIcon, ListItemText,
-  Typography, Avatar, Chip, IconButton, Tooltip, Collapse, ButtonBase
+  Typography, Avatar, IconButton, Tooltip, Collapse, ButtonBase
 } from '@mui/material';
 import {
   LayoutDashboard,
@@ -14,7 +14,6 @@ import {
   Settings,
   LogOut,
   PlusCircle,
-  Globe,
   Umbrella,
   User,
   Bot,
@@ -39,8 +38,8 @@ import { UserRole } from '../types';
 export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t, language, setLanguage, isRTL } = useLanguage();
-  const { user, login, logout } = useAuth();
+  const { t, isRTL } = useLanguage();
+  const { user, logout } = useAuth();
   const { mode } = useThemeMode();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -349,73 +348,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         pt: 1,
         borderTop: `1px solid ${borderCol}`,
       }}>
-        {!isCollapsed && (
-          <Box sx={{ mb: 1.5, display: { xs: 'none', sm: 'flex' }, gap: 0.5, flexWrap: 'wrap', px: 0.5 }}>
-            {Object.values(UserRole).map((role) => (
-              <Chip
-                key={role}
-                label={role.split('_')[0]}
-                size="small"
-                onClick={() => login(role)}
-                sx={{
-                  fontSize: '0.62rem',
-                  height: 20,
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  borderRadius: 99,
-                  bgcolor: user?.role === role
-                    ? '#111827'
-                    : (isDark ? 'rgba(255,255,255,0.04)' : '#F3F4F6'),
-                  color: user?.role === role
-                    ? '#fff'
-                    : (isDark ? '#6B7280' : '#6B7280'),
-                  border: '1px solid',
-                  borderColor: user?.role === role ? 'transparent' : borderCol,
-                  '&:hover': {
-                    bgcolor: user?.role === role ? '#1F2937' : '#E5E7EB',
-                  },
-                }}
-              />
-            ))}
-          </Box>
-        )}
-
-        <Tooltip title={isCollapsed ? (language === 'en' ? 'کوردی' : 'English') : ''} placement={isRTL ? 'left' : 'right'} disableHoverListener={!isCollapsed}>
-          <ListItemButton
-            onClick={() => setLanguage(language === 'en' ? 'ku' : 'en')}
-            sx={{
-              borderRadius: '8px',
-              mb: 0.75,
-              px: isCollapsed ? 1.25 : 1.5,
-              py: 0.7,
-              minHeight: 36,
-              justifyContent: isCollapsed ? 'center' : 'flex-start',
-              background: isDark ? 'rgba(255,255,255,0.03)' : '#F9FAFB',
-              border: `1px solid ${borderCol}`,
-              '&:hover': {
-                background: isDark ? 'rgba(255,255,255,0.06)' : '#F3F4F6',
-              },
-            }}
-          >
-            <ListItemIcon sx={{
-              minWidth: isCollapsed ? 'auto' : 34,
-              color: isDark ? '#6B7280' : '#9CA3AF',
-              justifyContent: 'center',
-            }}>
-              <Globe size={16} />
-            </ListItemIcon>
-            {!isCollapsed && (
-              <ListItemText
-                primary={language === 'en' ? 'کوردی' : 'English'}
-                sx={{ whiteSpace: 'nowrap', m: 0 }}
-                primaryTypographyProps={{
-                  sx: { fontSize: '0.8rem', fontWeight: 500, color: isDark ? '#9CA3AF' : '#6B7280' },
-                }}
-              />
-            )}
-          </ListItemButton>
-        </Tooltip>
-
         <Box sx={{
           p: isCollapsed ? 1 : 1.25,
           borderRadius: '8px',
@@ -463,20 +395,21 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                   {user?.role?.replace(/_/g, ' ')}
                 </Typography>
               </Box>
-              <IconButton
-                size="small"
-                onClick={() => logout()}
-                title={t('logout')}
-                sx={{
-                  color: '#9CA3AF',
-                  width: 28,
-                  height: 28,
-                  flexShrink: 0,
-                  '&:hover': { color: '#EF4444', bgcolor: 'rgba(239,68,68,0.08)' },
-                }}
-              >
-                <LogOut size={15} />
-              </IconButton>
+              <Tooltip title={t('logout')} placement={isRTL ? 'left' : 'right'}>
+                <IconButton
+                  size="small"
+                  onClick={() => logout()}
+                  sx={{
+                    color: '#9CA3AF',
+                    width: 28,
+                    height: 28,
+                    flexShrink: 0,
+                    '&:hover': { color: '#EF4444', bgcolor: 'rgba(239,68,68,0.08)' },
+                  }}
+                >
+                  <LogOut size={15} />
+                </IconButton>
+              </Tooltip>
             </>
           )}
         </Box>

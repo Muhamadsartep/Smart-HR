@@ -22,6 +22,7 @@ export default function MainLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isDark = mode === 'dark';
+  const borderCol = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';
 
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
@@ -30,16 +31,16 @@ export default function MainLayout() {
   return (
     <Box sx={{
       display: 'flex',
-      flexDirection: 'row',
+      flexDirection: isRTL ? 'row-reverse' : 'row',
       minHeight: '100vh',
       bgcolor: isDark ? '#09090B' : '#F9FAFB',
     }}>
 
       <Box sx={{
         display: isStaff ? 'none' : { xs: 'none', md: 'block' },
+        flexShrink: 0,
         zIndex: 10,
         position: 'relative',
-        order: isRTL ? 2 : 0,
       }}>
         <Sidebar />
       </Box>
@@ -72,7 +73,6 @@ export default function MainLayout() {
         height: '100vh',
         position: 'relative',
         zIndex: 1,
-        order: isRTL ? 0 : 1,
       }}>
         {!isStaff ? (
           <Header onMenuClick={handleDrawerToggle} />
@@ -90,7 +90,7 @@ export default function MainLayout() {
             px: 2,
             height: 52,
             background: isDark ? '#111318' : '#FFFFFF',
-            borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB'}`,
+            borderBottom: `1px solid ${borderCol}`,
             position: 'sticky',
             top: 0,
             zIndex: 1100,

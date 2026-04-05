@@ -14,11 +14,11 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const colorMap = {
-  blue:    { light: '#0F172A', dark: '#6366F1' },
-  emerald: { light: '#065F46', dark: '#10B981' },
-  violet:  { light: '#5B21B6', dark: '#8B5CF6' },
-  amber:   { light: '#92400E', dark: '#F59E0B' },
-  rose:    { light: '#9F1239', dark: '#F43F5E' },
+  blue:    { light: '#2563EB', dark: '#6366F1' },
+  emerald: { light: '#059669', dark: '#10B981' },
+  violet:  { light: '#7C3AED', dark: '#8B5CF6' },
+  amber:   { light: '#D97706', dark: '#F59E0B' },
+  rose:    { light: '#E11D48', dark: '#F43F5E' },
 };
 
 export const useThemeMode = () => {
@@ -49,16 +49,11 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     localStorage.setItem('theme-mode', mode);
     const root = window.document.documentElement;
     root.classList.toggle('dark', mode === 'dark');
-    // Set CSS custom properties for glassmorphism
     root.style.setProperty('--glass-bg',
-      mode === 'light'
-        ? 'rgba(255,255,255,0.72)'
-        : 'rgba(15,23,42,0.72)'
+      mode === 'light' ? 'rgba(255,255,255,0.95)' : 'rgba(15,23,42,0.72)'
     );
     root.style.setProperty('--glass-border',
-      mode === 'light'
-        ? 'rgba(255,255,255,0.8)'
-        : 'rgba(255,255,255,0.06)'
+      mode === 'light' ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.06)'
     );
   }, [mode]);
 
@@ -67,31 +62,27 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const colors = colorMap[primaryColor];
     const accent = isDark ? colors.dark : colors.light;
 
-    // ── Background tokens ────────────────────────────────────────
-    const bgDefault = isDark ? '#09090B' : '#F8FAFC';
-    const bgPaper   = isDark ? 'rgba(22,28,45,0.85)' : 'rgba(255,255,255,0.80)';
+    const bgDefault  = isDark ? '#09090B'  : '#F4F7FE';
+    const bgPaper    = isDark ? 'rgba(22,28,45,0.92)' : '#FFFFFF';
+    const borderColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)';
 
-    // ── Shadow tokens ────────────────────────────────────────────
-    const shadowSm  = isDark
-      ? '0 2px 8px rgba(0,0,0,0.4), 0 1px 3px rgba(0,0,0,0.3)'
+    const shadowSm = isDark
+      ? '0 2px 8px rgba(0,0,0,0.4)'
       : '0 1px 3px rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.04)';
-    const shadowMd  = isDark
-      ? '0 4px 24px rgba(0,0,0,0.5), 0 2px 8px rgba(0,0,0,0.4)'
-      : '0 4px 24px rgba(15,23,42,0.06), 0 8px 32px rgba(15,23,42,0.04)';
-    const shadowLg  = isDark
-      ? '0 12px 48px rgba(0,0,0,0.6), 0 4px 16px rgba(0,0,0,0.4)'
-      : '0 12px 48px rgba(15,23,42,0.10), 0 4px 16px rgba(15,23,42,0.06)';
-
-    // ── Border token ─────────────────────────────────────────────
-    const borderColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.08)';
+    const shadowMd = isDark
+      ? '0 4px 24px rgba(0,0,0,0.5)'
+      : '0 4px 24px rgba(15,23,42,0.06), 0 1px 4px rgba(15,23,42,0.03)';
+    const shadowLg = isDark
+      ? '0 12px 48px rgba(0,0,0,0.6)'
+      : '0 10px 40px rgba(15,23,42,0.08), 0 2px 8px rgba(15,23,42,0.04)';
 
     return createTheme({
       palette: {
         mode,
         primary: {
           main: accent,
-          light: isDark ? `${accent}cc` : `${accent}99`,
-          dark: isDark ? `${accent}dd` : `${accent}ee`,
+          light: `${accent}cc`,
+          dark: `${accent}dd`,
           contrastText: '#ffffff',
         },
         secondary: { main: isDark ? '#818CF8' : '#6366F1' },
@@ -106,7 +97,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         divider: borderColor,
         grey: isDark
           ? { 50:'#18181B',100:'#27272A',200:'#3F3F46',300:'#52525B',400:'#71717A',500:'#A1A1AA',600:'#D4D4D8',700:'#E4E4E7',800:'#F4F4F5',900:'#FAFAFA' }
-          : { 50:'#FAFAFA',100:'#F4F4F5',200:'#E4E4E7',300:'#D4D4D8',400:'#A1A1AA',500:'#71717A',600:'#52525B',700:'#3F3F46',800:'#27272A',900:'#18181B' },
+          : { 50:'#F8FAFC',100:'#F1F5F9',200:'#E2E8F0',300:'#CBD5E1',400:'#94A3B8',500:'#64748B',600:'#475569',700:'#334155',800:'#1E293B',900:'#0F172A' },
       },
 
       typography: {
@@ -121,13 +112,12 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         subtitle2: { fontWeight: 600, letterSpacing: '-0.01em' },
         body1: { letterSpacing: '-0.01em' },
         body2: { letterSpacing: '-0.01em', color: isDark ? '#94A3B8' : '#64748B' },
-        button: { textTransform: 'none', fontWeight: 600, letterSpacing: '-0.01em' },
+        button: { textTransform: 'none', fontWeight: 700, letterSpacing: '-0.01em' },
       },
 
       shape: { borderRadius: 14 },
 
       components: {
-        // ── Global baseline ────────────────────────────────────────
         MuiCssBaseline: {
           styleOverrides: {
             body: {
@@ -148,44 +138,36 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Buttons ────────────────────────────────────────────────
         MuiButton: {
           styleOverrides: {
             root: {
               borderRadius: 12,
-              padding: '9px 20px',
+              padding: '10px 22px',
               boxShadow: 'none',
               transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+              fontWeight: 700,
               '&:hover': {
                 boxShadow: 'none',
-                transform: 'translateY(-1px)',
+                transform: 'translateY(-2px)',
               },
               '&:active': { transform: 'translateY(0)' },
             },
             containedPrimary: {
-              background: isDark
-                ? `linear-gradient(135deg, ${accent} 0%, ${accent}bb 100%)`
-                : `linear-gradient(160deg, #1E293B 0%, #0F172A 100%)`,
+              background: `linear-gradient(135deg, ${accent} 0%, ${accent}dd 100%)`,
               color: '#ffffff',
-              boxShadow: isDark
-                ? `0 4px 16px ${accent}44, inset 0 1px 0 rgba(255,255,255,0.1)`
-                : '0 2px 8px rgba(15,23,42,0.2)',
+              boxShadow: `0 4px 14px ${accent}40`,
               '&:hover': {
-                background: isDark
-                  ? `linear-gradient(135deg, ${accent}ee 0%, ${accent} 100%)`
-                  : 'linear-gradient(160deg, #334155 0%, #1E293B 100%)',
-                boxShadow: isDark
-                  ? `0 6px 20px ${accent}55`
-                  : '0 4px 16px rgba(15,23,42,0.3)',
+                background: `linear-gradient(135deg, ${accent}ee 0%, ${accent} 100%)`,
+                boxShadow: `0 6px 20px ${accent}50`,
+                transform: 'translateY(-2px)',
               },
             },
             outlined: {
               borderColor: borderColor,
-              background: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.8)',
+              background: isDark ? 'rgba(255,255,255,0.03)' : '#FFFFFF',
               color: isDark ? '#F1F5F9' : '#0F172A',
-              backdropFilter: 'blur(8px)',
               '&:hover': {
-                background: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.95)',
+                background: isDark ? 'rgba(255,255,255,0.06)' : '#F8FAFC',
                 borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.2)',
               },
             },
@@ -199,14 +181,11 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Cards — premium glassmorphism ─────────────────────────
         MuiCard: {
           styleOverrides: {
             root: {
               borderRadius: 20,
               background: bgPaper,
-              backdropFilter: 'blur(20px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(20px) saturate(180%)',
               border: `1px solid ${borderColor}`,
               boxShadow: shadowMd,
               backgroundImage: 'none',
@@ -219,18 +198,14 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Paper — glass surface ─────────────────────────────────
         MuiPaper: {
           styleOverrides: {
             root: {
               backgroundImage: 'none',
               background: bgPaper,
-              backdropFilter: 'blur(16px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(16px) saturate(180%)',
             },
             elevation0: {
               boxShadow: 'none',
-              backdropFilter: 'none',
               background: 'transparent',
             },
             elevation1: {
@@ -243,54 +218,73 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             },
             elevation3: {
               boxShadow: shadowLg,
+              border: `1px solid ${borderColor}`,
             },
           },
         },
 
-        // ── Dialog ────────────────────────────────────────────────
         MuiDialog: {
           styleOverrides: {
             paper: {
               borderRadius: 24,
-              background: isDark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.95)',
-              backdropFilter: 'blur(24px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+              background: isDark ? 'rgba(15,23,42,0.97)' : '#FFFFFF',
               border: `1px solid ${borderColor}`,
               boxShadow: isDark
-                ? '0 24px 64px rgba(0,0,0,0.7), 0 8px 24px rgba(0,0,0,0.5)'
-                : '0 24px 64px rgba(15,23,42,0.16), 0 8px 24px rgba(15,23,42,0.08)',
+                ? '0 24px 64px rgba(0,0,0,0.7)'
+                : '0 24px 64px rgba(15,23,42,0.14), 0 8px 24px rgba(15,23,42,0.06)',
             },
             backdrop: {
               backdropFilter: 'blur(6px)',
-              backgroundColor: isDark ? 'rgba(0,0,0,0.6)' : 'rgba(15,23,42,0.35)',
+              backgroundColor: isDark ? 'rgba(0,0,0,0.6)' : 'rgba(15,23,42,0.3)',
             },
           },
         },
 
-        // ── Backdrop ──────────────────────────────────────────────
         MuiBackdrop: {
           styleOverrides: {
             root: {
               backdropFilter: 'blur(6px)',
-              backgroundColor: isDark ? 'rgba(0,0,0,0.6)' : 'rgba(15,23,42,0.35)',
+              backgroundColor: isDark ? 'rgba(0,0,0,0.6)' : 'rgba(15,23,42,0.3)',
             },
           },
         },
 
-        // ── Tables ────────────────────────────────────────────────
+        MuiTableContainer: {
+          styleOverrides: {
+            root: {
+              borderRadius: 16,
+              border: `1px solid ${borderColor}`,
+              boxShadow: 'none',
+              overflow: 'hidden',
+            },
+          },
+        },
+
+        MuiTable: {
+          styleOverrides: {
+            root: {
+              borderCollapse: 'separate',
+              borderSpacing: 0,
+            },
+          },
+        },
+
         MuiTableCell: {
           styleOverrides: {
             root: {
               borderBottom: `1px solid ${borderColor}`,
-              padding: '14px 20px',
+              borderRight: 'none',
+              borderLeft: 'none',
+              padding: '16px 24px',
               color: isDark ? '#F1F5F9' : '#0F172A',
               textAlign: 'right',
+              fontSize: '0.875rem',
             },
             head: {
               fontWeight: 700,
               fontSize: '0.72rem',
               color: isDark ? '#64748B' : '#64748B',
-              backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.02)',
+              backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
               textTransform: 'uppercase',
               letterSpacing: '0.07em',
               borderBottom: `1px solid ${borderColor}`,
@@ -298,34 +292,38 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             },
           },
         },
+
         MuiTableRow: {
           styleOverrides: {
             root: {
-              transition: 'background-color 0.2s ease',
+              transition: 'background-color 0.15s ease',
+              '&:last-child td': { borderBottom: 0 },
               '&:hover': {
-                backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.02)',
+                backgroundColor: isDark ? 'rgba(255,255,255,0.025)' : 'rgba(37,99,235,0.02)',
+              },
+              '&.MuiTableRow-head:hover': {
+                backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
               },
             },
           },
         },
 
-        // ── TextField ─────────────────────────────────────────────
         MuiTextField: {
           defaultProps: { variant: 'outlined', size: 'small' },
           styleOverrides: {
             root: {
               '& .MuiOutlinedInput-root': {
-                borderRadius: 12,
-                background: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.9)',
-                backdropFilter: 'blur(8px)',
+                borderRadius: 10,
+                background: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
                 transition: 'all 0.2s ease',
                 '& fieldset': { borderColor },
                 '&:hover fieldset': {
                   borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.2)',
                 },
                 '&.Mui-focused': {
-                  '& fieldset': { borderColor: accent, borderWidth: '1.5px' },
-                  boxShadow: `0 0 0 3px ${accent}20`,
+                  background: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF',
+                  '& fieldset': { borderColor: accent, borderWidth: '2px' },
+                  boxShadow: `0 0 0 3px ${accent}18`,
                 },
               },
               '& .MuiInputLabel-root': {
@@ -336,41 +334,39 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Select ────────────────────────────────────────────────
         MuiSelect: {
           styleOverrides: {
-            outlined: { borderRadius: 12 },
+            outlined: { borderRadius: 10 },
           },
         },
 
-        // ── Chip ──────────────────────────────────────────────────
         MuiChip: {
           styleOverrides: {
             root: {
-              borderRadius: 8,
+              borderRadius: 999,
               fontWeight: 600,
               letterSpacing: '-0.01em',
+              fontSize: '0.75rem',
             },
             colorSuccess: {
-              backgroundColor: isDark ? 'rgba(16,185,129,0.15)' : '#ECFDF5',
-              color: isDark ? '#34D399' : '#065F46',
+              backgroundColor: isDark ? 'rgba(16,185,129,0.15)' : '#DCFCE7',
+              color: isDark ? '#34D399' : '#166534',
             },
             colorWarning: {
-              backgroundColor: isDark ? 'rgba(245,158,11,0.15)' : '#FFFBEB',
-              color: isDark ? '#FCD34D' : '#92400E',
+              backgroundColor: isDark ? 'rgba(245,158,11,0.15)' : '#FEF9C3',
+              color: isDark ? '#FCD34D' : '#854D0E',
             },
             colorError: {
-              backgroundColor: isDark ? 'rgba(239,68,68,0.15)' : '#FFF1F2',
-              color: isDark ? '#FC8181' : '#9F1239',
+              backgroundColor: isDark ? 'rgba(239,68,68,0.15)' : '#FEE2E2',
+              color: isDark ? '#FC8181' : '#991B1B',
             },
             colorInfo: {
-              backgroundColor: isDark ? 'rgba(37,99,235,0.15)' : '#EFF6FF',
+              backgroundColor: isDark ? 'rgba(37,99,235,0.15)' : '#DBEAFE',
               color: isDark ? '#818CF8' : '#1E40AF',
             },
           },
         },
 
-        // ── Avatar ────────────────────────────────────────────────
         MuiAvatar: {
           styleOverrides: {
             root: {
@@ -380,7 +376,6 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Tooltip ───────────────────────────────────────────────
         MuiTooltip: {
           styleOverrides: {
             tooltip: {
@@ -394,21 +389,17 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Popover ───────────────────────────────────────────────
         MuiPopover: {
           styleOverrides: {
             paper: {
               borderRadius: 16,
-              background: isDark ? 'rgba(9,12,23,0.95)' : 'rgba(255,255,255,0.96)',
-              backdropFilter: 'blur(20px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+              background: isDark ? 'rgba(9,12,23,0.98)' : '#FFFFFF',
               border: `1px solid ${borderColor}`,
               boxShadow: shadowLg,
             },
           },
         },
 
-        // ── ListItemButton ────────────────────────────────────────
         MuiListItemButton: {
           styleOverrides: {
             root: {
@@ -418,36 +409,46 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Alert ─────────────────────────────────────────────────
         MuiAlert: {
           styleOverrides: {
             root: {
               borderRadius: 14,
               border: '1px solid',
+              fontWeight: 500,
             },
             standardSuccess: {
               borderColor: 'rgba(16,185,129,0.2)',
-              backgroundColor: isDark ? 'rgba(16,185,129,0.1)' : '#ECFDF5',
+              backgroundColor: isDark ? 'rgba(16,185,129,0.1)' : '#F0FDF4',
             },
             standardError: {
               borderColor: 'rgba(239,68,68,0.2)',
-              backgroundColor: isDark ? 'rgba(239,68,68,0.1)' : '#FFF1F2',
+              backgroundColor: isDark ? 'rgba(239,68,68,0.1)' : '#FEF2F2',
             },
             standardWarning: {
               borderColor: 'rgba(245,158,11,0.2)',
               backgroundColor: isDark ? 'rgba(245,158,11,0.1)' : '#FFFBEB',
             },
             standardInfo: {
-              borderColor: 'rgba(99,102,241,0.2)',
-              backgroundColor: isDark ? 'rgba(99,102,241,0.1)' : '#EFF6FF',
+              borderColor: 'rgba(37,99,235,0.2)',
+              backgroundColor: isDark ? 'rgba(37,99,235,0.1)' : '#EFF6FF',
             },
           },
         },
 
-        // ── Divider ───────────────────────────────────────────────
         MuiDivider: {
           styleOverrides: {
             root: { borderColor },
+          },
+        },
+
+        MuiLinearProgress: {
+          styleOverrides: {
+            root: {
+              borderRadius: 99,
+              backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)',
+              height: 6,
+            },
+            bar: { borderRadius: 99 },
           },
         },
       },

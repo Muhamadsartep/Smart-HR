@@ -4,6 +4,7 @@ import {
   Avatar, Popover, List, ListItem, ListItemText, ListItemAvatar,
   Divider, Button, ListItemButton, Chip, Tooltip
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import {
   Search, Bell, Settings, Menu, Sun, Moon, Info, AlertTriangle,
   CheckCircle, X, Clock, LogOut, User, ChevronDown
@@ -21,11 +22,11 @@ interface HeaderProps {
 }
 
 const ROLE_LABELS: Record<string, { label: string; color: string; bg: string }> = {
-  SUPER_ADMIN: { label: 'Super Admin',  color: '#818CF8', bg: 'rgba(129,140,248,0.1)' },
-  HR_MANAGER:  { label: 'HR Manager',   color: '#34D399', bg: 'rgba(52,211,153,0.1)'  },
-  DEPT_HEAD:   { label: 'Dept Head',    color: '#FBBF24', bg: 'rgba(251,191,36,0.1)'  },
-  STAFF:       { label: 'Staff',        color: '#94A3B8', bg: 'rgba(148,163,184,0.1)' },
-  ACCOUNTING:  { label: 'Accounting',   color: '#FB923C', bg: 'rgba(251,146,60,0.1)'  },
+  SUPER_ADMIN: { label: 'Super Admin',  color: '#818CF8', bg: 'rgba(129,140,248,0.12)' },
+  HR_MANAGER:  { label: 'HR Manager',   color: '#10B981', bg: 'rgba(16,185,129,0.12)'  },
+  DEPT_HEAD:   { label: 'Dept Head',    color: '#F59E0B', bg: 'rgba(245,158,11,0.12)'  },
+  STAFF:       { label: 'Staff',        color: '#64748B', bg: 'rgba(100,116,139,0.12)' },
+  ACCOUNTING:  { label: 'Accounting',   color: '#F97316', bg: 'rgba(249,115,22,0.12)'  },
 };
 
 export default function Header({ onMenuClick }: HeaderProps) {
@@ -36,7 +37,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const [userAnchorEl, setUserAnchorEl] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const theme = useTheme();
   const isDark = mode === 'dark';
+  const accent = theme.palette.primary.main;
 
   const handleBellClick = (e: React.MouseEvent<HTMLButtonElement>) => setAnchorEl(e.currentTarget);
   const handleBellClose = () => setAnchorEl(null);
@@ -71,46 +74,58 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const roleInfo = ROLE_LABELS[user?.role ?? ''] ?? ROLE_LABELS.STAFF;
   const initials = user?.name ? user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : '?';
 
-  // ── Shared glass popover style ─────────────────────────────────────
+  const borderColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)';
+
   const popoverPaperSx = {
-    borderRadius: 3,
+    borderRadius: '16px',
     boxShadow: isDark
-      ? '0 16px 48px rgba(0,0,0,0.5), 0 4px 16px rgba(0,0,0,0.4)'
-      : '0 16px 48px rgba(15,23,42,0.12), 0 4px 16px rgba(15,23,42,0.06)',
-    background: isDark ? 'rgba(9,12,23,0.95)' : 'rgba(255,255,255,0.96)',
-    backdropFilter: 'blur(20px)',
-    border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}`,
+      ? '0 20px 60px rgba(0,0,0,0.5), 0 4px 16px rgba(0,0,0,0.4)'
+      : '0 20px 60px rgba(15,23,42,0.1), 0 4px 16px rgba(15,23,42,0.06)',
+    background: isDark ? 'rgba(9,12,23,0.98)' : '#FFFFFF',
+    border: `1px solid ${borderColor}`,
+  };
+
+  const iconButtonSx = {
+    color: 'text.secondary',
+    borderRadius: '10px',
+    width: 38,
+    height: 38,
+    transition: 'all 0.2s ease',
+    '&:hover': {
+      bgcolor: isDark ? 'rgba(255,255,255,0.07)' : '#F1F5F9',
+      color: isDark ? '#F1F5F9' : '#0F172A',
+    },
   };
 
   return (
     <Box
-      className="glass-header"
       sx={{
-        height: 72,
+        height: 68,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        px: { xs: 2, md: 3.5 },
+        px: { xs: 2, md: 4 },
         position: 'sticky',
         top: 0,
         zIndex: 10,
         background: isDark
-          ? 'rgba(2,6,23,0.88)'
-          : 'rgba(248,250,252,0.88)',
+          ? 'rgba(9,12,23,0.95)'
+          : 'rgba(255,255,255,0.95)',
         backdropFilter: 'blur(20px) saturate(180%)',
         WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-        borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'}`,
+        borderBottom: `1px solid ${borderColor}`,
         boxShadow: isDark
-          ? '0 1px 3px rgba(0,0,0,0.3)'
-          : '0 1px 3px rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.04)',
+          ? '0 1px 0 rgba(255,255,255,0.04)'
+          : '0 1px 0 rgba(15,23,42,0.06), 0 4px 20px rgba(15,23,42,0.03)',
       }}>
-      {/* ── Left: search ────────────────────────────────────── */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, width: '100%', maxWidth: { xs: 'none', md: 380 } }}>
+
+      {/* ── Left: search + mobile menu ──────────────────────── */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, maxWidth: { xs: 'none', md: 400 } }}>
         <IconButton
           onClick={onMenuClick}
-          sx={{ display: { xs: 'flex', md: 'none' }, color: 'text.secondary', borderRadius: 2 }}
+          sx={{ display: { xs: 'flex', md: 'none' }, ...iconButtonSx }}
         >
-          <Menu size={22} />
+          <Menu size={20} />
         </IconButton>
 
         <TextField
@@ -121,35 +136,37 @@ export default function Header({ onMenuClick }: HeaderProps) {
             display: { xs: 'none', sm: 'flex' },
             '& .MuiOutlinedInput-root': {
               borderRadius: '12px',
-              bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#ffffff',
-              border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.1)'}`,
+              bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F4F7FE',
+              border: `1px solid ${borderColor}`,
+              height: 38,
               '& fieldset': { border: 'none' },
               '&:hover': {
-                bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F8FAFC',
+                bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#EEF2FD',
+                border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)'}`,
               },
               '&.Mui-focused': {
                 bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#fff',
-                boxShadow: '0 0 0 3px rgba(37,99,235,0.1)',
+                boxShadow: `0 0 0 3px ${accent}18`,
+                border: `1px solid ${accent}`,
               },
             },
           }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
-                <Search size={16} color={isDark ? '#475569' : '#94A3B8'} />
+                <Search size={15} color={isDark ? '#475569' : '#94A3B8'} />
               </InputAdornment>
             ),
             endAdornment: (
               <InputAdornment position="end" sx={{ display: { xs: 'none', lg: 'flex' } }}>
                 <Box sx={{
-                  bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
+                  bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0',
                   px: 0.9,
                   py: 0.2,
                   borderRadius: '6px',
-                  fontSize: '0.68rem',
+                  fontSize: '0.65rem',
                   fontWeight: 700,
                   color: isDark ? '#475569' : '#94A3B8',
-                  border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)'}`,
                   letterSpacing: '0.02em',
                 }}>
                   ⌘K
@@ -165,35 +182,17 @@ export default function Header({ onMenuClick }: HeaderProps) {
       </Box>
 
       {/* ── Right: actions + user ────────────────────────────── */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
         <InstallAppButton />
 
         <Tooltip title={isDark ? 'Light mode' : 'Dark mode'} arrow>
-          <IconButton
-            size="small"
-            onClick={toggleTheme}
-            sx={{
-              color: 'text.secondary',
-              borderRadius: '10px',
-              width: 36, height: 36,
-              '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' },
-            }}
-          >
+          <IconButton size="small" onClick={toggleTheme} sx={iconButtonSx}>
             {isDark ? <Sun size={18} /> : <Moon size={18} />}
           </IconButton>
         </Tooltip>
 
         <Tooltip title={t('notifications')} arrow>
-          <IconButton
-            size="small"
-            onClick={handleBellClick}
-            sx={{
-              color: 'text.secondary',
-              borderRadius: '10px',
-              width: 36, height: 36,
-              '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' },
-            }}
-          >
+          <IconButton size="small" onClick={handleBellClick} sx={iconButtonSx}>
             <Badge
               badgeContent={unreadCount}
               color="error"
@@ -212,14 +211,18 @@ export default function Header({ onMenuClick }: HeaderProps) {
           onClose={handleBellClose}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-          PaperProps={{ sx: { ...popoverPaperSx, width: 360, maxHeight: 500, mt: 1 } }}
+          PaperProps={{ sx: { ...popoverPaperSx, width: 360, maxHeight: 500, mt: 1.5 } }}
         >
-          <Box sx={{ px: 2.5, py: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}` }}>
-            <Typography sx={{ fontWeight: 700, fontSize: '0.88rem', color: isDark ? '#F8FAFC' : '#0F172A' }}>
+          <Box sx={{
+            px: 2.5, py: 2,
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            borderBottom: `1px solid ${borderColor}`,
+          }}>
+            <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', color: isDark ? '#F8FAFC' : '#0F172A' }}>
               {t('notifications')}
             </Typography>
             {unreadCount > 0 && (
-              <Button size="small" onClick={markAllAsRead} sx={{ fontSize: '0.72rem', color: '#2563EB', fontWeight: 600 }}>
+              <Button size="small" onClick={markAllAsRead} sx={{ fontSize: '0.72rem', color: accent, fontWeight: 600 }}>
                 {t('markAllAsRead')}
               </Button>
             )}
@@ -230,8 +233,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
               <Box sx={{ py: 6, textAlign: 'center' }}>
                 <Box sx={{
                   width: 48, height: 48, borderRadius: '14px',
-                  bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
-                  border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)'}`,
+                  bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F4F7FE',
+                  border: `1px solid ${borderColor}`,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   mx: 'auto', mb: 2,
                 }}>
@@ -247,7 +250,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
                   <ListItem
                     alignItems="flex-start"
                     secondaryAction={
-                      <IconButton edge="end" size="small" onClick={(e) => { e.stopPropagation(); clearNotification(notif.id); }} sx={{ color: '#94A3B8', '&:hover': { color: '#0F172A' } }}>
+                      <IconButton edge="end" size="small" onClick={(e) => { e.stopPropagation(); clearNotification(notif.id); }}
+                        sx={{ color: '#94A3B8', '&:hover': { color: '#EF4444', bgcolor: 'rgba(239,68,68,0.08)' }, borderRadius: '8px' }}>
                         <X size={13} />
                       </IconButton>
                     }
@@ -257,16 +261,16 @@ export default function Header({ onMenuClick }: HeaderProps) {
                       onClick={() => handleNotificationClick(notif.id, notif.link)}
                       sx={{
                         px: 2.5, py: 1.5,
-                        background: notif.read ? 'transparent' : (isDark ? 'rgba(37,99,235,0.05)' : 'rgba(37,99,235,0.03)'),
-                        borderLeft: notif.read ? '3px solid transparent' : '3px solid #2563EB',
-                        '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.03)' },
+                        background: notif.read ? 'transparent' : (isDark ? `${accent}08` : `${accent}06`),
+                        borderRight: notif.read ? '3px solid transparent' : `3px solid ${accent}`,
+                        '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC' },
                       }}
                     >
-                      <ListItemAvatar sx={{ minWidth: 40 }}>
+                      <ListItemAvatar sx={{ minWidth: 44 }}>
                         <Box sx={{
-                          width: 32, height: 32, borderRadius: '10px',
-                          bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F8FAFC',
-                          border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.07)'}`,
+                          width: 34, height: 34, borderRadius: '10px',
+                          bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F4F7FE',
+                          border: `1px solid ${borderColor}`,
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}>
                           {getIcon(notif.type)}
@@ -294,7 +298,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
                       />
                     </ListItemButton>
                   </ListItem>
-                  <Divider sx={{ borderColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)' }} />
+                  <Divider sx={{ borderColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)' }} />
                 </React.Fragment>
               ))
             )}
@@ -302,42 +306,33 @@ export default function Header({ onMenuClick }: HeaderProps) {
         </Popover>
 
         <Tooltip title="Settings" arrow>
-          <IconButton
-            size="small"
-            sx={{
-              color: 'text.secondary',
-              borderRadius: '10px',
-              width: 36, height: 36,
-              '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)' },
-            }}
-          >
+          <IconButton size="small" sx={iconButtonSx} onClick={() => navigate('/settings')}>
             <Settings size={18} />
           </IconButton>
         </Tooltip>
+
+        {/* ── Divider ───────────────────────────────────────── */}
+        <Box sx={{ width: 1, height: 28, bgcolor: borderColor, mx: 0.5 }} />
 
         {/* ── User profile button ───────────────────────────── */}
         <Box
           onClick={handleUserClick}
           sx={{
-            display: 'flex', alignItems: 'center', gap: 1.25,
-            ml: 0.5, pl: 1.25, pr: 1, py: 0.75,
+            display: 'flex', alignItems: 'center', gap: 1,
+            px: 1.25, py: 0.75,
             borderRadius: '12px',
             cursor: 'pointer',
             border: `1px solid ${userOpen
-              ? (isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.2)')
-              : (isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.1)')
+              ? (isDark ? 'rgba(255,255,255,0.15)' : `${accent}30`)
+              : borderColor
             }`,
             bgcolor: userOpen
-              ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)')
-              : (isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.8)'),
-            backdropFilter: 'blur(12px)',
-            boxShadow: userOpen
-              ? `0 0 0 3px ${isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)'}`
-              : '0 1px 3px rgba(15,23,42,0.06)',
+              ? (isDark ? 'rgba(255,255,255,0.08)' : `${accent}08`)
+              : (isDark ? 'rgba(255,255,255,0.03)' : 'transparent'),
             transition: 'all 0.2s ease',
             '&:hover': {
-              bgcolor: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.05)',
-              borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.16)',
+              bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F4F7FE',
+              borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)',
             },
           }}
         >
@@ -345,11 +340,11 @@ export default function Header({ onMenuClick }: HeaderProps) {
             src={user?.avatar || undefined}
             sx={{
               width: 30, height: 30,
-              bgcolor: isDark ? '#1E293B' : '#0F172A',
+              bgcolor: accent,
               fontSize: '0.72rem',
               fontWeight: 800,
               border: `2px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.9)'}`,
-              boxShadow: '0 0 0 1px rgba(15,23,42,0.1)',
+              boxShadow: `0 0 0 1px ${accent}40`,
             }}
           >
             {!user?.avatar && initials}
@@ -380,25 +375,25 @@ export default function Header({ onMenuClick }: HeaderProps) {
           onClose={handleUserClose}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-          PaperProps={{ sx: { ...popoverPaperSx, width: 280, mt: 1, overflow: 'hidden' } }}
+          PaperProps={{ sx: { ...popoverPaperSx, width: 280, mt: 1.5, overflow: 'hidden' } }}
         >
           {/* Header */}
           <Box sx={{
             p: 2.5,
             background: isDark
-              ? 'linear-gradient(135deg, rgba(30,41,59,0.8) 0%, rgba(15,23,42,0.6) 100%)'
-              : 'linear-gradient(135deg, rgba(248,250,252,1) 0%, rgba(241,245,249,1) 100%)',
+              ? 'rgba(30,41,59,0.5)'
+              : `linear-gradient(135deg, #F8FAFC 0%, #F1F5F9 100%)`,
             display: 'flex', alignItems: 'center', gap: 2,
-            borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
+            borderBottom: `1px solid ${borderColor}`,
           }}>
             <Avatar
               src={user?.avatar || undefined}
               sx={{
                 width: 46, height: 46,
-                bgcolor: isDark ? '#1E293B' : '#0F172A',
+                bgcolor: accent,
                 fontSize: '1rem', fontWeight: 800,
-                border: `2.5px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.9)'}`,
-                boxShadow: '0 4px 12px rgba(15,23,42,0.15)',
+                border: `2.5px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,1)'}`,
+                boxShadow: `0 4px 12px ${accent}30`,
               }}
             >
               {!user?.avatar && initials}
@@ -414,9 +409,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
                 label={roleInfo.label}
                 size="small"
                 sx={{
-                  height: 18, fontSize: '0.62rem', fontWeight: 700,
+                  height: 20, fontSize: '0.63rem', fontWeight: 700, borderRadius: 99,
                   bgcolor: roleInfo.bg, color: roleInfo.color,
-                  border: `1px solid ${roleInfo.color}30`,
+                  border: `1px solid ${roleInfo.color}28`,
                 }}
               />
             </Box>
@@ -425,18 +420,19 @@ export default function Header({ onMenuClick }: HeaderProps) {
           {/* Menu */}
           <List sx={{ p: 1 }}>
             {[
-              { icon: <User size={15} />, label: 'My Profile' },
-              { icon: <Settings size={15} />, label: 'Settings' },
-            ].map(({ icon, label }) => (
+              { icon: <User size={15} />, label: 'My Profile', action: () => { navigate('/profile'); handleUserClose(); } },
+              { icon: <Settings size={15} />, label: 'Settings', action: () => { navigate('/settings'); handleUserClose(); } },
+            ].map(({ icon, label, action }) => (
               <ListItemButton
                 key={label}
-                onClick={handleUserClose}
+                onClick={action}
                 sx={{
                   borderRadius: '10px', gap: 1.5, py: 0.9, mb: 0.25,
                   color: isDark ? '#64748B' : '#64748B',
+                  transition: 'all 0.2s',
                   '&:hover': {
-                    bgcolor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)',
-                    color: isDark ? '#E2E8F0' : '#0F172A',
+                    bgcolor: `${accent}0A`,
+                    color: accent,
                   },
                 }}
               >
@@ -454,6 +450,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
               sx={{
                 borderRadius: '10px', gap: 1.5, py: 0.9,
                 color: '#E11D48',
+                transition: 'all 0.2s',
                 '&:hover': { bgcolor: 'rgba(225,29,72,0.08)' },
               }}
             >

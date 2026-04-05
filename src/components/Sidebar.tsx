@@ -3,6 +3,7 @@ import {
   Box, List, ListItem, ListItemButton, ListItemIcon, ListItemText,
   Typography, Avatar, Divider, Chip, IconButton, Tooltip
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import {
   LayoutDashboard,
   Users,
@@ -41,9 +42,11 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
   const { t, language, setLanguage, isRTL } = useLanguage();
   const { user, login, logout } = useAuth();
   const { mode } = useThemeMode();
+  const theme = useTheme();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const isDark = mode === 'dark';
+  const accent = theme.palette.primary.main;
 
   const handleNavigate = (path: string) => {
     navigate(path);
@@ -110,35 +113,35 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
 
   const sidebarW = isCollapsed ? 72 : 272;
 
-  // ── Sidebar background tokens ───────────────────────────────────────────
-  const sidebarBg  = isDark ? 'rgba(9,12,23,0.92)' : 'rgba(255,255,255,0.82)';
-  const borderCol  = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)';
-  const hoverBg    = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)';
-  const labelColor = isDark ? 'rgba(255,255,255,0.3)'  : '#94A3B8';
+  const sidebarBg   = isDark ? 'rgba(9,12,23,0.97)' : '#FFFFFF';
+  const borderCol   = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)';
+  const hoverBg     = isDark ? 'rgba(255,255,255,0.05)' : `${accent}0A`;
+  const labelColor  = isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8';
+  const inactiveText = isDark ? '#64748B' : '#64748B';
+  const hoverText    = isDark ? '#E2E8F0' : '#0F172A';
+
+  const sidebarShadow = isDark
+    ? (isRTL ? '-4px 0 32px rgba(0,0,0,0.4)' : '4px 0 32px rgba(0,0,0,0.4)')
+    : (isRTL ? '-2px 0 20px rgba(15,23,42,0.06)' : '2px 0 20px rgba(15,23,42,0.06)');
 
   return (
     <Box
-      className="glass-sidebar"
       sx={{
         width: { xs: 272, sm: sidebarW },
         height: '100vh',
         display: 'flex',
         flexDirection: 'column',
         background: sidebarBg,
-        backdropFilter: 'blur(24px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(24px) saturate(180%)',
         borderRight: isRTL ? 'none' : `1px solid ${borderCol}`,
         borderLeft:  isRTL ? `1px solid ${borderCol}` : 'none',
-        boxShadow: isDark
-          ? '4px 0 32px rgba(0,0,0,0.3)'
-          : '4px 0 24px rgba(15,23,42,0.04)',
+        boxShadow: sidebarShadow,
         transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
         overflowX: 'hidden',
         position: 'relative',
         zIndex: 100,
       }}>
 
-      {/* ── Brand area ───────────────────────────────────────────────── */}
+      {/* ── Brand area ─────────────────────────────────────────────── */}
       <Box sx={{
         px: isCollapsed ? 1.5 : 2.5,
         pt: 2.5,
@@ -151,13 +154,13 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         <Box sx={{
           width: 38,
           height: 38,
-          borderRadius: '11px',
+          borderRadius: '12px',
           flexShrink: 0,
-          background: 'linear-gradient(145deg, #1E293B 0%, #0F172A 100%)',
+          background: `linear-gradient(145deg, ${accent} 0%, ${accent}cc 100%)`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          boxShadow: '0 4px 14px rgba(15,23,42,0.25), inset 0 1px 0 rgba(255,255,255,0.08)',
+          boxShadow: `0 4px 14px ${accent}40`,
         }}>
           <Activity size={19} color="#fff" strokeWidth={2.2} />
         </Box>
@@ -187,10 +190,10 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         )}
       </Box>
 
-      {/* ── Thin separator ───────────────────────────────────────────── */}
+      {/* ── Separator ─────────────────────────────────────────────── */}
       <Box sx={{ mx: 2, height: '1px', bgcolor: borderCol, mb: 1.5 }} />
 
-      {/* ── Nav list ─────────────────────────────────────────────────── */}
+      {/* ── Nav list ──────────────────────────────────────────────── */}
       <List sx={{
         flex: 1,
         px: isCollapsed ? 1 : 1.5,
@@ -207,7 +210,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
 
           return (
             <Box key={section.titleKey} sx={{ mb: 0.5 }}>
-              {/* Section label */}
               {!isCollapsed && (
                 <Typography sx={{
                   px: 1.5,
@@ -217,14 +219,13 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                   fontWeight: 700,
                   color: labelColor,
                   textTransform: 'uppercase',
-                  letterSpacing: '0.08em',
+                  letterSpacing: '0.09em',
                   whiteSpace: 'nowrap',
                 }}>
                   {t(section.titleKey)}
                 </Typography>
               )}
 
-              {/* Section items */}
               <List component="div" disablePadding>
                 {filteredItems.map((item) => {
                   const isActive = location.pathname === item.path;
@@ -233,7 +234,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                     <ListItem key={item.key} disablePadding sx={{ mb: 0.25 }}>
                       <Tooltip
                         title={isCollapsed ? t(item.key) : ''}
-                        placement="right"
+                        placement={isRTL ? 'left' : 'right'}
                         arrow
                         disableHoverListener={!isCollapsed}
                       >
@@ -241,61 +242,30 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                           onClick={() => handleNavigate(item.path)}
                           selected={isActive}
                           sx={{
-                            borderRadius: '10px',
+                            borderRadius: '12px',
                             justifyContent: isCollapsed ? 'center' : 'flex-start',
                             px: isCollapsed ? 1.25 : 1.5,
-                            py: 0.9,
+                            py: 0.85,
                             minHeight: 40,
-                            position: 'relative',
                             transition: 'all 0.2s ease',
 
-                            // Active state — premium dark pill
                             '&.Mui-selected': {
-                              background: isDark
-                                ? 'rgba(255,255,255,0.1)'
-                                : 'rgba(15, 23, 42, 0.92)',
-                              boxShadow: isDark
-                                ? 'inset 0 1px 0 rgba(255,255,255,0.08)'
-                                : '0 2px 8px rgba(15,23,42,0.2)',
-                              '& .MuiListItemIcon-root': {
-                                color: '#fff',
-                              },
-                              '& .MuiListItemText-primary': {
-                                color: '#fff',
-                                fontWeight: 700,
-                              },
-                              '&:hover': {
-                                background: isDark
-                                  ? 'rgba(255,255,255,0.12)'
-                                  : 'rgba(15,23,42,0.96)',
-                              },
+                              background: `${accent}14`,
+                              '& .MuiListItemIcon-root': { color: accent },
+                              '& .MuiListItemText-primary': { color: accent, fontWeight: 700 },
+                              '&:hover': { background: `${accent}1A` },
                             },
 
-                            // Hover state — very subtle
                             '&:not(.Mui-selected):hover': {
                               background: hoverBg,
-                              '& .MuiListItemIcon-root': {
-                                color: isDark ? '#E2E8F0' : '#0F172A',
-                              },
+                              '& .MuiListItemIcon-root': { color: hoverText },
+                              '& .MuiListItemText-primary': { color: hoverText },
                             },
                           }}
                         >
-                          {/* Left accent bar for active */}
-                          {isActive && !isCollapsed && (
-                            <Box sx={{
-                              position: 'absolute',
-                              left: 0,
-                              top: '20%',
-                              height: '60%',
-                              width: 3,
-                              borderRadius: '0 3px 3px 0',
-                              background: 'linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.2) 100%)',
-                            }} />
-                          )}
-
                           <ListItemIcon sx={{
                             minWidth: isCollapsed ? 'auto' : 34,
-                            color: isActive ? '#fff' : (isDark ? '#64748B' : '#94A3B8'),
+                            color: isActive ? accent : inactiveText,
                             justifyContent: 'center',
                             transition: 'color 0.2s',
                           }}>
@@ -308,9 +278,9 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                               sx={{ whiteSpace: 'nowrap', m: 0 }}
                               primaryTypographyProps={{
                                 sx: {
-                                  fontSize: '0.82rem',
+                                  fontSize: '0.83rem',
                                   fontWeight: isActive ? 700 : 500,
-                                  color: isActive ? '#fff' : (isDark ? '#94A3B8' : '#475569'),
+                                  color: isActive ? accent : inactiveText,
                                   transition: 'color 0.2s, font-weight 0.2s',
                                 },
                               }}
@@ -327,7 +297,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         })}
       </List>
 
-      {/* ── Footer ───────────────────────────────────────────────────── */}
+      {/* ── Footer ────────────────────────────────────────────────── */}
       <Box sx={{
         px: isCollapsed ? 1 : 1.5,
         pb: 2,
@@ -348,19 +318,19 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                   height: 20,
                   fontWeight: 700,
                   cursor: 'pointer',
+                  borderRadius: 99,
                   bgcolor: user?.role === role
-                    ? (isDark ? 'rgba(255,255,255,0.12)' : '#0F172A')
+                    ? accent
                     : (isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)'),
                   color: user?.role === role
                     ? '#fff'
-                    : (isDark ? '#64748B' : '#94A3B8'),
+                    : inactiveText,
                   border: '1px solid',
-                  borderColor: user?.role === role
-                    ? 'transparent'
-                    : borderCol,
+                  borderColor: user?.role === role ? 'transparent' : borderCol,
                   transition: 'all 0.2s ease',
                   '&:hover': {
-                    bgcolor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)',
+                    bgcolor: user?.role === role ? accent : `${accent}18`,
+                    color: user?.role === role ? '#fff' : accent,
                   },
                 }}
               />
@@ -369,11 +339,11 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         )}
 
         {/* Language switch */}
-        <Tooltip title={isCollapsed ? (language === 'en' ? 'کوردی' : 'English') : ''} placement="right" disableHoverListener={!isCollapsed}>
+        <Tooltip title={isCollapsed ? (language === 'en' ? 'کوردی' : 'English') : ''} placement={isRTL ? 'left' : 'right'} disableHoverListener={!isCollapsed}>
           <ListItemButton
             onClick={() => setLanguage(language === 'en' ? 'ku' : 'en')}
             sx={{
-              borderRadius: '10px',
+              borderRadius: '12px',
               mb: 0.75,
               px: isCollapsed ? 1.25 : 1.5,
               py: 0.85,
@@ -383,13 +353,15 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
               border: `1px solid ${borderCol}`,
               transition: 'all 0.2s ease',
               '&:hover': {
-                background: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)',
+                background: `${accent}0A`,
+                borderColor: `${accent}30`,
+                '& .MuiListItemIcon-root': { color: accent },
               },
             }}
           >
             <ListItemIcon sx={{
               minWidth: isCollapsed ? 'auto' : 34,
-              color: isDark ? '#64748B' : '#94A3B8',
+              color: inactiveText,
               justifyContent: 'center',
             }}>
               <Globe size={16} />
@@ -399,7 +371,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 primary={language === 'en' ? 'کوردی' : 'English'}
                 sx={{ whiteSpace: 'nowrap', m: 0 }}
                 primaryTypographyProps={{
-                  sx: { fontSize: '0.8rem', fontWeight: 600, color: isDark ? '#94A3B8' : '#475569' },
+                  sx: { fontSize: '0.8rem', fontWeight: 600, color: inactiveText },
                 }}
               />
             )}
@@ -410,9 +382,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         <Box sx={{
           p: isCollapsed ? 1 : 1.25,
           borderRadius: '12px',
-          background: isDark
-            ? 'rgba(255,255,255,0.05)'
-            : 'rgba(15,23,42,0.03)',
+          background: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
           border: `1px solid ${borderCol}`,
           display: 'flex',
           alignItems: 'center',
@@ -426,8 +396,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
               height: 32,
               fontSize: 12,
               fontWeight: 700,
-              bgcolor: isDark ? '#1E293B' : '#E2E8F0',
-              color: isDark ? '#94A3B8' : '#64748B',
+              bgcolor: accent,
+              color: '#FFFFFF',
               border: `2px solid ${borderCol}`,
               flexShrink: 0,
             }}

@@ -169,39 +169,41 @@ export default function Reports() {
               {loading ? (
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
               ) : (
-                <TableContainer>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow sx={{ bgcolor: 'action.hover' }}>
-                        {[t('employeeId'), t('fullName'), t('jobTitle'), t('department'), t('status'), t('employmentType'), t('joiningDate')].map(h => (
-                          <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
-                        ))}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {hrData?.employees?.slice((hrPage - 1) * rptPageSize, hrPage * rptPageSize).map((e: any) => (
-                        <TableRow key={e.id} hover>
-                          <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{e.employeeId}</TableCell>
-                          <TableCell sx={{ fontWeight: 600 }}>{e.fullName}</TableCell>
-                          <TableCell>{e.jobTitle}</TableCell>
-                          <TableCell>{e.department}</TableCell>
-                          <TableCell><Chip label={e.status} size="small" color={statusColor(e.status)} /></TableCell>
-                          <TableCell>{e.employmentType}</TableCell>
-                          <TableCell>{new Date(e.joiningDate).toLocaleDateString()}</TableCell>
+                <>
+                  <TableContainer>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow sx={{ bgcolor: 'action.hover' }}>
+                          {[t('employeeId'), t('fullName'), t('jobTitle'), t('department'), t('status'), t('employmentType'), t('joiningDate')].map(h => (
+                            <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
+                          ))}
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-                {hrData?.employees?.length > rptPageSize && (
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-                    <Typography variant="caption" color="text.secondary">{(hrPage - 1) * rptPageSize + 1}–{Math.min(hrPage * rptPageSize, hrData.employees.length)} of {hrData.employees.length}</Typography>
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                      <Button size="small" disabled={hrPage === 1} onClick={() => setHrPage(p => p - 1)}>←</Button>
-                      <Button size="small" disabled={hrPage * rptPageSize >= hrData.employees.length} onClick={() => setHrPage(p => p + 1)}>→</Button>
+                      </TableHead>
+                      <TableBody>
+                        {hrData?.employees?.slice((hrPage - 1) * rptPageSize, hrPage * rptPageSize).map((e: any) => (
+                          <TableRow key={e.id} hover>
+                            <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{e.employeeId}</TableCell>
+                            <TableCell sx={{ fontWeight: 600 }}>{e.fullName}</TableCell>
+                            <TableCell>{e.jobTitle}</TableCell>
+                            <TableCell>{e.department}</TableCell>
+                            <TableCell><Chip label={e.status} size="small" color={statusColor(e.status)} /></TableCell>
+                            <TableCell>{e.employmentType}</TableCell>
+                            <TableCell>{new Date(e.joiningDate).toLocaleDateString()}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                  {hrData?.employees?.length > rptPageSize && (
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+                      <Typography variant="caption" color="text.secondary">{(hrPage - 1) * rptPageSize + 1}–{Math.min(hrPage * rptPageSize, hrData.employees.length)} of {hrData.employees.length}</Typography>
+                      <Box sx={{ display: 'flex', gap: 1 }}>
+                        <Button size="small" disabled={hrPage === 1} onClick={() => setHrPage(p => p - 1)}>←</Button>
+                        <Button size="small" disabled={hrPage * rptPageSize >= hrData.employees.length} onClick={() => setHrPage(p => p + 1)}>→</Button>
+                      </Box>
                     </Box>
-                  </Box>
-                )}
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
@@ -253,41 +255,43 @@ export default function Reports() {
                   No payroll records for {MONTHS[month - 1]} {year}
                 </Typography>
               ) : (
-                <TableContainer>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow sx={{ bgcolor: 'action.hover' }}>
-                        {[t('fullName'), t('department'), t('baseSalary'), t('overtimePay'), t('grossPay'), t('taxDeduction'), t('insuranceDeduction'), t('netPay'), t('status')].map(h => (
-                          <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
-                        ))}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {payrollData?.records?.slice((prPage - 1) * rptPageSize, prPage * rptPageSize).map((r: any, i: number) => (
-                        <TableRow key={i} hover>
-                          <TableCell sx={{ fontWeight: 600 }}>{r.fullName}</TableCell>
-                          <TableCell>{r.department}</TableCell>
-                          <TableCell>${r.baseSalary.toFixed(0)}</TableCell>
-                          <TableCell>${r.overtimePay.toFixed(0)}</TableCell>
-                          <TableCell sx={{ fontWeight: 600 }}>${r.grossPay.toFixed(0)}</TableCell>
-                          <TableCell sx={{ color: 'error.main' }}>-${r.taxDeduction.toFixed(0)}</TableCell>
-                          <TableCell sx={{ color: 'warning.main' }}>-${r.insuranceDeduction.toFixed(0)}</TableCell>
-                          <TableCell sx={{ fontWeight: 700, color: 'success.main' }}>${r.netPay.toFixed(0)}</TableCell>
-                          <TableCell><Chip label={r.status} size="small" color={statusColor(r.status)} /></TableCell>
+                <>
+                  <TableContainer>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow sx={{ bgcolor: 'action.hover' }}>
+                          {[t('fullName'), t('department'), t('baseSalary'), t('overtimePay'), t('grossPay'), t('taxDeduction'), t('insuranceDeduction'), t('netPay'), t('status')].map(h => (
+                            <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
+                          ))}
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-                {payrollData?.records?.length > rptPageSize && (
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-                    <Typography variant="caption" color="text.secondary">{(prPage - 1) * rptPageSize + 1}–{Math.min(prPage * rptPageSize, payrollData.records.length)} of {payrollData.records.length}</Typography>
-                    <Box sx={{ display: 'flex', gap: 1 }}>
-                      <Button size="small" disabled={prPage === 1} onClick={() => setPrPage(p => p - 1)}>←</Button>
-                      <Button size="small" disabled={prPage * rptPageSize >= payrollData.records.length} onClick={() => setPrPage(p => p + 1)}>→</Button>
+                      </TableHead>
+                      <TableBody>
+                        {payrollData?.records?.slice((prPage - 1) * rptPageSize, prPage * rptPageSize).map((r: any, i: number) => (
+                          <TableRow key={i} hover>
+                            <TableCell sx={{ fontWeight: 600 }}>{r.fullName}</TableCell>
+                            <TableCell>{r.department}</TableCell>
+                            <TableCell>${r.baseSalary.toFixed(0)}</TableCell>
+                            <TableCell>${r.overtimePay.toFixed(0)}</TableCell>
+                            <TableCell sx={{ fontWeight: 600 }}>${r.grossPay.toFixed(0)}</TableCell>
+                            <TableCell sx={{ color: 'error.main' }}>-${r.taxDeduction.toFixed(0)}</TableCell>
+                            <TableCell sx={{ color: 'warning.main' }}>-${r.insuranceDeduction.toFixed(0)}</TableCell>
+                            <TableCell sx={{ fontWeight: 700, color: 'success.main' }}>${r.netPay.toFixed(0)}</TableCell>
+                            <TableCell><Chip label={r.status} size="small" color={statusColor(r.status)} /></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                  {payrollData?.records?.length > rptPageSize && (
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+                      <Typography variant="caption" color="text.secondary">{(prPage - 1) * rptPageSize + 1}–{Math.min(prPage * rptPageSize, payrollData.records.length)} of {payrollData.records.length}</Typography>
+                      <Box sx={{ display: 'flex', gap: 1 }}>
+                        <Button size="small" disabled={prPage === 1} onClick={() => setPrPage(p => p - 1)}>←</Button>
+                        <Button size="small" disabled={prPage * rptPageSize >= payrollData.records.length} onClick={() => setPrPage(p => p + 1)}>→</Button>
+                      </Box>
                     </Box>
-                  </Box>
-                )}
+                  )}
+                </>
               )}
             </CardContent>
           </Card>

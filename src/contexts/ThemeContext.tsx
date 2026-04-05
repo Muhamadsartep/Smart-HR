@@ -284,6 +284,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               borderBottom: `1px solid ${borderColor}`,
               padding: '14px 20px',
               color: isDark ? '#F1F5F9' : '#0F172A',
+              textAlign: 'right',
             },
             head: {
               fontWeight: 700,
@@ -293,6 +294,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               textTransform: 'uppercase',
               letterSpacing: '0.07em',
               borderBottom: `1px solid ${borderColor}`,
+              textAlign: 'right',
             },
           },
         },

@@ -1,0 +1,41 @@
+We have a critical UI/UX and functionality bug-fixing sprint based on user testing. Please act as a Senior Full-Stack Engineer and fix these 6 exact issues across the codebase:
+
+1. Global Table Alignment (RTL Fix):
+
+Bug: The data tables across the system (especially in Employee List, Compliance, etc.) have misaligned columns and rows because of RTL (Right-to-Left) rendering issues.
+
+Fix: Update the global MUI Theme or the TableCell components. Ensure that if the app is in Kurdish, both the TableHead cells and TableBody cells have align="right" explicitly set so they perfectly align vertically.
+
+2. Recruitment CV Viewer Blocked by Chrome:
+
+Bug: The document viewer modal in the ATS/Recruitment section shows a broken file icon because Chrome blocks the inline iframe rendering of the Blob/Document.
+
+Fix: Remove the inline iframe viewer. Instead, replace it with a clean UI showing the file name and two prominent buttons: "View Document (New Tab)" and "Download". Use standard <a> tags with target="_blank" and download attributes securely handling the URL/Blob.
+
+3. Missing Kurdish Translations (Compliance & Reports):
+
+Bug: The "Compliance & Licenses" page and the "Reports" page are entirely in English.
+
+Fix: Wrap all text in these components with the t() translation function. Add the respective Kurdish translations to the translation dictionary for things like "Total Licenses", "Expired", "Payroll Report", "Gross", "Net", etc.
+
+4. Department Modal Updates (Departments.tsx):
+
+Bug: The "Add New Department" modal is in English and lacks a vital field.
+
+Fix: Translate the entire modal to Kurdish.
+
+Feature: Add a new <Select> dropdown field called "بەڕێوەبەری بەش" (Head of Department). Fetch the list of users/employees and allow selecting one. Update the POST /api/departments backend route and Prisma schema to save this headId.
+
+5. Kurdish PDF Export (Reports.tsx):
+
+Bug: When generating the PDF from the Reports page, the table in the PDF is in English.
+
+Fix: Update the jsPDF / autoTable generation logic. Ensure the column headers and the data mapped into the PDF strictly use the Kurdish translated strings (e.g., 'ناو', 'بەش', 'مووچەی بنەڕەتی').
+
+6. Announcement Deletion (Announcements.tsx):
+
+Feature: HR Admins and Super Admins need the ability to delete announcements.
+
+Fix: Add a "Delete" (سڕینەوە) icon button to the announcement cards. Conditionally render it ONLY if user.role === 'SUPER_ADMIN' || user.role === 'HR_ADMIN'. Ensure the DELETE /api/announcements/:id endpoint works and refreshes the feed.
+
+Please execute these systematically. Start with the Global Table RTL fix, then move to the Document Viewer, Translations, Department updates, PDF generation, and finally the Announcement deletion.

@@ -41,18 +41,18 @@ export default function Reports() {
     if (!hrData) return;
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.setFontSize(18);
-    doc.text('HR Report — Garmyan Medical City', 14, 18);
+    doc.text('ڕاپۆرتی HR — شاری پزیشکی گەرمیان', 14, 18);
     doc.setFontSize(10);
-    doc.text(`Generated: ${new Date().toLocaleDateString()}  |  Total Staff: ${hrData.summary?.total}`, 14, 26);
+    doc.text(`بەروار: ${new Date().toLocaleDateString()}  |  کۆی کارمەندان: ${hrData.summary?.total}`, 14, 26);
     autoTable(doc, {
       startY: 32,
-      head: [['ID', 'Full Name', 'Job Title', 'Department', 'Status', 'Type', 'Join Date']],
+      head: [['ناسنامە', 'ناوی تەواو', 'ناونیشانی کار', 'بەش', 'بارودۆخ', 'جۆری دامەزراندن', 'بەرواری دەستبەکاربوون']],
       body: hrData.employees.map((e: any) => [
         e.employeeId, e.fullName, e.jobTitle, e.department, e.status, e.employmentType,
         new Date(e.joiningDate).toLocaleDateString(),
       ]),
-      styles: { fontSize: 8, cellPadding: 3 },
-      headStyles: { fillColor: [43, 124, 238], textColor: 255, fontStyle: 'bold' },
+      styles: { fontSize: 8, cellPadding: 3, halign: 'right' },
+      headStyles: { fillColor: [43, 124, 238], textColor: 255, fontStyle: 'bold', halign: 'right' },
       alternateRowStyles: { fillColor: [245, 248, 255] },
     });
     doc.save(`HR_Report_${new Date().toISOString().slice(0,10)}.pdf`);
@@ -74,13 +74,13 @@ export default function Reports() {
     if (!payrollData) return;
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.setFontSize(18);
-    doc.text(`Payroll Report — ${MONTHS[payrollData.month - 1]} ${payrollData.year}`, 14, 18);
+    doc.text(`ڕاپۆرتی مووچە — ${MONTHS[payrollData.month - 1]} ${payrollData.year}`, 14, 18);
     doc.setFontSize(10);
     const s = payrollData.summary;
-    doc.text(`Total Gross: $${s.totalGross.toFixed(2)}  |  Total Net: $${s.totalNet.toFixed(2)}  |  Staff: ${s.count}`, 14, 26);
+    doc.text(`کۆی گشتی: $${s.totalGross.toFixed(2)}  |  پوختەی مووچە: $${s.totalNet.toFixed(2)}  |  کارمەندان: ${s.count}`, 14, 26);
     autoTable(doc, {
       startY: 32,
-      head: [['Name', 'Department', 'Base', 'OT Pay', 'Gross', 'Tax', 'Insurance', 'Net', 'Status']],
+      head: [['ناوی تەواو', 'بەش', 'مووچەی بنەڕەتی', 'کاتی زیادە', 'کۆی گشتی', 'باج', 'بیمە', 'پوختەی مووچە', 'بارودۆخ']],
       body: payrollData.records.map((r: any) => [
         r.fullName, r.department,
         `$${r.baseSalary.toFixed(0)}`,
@@ -91,11 +91,11 @@ export default function Reports() {
         `$${r.netPay.toFixed(0)}`,
         r.status,
       ]),
-      styles: { fontSize: 8, cellPadding: 3 },
-      headStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: 'bold' },
+      styles: { fontSize: 8, cellPadding: 3, halign: 'right' },
+      headStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: 'bold', halign: 'right' },
       alternateRowStyles: { fillColor: [240, 255, 248] },
-      foot: [[`TOTAL (${s.count} records)`, '', '', '', `$${s.totalGross.toFixed(0)}`, `$${s.totalTax.toFixed(0)}`, `$${s.totalInsurance.toFixed(0)}`, `$${s.totalNet.toFixed(0)}`, '']],
-      footStyles: { fillColor: [220, 252, 231], fontStyle: 'bold' },
+      foot: [[`کۆی گشتی (${s.count} تۆمار)`, '', '', '', `$${s.totalGross.toFixed(0)}`, `$${s.totalTax.toFixed(0)}`, `$${s.totalInsurance.toFixed(0)}`, `$${s.totalNet.toFixed(0)}`, '']],
+      footStyles: { fillColor: [220, 252, 231], fontStyle: 'bold', halign: 'right' },
     });
     doc.save(`Payroll_Report_${MONTHS[payrollData.month-1]}_${payrollData.year}.pdf`);
   };
@@ -127,8 +127,8 @@ export default function Reports() {
       </Typography>
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
-        <Tab label="HR Report" />
-        <Tab label="Payroll Report" />
+        <Tab label={t('hrReport')} />
+        <Tab label={t('payrollReport')} />
       </Tabs>
 
       {/* ─── HR REPORT TAB ─── */}
@@ -138,10 +138,10 @@ export default function Reports() {
           {hrData?.summary && (
             <Grid container spacing={3} sx={{ mb: 4 }}>
               {[
-                { label: 'Total Staff', value: hrData.summary.total, color: '#2b7cee' },
-                { label: 'Active', value: hrData.summary.active, color: '#10b981' },
-                { label: 'On Leave', value: hrData.summary.onLeave, color: '#f59e0b' },
-                { label: 'Full-Time', value: hrData.summary.fullTime, color: '#8b5cf6' },
+                { label: t('totalStaff'), value: hrData.summary.total, color: '#2b7cee' },
+                { label: t('active'), value: hrData.summary.active, color: '#10b981' },
+                { label: t('onLeave'), value: hrData.summary.onLeave, color: '#f59e0b' },
+                { label: t('fullTime'), value: hrData.summary.fullTime, color: '#8b5cf6' },
               ].map(c => (
                 <Grid size={{ xs: 6, md: 3 }} key={c.label}>
                   <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3, textAlign: 'center', p: 2 }}>
@@ -156,11 +156,11 @@ export default function Reports() {
           <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
             <CardContent sx={{ p: 3 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
-                <Typography variant="h6" fontWeight={700}>Staff Directory</Typography>
+                <Typography variant="h6" fontWeight={700}>{t('staffDirectory')}</Typography>
                 <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                  <Button variant="outlined" startIcon={<FileText size={16} />} onClick={exportHRPdf} disabled={loading || !hrData}>Export PDF</Button>
-                  <Button variant="contained" startIcon={<Download size={16} />} onClick={exportHRExcel} disabled={loading || !hrData}>Export Excel</Button>
-                  <Button variant="text" startIcon={<RefreshCw size={16} />} onClick={loadHR} disabled={loading}>Refresh</Button>
+                  <Button variant="outlined" startIcon={<FileText size={16} />} onClick={exportHRPdf} disabled={loading || !hrData}>{t('exportPdf')}</Button>
+                  <Button variant="contained" startIcon={<Download size={16} />} onClick={exportHRExcel} disabled={loading || !hrData}>{t('exportExcel')}</Button>
+                  <Button variant="text" startIcon={<RefreshCw size={16} />} onClick={loadHR} disabled={loading}>{t('refresh')}</Button>
                 </Box>
               </Box>
               {loading ? (
@@ -170,7 +170,7 @@ export default function Reports() {
                   <Table size="small">
                     <TableHead>
                       <TableRow sx={{ bgcolor: 'action.hover' }}>
-                        {['Employee ID','Full Name','Job Title','Department','Status','Type','Joining Date'].map(h => (
+                        {[t('employeeId'), t('fullName'), t('jobTitle'), t('department'), t('status'), t('employmentType'), t('joiningDate')].map(h => (
                           <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
                         ))}
                       </TableRow>
@@ -211,18 +211,18 @@ export default function Reports() {
                   <Button variant="outlined" size="small" onClick={loadPayroll} disabled={loading}>Go</Button>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1.5 }}>
-                  <Button variant="outlined" startIcon={<FileText size={16} />} onClick={exportPayrollPdf} disabled={loading || !payrollData}>Export PDF</Button>
-                  <Button variant="contained" startIcon={<Download size={16} />} onClick={exportPayrollExcel} disabled={loading || !payrollData}>Export Excel</Button>
+                  <Button variant="outlined" startIcon={<FileText size={16} />} onClick={exportPayrollPdf} disabled={loading || !payrollData}>{t('exportPdf')}</Button>
+                  <Button variant="contained" startIcon={<Download size={16} />} onClick={exportPayrollExcel} disabled={loading || !payrollData}>{t('exportExcel')}</Button>
                 </Box>
               </Box>
 
               {payrollData?.summary && (
                 <Grid container spacing={2} sx={{ mb: 3 }}>
                   {[
-                    { label: 'Total Gross', value: `$${payrollData.summary.totalGross.toFixed(0)}`, color: '#2b7cee' },
-                    { label: 'Total Net', value: `$${payrollData.summary.totalNet.toFixed(0)}`, color: '#10b981' },
-                    { label: 'Total Tax', value: `$${payrollData.summary.totalTax.toFixed(0)}`, color: '#ef4444' },
-                    { label: 'Records', value: payrollData.summary.count, color: '#8b5cf6' },
+                    { label: t('grossPay'), value: `$${payrollData.summary.totalGross.toFixed(0)}`, color: '#2b7cee' },
+                    { label: t('netPay'), value: `$${payrollData.summary.totalNet.toFixed(0)}`, color: '#10b981' },
+                    { label: t('taxDeduction'), value: `$${payrollData.summary.totalTax.toFixed(0)}`, color: '#ef4444' },
+                    { label: t('totalStaff'), value: payrollData.summary.count, color: '#8b5cf6' },
                   ].map(c => (
                     <Grid size={{ xs: 6, md: 3 }} key={c.label}>
                       <Box sx={{ p: 2, bgcolor: 'action.hover', borderRadius: 2, textAlign: 'center' }}>
@@ -245,7 +245,7 @@ export default function Reports() {
                   <Table size="small">
                     <TableHead>
                       <TableRow sx={{ bgcolor: 'action.hover' }}>
-                        {['Name','Department','Base Salary','OT Pay','Gross','Tax','Insurance','Net','Status'].map(h => (
+                        {[t('fullName'), t('department'), t('baseSalary'), t('overtimePay'), t('grossPay'), t('taxDeduction'), t('insuranceDeduction'), t('netPay'), t('status')].map(h => (
                           <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
                         ))}
                       </TableRow>

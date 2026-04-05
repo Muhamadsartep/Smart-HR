@@ -22,6 +22,7 @@ import {
   LinearProgress,
   Tooltip
 } from '@mui/material';
+import { useLanguage } from '../contexts/LanguageContext';
 import { 
   Search, 
   Filter, 
@@ -124,6 +125,7 @@ const StatCard = ({ title, value, icon, color, subtitle }: any) => (
 );
 
 export default function Compliance() {
+  const { t } = useLanguage();
   const [searchTerm, setSearchTerm] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -273,14 +275,14 @@ export default function Compliance() {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Employee</TableCell>
-              <TableCell>License Type</TableCell>
-              <TableCell>License Number</TableCell>
-              <TableCell>Department</TableCell>
-              <TableCell>Issue Date</TableCell>
-              <TableCell>Expiry Date</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell align="right">Actions</TableCell>
+              <TableCell>{t('employee')}</TableCell>
+              <TableCell>{t('licenseType')}</TableCell>
+              <TableCell>{t('licenseNumber')}</TableCell>
+              <TableCell>{t('department')}</TableCell>
+              <TableCell>{t('issueDate')}</TableCell>
+              <TableCell>{t('expiryDate')}</TableCell>
+              <TableCell>{t('status')}</TableCell>
+              <TableCell>{t('actions')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>

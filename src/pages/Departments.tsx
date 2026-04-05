@@ -2,11 +2,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box, Typography, Grid, Card, CardContent, Button, Chip, LinearProgress,
   IconButton, Dialog, DialogTitle, DialogContent, DialogActions, TextField,
-  Snackbar, Alert, Skeleton, Tooltip
+  Snackbar, Alert, Skeleton, Tooltip, MenuItem
 } from '@mui/material';
 import { Building2, Users, Plus, Stethoscope, Heart, Brain, Baby, Activity, X, Trash2, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
-import { departmentsApi } from '../services/api';
+import { departmentsApi, employeesApi } from '../services/api';
+import { useLanguage } from '../contexts/LanguageContext';
 
 interface Department {
   id: string;
@@ -42,10 +43,12 @@ function getDeptStyle(name: string, code: string) {
   );
 }
 
-const EMPTY_FORM = { name: '', code: '' };
+const EMPTY_FORM = { name: '', code: '', headId: '' };
 
 export default function Departments() {
+  const { t } = useLanguage();
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [employees, setEmployees] = useState<{ id: string; firstName: string; lastName: string; jobTitle: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -69,6 +72,7 @@ export default function Departments() {
 
   useEffect(() => {
     fetchDepartments();
+    employeesApi.getAll().then(data => setEmployees(data)).catch(() => {});
   }, [fetchDepartments]);
 
   const handleOpen = () => {
@@ -92,7 +96,7 @@ export default function Departments() {
     setFormError('');
     setSubmitting(true);
     try {
-      await departmentsApi.create({ name: form.name.trim(), code: form.code.trim().toUpperCase() });
+      await departmentsApi.create({ name: form.name.trim(), code: form.code.trim().toUpperCase(), headId: form.headId || undefined });
       setSnackbar({ open: true, message: `Department "${form.name}" created successfully!`, severity: 'success' });
       handleClose();
       await fetchDepartments();
@@ -121,13 +125,13 @@ export default function Departments() {
     <Box sx={{ p: 4 }}>
       <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>Departments</Typography>
+          <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>{t('departments')}</Typography>
           <Typography variant="body1" color="text.secondary">
-            {loading ? 'Loading…' : `${departments.length} department${departments.length !== 1 ? 's' : ''} · Live data from database`}
+            {loading ? '...' : `${departments.length} ${t('departments')}`}
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <Tooltip title="Refresh">
+          <Tooltip title={t('refresh')}>
             <IconButton onClick={fetchDepartments} disabled={loading} size="medium">
               <RefreshCw size={18} />
             </IconButton>
@@ -138,14 +142,14 @@ export default function Departments() {
             sx={{ px: 3, py: 1.2 }}
             onClick={handleOpen}
           >
-            Add Department
+            {t('addDepartment')}
           </Button>
         </Box>
       </Box>
 
       <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
         <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          Add New Department
+          {t('addDepartment')}
           <IconButton onClick={handleClose} size="small" disabled={submitting}><X size={20} /></IconButton>
         </DialogTitle>
         <DialogContent dividers>
@@ -153,8 +157,7 @@ export default function Departments() {
             <Grid size={12}>
               <TextField
                 fullWidth
-                label="Department Name"
-                placeholder="e.g. Radiology"
+                label={t('departmentName')}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 disabled={submitting}
@@ -163,14 +166,30 @@ export default function Departments() {
             <Grid size={12}>
               <TextField
                 fullWidth
-                label="Department Code"
-                placeholder="e.g. RAD  (short, uppercase)"
+                label={t('departmentCode')}
+                placeholder="e.g. RAD"
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
                 disabled={submitting}
                 inputProps={{ maxLength: 10 }}
-                helperText="Unique short code used as identifier (e.g. ER, ICU, CARD)"
               />
+            </Grid>
+            <Grid size={12}>
+              <TextField
+                select
+                fullWidth
+                label={t('departmentHead')}
+                value={form.headId}
+                onChange={(e) => setForm({ ...form, headId: e.target.value })}
+                disabled={submitting}
+              >
+                <MenuItem value="">— {t('noDataAvailable')} —</MenuItem>
+                {employees.map(emp => (
+                  <MenuItem key={emp.id} value={emp.id}>
+                    {emp.firstName} {emp.lastName} — {emp.jobTitle}
+                  </MenuItem>
+                ))}
+              </TextField>
             </Grid>
             {formError && (
               <Grid size={12}>
@@ -180,13 +199,13 @@ export default function Departments() {
           </Grid>
         </DialogContent>
         <DialogActions sx={{ p: 2.5 }}>
-          <Button onClick={handleClose} sx={{ color: 'text.secondary' }} disabled={submitting}>Cancel</Button>
+          <Button onClick={handleClose} sx={{ color: 'text.secondary' }} disabled={submitting}>{t('cancel')}</Button>
           <Button
             variant="contained"
             onClick={handleAdd}
             disabled={submitting || !form.name.trim() || !form.code.trim()}
           >
-            {submitting ? 'Creating…' : 'Create Department'}
+            {submitting ? '...' : t('addDepartment')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -326,7 +345,7 @@ export default function Departments() {
           return (
             <>
               <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}>
-                Department Details
+                {t('departments')}
                 <IconButton size="small" onClick={() => setDetailDept(null)}><X size={20} /></IconButton>
               </DialogTitle>
               <DialogContent dividers>
@@ -338,10 +357,9 @@ export default function Departments() {
                   <Chip label={detailDept.code} size="small" sx={{ mt: 1, fontWeight: 700, bgcolor: `${color}15`, color }} />
                 </Box>
                 {[
-                  { label: 'Active Staff Members', value: staffCount },
-                  { label: 'Department Code', value: detailDept.code },
-                  { label: 'Created On', value: new Date(detailDept.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) },
-                  { label: 'Staff Capacity Usage', value: `${Math.round((staffCount / 60) * 100)}% of 60` },
+                  { label: t('active') + ' ' + t('totalStaff'), value: staffCount },
+                  { label: t('departmentCode'), value: detailDept.code },
+                  { label: t('joiningDate'), value: new Date(detailDept.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) },
                 ].map(row => (
                   <Box key={row.label} sx={{ display: 'flex', justifyContent: 'space-between', py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
                     <Typography variant="body2" color="text.secondary" fontWeight={600}>{row.label}</Typography>
@@ -350,7 +368,7 @@ export default function Departments() {
                 ))}
               </DialogContent>
               <DialogActions sx={{ p: 2 }}>
-                <Button onClick={() => setDetailDept(null)} variant="contained" fullWidth>Close</Button>
+                <Button onClick={() => setDetailDept(null)} variant="contained" fullWidth>{t('close')}</Button>
               </DialogActions>
             </>
           );

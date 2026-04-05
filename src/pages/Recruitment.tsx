@@ -8,7 +8,7 @@ import {
 import {
   Briefcase, Plus, X, Phone, Mail, FileText, Building2,
   ChevronRight, UserCheck, Clock, CheckCircle2, XCircle,
-  Eye, Trash2, CalendarDays, Search, RefreshCw, Upload,
+  Eye, Trash2, CalendarDays, Search, RefreshCw, Upload, Download,
 } from 'lucide-react';
 import { candidatesApi, departmentsApi } from '../services/api';
 import { useThemeMode } from '../contexts/ThemeContext';
@@ -565,21 +565,65 @@ export default function Recruitment() {
           </Box>
           <IconButton size="small" onClick={() => setCvPreviewOpen(false)}><X size={18} /></IconButton>
         </DialogTitle>
-        <DialogContent dividers sx={{ p: 0, height: 520 }}>
+        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3, py: 5 }}>
           {previewCandidate?.cvUrl && (
             previewCandidate.cvUrl.startsWith('data:image') ? (
-              <Box sx={{ p: 2, textAlign: 'center' }}>
-                <img src={previewCandidate.cvUrl} alt="CV" style={{ maxWidth: '100%', maxHeight: 480, objectFit: 'contain', borderRadius: 8 }} />
+              <Box sx={{ textAlign: 'center', width: '100%', px: 2 }}>
+                <img src={previewCandidate.cvUrl} alt="CV" style={{ maxWidth: '100%', maxHeight: 420, objectFit: 'contain', borderRadius: 8 }} />
+                <Box sx={{ mt: 2, display: 'flex', gap: 2, justifyContent: 'center' }}>
+                  <Button
+                    variant="outlined"
+                    startIcon={<Eye size={16} />}
+                    onClick={() => { const w = window.open(); if (w) { w.document.write(`<img src="${previewCandidate.cvUrl}" style="max-width:100%"/>`); } }}
+                  >
+                    سی ڤی (CV) بینین
+                  </Button>
+                  <Button
+                    variant="contained"
+                    startIcon={<Download size={16} />}
+                    href={previewCandidate.cvUrl}
+                    download={previewCandidate.cvFileName || 'cv'}
+                  >
+                    داگرتنی CV
+                  </Button>
+                </Box>
               </Box>
-            ) : previewCandidate.cvUrl.startsWith('data:application/pdf') ? (
-              <iframe src={previewCandidate.cvUrl} width="100%" height="100%" style={{ border: 'none' }} title="CV PDF" />
             ) : (
-              <Box sx={{ p: 4, textAlign: 'center', color: 'text.secondary' }}>
-                <FileText size={48} style={{ opacity: 0.3, marginBottom: 12 }} />
-                <Typography>Preview not available for this file type.</Typography>
-                <Button sx={{ mt: 2 }} href={previewCandidate.cvUrl} download={previewCandidate.cvFileName || 'cv'}>
-                  Download CV
-                </Button>
+              <Box sx={{ textAlign: 'center', py: 3 }}>
+                <Box sx={{ mb: 3 }}>
+                  <FileText size={64} style={{ opacity: 0.25 }} />
+                </Box>
+                <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
+                  {previewCandidate.cvFileName || 'CV'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>
+                  {previewCandidate.cvUrl.startsWith('data:application/pdf') ? 'PDF' : 'فایلی CV'}
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
+                  {previewCandidate.cvUrl.startsWith('data:') && (
+                    <Button
+                      variant="outlined"
+                      startIcon={<Eye size={16} />}
+                      onClick={() => {
+                        const w = window.open('', '_blank');
+                        if (w) {
+                          w.document.write(`<html><body style="margin:0;background:#000"><embed src="${previewCandidate.cvUrl}" width="100%" height="100%" type="application/pdf"/></body></html>`);
+                          w.document.close();
+                        }
+                      }}
+                    >
+                      سی ڤی (CV) بینین
+                    </Button>
+                  )}
+                  <Button
+                    variant="contained"
+                    startIcon={<Download size={16} />}
+                    href={previewCandidate.cvUrl}
+                    download={previewCandidate.cvFileName || 'cv.pdf'}
+                  >
+                    داگرتنی CV
+                  </Button>
+                </Box>
               </Box>
             )
           )}

@@ -6,7 +6,7 @@ import {
   Skeleton, Divider, Alert, Snackbar, InputAdornment,
   Stack, Tooltip, IconButton,
 } from '@mui/material';
-import { Megaphone, Plus, Globe, Building2, Clock, Search, X, ShieldCheck, User } from 'lucide-react';
+import { Megaphone, Plus, Globe, Building2, Clock, Search, X, ShieldCheck, User, Trash2 } from 'lucide-react';
 import { formatDistanceToNow, format, isToday, isYesterday, isThisWeek } from 'date-fns';
 import { announcementsApi, departmentsApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -135,6 +135,7 @@ export default function Announcements() {
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
   const canPost = CAN_POST.includes(user?.role ?? '');
+  const canDelete = ['SUPER_ADMIN', 'HR_MANAGER'].includes(user?.role ?? '');
 
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [departments, setDepartments]     = useState<any[]>([]);
@@ -177,6 +178,17 @@ export default function Announcements() {
       setSnack({ open: true, msg: 'Failed to post announcement.', sev: 'error' });
     }
     setSaving(false);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm(t('deleteAnnouncement') + '?')) return;
+    try {
+      await announcementsApi.delete(id);
+      setSnack({ open: true, msg: 'سڕایەوە', sev: 'success' });
+      load();
+    } catch {
+      setSnack({ open: true, msg: 'سڕینەوە سەرنەکەوت', sev: 'error' });
+    }
   };
 
   const clearFilters = () => { setSearch(''); setFilterDept(''); setFilterDate(''); };
@@ -471,21 +483,34 @@ export default function Announcements() {
                             </Box>
                           </Box>
 
-                          {/* Audience badge */}
-                          <Chip
-                            size="small"
-                            icon={isGlobal
-                              ? <Globe size={11} style={{ color: '#0EA5E9' }} />
-                              : <Building2 size={11} style={{ color: '#10B981' }} />
-                            }
-                            label={isGlobal ? t('allStaff') : ann.targetDepartment!.name}
-                            sx={{
-                              flexShrink: 0, fontSize: '0.68rem', fontWeight: 700, height: 22,
-                              bgcolor: isGlobal ? 'rgba(14,165,233,0.08)' : 'rgba(16,185,129,0.08)',
-                              color: isGlobal ? '#0EA5E9' : '#10B981',
-                              border: `1px solid ${isGlobal ? 'rgba(14,165,233,0.2)' : 'rgba(16,185,129,0.2)'}`,
-                            }}
-                          />
+                          {/* Audience badge + delete */}
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+                            <Chip
+                              size="small"
+                              icon={isGlobal
+                                ? <Globe size={11} style={{ color: '#0EA5E9' }} />
+                                : <Building2 size={11} style={{ color: '#10B981' }} />
+                              }
+                              label={isGlobal ? t('allStaff') : ann.targetDepartment!.name}
+                              sx={{
+                                fontSize: '0.68rem', fontWeight: 700, height: 22,
+                                bgcolor: isGlobal ? 'rgba(14,165,233,0.08)' : 'rgba(16,185,129,0.08)',
+                                color: isGlobal ? '#0EA5E9' : '#10B981',
+                                border: `1px solid ${isGlobal ? 'rgba(14,165,233,0.2)' : 'rgba(16,185,129,0.2)'}`,
+                              }}
+                            />
+                            {canDelete && (
+                              <Tooltip title={t('deleteAnnouncement')}>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handleDelete(ann.id)}
+                                  sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' }, p: 0.5 }}
+                                >
+                                  <Trash2 size={14} />
+                                </IconButton>
+                              </Tooltip>
+                            )}
+                          </Box>
                         </Box>
 
                         {/* ── Content ─────────────────────────────── */}

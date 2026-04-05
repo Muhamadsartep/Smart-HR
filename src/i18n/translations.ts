@@ -559,7 +559,7 @@ export const translations = {
     pendingLeave: "مۆڵەتی چاوەڕوانکراو",
     currentRoster: "خشتەی ئێستای شفتەکان",
     complianceAlerts: "ئاگادارکردنەوەکانی پابەندبوون",
-    hospitalName: "نەخۆشخانەی کلینیکاس",
+    hospitalName: "نەخۆشخانەی GMC",
     adminDashboard: "داشبۆردی ئەدمین",
     hrDirector: "بەڕێوەبەری HR",
     viewAll: "بینینی هەمووی",

@@ -299,6 +299,13 @@ export const announcementsApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Dashboard
+// ─────────────────────────────────────────────────
+export const dashboardApi = {
+  getStats: () => request<any>('/dashboard/stats'),
+};
+
+// ─────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

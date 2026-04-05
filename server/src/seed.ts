@@ -1,279 +1,564 @@
-/**
- * Database seed script - populates initial data
- * Run with: cd server && npx tsx src/seed.ts
- */
-import prisma from './prisma';
+import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+
+const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Seeding database...');
+  console.log('🧹 Cleaning existing data...');
+  await prisma.announcement.deleteMany();
+  await prisma.performanceReview.deleteMany();
+  await prisma.shift.deleteMany();
+  await prisma.document.deleteMany();
+  await prisma.bonus.deleteMany();
+  await prisma.recurringDeduction.deleteMany();
+  await prisma.salaryIncrease.deleteMany();
+  await prisma.payroll.deleteMany();
+  await prisma.leave.deleteMany();
+  await prisma.attendance.deleteMany();
+  await prisma.candidate.deleteMany();
+  await prisma.employee.deleteMany();
+  await prisma.department.deleteMany();
 
-  // Create Departments
-  const deptData = [
-    { name: 'Cardiology', code: 'CARD' },
-    { name: 'Emergency', code: 'ER' },
-    { name: 'Pediatrics', code: 'PEDS' },
-    { name: 'ICU', code: 'ICU' },
-    { name: 'Surgery', code: 'SURG' },
-    { name: 'Neurology', code: 'NEURO' },
-    { name: 'Pathology', code: 'PATH' },
-    { name: 'Administration', code: 'ADMIN' },
-  ];
+  console.log('🏥 Creating departments...');
+  const deptEmergency = await prisma.department.create({
+    data: { name: 'فریاکەوتن', code: 'ER' },
+  });
+  const deptSurgery = await prisma.department.create({
+    data: { name: 'نەشتەرگەری', code: 'SUR' },
+  });
+  const deptICU = await prisma.department.create({
+    data: { name: 'چاودێری چڕ', code: 'ICU' },
+  });
+  const deptAdmin = await prisma.department.create({
+    data: { name: 'کارگێڕی', code: 'ADM' },
+  });
 
-  const departments: Record<string, any> = {};
-  for (const d of deptData) {
-    const dept = await prisma.department.upsert({
-      where: { code: d.code },
-      create: d,
-      update: {},
-    });
-    departments[d.code] = dept;
-    console.log(`  ✓ Department: ${dept.name}`);
-  }
+  const hash = await bcrypt.hash('password123', 10);
 
-  // Create Employees
-  const employeeData = [
-    {
-      employeeId: 'EMP-001',
-      firstName: 'Sarah', lastName: 'Jenkins',
-      email: 'sarah.jenkins@hospital.org',
-      phone: '+1 (555) 234-8901',
-      gender: 'female',
-      role: 'HR_MANAGER' as const,
-      jobTitle: 'Chief of Surgery',
-      employmentType: 'FULL_TIME' as const,
-      status: 'ACTIVE' as const,
-      departmentCode: 'SURG',
-      joiningDate: new Date('2020-03-01'),
-      baseSalary: 18500,
-      experience: 12,
-    },
-    {
-      employeeId: 'EMP-002',
-      firstName: 'Mark', lastName: 'Wilson',
-      email: 'mark.wilson@hospital.org',
-      phone: '+1 (555) 345-6789',
-      gender: 'male',
-      role: 'STAFF' as const,
-      jobTitle: 'ER Nurse',
-      employmentType: 'FULL_TIME' as const,
-      status: 'ACTIVE' as const,
-      departmentCode: 'ER',
-      joiningDate: new Date('2021-08-15'),
-      baseSalary: 7200,
-      experience: 4,
-    },
-    {
-      employeeId: 'EMP-003',
-      firstName: 'Emily', lastName: 'Chen',
-      email: 'emily.chen@hospital.org',
-      phone: '+1 (555) 456-7890',
-      gender: 'female',
-      role: 'STAFF' as const,
-      jobTitle: 'Pediatrician',
-      employmentType: 'FULL_TIME' as const,
-      status: 'ACTIVE' as const,
-      departmentCode: 'PEDS',
-      joiningDate: new Date('2019-05-01'),
-      baseSalary: 14000,
-      experience: 8,
-    },
-    {
-      employeeId: 'EMP-004',
-      firstName: 'James', lastName: 'Rodriguez',
-      email: 'james.rodriguez@hospital.org',
-      phone: '+1 (555) 567-8901',
-      gender: 'male',
-      role: 'STAFF' as const,
-      jobTitle: 'ICU Technician',
-      employmentType: 'FULL_TIME' as const,
-      status: 'ACTIVE' as const,
-      departmentCode: 'ICU',
-      joiningDate: new Date('2022-01-10'),
-      baseSalary: 6500,
-      experience: 3,
-    },
-    {
-      employeeId: 'EMP-005',
-      firstName: 'Anita', lastName: 'Patel',
-      email: 'anita.patel@hospital.org',
-      phone: '+1 (555) 678-9012',
-      gender: 'female',
-      role: 'STAFF' as const,
-      jobTitle: 'Anesthesiologist',
-      employmentType: 'FULL_TIME' as const,
-      status: 'ACTIVE' as const,
-      departmentCode: 'SURG',
-      joiningDate: new Date('2018-11-20'),
-      baseSalary: 16000,
-      experience: 10,
-    },
-    {
-      employeeId: 'EMP-006',
-      firstName: 'Alex', lastName: 'Rivera',
-      email: 'admin@medicore.com',
-      phone: '+1 (555) 789-0123',
-      gender: 'male',
-      role: 'SUPER_ADMIN' as const,
-      jobTitle: 'System Administrator',
-      employmentType: 'FULL_TIME' as const,
-      status: 'ACTIVE' as const,
-      departmentCode: 'ADMIN',
-      joiningDate: new Date('2017-01-01'),
-      baseSalary: 12000,
-      experience: 9,
-    },
-    {
-      employeeId: 'EMP-007',
-      firstName: 'Dr. James', lastName: 'Lee',
-      email: 'james.lee@medicore.com',
-      phone: '+1 (555) 890-1234',
-      gender: 'male',
-      role: 'DEPT_HEAD' as const,
-      jobTitle: 'Head of Cardiology',
-      employmentType: 'FULL_TIME' as const,
-      status: 'ACTIVE' as const,
-      departmentCode: 'CARD',
-      joiningDate: new Date('2015-06-15'),
-      baseSalary: 20000,
-      experience: 15,
-    },
-    {
-      employeeId: 'EMP-008',
-      firstName: 'Linda', lastName: 'Kim',
-      email: 'linda.kim@hospital.org',
-      phone: '+1 (555) 901-2345',
-      gender: 'female',
-      role: 'STAFF' as const,
-      jobTitle: 'Neurosurgeon',
-      employmentType: 'FULL_TIME' as const,
-      status: 'ACTIVE' as const,
-      departmentCode: 'NEURO',
-      joiningDate: new Date('2016-09-01'),
-      baseSalary: 22000,
-      experience: 15,
-    },
-  ];
+  console.log('👤 Creating employees...');
 
-  const employees: Record<string, any> = {};
-  for (const e of employeeData) {
-    const { departmentCode, ...data } = e;
-    const emp = await prisma.employee.upsert({
-      where: { employeeId: data.employeeId },
-      create: { ...data, departmentId: departments[departmentCode].id },
-      update: {},
-    });
-    employees[data.employeeId] = emp;
-    console.log(`  ✓ Employee: ${emp.firstName} ${emp.lastName}`);
-  }
+  const admin = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-001',
+      firstName: 'بەڕێوەبەری',
+      lastName: 'سیستەم',
+      email: 'admin@gmc.com',
+      phone: '07501234567',
+      gender: 'پیاو',
+      role: 'SUPER_ADMIN',
+      jobTitle: 'بەڕێوەبەری گشتی',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptAdmin.id,
+      joiningDate: new Date('2020-01-15'),
+      baseSalary: 3500000,
+      passwordHash: hash,
+      annualLeaveBalance: 21,
+      sickLeaveBalance: 10,
+      isActive: true,
+    },
+  });
 
-  // Create some attendance records for the past week
+  const sara = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-002',
+      firstName: 'سارا',
+      lastName: 'نەوزاد',
+      email: 'sara@gmc.com',
+      phone: '07502345678',
+      gender: 'ئافرەت',
+      role: 'HR_MANAGER',
+      jobTitle: 'بەڕێوەبەری چاودێری کارمەندان',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptAdmin.id,
+      joiningDate: new Date('2021-03-10'),
+      baseSalary: 2800000,
+      passwordHash: hash,
+      annualLeaveBalance: 18,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const rebaz = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-003',
+      firstName: 'ڕێباز',
+      lastName: 'کاروان',
+      email: 'rebaz@gmc.com',
+      phone: '07503456789',
+      gender: 'پیاو',
+      role: 'DEPT_HEAD',
+      jobTitle: 'سەرۆکی بەشی فریاکەوتن',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptEmergency.id,
+      joiningDate: new Date('2019-07-01'),
+      baseSalary: 3000000,
+      passwordHash: hash,
+      annualLeaveBalance: 18,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const shilan = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-004',
+      firstName: 'شیلان',
+      lastName: 'عومەر',
+      email: 'shilan@gmc.com',
+      phone: '07504567890',
+      gender: 'ئافرەت',
+      role: 'STAFF',
+      jobTitle: 'پەرستار',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptEmergency.id,
+      joiningDate: new Date('2022-01-20'),
+      baseSalary: 1800000,
+      passwordHash: hash,
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const ahmed = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-005',
+      firstName: 'ئەحمەد',
+      lastName: 'مەحموود',
+      email: 'ahmed@gmc.com',
+      phone: '07505678901',
+      gender: 'پیاو',
+      role: 'STAFF',
+      jobTitle: 'پزیشکی نەشتەرگەری',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptSurgery.id,
+      joiningDate: new Date('2020-06-15'),
+      baseSalary: 2500000,
+      passwordHash: hash,
+      licenseNumber: 'MED-2020-0451',
+      issuingAuthority: 'وەزارەتی تەندروستی',
+      licenseExpiryDate: new Date('2026-04-20'),
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const hemen = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-006',
+      firstName: 'هێمن',
+      lastName: 'سەردار',
+      email: 'hemen@gmc.com',
+      phone: '07506789012',
+      gender: 'پیاو',
+      role: 'STAFF',
+      jobTitle: 'تەکنیشنی ڕۆنتگن',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptICU.id,
+      joiningDate: new Date('2021-09-01'),
+      baseSalary: 1600000,
+      passwordHash: hash,
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const dalia = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-007',
+      firstName: 'دالیا',
+      lastName: 'جەمال',
+      email: 'dalia@gmc.com',
+      phone: '07507890123',
+      gender: 'ئافرەت',
+      role: 'STAFF',
+      jobTitle: 'دەرمانساز',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptAdmin.id,
+      joiningDate: new Date('2023-02-15'),
+      baseSalary: 1500000,
+      passwordHash: hash,
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const karwan = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-008',
+      firstName: 'کاروان',
+      lastName: 'عەلی',
+      email: 'karwan@gmc.com',
+      phone: '07508901234',
+      gender: 'پیاو',
+      role: 'DEPT_HEAD',
+      jobTitle: 'سەرۆکی بەشی نەشتەرگەری',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptSurgery.id,
+      joiningDate: new Date('2018-11-01'),
+      baseSalary: 3200000,
+      passwordHash: hash,
+      annualLeaveBalance: 21,
+      sickLeaveBalance: 10,
+      isActive: true,
+    },
+  });
+
+  const naz = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-009',
+      firstName: 'ناز',
+      lastName: 'ئیبراهیم',
+      email: 'naz@gmc.com',
+      phone: '07509012345',
+      gender: 'ئافرەت',
+      role: 'STAFF',
+      jobTitle: 'پەرستاری چاودێری چڕ',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptICU.id,
+      joiningDate: new Date('2022-05-10'),
+      baseSalary: 2000000,
+      passwordHash: hash,
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const dlovan = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-010',
+      firstName: 'دلۆڤان',
+      lastName: 'حەسەن',
+      email: 'dlovan@gmc.com',
+      phone: '07510123456',
+      gender: 'پیاو',
+      role: 'STAFF',
+      jobTitle: 'بەشداری لابۆراتوار',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptSurgery.id,
+      joiningDate: new Date('2023-08-01'),
+      baseSalary: 1400000,
+      passwordHash: hash,
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const zhina = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-011',
+      firstName: 'ژینا',
+      lastName: 'ڕەشید',
+      email: 'zhina@gmc.com',
+      phone: '07511234567',
+      gender: 'ئافرەت',
+      role: 'STAFF',
+      jobTitle: 'پەرستاری نەشتەرگەری',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptSurgery.id,
+      joiningDate: new Date('2021-11-15'),
+      baseSalary: 1700000,
+      passwordHash: hash,
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const aram = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-012',
+      firstName: 'ئارام',
+      lastName: 'عەبدوڵا',
+      email: 'aram@gmc.com',
+      phone: '07512345678',
+      gender: 'پیاو',
+      role: 'STAFF',
+      jobTitle: 'فەرمانبەری ئیداری',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptAdmin.id,
+      joiningDate: new Date('2024-01-10'),
+      baseSalary: 1200000,
+      passwordHash: hash,
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const chnar = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-013',
+      firstName: 'چنار',
+      lastName: 'کەریم',
+      email: 'chnar@gmc.com',
+      phone: '07513456789',
+      gender: 'ئافرەت',
+      role: 'STAFF',
+      jobTitle: 'پزیشکی گشتی',
+      employmentType: 'PART_TIME',
+      status: 'ACTIVE',
+      departmentId: deptEmergency.id,
+      joiningDate: new Date('2023-06-01'),
+      baseSalary: 1300000,
+      passwordHash: hash,
+      annualLeaveBalance: 10,
+      sickLeaveBalance: 5,
+      isActive: true,
+    },
+  });
+
+  const saman = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-014',
+      firstName: 'سامان',
+      lastName: 'هەژار',
+      email: 'saman@gmc.com',
+      phone: '07514567890',
+      gender: 'پیاو',
+      role: 'STAFF',
+      jobTitle: 'بینایی بەندی',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptICU.id,
+      joiningDate: new Date('2022-10-15'),
+      baseSalary: 1900000,
+      passwordHash: hash,
+      licenseNumber: 'MED-2022-0812',
+      issuingAuthority: 'وەزارەتی تەندروستی',
+      licenseExpiryDate: new Date('2026-04-12'),
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const lana = await prisma.employee.create({
+    data: {
+      employeeId: 'GMC-015',
+      firstName: 'لانا',
+      lastName: 'سەعید',
+      email: 'lana@gmc.com',
+      phone: '07515678901',
+      gender: 'ئافرەت',
+      role: 'STAFF',
+      jobTitle: 'پەرستاری فریاکەوتن',
+      employmentType: 'FULL_TIME',
+      status: 'ACTIVE',
+      departmentId: deptEmergency.id,
+      joiningDate: new Date('2024-03-01'),
+      baseSalary: 1600000,
+      passwordHash: hash,
+      annualLeaveBalance: 14,
+      sickLeaveBalance: 7,
+      isActive: true,
+    },
+  });
+
+  const allEmployees = [admin, sara, rebaz, shilan, ahmed, hemen, dalia, karwan, naz, dlovan, zhina, aram, chnar, saman, lana];
+
+  console.log('📅 Creating attendance records...');
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  for (let daysAgo = 6; daysAgo >= 0; daysAgo--) {
+  for (let dayOffset = 0; dayOffset < 14; dayOffset++) {
     const date = new Date(today);
-    date.setDate(date.getDate() - daysAgo);
+    date.setDate(date.getDate() - dayOffset);
+    date.setHours(0, 0, 0, 0);
 
-    // Skip weekends
     const dayOfWeek = date.getDay();
-    if (dayOfWeek === 0 || dayOfWeek === 6) continue;
+    if (dayOfWeek === 5) continue;
 
-    for (const emp of Object.values(employees)) {
-      const existing = await prisma.attendance.findUnique({
-        where: { employeeId_date: { employeeId: emp.id, date } }
-      });
-      if (existing) continue;
-
-      // Random arrival between 7:50 and 8:20
+    for (const emp of allEmployees) {
+      const isAbsent = Math.random() < 0.08;
+      const isLate = Math.random() < 0.15;
+      const checkInHour = isLate ? 8 + Math.floor(Math.random() * 2) : 7 + Math.floor(Math.random() * 1);
+      const checkInMin = Math.floor(Math.random() * 60);
       const checkIn = new Date(date);
-      const minuteOffset = Math.floor(Math.random() * 30) - 10;
-      checkIn.setHours(8, minuteOffset, 0, 0);
-
-      const shiftType = emp.jobTitle.toLowerCase().includes('night') ? 'NIGHT' : 'DAY';
-      const expectedHours = shiftType === 'NIGHT' ? 10 : 8;
-      const breakMinutes = shiftType === 'NIGHT' ? 60 : 0;
-
-      const checkOut = new Date(checkIn);
-      checkOut.setHours(checkIn.getHours() + expectedHours, checkIn.getMinutes(), 0, 0);
-
-      const rawHours = (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60);
-      const hoursWorked = Math.max(0, rawHours - breakMinutes / 60);
-
-      const lateMs = checkIn.getTime() - new Date(date.getTime() + 8 * 3600000).getTime();
-      const lateMinutes = Math.max(0, Math.floor(lateMs / 60000));
-      const status = lateMinutes > 10 ? 'LATE' : 'ON_TIME';
+      checkIn.setHours(checkInHour, checkInMin, 0, 0);
+      const checkOut = new Date(date);
+      checkOut.setHours(15 + Math.floor(Math.random() * 2), Math.floor(Math.random() * 60), 0, 0);
+      const hoursWorked = ((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60));
 
       await prisma.attendance.create({
         data: {
           employeeId: emp.id,
           date,
-          checkIn,
-          checkOut,
-          shiftType,
-          status,
-          hoursWorked,
-          lateMinutes,
-          breakMinutes,
-        }
+          checkIn: isAbsent ? null : checkIn,
+          checkOut: isAbsent ? null : checkOut,
+          shiftType: Math.random() < 0.3 ? 'NIGHT' : 'DAY',
+          status: isAbsent ? 'ABSENT' : isLate ? 'LATE' : 'ON_TIME',
+          hoursWorked: isAbsent ? null : parseFloat(hoursWorked.toFixed(2)),
+          lateMinutes: isLate ? Math.floor(Math.random() * 45) + 10 : 0,
+        },
       });
     }
   }
-  console.log('  ✓ Attendance records created');
 
-  // Create some leave requests
+  console.log('📋 Creating shifts...');
+  for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+    const date = new Date(today);
+    date.setDate(date.getDate() + dayOffset);
+    date.setHours(0, 0, 0, 0);
+
+    for (const emp of allEmployees) {
+      const dayOfWeek = date.getDay();
+      if (dayOfWeek === 5) continue;
+
+      await prisma.shift.create({
+        data: {
+          employeeId: emp.id,
+          date,
+          type: Math.random() < 0.3 ? 'NIGHT' : 'DAY',
+          status: 'SCHEDULED',
+        },
+      });
+    }
+  }
+
+  console.log('🏖️ Creating leave requests...');
   const leaveData = [
-    { empId: 'EMP-002', type: 'ANNUAL' as const, startDate: new Date('2026-04-10'), endDate: new Date('2026-04-15'), reason: 'Family vacation', status: 'PENDING_HEAD' as const },
-    { empId: 'EMP-003', type: 'SICK' as const, startDate: new Date('2026-03-20'), endDate: new Date('2026-03-21'), reason: 'Flu', status: 'APPROVED' as const },
-    { empId: 'EMP-004', type: 'EMERGENCY' as const, startDate: new Date('2026-04-01'), endDate: new Date('2026-04-02'), reason: 'Family emergency', status: 'PENDING_HR' as const },
+    { empId: shilan.id, type: 'ANNUAL' as const, start: 2, end: 5, reason: 'گەشتکردن بۆ سلێمانی', status: 'PENDING_HEAD' as const },
+    { empId: ahmed.id, type: 'SICK' as const, start: -1, end: 1, reason: 'نەخۆشی سەرەکی', status: 'APPROVED' as const },
+    { empId: naz.id, type: 'ANNUAL' as const, start: 5, end: 9, reason: 'بۆنەی خێزانی', status: 'PENDING_HR' as const },
+    { empId: hemen.id, type: 'EMERGENCY' as const, start: -3, end: -2, reason: 'کێشەی خێزانی', status: 'APPROVED' as const },
+    { empId: dlovan.id, type: 'ANNUAL' as const, start: 10, end: 14, reason: 'مۆڵەتی ساڵانە', status: 'PENDING_HEAD' as const },
+    { empId: zhina.id, type: 'SICK' as const, start: -5, end: -3, reason: 'نەشتەرگەری بچووک', status: 'APPROVED' as const },
+    { empId: aram.id, type: 'ANNUAL' as const, start: 3, end: 4, reason: 'کاری کەسی', status: 'PENDING_HEAD' as const },
+    { empId: lana.id, type: 'MATERNITY' as const, start: 15, end: 75, reason: 'مۆڵەتی منداڵبوون', status: 'PENDING_HR' as const },
   ];
 
   for (const l of leaveData) {
-    const emp = employees[l.empId];
-    if (!emp) continue;
-    const { empId, ...data } = l;
-    await prisma.leave.upsert({
-      where: { id: `seed-leave-${empId}-${data.type}` },
-      create: { id: `seed-leave-${empId}-${data.type}`, employeeId: emp.id, ...data },
-      update: {},
-    }).catch(() => {
-      // ignore duplicate id error, just create without custom id
-      return prisma.leave.create({ data: { employeeId: emp.id, ...data } }).catch(() => {});
-    });
-  }
-  console.log('  ✓ Leave requests created');
+    const startDate = new Date(today);
+    startDate.setDate(startDate.getDate() + l.start);
+    startDate.setHours(0, 0, 0, 0);
+    const endDate = new Date(today);
+    endDate.setDate(endDate.getDate() + l.end);
+    endDate.setHours(0, 0, 0, 0);
 
-  // Create payroll for current month
-  const now = new Date();
-  const periodMonth = now.getMonth() + 1;
-  const periodYear = now.getFullYear();
-
-  const { calculatePayroll, departmentGetsHazardPay } = await import('./businessLogic');
-  
-  for (const emp of Object.values(employees)) {
-    const fullEmp = await prisma.employee.findUnique({
-      where: { id: emp.id },
-      include: { department: true }
-    });
-    if (!fullEmp) continue;
-
-    const baseSalary = Number(fullEmp.baseSalary);
-    const includeHazardPay = departmentGetsHazardPay(fullEmp.department.name);
-    const calc = calculatePayroll({ baseSalary, overtimeHours: Math.random() * 10, nightShiftDays: 3, includeHazardPay });
-
-    await prisma.payroll.upsert({
-      where: { employeeId_periodMonth_periodYear: { employeeId: emp.id, periodMonth, periodYear } },
-      create: {
-        employeeId: emp.id, periodMonth, periodYear,
-        baseSalary, overtimeHours: 0, ...calc, status: 'READY'
+    await prisma.leave.create({
+      data: {
+        employeeId: l.empId,
+        type: l.type,
+        startDate,
+        endDate,
+        reason: l.reason,
+        status: l.status,
       },
-      update: {}
     });
   }
-  console.log('  ✓ Payroll records created');
 
-  console.log('\n✅ Seed complete!');
+  console.log('💰 Creating payroll records...');
+  const currentMonth = today.getMonth() + 1;
+  const currentYear = today.getFullYear();
+
+  for (const emp of allEmployees) {
+    const base = Number(emp.baseSalary);
+    const overtimeHours = Math.floor(Math.random() * 20);
+    const hourlyRate = base / 176;
+    const overtimePay = overtimeHours * hourlyRate * 1.5;
+    const nightAllowance = Math.random() < 0.3 ? base * 0.1 : 0;
+    const hazardAllowance = [deptEmergency.id, deptICU.id].includes(emp.departmentId) ? base * 0.05 : 0;
+    const gross = base + overtimePay + nightAllowance + hazardAllowance;
+    const tax = gross * 0.07;
+    const insurance = gross * 0.05;
+    const net = gross - tax - insurance;
+
+    await prisma.payroll.create({
+      data: {
+        employeeId: emp.id,
+        periodMonth: currentMonth,
+        periodYear: currentYear,
+        baseSalary: base,
+        overtimeHours,
+        overtimePay: parseFloat(overtimePay.toFixed(2)),
+        nightShiftAllowance: parseFloat(nightAllowance.toFixed(2)),
+        hazardAllowance: parseFloat(hazardAllowance.toFixed(2)),
+        taxDeduction: parseFloat(tax.toFixed(2)),
+        insuranceDeduction: parseFloat(insurance.toFixed(2)),
+        grossPay: parseFloat(gross.toFixed(2)),
+        netPay: parseFloat(net.toFixed(2)),
+        status: 'DRAFT',
+      },
+    });
+  }
+
+  console.log('⭐ Creating performance reviews...');
+  const reviewData = [
+    { empId: shilan.id, score: 85, notes: 'کاری باش لە بەشی فریاکەوتن' },
+    { empId: ahmed.id, score: 92, notes: 'پسپۆڕیێکی بەرز لە نەشتەرگەری' },
+    { empId: naz.id, score: 88, notes: 'چاودێری باشی نەخۆشەکان' },
+    { empId: hemen.id, score: 78, notes: 'پێویستە باشتر ببێت لە کاتی ڕۆنتگن' },
+    { empId: karwan.id, score: 95, notes: 'سەرکردایەتی نایاب لە بەش' },
+    { empId: dalia.id, score: 82, notes: 'بەڕێوەبردنی باشی دەرمانخانە' },
+  ];
+
+  for (const r of reviewData) {
+    const reviewDate = new Date(today);
+    reviewDate.setDate(reviewDate.getDate() - Math.floor(Math.random() * 30));
+    await prisma.performanceReview.create({
+      data: {
+        employeeId: r.empId,
+        score: r.score,
+        notes: r.notes,
+        date: reviewDate,
+      },
+    });
+  }
+
+  console.log('📢 Creating announcements...');
+  await prisma.announcement.create({
+    data: {
+      senderId: admin.id,
+      title: 'بەخێربێن بۆ سیستەمی نوێ',
+      content: 'ئەم سیستەمە نوێیە بۆ بەڕێوەبردنی کارمەندان و مووچە دامەزراوە. تکایە زانیاری خۆتان تەواو بکەن.',
+    },
+  });
+  await prisma.announcement.create({
+    data: {
+      senderId: sara.id,
+      title: 'کۆبوونەوەی مانگانەی HR',
+      content: 'کۆبوونەوەی مانگانەی بەشی چاودێری کارمەندان لە ڕۆژی یەکشەممەی داهاتوو دەبێت لە کاتژمێر ١٠:٠٠ی بەیانی.',
+      targetDepartmentId: deptAdmin.id,
+    },
+  });
+
+  await prisma.department.update({ where: { id: deptEmergency.id }, data: { headId: rebaz.id } });
+  await prisma.department.update({ where: { id: deptSurgery.id }, data: { headId: karwan.id } });
+
+  console.log('✅ Seed complete!');
+  console.log(`   📊 ${allEmployees.length} employees created`);
+  console.log(`   🏥 4 departments created`);
+  console.log(`   📅 Attendance records for 14 days`);
+  console.log(`   📋 Shifts for next 7 days`);
+  console.log(`   🏖️ ${leaveData.length} leave requests`);
+  console.log(`   💰 ${allEmployees.length} payroll records`);
+  console.log(`   ⭐ ${reviewData.length} performance reviews`);
+  console.log('');
+  console.log('   🔑 Login: admin@gmc.com / password123');
 }
 
 main()
-  .catch(console.error)
-  .finally(() => prisma.$disconnect());
+  .catch((e) => {
+    console.error('❌ Seed failed:', e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

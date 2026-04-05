@@ -33,6 +33,14 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - **Leave Analytics Employee Section**: Employee-specific leave analytics section at bottom of page — select employee → see year/month/week totals + leave breakdown by type + full history table
 - **Departments "View Details"**: Clicking "View Details" on a department card now opens a modal showing staff count, code, created date, and capacity usage
 
+## Brand & Data
+- **Brand**: "نەخۆشخانەی GMC" (Garmyan Medical City)
+- **Login**: admin@gmc.com / password123 (SUPER_ADMIN)
+- **Demo accounts**: sara@gmc.com (HR_MANAGER), rebaz@gmc.com (DEPT_HEAD), shilan@gmc.com (STAFF) — all use password123
+- **Dashboard API**: GET /api/dashboard/stats — returns real Prisma metrics (active employees, today shifts, pending leaves, expiring licenses, roster, alerts)
+- **Seed script**: `server/src/seed.ts` — 15 Kurdish employees, 4 departments (فریاکەوتن, نەشتەرگەری, چاودێری چڕ, کارگێڕی), 14 days attendance, 7 days shifts, 8 leave requests, payroll, performance reviews, announcements
+- **Run seed**: `cd server && npx tsx src/seed.ts`
+
 ## Architecture
 
 ### Frontend (port 5000)
@@ -44,8 +52,9 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 ### Backend (port 3001)
 - Node.js + Express 5 + TypeScript (tsx watch)
 - Prisma v5 ORM → Replit PostgreSQL
-- 13 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease, Document, Candidate, Shift, PerformanceReview, **Announcement**
+- 13 entities: Employee, Department, Attendance, Leave, Payroll, Bonus, RecurringDeduction, SalaryIncrease, Document, Candidate, Shift, PerformanceReview, Announcement
 - JWT Auth: bcryptjs + jsonwebtoken; 8h tokens stored in localStorage; decoded client-side
+- Dashboard stats endpoint: `/api/dashboard/stats`
 
 ### Auth System
 - `POST /api/auth/login` → verifies bcrypt hash, returns JWT + user object

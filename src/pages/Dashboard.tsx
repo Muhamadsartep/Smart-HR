@@ -28,8 +28,7 @@ import {
 import { motion, useMotionValue, useTransform, useSpring } from "motion/react";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
-// Import API methods
-import { employeesApi, attendanceApi, leavesApi } from "../services/api";
+import { dashboardApi } from "../services/api";
 
 const containerVariants: any = {
   hidden: { opacity: 0 },
@@ -257,65 +256,15 @@ export default function Dashboard() {
     const fetchDashboardData = async () => {
       try {
         setLoading(true);
-
-        // Fetch real data simultaneously
-        const [employees, todayAttendance, leavesStats] = await Promise.all([
-          employeesApi.getAll(),
-          attendanceApi.getAll({ date: new Date().toISOString() }),
-          leavesApi.getStats(),
-        ]);
-
-        // Calculate metrics
-        const activeStaff = employees.filter(
-          (e: any) => e.status === "ACTIVE",
-        ).length;
-
-        // Find expiring licenses (within 30 days)
-        const today = new Date();
-        const thirtyDaysFromNow = new Date();
-        thirtyDaysFromNow.setDate(today.getDate() + 30);
-
-        const expiringStaff = employees.filter((e: any) => {
-          if (!e.licenseExpiryDate) return false;
-          const expiry = new Date(e.licenseExpiryDate);
-          return expiry > today && expiry <= thirtyDaysFromNow;
-        });
-
-        // Format alerts from expiring licenses
-        const realAlerts = expiringStaff.map((e: any) => {
-          const expiryDate = new Date(e.licenseExpiryDate);
-          const daysLeft = Math.ceil((expiryDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-          return {
-            name: `${e.firstName} ${e.lastName}`,
-            jobTitle: e.jobTitle || 'Staff',
-            department: e.department?.name || '',
-            type: daysLeft <= 7 ? 'URGENT' : 'WARNING',
-            typeCode: daysLeft <= 7 ? 'error' : 'warning',
-            message: `License expires in ${daysLeft} day${daysLeft !== 1 ? 's' : ''} — ${expiryDate.toLocaleDateString()}`,
-            daysLeft,
-            avatar: e.avatar || '',
-          };
-        }).sort((a: any, b: any) => a.daysLeft - b.daysLeft);
+        const stats = await dashboardApi.getStats();
 
         setDashboardData({
-          activeStaffCount: activeStaff,
-          openShiftsCount: todayAttendance.length, // Active shifts today
-          expiringLicensesCount: expiringStaff.length,
-          pendingLeavesCount: leavesStats.pending || 0,
-          roster: todayAttendance.slice(0, 5), // Show top 5 recent shifts
-          alerts:
-            realAlerts.length > 0
-              ? realAlerts
-              : [
-                  // Fallback if no real alerts exist yet
-                  {
-                    name: "System Notification",
-                    type: t("warning"),
-                    typeCode: "warning",
-                    message: "Please ensure all employee licenses are updated.",
-                    avatar: "",
-                  },
-                ],
+          activeStaffCount: stats.totalActiveEmployees || 0,
+          openShiftsCount: stats.todayShiftsCount || 0,
+          expiringLicensesCount: stats.expiringLicensesCount || 0,
+          pendingLeavesCount: stats.pendingLeavesCount || 0,
+          roster: stats.roster || [],
+          alerts: stats.alerts?.length > 0 ? stats.alerts : [],
         });
       } catch (error) {
         console.error("Failed to load dashboard data:", error);

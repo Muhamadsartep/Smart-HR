@@ -9,10 +9,10 @@ import { Eye, EyeOff, Lock, Mail, Activity } from 'lucide-react';
 import { motion } from 'motion/react';
 
 const DEMO_ACCOUNTS = [
-  { role: 'Super Admin',     email: 'admin@medicore.com',         password: 'admin123', color: '#1e40af' },
-  { role: 'HR Manager',      email: 'sarah.jenkins@hospital.org', password: 'hr123',    color: '#0d9488' },
-  { role: 'Department Head', email: 'james.lee@medicore.com',     password: 'dept123',  color: '#0369a1' },
-  { role: 'Staff Member',    email: 'mark.wilson@hospital.org',   password: 'staff123', color: '#047857' },
+  { role: 'بەڕێوەبەری سیستەم',  email: 'admin@gmc.com',     password: 'password123', color: '#1e40af' },
+  { role: 'بەڕێوەبەری HR',     email: 'sara@gmc.com',      password: 'password123', color: '#0d9488' },
+  { role: 'سەرۆکی بەش',        email: 'rebaz@gmc.com',     password: 'password123', color: '#0369a1' },
+  { role: 'کارمەند',            email: 'shilan@gmc.com',    password: 'password123', color: '#047857' },
 ];
 
 export default function Login() {

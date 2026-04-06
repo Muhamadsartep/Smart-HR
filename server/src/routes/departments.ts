@@ -3,14 +3,27 @@ import prisma from '../prisma';
 
 const router = Router();
 
-// GET all departments
 router.get('/', async (req: Request, res: Response) => {
   try {
     const departments = await prisma.department.findMany({
       include: {
-        _count: { select: { employees: true } }
+        _count: { select: { employees: true } },
+        employees: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            jobTitle: true,
+            role: true,
+            avatar: true,
+            email: true,
+            status: true,
+          },
+          orderBy: { firstName: 'asc' },
+        },
       },
-      orderBy: { name: 'asc' }
+      orderBy: { name: 'asc' },
     });
     res.json(departments);
   } catch (error) {
@@ -18,12 +31,27 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
-// GET single department
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const dept = await prisma.department.findUnique({
       where: { id: req.params.id },
-      include: { employees: true }
+      include: {
+        _count: { select: { employees: true } },
+        employees: {
+          where: { isActive: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            jobTitle: true,
+            role: true,
+            avatar: true,
+            email: true,
+            status: true,
+          },
+          orderBy: { firstName: 'asc' },
+        },
+      },
     });
     if (!dept) return res.status(404).json({ error: 'Department not found' });
     res.json(dept);
@@ -32,7 +60,6 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST create department
 router.post('/', async (req: Request, res: Response) => {
   try {
     const { name, code, headId } = req.body;
@@ -45,7 +72,6 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// PUT update department
 router.put('/:id', async (req: Request, res: Response) => {
   try {
     const { name, code, headId } = req.body;
@@ -59,7 +85,6 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE department
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     await prisma.department.delete({ where: { id: req.params.id } });

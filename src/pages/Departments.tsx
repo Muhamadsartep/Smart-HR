@@ -2,12 +2,23 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box, Typography, Grid, Card, CardContent, Button, Chip, LinearProgress,
   IconButton, Dialog, DialogTitle, DialogContent, DialogActions, TextField,
-  Snackbar, Alert, Skeleton, Tooltip, MenuItem
+  Snackbar, Alert, Skeleton, Tooltip, MenuItem, Avatar, Divider
 } from '@mui/material';
-import { Building2, Users, Plus, Stethoscope, Heart, Brain, Baby, Activity, X, Trash2, RefreshCw } from 'lucide-react';
+import { Building2, Users, Plus, Stethoscope, Heart, Brain, Baby, Activity, X, Trash2, RefreshCw, Crown, Mail } from 'lucide-react';
 import { motion } from 'motion/react';
 import { departmentsApi, employeesApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
+
+interface DeptEmployee {
+  id: string;
+  firstName: string;
+  lastName: string;
+  jobTitle: string;
+  role: string;
+  avatar: string | null;
+  email: string;
+  status: string;
+}
 
 interface Department {
   id: string;
@@ -15,6 +26,7 @@ interface Department {
   code: string;
   headId: string | null;
   _count: { employees: number };
+  employees?: DeptEmployee[];
   createdAt: string;
 }
 
@@ -41,6 +53,17 @@ function getDeptStyle(name: string, code: string) {
     DEPT_STYLES[code] ||
     { color: '#2b7cee', icon: <Building2 size={24} /> }
   );
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  SUPER_ADMIN: 'بەڕێوەبەری سیستەم',
+  HR_MANAGER: 'بەڕێوەبەری HR',
+  DEPT_HEAD: 'سەرۆکی بەش',
+  STAFF: 'ستاف',
+};
+
+function getInitials(first: string, last: string) {
+  return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
 }
 
 const EMPTY_FORM = { name: '', code: '', headId: '' };
@@ -120,6 +143,13 @@ export default function Departments() {
       setDeleting(null);
     }
   };
+
+  const openDetails = (dept: Department) => {
+    setDetailDept(dept);
+  };
+
+  const headEmployee = detailDept?.employees?.find(e => e.id === detailDept.headId);
+  const staffMembers = detailDept?.employees?.filter(e => e.id !== detailDept.headId) ?? [];
 
   return (
     <Box sx={{ p: 4 }}>
@@ -237,17 +267,20 @@ export default function Departments() {
                     transition={{ duration: 0.3, delay: index * 0.07 }}
                     style={{ height: '100%' }}
                   >
-                    <Card sx={{
-                      height: '100%',
-                      position: 'relative',
-                      opacity: isDeleting ? 0.5 : 1,
-                      transition: 'opacity 0.2s',
-                      '&:hover': {
-                        boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)',
-                        transform: 'translateY(-4px)',
-                        transition: '0.3s'
-                      }
-                    }}>
+                    <Card
+                      onClick={() => openDetails(dept)}
+                      sx={{
+                        height: '100%',
+                        position: 'relative',
+                        cursor: 'pointer',
+                        opacity: isDeleting ? 0.5 : 1,
+                        transition: 'all 0.3s',
+                        '&:hover': {
+                          boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)',
+                          transform: 'translateY(-4px)',
+                        }
+                      }}
+                    >
                       <CardContent sx={{ p: 3 }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
                           <Box sx={{ p: 1.5, bgcolor: `${color}15`, color, borderRadius: 3 }}>
@@ -256,7 +289,7 @@ export default function Departments() {
                           <Tooltip title={t('deleteDepartment')}>
                             <IconButton
                               size="small"
-                              onClick={() => handleDelete(dept)}
+                              onClick={(e) => { e.stopPropagation(); handleDelete(dept); }}
                               disabled={isDeleting}
                               sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
                             >
@@ -272,7 +305,7 @@ export default function Departments() {
                             size="small"
                             sx={{ fontWeight: 700, fontSize: '0.7rem', bgcolor: `${color}15`, color }}
                           />
-                          <Typography variant="caption" color="text.secondary">Department Code</Typography>
+                          <Typography variant="caption" color="text.secondary">{t('departmentCode')}</Typography>
                         </Box>
 
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
@@ -281,15 +314,15 @@ export default function Departments() {
                             {staffCount}
                           </Typography>
                           <Typography variant="body2" color="text.secondary">
-                            active staff member{staffCount !== 1 ? 's' : ''}
+                            {t('staff')}
                           </Typography>
                         </Box>
 
                         <Box>
                           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                            <Typography variant="caption" sx={{ fontWeight: 600 }}>Staff Capacity</Typography>
+                            <Typography variant="caption" sx={{ fontWeight: 600 }}>{t('staffCapacity')}</Typography>
                             <Typography variant="caption" sx={{ fontWeight: 700, color: staffCount > 40 ? 'error.main' : 'primary.main' }}>
-                              {staffCount} staff
+                              {staffCount} {t('staff')}
                             </Typography>
                           </Box>
                           <LinearProgress
@@ -307,13 +340,13 @@ export default function Departments() {
 
                       <Box sx={{ p: 2, borderTop: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Typography variant="caption" color="text.disabled">
-                          Added {new Date(dept.createdAt).toLocaleDateString()}
+                          {new Date(dept.createdAt).toLocaleDateString('ku', { day: 'numeric', month: 'long', year: 'numeric' })}
                         </Typography>
                         <Button
                           variant="text" size="small" sx={{ fontWeight: 700 }}
-                          onClick={() => setDetailDept(dept)}
+                          onClick={(e) => { e.stopPropagation(); openDetails(dept); }}
                         >
-                          View Details
+                          {t('viewDetails')}
                         </Button>
                       </Box>
                     </Card>
@@ -336,39 +369,226 @@ export default function Departments() {
       <Dialog
         open={Boolean(detailDept)}
         onClose={() => setDetailDept(null)}
-        maxWidth="xs"
+        maxWidth="sm"
         fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: 3,
+            maxHeight: '85vh',
+          }
+        }}
       >
         {detailDept && (() => {
           const { color, icon } = getDeptStyle(detailDept.name, detailDept.code);
-          const staffCount = detailDept._count?.employees ?? 0;
+          const staffCount = detailDept.employees?.length ?? detailDept._count?.employees ?? 0;
           return (
             <>
-              <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}>
-                {t('departments')}
-                <IconButton size="small" onClick={() => setDetailDept(null)}><X size={20} /></IconButton>
-              </DialogTitle>
-              <DialogContent dividers>
-                <Box sx={{ textAlign: 'center', mb: 3 }}>
-                  <Box sx={{ p: 2, bgcolor: `${color}18`, color, borderRadius: 3, display: 'inline-flex', mb: 2 }}>
-                    {icon}
+              <DialogTitle sx={{ p: 0 }}>
+                <Box sx={{
+                  p: 3,
+                  pb: 2.5,
+                  background: `linear-gradient(135deg, ${color}08 0%, ${color}04 100%)`,
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
+                }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                      <Box sx={{
+                        p: 1.5,
+                        bgcolor: `${color}15`,
+                        color,
+                        borderRadius: 3,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                        {icon}
+                      </Box>
+                      <Box>
+                        <Typography variant="h5" sx={{ fontWeight: 800, lineHeight: 1.2 }}>{detailDept.name}</Typography>
+                        <Chip
+                          label={detailDept.code}
+                          size="small"
+                          sx={{ mt: 0.5, fontWeight: 700, fontSize: '0.7rem', bgcolor: `${color}15`, color }}
+                        />
+                      </Box>
+                    </Box>
+                    <IconButton size="small" onClick={() => setDetailDept(null)} sx={{ mt: -0.5 }}>
+                      <X size={20} />
+                    </IconButton>
                   </Box>
-                  <Typography variant="h5" fontWeight={800}>{detailDept.name}</Typography>
-                  <Chip label={detailDept.code} size="small" sx={{ mt: 1, fontWeight: 700, bgcolor: `${color}15`, color }} />
+
+                  <Box sx={{ display: 'flex', gap: 3 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                      <Users size={15} color="#64748b" />
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        {staffCount} {t('staff')}
+                      </Typography>
+                    </Box>
+                    <Box>
+                      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                        {t('joiningDate')}: {new Date(detailDept.createdAt).toLocaleDateString('ku', { day: 'numeric', month: 'long', year: 'numeric' })}
+                      </Typography>
+                    </Box>
+                  </Box>
                 </Box>
-                {[
-                  { label: t('active') + ' ' + t('totalStaff'), value: staffCount },
-                  { label: t('departmentCode'), value: detailDept.code },
-                  { label: t('joiningDate'), value: new Date(detailDept.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) },
-                ].map(row => (
-                  <Box key={row.label} sx={{ display: 'flex', justifyContent: 'space-between', py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                    <Typography variant="body2" color="text.secondary" fontWeight={600}>{row.label}</Typography>
-                    <Typography variant="body2" fontWeight={700}>{row.value}</Typography>
+              </DialogTitle>
+
+              <DialogContent sx={{ p: 0 }}>
+                {headEmployee && (
+                  <Box sx={{ px: 3, pt: 2.5, pb: 2 }}>
+                    <Typography variant="caption" sx={{
+                      fontWeight: 700,
+                      color: '#92400e',
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.5,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 0.75,
+                      mb: 1.5,
+                    }}>
+                      <Crown size={14} />
+                      {t('departmentHead')}
+                    </Typography>
+                    <Box sx={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 2,
+                      p: 2,
+                      bgcolor: '#fffbeb',
+                      border: '1px solid #fef3c7',
+                      borderRadius: 2.5,
+                    }}>
+                      <Avatar
+                        src={headEmployee.avatar || undefined}
+                        sx={{
+                          width: 48,
+                          height: 48,
+                          bgcolor: `${color}20`,
+                          color,
+                          fontWeight: 700,
+                          fontSize: '1rem',
+                          border: `2px solid ${color}30`,
+                        }}
+                      >
+                        {getInitials(headEmployee.firstName, headEmployee.lastName)}
+                      </Avatar>
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography variant="body1" sx={{ fontWeight: 700 }}>
+                          {headEmployee.firstName} {headEmployee.lastName}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+                          {headEmployee.jobTitle}
+                        </Typography>
+                      </Box>
+                      <Chip
+                        label={t('departmentHead')}
+                        size="small"
+                        sx={{
+                          fontWeight: 700,
+                          fontSize: '0.65rem',
+                          bgcolor: '#fef3c7',
+                          color: '#92400e',
+                          border: '1px solid #fde68a',
+                        }}
+                      />
+                    </Box>
                   </Box>
-                ))}
+                )}
+
+                <Box sx={{ px: 3, pt: headEmployee ? 0.5 : 2.5, pb: 1 }}>
+                  <Typography variant="caption" sx={{
+                    fontWeight: 700,
+                    color: 'text.secondary',
+                    textTransform: 'uppercase',
+                    letterSpacing: 0.5,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.75,
+                    mb: 1.5,
+                  }}>
+                    <Users size={14} />
+                    {t('employeeList')} ({staffMembers.length})
+                  </Typography>
+
+                  {staffMembers.length === 0 && !headEmployee && (
+                    <Box sx={{ textAlign: 'center', py: 4 }}>
+                      <Users size={32} color="#cbd5e1" />
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5, fontWeight: 500 }}>
+                        {t('noDataAvailable')}
+                      </Typography>
+                    </Box>
+                  )}
+
+                  <Box sx={{
+                    maxHeight: 320,
+                    overflowY: 'auto',
+                    '&::-webkit-scrollbar': { width: 4 },
+                    '&::-webkit-scrollbar-thumb': { bgcolor: '#e2e8f0', borderRadius: 2 },
+                  }}>
+                    {staffMembers.map((emp, idx) => (
+                      <Box key={emp.id}>
+                        <Box sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 2,
+                          py: 1.5,
+                          px: 1,
+                          borderRadius: 2,
+                          transition: 'background 0.15s',
+                          '&:hover': { bgcolor: '#f8fafc' },
+                        }}>
+                          <Avatar
+                            src={emp.avatar || undefined}
+                            sx={{
+                              width: 40,
+                              height: 40,
+                              bgcolor: '#f1f5f9',
+                              color: '#64748b',
+                              fontWeight: 700,
+                              fontSize: '0.85rem',
+                            }}
+                          >
+                            {getInitials(emp.firstName, emp.lastName)}
+                          </Avatar>
+                          <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                              {emp.firstName} {emp.lastName}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                              {emp.jobTitle}
+                            </Typography>
+                          </Box>
+                          <Chip
+                            label={ROLE_LABELS[emp.role] || emp.role}
+                            size="small"
+                            sx={{
+                              fontWeight: 600,
+                              fontSize: '0.6rem',
+                              height: 22,
+                              bgcolor: emp.role === 'DEPT_HEAD' ? '#ede9fe' : '#f1f5f9',
+                              color: emp.role === 'DEPT_HEAD' ? '#6d28d9' : '#475569',
+                            }}
+                          />
+                        </Box>
+                        {idx < staffMembers.length - 1 && (
+                          <Divider sx={{ mx: 1 }} />
+                        )}
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
               </DialogContent>
-              <DialogActions sx={{ p: 2 }}>
-                <Button onClick={() => setDetailDept(null)} variant="contained" fullWidth>{t('close')}</Button>
+
+              <DialogActions sx={{ p: 2.5, borderTop: '1px solid', borderColor: 'divider' }}>
+                <Button
+                  onClick={() => setDetailDept(null)}
+                  variant="contained"
+                  fullWidth
+                  sx={{ py: 1.2, fontWeight: 700 }}
+                >
+                  {t('close')}
+                </Button>
               </DialogActions>
             </>
           );

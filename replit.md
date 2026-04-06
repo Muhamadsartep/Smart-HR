@@ -38,7 +38,7 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - **Performance Review Overhaul**: Department auto-fill based on selected employee, column filters (name search, dept dropdown, score range slider), exceptional performance bonus dialog
 - **Recruitment ATS Dept Filter**: Department dropdown filter above Kanban board, filters candidates by `appliedDepartmentId`
 - **Leave Analytics Employee Section**: Employee-specific leave analytics section at bottom of page — select employee → see year/month/week totals + leave breakdown by type + full history table
-- **Departments "View Details"**: Clicking "View Details" on a department card now opens a modal showing staff count, code, created date, and capacity usage
+- **Department Details Modal (Staff Drill-Down)**: Clicking any department card opens a premium modal showing: department name/code/icon header with subtle colored background, Head of Department highlighted with Crown icon and amber badge styling, scrollable staff list with avatars (or initials), names, job titles, and Kurdish role badges. Backend GET /api/departments now includes full employee relations (firstName, lastName, jobTitle, role, avatar, email, status). Cards are fully clickable with cursor pointer
 
 ## Brand & Data
 - **Brand**: "نەخۆشخانەی GMC" (Garmyan Medical City)

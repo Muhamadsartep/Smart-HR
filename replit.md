@@ -19,6 +19,8 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 
 ## Performance Optimizations
 - **Route Code Splitting**: All 28 page components use `React.lazy()` with `<Suspense>` boundaries — initial bundle loads only the active page
+- **Dynamic Import for Heavy Libs**: `jspdf`, `jspdf-autotable`, `xlsx` are dynamically imported only when export buttons are clicked (Reports.tsx, Attendance.tsx) — prevents chunk-load conflicts with React context tree and reduces initial page load
+- **Vite optimizeDeps**: `jspdf`, `jspdf-autotable`, `xlsx` added to `optimizeDeps.include` in vite.config.ts for stable dev-mode prebundling
 - **Memoized Context**: `LanguageContext.t()` wrapped in `useCallback`, context value in `useMemo` — prevents cascading re-renders from context changes
 - **Component Memoization**: `Sidebar` wrapped in `React.memo`; `MainLayout` handlers use `useCallback`
 - **Table Pagination**: Attendance (15/page), Payroll (15/page), Reports HR + Payroll tabs (20/page) — all use `.slice()` with pagination controls; filters reset page to 1

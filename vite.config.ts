@@ -49,6 +49,9 @@ export default defineConfig(({mode}) => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    optimizeDeps: {
+      include: ['jspdf', 'jspdf-autotable', 'xlsx'],
+    },
     server: {
       host: '0.0.0.0',
       port: 5000,

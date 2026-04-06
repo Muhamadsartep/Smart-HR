@@ -4,8 +4,6 @@ import { Clock, Search, Filter, Download, Calendar, CheckCircle2, XCircle, Alert
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { parse, isSameDay, format } from 'date-fns';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -160,7 +158,9 @@ export default function Attendance() {
     return matchesSearch && matchesStatus;
   });
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
+    const { default: jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
     const doc = new jsPDF();
     doc.setFontSize(18);
     doc.text('Attendance Report', 14, 22);

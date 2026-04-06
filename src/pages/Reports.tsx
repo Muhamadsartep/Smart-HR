@@ -8,9 +8,6 @@ import { BarChart3, FileText, Download, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { reportsApi, adjustmentsApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -40,8 +37,10 @@ export default function Reports() {
   useEffect(() => { if (tab === 0) loadHR(); else loadPayroll(); }, [tab, loadHR, loadPayroll]);
 
   /* ── Export HR PDF ── */
-  const exportHRPdf = () => {
+  const exportHRPdf = async () => {
     if (!hrData) return;
+    const { default: jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.setFontSize(18);
     doc.text('ڕاپۆرتی HR — شاری پزیشکی گەرمیان', 14, 18);
@@ -61,9 +60,9 @@ export default function Reports() {
     doc.save(`HR_Report_${new Date().toISOString().slice(0,10)}.pdf`);
   };
 
-  /* ── Export HR Excel ── */
-  const exportHRExcel = () => {
+  const exportHRExcel = async () => {
     if (!hrData) return;
+    const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(hrData.employees);
     XLSX.utils.book_append_sheet(wb, ws, 'Employees');
@@ -72,9 +71,10 @@ export default function Reports() {
     XLSX.writeFile(wb, `HR_Report_${new Date().toISOString().slice(0,10)}.xlsx`);
   };
 
-  /* ── Export Payroll PDF ── */
-  const exportPayrollPdf = () => {
+  const exportPayrollPdf = async () => {
     if (!payrollData) return;
+    const { default: jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.setFontSize(18);
     doc.text(`ڕاپۆرتی مووچە — ${MONTHS[payrollData.month - 1]} ${payrollData.year}`, 14, 18);
@@ -103,9 +103,9 @@ export default function Reports() {
     doc.save(`Payroll_Report_${MONTHS[payrollData.month-1]}_${payrollData.year}.pdf`);
   };
 
-  /* ── Export Payroll Excel ── */
-  const exportPayrollExcel = () => {
+  const exportPayrollExcel = async () => {
     if (!payrollData) return;
+    const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(payrollData.records);
     XLSX.utils.book_append_sheet(wb, ws, 'Payroll');

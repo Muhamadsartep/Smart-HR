@@ -595,8 +595,8 @@ export default function PayrollAdjustments() {
             {dialogType === 'bonus' && (
               <>
                 <TextField
-                  label="Reason / Bonus Type"
-                  placeholder="e.g. Performance, Overtime"
+                  label={t('bonusType')}
+                  placeholder={t('bonusType')}
                   fullWidth required
                   value={formData.reason}
                   onChange={e => setFormData(f => ({ ...f, reason: e.target.value }))}
@@ -647,7 +647,7 @@ export default function PayrollAdjustments() {
                   onChange={e => setFormData(f => ({ ...f, effectiveDate: e.target.value }))}
                 />
                 <TextField
-                  label="Reason for Increase" fullWidth required
+                  label={t('reasonForIncrease')} fullWidth required
                   value={formData.increaseReason}
                   onChange={e => setFormData(f => ({ ...f, increaseReason: e.target.value }))}
                 />
@@ -657,8 +657,8 @@ export default function PayrollAdjustments() {
             {dialogType === 'deduction' && (
               <>
                 <TextField
-                  label="Deduction Name"
-                  placeholder="e.g. Loan Repayment, Health Insurance"
+                  label={t('deductionName')}
+                  placeholder={t('deductionPlaceholder')}
                   fullWidth required
                   value={formData.name}
                   onChange={e => setFormData(f => ({ ...f, name: e.target.value }))}

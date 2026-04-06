@@ -167,7 +167,7 @@ export default function Departments() {
               <TextField
                 fullWidth
                 label={t('departmentCode')}
-                placeholder="e.g. RAD"
+                placeholder={t('deptCodePlaceholder')}
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
                 disabled={submitting}
@@ -253,7 +253,7 @@ export default function Departments() {
                           <Box sx={{ p: 1.5, bgcolor: `${color}15`, color, borderRadius: 3 }}>
                             {icon}
                           </Box>
-                          <Tooltip title="Delete department">
+                          <Tooltip title={t('deleteDepartment')}>
                             <IconButton
                               size="small"
                               onClick={() => handleDelete(dept)}
@@ -326,9 +326,9 @@ export default function Departments() {
       {!loading && departments.length === 0 && (
         <Box sx={{ textAlign: 'center', py: 10 }}>
           <Building2 size={48} color="#cbd5e1" />
-          <Typography variant="h6" color="text.secondary" sx={{ mt: 2, fontWeight: 600 }}>No departments yet</Typography>
-          <Typography variant="body2" color="text.disabled" sx={{ mb: 3 }}>Click "Add Department" to create your first one.</Typography>
-          <Button variant="contained" startIcon={<Plus size={18} />} onClick={handleOpen}>Add Department</Button>
+          <Typography variant="h6" color="text.secondary" sx={{ mt: 2, fontWeight: 600 }}>{t('noDataAvailable')}</Typography>
+          <Typography variant="body2" color="text.disabled" sx={{ mb: 3 }}>{t('addDepartmentPrompt')}</Typography>
+          <Button variant="contained" startIcon={<Plus size={18} />} onClick={handleOpen}>{t('addDepartment')}</Button>
         </Box>
       )}
 

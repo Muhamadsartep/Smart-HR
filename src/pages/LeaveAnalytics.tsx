@@ -125,7 +125,7 @@ export default function LeaveAnalytics() {
         </Box>
         <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
           <TextField
-            select size="small" label="Year" value={year}
+            select size="small" label={t('yearLabel')} value={year}
             onChange={e => setYear(Number(e.target.value))}
             sx={{ width: 100 }}
           >
@@ -207,8 +207,8 @@ export default function LeaveAnalytics() {
                       <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} dy={10} />
                       <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} dx={-10} allowDecimals={false} />
                       <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }} itemStyle={{ fontWeight: 600 }} />
-                      <Area type="monotone" dataKey="ANNUAL" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorAnnual)" name="Annual Leave" />
-                      <Area type="monotone" dataKey="SICK" stroke="#ef4444" strokeWidth={3} fillOpacity={1} fill="url(#colorSick)" name="Sick Leave" />
+                      <Area type="monotone" dataKey="ANNUAL" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorAnnual)" name={t('annualLeave')} />
+                      <Area type="monotone" dataKey="SICK" stroke="#ef4444" strokeWidth={3} fillOpacity={1} fill="url(#colorSick)" name={t('sickLeave')} />
                     </AreaChart>
                   </ResponsiveContainer>
                 </Box>
@@ -238,7 +238,7 @@ export default function LeaveAnalytics() {
                       <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} allowDecimals={false} />
                       <YAxis dataKey="dept" type="category" axisLine={false} tickLine={false} tick={{ fill: '#374151', fontSize: 12, fontWeight: 500 }} width={90} />
                       <Tooltip cursor={{ fill: '#f3f4f6' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }} />
-                      <Bar dataKey="total" fill="#8b5cf6" radius={[0, 4, 4, 0]} barSize={22} name="Leave Requests" />
+                      <Bar dataKey="total" fill="#8b5cf6" radius={[0, 4, 4, 0]} barSize={22} name={t('leaveRequests')} />
                     </BarChart>
                   </ResponsiveContainer>
                 </Box>

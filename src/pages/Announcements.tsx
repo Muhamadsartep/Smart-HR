@@ -636,7 +636,7 @@ export default function Announcements() {
               required
               multiline
               rows={5}
-              placeholder="Write your announcement..."
+              placeholder={t('announcementContent')}
             />
           </Box>
         </DialogContent>

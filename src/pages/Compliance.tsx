@@ -175,38 +175,38 @@ export default function Compliance() {
       <Grid container spacing={3} sx={{ mb: 4 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <StatCard 
-            title="Overall Compliance" 
+            title={t('overallCompliance')} 
             value={`${complianceRate}%`} 
             icon={<Shield size={24} />} 
             color="#10b981"
-            subtitle={`${compliantCount} of ${totalLicenses} licenses active`}
+            subtitle={`${compliantCount} / ${totalLicenses} ${t('activeLabel')}`}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <StatCard 
-            title="Expiring Soon" 
+            title={t('expiringSoon')} 
             value={expiringSoon} 
             icon={<AlertCircle size={24} />} 
             color="#f59e0b"
-            subtitle="Within next 30 days"
+            subtitle={t('withinNext30Days')}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <StatCard 
-            title="Expired" 
+            title={t('expiredLabel')} 
             value={expired} 
             icon={<AlertTriangle size={24} />} 
             color="#ef4444"
-            subtitle="Action required immediately"
+            subtitle={t('actionRequiredImmediately')}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <StatCard 
-            title="Total Licenses" 
+            title={t('totalLicenses')} 
             value={totalLicenses} 
             icon={<FileText size={24} />} 
             color="#3b82f6"
-            subtitle="Across all departments"
+            subtitle={t('acrossAllDepartments')}
           />
         </Grid>
       </Grid>
@@ -217,7 +217,7 @@ export default function Compliance() {
           <Grid size={{ xs: 12, md: 4 }}>
             <TextField
               fullWidth
-              placeholder="Search staff or license number..."
+              placeholder={t('searchStaffOrLicense')}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               InputProps={{
@@ -232,16 +232,16 @@ export default function Compliance() {
           </Grid>
           <Grid size={{ xs: 12, md: 3 }}>
             <FormControl fullWidth size="small">
-              <InputLabel>Department</InputLabel>
+              <InputLabel>{t('department')}</InputLabel>
               <Select
                 value={departmentFilter}
-                label="Department"
+                label={t('department')}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
               >
-                <MenuItem value="All">All Departments</MenuItem>
-                <MenuItem value="Cardiology">Cardiology</MenuItem>
-                <MenuItem value="Emergency">Emergency</MenuItem>
-                <MenuItem value="Pediatrics">Pediatrics</MenuItem>
+                <MenuItem value="All">{t('allDepartments')}</MenuItem>
+                <MenuItem value="Cardiology">{t('cardiology')}</MenuItem>
+                <MenuItem value="Emergency">{t('emergency')}</MenuItem>
+                <MenuItem value="Pediatrics">{t('pediatrics')}</MenuItem>
                 <MenuItem value="Radiology">Radiology</MenuItem>
                 <MenuItem value="ICU">ICU</MenuItem>
               </Select>
@@ -249,22 +249,22 @@ export default function Compliance() {
           </Grid>
           <Grid size={{ xs: 12, md: 3 }}>
             <FormControl fullWidth size="small">
-              <InputLabel>Status</InputLabel>
+              <InputLabel>{t('status')}</InputLabel>
               <Select
                 value={statusFilter}
-                label="Status"
+                label={t('status')}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
-                <MenuItem value="All">All Statuses</MenuItem>
-                <MenuItem value="Active">Active</MenuItem>
-                <MenuItem value="Expiring Soon">Expiring Soon</MenuItem>
-                <MenuItem value="Expired">Expired</MenuItem>
+                <MenuItem value="All">{t('allStatuses')}</MenuItem>
+                <MenuItem value="Active">{t('activeLabel')}</MenuItem>
+                <MenuItem value="Expiring Soon">{t('expiringSoon')}</MenuItem>
+                <MenuItem value="Expired">{t('expiredLabel')}</MenuItem>
               </Select>
             </FormControl>
           </Grid>
           <Grid size={{ xs: 12, md: 2 }} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button variant="outlined" startIcon={<Filter size={18} />}>
-              More Filters
+              {t('filters')}
             </Button>
           </Grid>
         </Grid>

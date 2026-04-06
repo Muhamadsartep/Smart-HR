@@ -314,7 +314,7 @@ export default function Performance() {
                               </IconButton>
                             </Tooltip>
                           )}
-                          <Tooltip title="Delete">
+                          <Tooltip title={t('deleteReview')}>
                             <IconButton size="small" color="error" onClick={() => handleDelete(r.id)}>
                               <Trash2 size={16} />
                             </IconButton>
@@ -390,7 +390,7 @@ export default function Performance() {
                 fullWidth multiline rows={3} label={t('reviewNotes')}
                 value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                placeholder="Describe the employee's performance, strengths, areas for improvement..."
+                placeholder={t('reviewNotes')}
               />
             </Grid>
             <Grid size={{ xs: 12 }}>

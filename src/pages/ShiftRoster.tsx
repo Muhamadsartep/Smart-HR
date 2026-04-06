@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip, IconButton, Select, MenuItem, FormControl } from '@mui/material';
 import { ChevronLeft, ChevronRight, Plus, Search, Bell, HelpCircle, AlertTriangle } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useLanguage } from '../contexts/LanguageContext';
 
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dates = Array.from({ length: 28 }, (_, i) => i + 1);
@@ -17,6 +18,7 @@ const shifts = [
 ];
 
 export default function ShiftRoster() {
+  const { t } = useLanguage();
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, height: { xs: 'auto', md: 'calc(100vh - 80px)' }, display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Box sx={{ mb: { xs: 2, md: 4 }, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' }, gap: 2 }}>
@@ -27,16 +29,16 @@ export default function ShiftRoster() {
               <IconButton size="small"><ChevronLeft size={18} /></IconButton>
               <IconButton size="small"><ChevronRight size={18} /></IconButton>
             </Box>
-            <Button variant="outlined" size="small" sx={{ fontWeight: 600, display: { xs: 'none', sm: 'inline-flex' } }}>Today</Button>
+            <Button variant="outlined" size="small" sx={{ fontWeight: 600, display: { xs: 'none', sm: 'inline-flex' } }}>{t('today')}</Button>
           </Box>
         </Box>
         <Box sx={{ display: 'flex', gap: 2, width: { xs: '100%', sm: 'auto' }, justifyContent: 'space-between' }}>
           <Box sx={{ display: 'flex', bgcolor: 'grey.100', p: 0.5, borderRadius: 2, flex: { xs: 1, sm: 'none' } }}>
-            <Button fullWidth size="small" sx={{ color: 'text.secondary' }}>Day</Button>
-            <Button fullWidth size="small" sx={{ color: 'text.secondary' }}>Week</Button>
-            <Button fullWidth size="small" variant="contained" sx={{ bgcolor: 'background.paper', color: 'text.primary', '&:hover': { bgcolor: 'background.paper' } }}>Month</Button>
+            <Button fullWidth size="small" sx={{ color: 'text.secondary' }}>{t('day')}</Button>
+            <Button fullWidth size="small" sx={{ color: 'text.secondary' }}>{t('week')}</Button>
+            <Button fullWidth size="small" variant="contained" sx={{ bgcolor: 'background.paper', color: 'text.primary', '&:hover': { bgcolor: 'background.paper' } }}>{t('month')}</Button>
           </Box>
-          <Button variant="contained" startIcon={<Plus size={18} />} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>Schedule Shift</Button>
+          <Button variant="contained" startIcon={<Plus size={18} />} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>{t('scheduleShift')}</Button>
         </Box>
       </Box>
 
@@ -80,7 +82,7 @@ export default function ShiftRoster() {
                         }}>
                           {date}
                         </Typography>
-                        {isToday && <Chip label="Today" size="small" sx={{ height: 16, fontSize: 8, fontWeight: 800, bgcolor: 'background.paper', color: 'primary.main', border: '1px solid #e2e8f0' }} />}
+                        {isToday && <Chip label={t('today')} size="small" sx={{ height: 16, fontSize: 8, fontWeight: 800, bgcolor: 'background.paper', color: 'primary.main', border: '1px solid #e2e8f0' }} />}
                       </Box>
                       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                         {dayShifts.map((shift, idx) => (
@@ -135,7 +137,7 @@ export default function ShiftRoster() {
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>{shift.name}</Typography>
                   <Typography variant="caption" color="text.secondary">{shift.type} Shift</Typography>
                 </Box>
-                <Chip label="Confirmed" size="small" sx={{ height: 20, fontSize: 9, fontWeight: 700, bgcolor: 'success.light', color: 'success.main' }} />
+                <Chip label={t('approved')} size="small" sx={{ height: 20, fontSize: 9, fontWeight: 700, bgcolor: 'success.light', color: 'success.main' }} />
               </Box>
             ))}
           </Box>

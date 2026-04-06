@@ -155,7 +155,7 @@ export default function AccountingMessages() {
             required
             multiline
             rows={4}
-            placeholder="e.g. Salaries for this month are ready for collection..."
+            placeholder={t('messagePlaceholder')}
           />
 
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>

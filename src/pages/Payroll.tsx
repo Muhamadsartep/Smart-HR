@@ -295,7 +295,7 @@ export default function Payroll() {
               {filteredData.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-400 text-sm">
-                    No payroll records found. Click "Process Current Month" to generate payroll.
+                    {t('noDataAvailable')}. {t('processCurrentMonth')}.
                   </td>
                 </tr>
               ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp) => (

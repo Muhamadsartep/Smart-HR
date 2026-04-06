@@ -316,10 +316,10 @@ export default function Attendance() {
       <Card>
         <CardContent sx={{ p: { xs: 2, md: 3 } }}>
           <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>Attendance Records</Typography>
+            <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('attendance')}</Typography>
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
               <TextField
-                size="small" placeholder="Search staff..." value={searchTerm}
+                size="small" placeholder={t('searchStaff')} value={searchTerm}
                 onChange={(e) => { setSearchTerm(e.target.value); setAttPage(1); }}
                 InputProps={{ startAdornment: <Search size={16} style={{ marginRight: 8, color: '#94a3b8' }} /> }}
                 sx={{ width: 200 }}

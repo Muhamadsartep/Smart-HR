@@ -185,13 +185,13 @@ const RosterRow = ({ row, mode, t }: any) => {
             color="text.secondary"
             sx={{ fontFamily: '"Inter", sans-serif' }}
           >
-            {row.employee?.jobTitle || "Staff"}
+            {row.employee?.jobTitle || t("staff")}
           </Typography>
         </Box>
       </Box>
       <Box sx={{ flex: 1 }}>
         <Typography variant="body2" sx={{ fontFamily: '"Inter", sans-serif' }}>
-          {row.employee?.department?.name || "General"}
+          {row.employee?.department?.name || t("general")}
         </Typography>
       </Box>
       <Box sx={{ flex: 1 }}>
@@ -205,7 +205,7 @@ const RosterRow = ({ row, mode, t }: any) => {
       <Box sx={{ flex: 1 }}>
         {row.status === "ON_TIME" || row.status === "LATE" ? (
           <Chip
-            label={row.status === "ON_TIME" ? t("onDuty") : "Late Arrival"}
+            label={row.status === "ON_TIME" ? t("onDuty") : t("lateArrivalLabel")}
             size="small"
             sx={{
               bgcolor: row.status === "ON_TIME" ? "#10b98120" : "#f59e0b20",
@@ -280,7 +280,7 @@ export default function Dashboard() {
     {
       title: t("activeStaff"),
       value: dashboardData.activeStaffCount.toString(),
-      change: "+Active",
+      change: `+${t("activeLabel")}`,
       trend: "up",
       icon: Users,
       color: "#6366f1",
@@ -288,7 +288,7 @@ export default function Dashboard() {
     {
       title: t("openShifts"),
       value: dashboardData.openShiftsCount.toString(),
-      change: "Today",
+      change: t("today"),
       trend: "neutral",
       icon: CalendarClock,
       color: "#f59e0b",
@@ -296,7 +296,7 @@ export default function Dashboard() {
     {
       title: t("expiringLicenses"),
       value: dashboardData.expiringLicensesCount.toString(),
-      change: "Action",
+      change: t("action"),
       trend: "down",
       icon: AlertTriangle,
       color: "#ef4444",
@@ -304,7 +304,7 @@ export default function Dashboard() {
     {
       title: t("pendingLeave"),
       value: dashboardData.pendingLeavesCount.toString(),
-      change: "Review",
+      change: t("review"),
       trend: "up",
       icon: UserPlus,
       color: "#10b981",

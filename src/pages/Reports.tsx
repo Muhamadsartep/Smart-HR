@@ -217,11 +217,11 @@ export default function Reports() {
             <CardContent sx={{ p: 3 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
                 <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Typography variant="h6" fontWeight={700}>Payroll Report</Typography>
-                  <TextField select size="small" label="Month" value={month} onChange={e => setMonth(Number(e.target.value))} sx={{ width: 140 }}>
+                  <Typography variant="h6" fontWeight={700}>{t('payrollReport')}</Typography>
+                  <TextField select size="small" label={t('monthLabel')} value={month} onChange={e => setMonth(Number(e.target.value))} sx={{ width: 140 }}>
                     {MONTHS.map((m, i) => <MenuItem key={i} value={i+1}>{m}</MenuItem>)}
                   </TextField>
-                  <TextField size="small" label="Year" type="number" value={year} onChange={e => setYear(Number(e.target.value))} sx={{ width: 100 }} />
+                  <TextField size="small" label={t('yearLabel')} type="number" value={year} onChange={e => setYear(Number(e.target.value))} sx={{ width: 100 }} />
                   <Button variant="outlined" size="small" onClick={loadPayroll} disabled={loading}>Go</Button>
                 </Box>
                 <Box sx={{ display: 'flex', gap: 1.5 }}>

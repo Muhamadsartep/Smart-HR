@@ -150,7 +150,7 @@ export default function ShiftManagement() {
         <Box sx={{ ml: 'auto' }}>
           <TextField
             size="small"
-            placeholder="Filter employees..."
+            placeholder={t('filterEmployees')}
             value={filter}
             onChange={e => setFilter(e.target.value)}
             sx={{ width: 220 }}

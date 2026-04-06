@@ -86,17 +86,17 @@ export default function AttendanceAutomation() {
             <Card sx={{ bgcolor: 'primary.main', color: 'white', mb: 2 }}>
               <CardContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 3 }}>
                 <Box>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>Automation Engine Status</Typography>
-                  <Typography variant="body2" sx={{ opacity: 0.8 }}>System is currently active and processing rules.</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('attendanceAutomation')}</Typography>
+                  <Typography variant="body2" sx={{ opacity: 0.8 }}>سیستەم ئێستا چالاکە و یاسایەکان جێبەجێ دەکات.</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                   <Chip 
                     icon={<Zap size={14} fill="white" />} 
-                    label="Active" 
+                    label={t('activeLabel')} 
                     sx={{ bgcolor: 'rgba(255,255,255,0.2)', color: 'white', fontWeight: 600 }} 
                   />
                   <Button variant="contained" color="inherit" sx={{ color: 'primary.main', fontWeight: 700 }}>
-                    View Logs
+                    {t('viewDetails')}
                   </Button>
                 </Box>
               </CardContent>
@@ -112,15 +112,15 @@ export default function AttendanceAutomation() {
                     <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main' }}>
                       <Settings size={20} />
                     </Box>
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>Automation Rules</Typography>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>یاسای ئۆتۆماتیکی</Typography>
                   </Box>
 
                   <Grid container spacing={3}>
                     <Grid size={{ xs: 12 }}>
                       <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Box>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Auto Check-Out</Typography>
-                          <Typography variant="caption" color="text.secondary">Automatically check out staff after 12 hours of inactivity.</Typography>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>کۆتایی ئۆتۆماتیکی</Typography>
+                          <Typography variant="caption" color="text.secondary">دوای ١٢ کاتژمێر بێکاری، بە ئۆتۆماتیکی کۆتایی دەوام تۆمار دەکرێت.</Typography>
                         </Box>
                         <Switch checked={autoCheckOut} onChange={(e) => setAutoCheckOut(e.target.checked)} />
                       </Box>
@@ -129,8 +129,8 @@ export default function AttendanceAutomation() {
                     <Grid size={{ xs: 12 }}>
                       <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Box>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Overtime Calculation</Typography>
-                          <Typography variant="caption" color="text.secondary">Automatically calculate and flag overtime hours exceeding 8 hours/day.</Typography>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>هەژمارکردنی کاتی زیادە</Typography>
+                          <Typography variant="caption" color="text.secondary">بە ئۆتۆماتیکی کاتی زیادە کە لە ٨ کاتژمێر/ڕۆژ تێپەڕێت هەژمار دەکرێت.</Typography>
                         </Box>
                         <Switch checked={overtimeRules} onChange={(e) => setOvertimeRules(e.target.checked)} />
                       </Box>
@@ -140,15 +140,15 @@ export default function AttendanceAutomation() {
                       <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                           <Box>
-                            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>Late Arrival Grace Period</Typography>
-                            <Typography variant="caption" color="text.secondary">Set the allowed grace period before marking attendance as 'Late'.</Typography>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>ماوەی لێبوردن بۆ گەیشتنی درەنگ</Typography>
+                            <Typography variant="caption" color="text.secondary">ماوەی ڕێگەپێدراو پێش ئەوەی وەک 'درەنگ' تۆمار بکرێت.</Typography>
                           </Box>
-                          <Chip label="15 Minutes" color="primary" size="small" />
+                          <Chip label="١٥ خولەک" color="primary" size="small" />
                         </Box>
                         <Divider sx={{ mb: 2 }} />
                         <Grid container spacing={2} alignItems="center">
                           <Grid size={{ xs: 8 }}>
-                            <Typography variant="body2">Grace Period (Minutes)</Typography>
+                            <Typography variant="body2">ماوەی لێبوردن (خولەک)</Typography>
                           </Grid>
                           <Grid size={{ xs: 4 }}>
                             <TextField type="number" size="small" fullWidth defaultValue={15} />
@@ -166,26 +166,26 @@ export default function AttendanceAutomation() {
                     <Box sx={{ p: 1, bgcolor: 'warning.light', borderRadius: 2, color: 'warning.main' }}>
                       <Bell size={20} />
                     </Box>
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>Smart Alerts</Typography>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>ئاگادارکردنەوەی زیرەک</Typography>
                   </Box>
 
                   <Grid container spacing={2}>
                      <Grid size={{ xs: 12 }}>
                       <FormControlLabel 
                         control={<Switch checked={lateNotifications} onChange={(e) => setLateNotifications(e.target.checked)} />} 
-                        label={<Typography variant="body2" sx={{ fontWeight: 500 }}>Notify Manager on Late Arrival (&gt;30 mins)</Typography>} 
+                        label={<Typography variant="body2" sx={{ fontWeight: 500 }}>ئاگادارکردنی بەڕێوەبەر لە گەیشتنی درەنگ (&gt;٣٠ خولەک)</Typography>} 
                       />
                     </Grid>
                     <Grid size={{ xs: 12 }}>
                       <FormControlLabel 
                         control={<Switch defaultChecked />} 
-                        label={<Typography variant="body2" sx={{ fontWeight: 500 }}>Send 'Missed Punch' Reminder to Staff</Typography>} 
+                        label={<Typography variant="body2" sx={{ fontWeight: 500 }}>ناردنی بیرخستنەوەی 'نەکوتاوە' بۆ ستاف</Typography>} 
                       />
                     </Grid>
                     <Grid size={{ xs: 12 }}>
                       <FormControlLabel 
                         control={<Switch defaultChecked />} 
-                        label={<Typography variant="body2" sx={{ fontWeight: 500 }}>Alert HR on Consecutive Absences (3 days)</Typography>} 
+                        label={<Typography variant="body2" sx={{ fontWeight: 500 }}>ئاگادارکردنی HR لە نەهاتنی بەردەوام (٣ ڕۆژ)</Typography>} 
                       />
                     </Grid>
                   </Grid>
@@ -203,51 +203,51 @@ export default function AttendanceAutomation() {
                     <Box sx={{ p: 1, bgcolor: 'success.light', borderRadius: 2, color: 'success.main' }}>
                       <Smartphone size={20} />
                     </Box>
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>Device Sync</Typography>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>هاوکاتکردنی ئامێرەکان</Typography>
                   </Box>
 
                   <Box sx={{ mb: 3 }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>Biometric Terminals</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>ئامێرەکانی بایۆمەتریک</Typography>
                       <Switch checked={biometricSync} onChange={(e) => setBiometricSync(e.target.checked)} size="small" />
                     </Box>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
-                      Sync data from physical time clocks every 5 minutes.
+                      هاوکاتکردنی داتا لە کاتژمێرەکانی فیزیکی هەر ٥ خولەک.
                     </Typography>
                     
                     <Box sx={{ p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                         <CheckCircle2 size={14} color="#16a34a" />
-                        <Typography variant="caption" sx={{ fontWeight: 600 }}>Main Entrance (ID: T-01)</Typography>
+                        <Typography variant="caption" sx={{ fontWeight: 600 }}>دەروازەی سەرەکی (ID: T-01)</Typography>
                       </Box>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                         <CheckCircle2 size={14} color="#16a34a" />
-                        <Typography variant="caption" sx={{ fontWeight: 600 }}>Staff Gate B (ID: T-02)</Typography>
+                        <Typography variant="caption" sx={{ fontWeight: 600 }}>دەروازەی ستاف B (ID: T-02)</Typography>
                       </Box>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <AlertTriangle size={14} color="#ea580c" />
-                        <Typography variant="caption" sx={{ fontWeight: 600, color: 'warning.main' }}>Warehouse (ID: T-03) - Offline</Typography>
+                        <Typography variant="caption" sx={{ fontWeight: 600, color: 'warning.main' }}>کۆگا (ID: T-03) - ئۆفلاین</Typography>
                       </Box>
                     </Box>
                   </Box>
 
                   <Button variant="outlined" fullWidth startIcon={<Zap size={16} />}>
-                    Force Sync Now
+                    هاوکاتکردنی ئێستا
                   </Button>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardContent sx={{ p: 3 }}>
-                  <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>Scheduled Jobs</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 700, mb: 2 }}>کارە خشتەبەندکراوەکان</Typography>
                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                       <Box sx={{ p: 1, bgcolor: 'grey.100', borderRadius: 1 }}>
                         <Clock size={16} />
                       </Box>
                       <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Daily Attendance Report</Typography>
-                        <Typography variant="caption" color="text.secondary">Runs daily at 11:59 PM</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>ڕاپۆرتی ڕۆژانەی ئامادەبوون</Typography>
+                        <Typography variant="caption" color="text.secondary">هەموو ڕۆژێک کاتی ١١:٥٩ شەو</Typography>
                       </Box>
                     </Box>
                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -255,8 +255,8 @@ export default function AttendanceAutomation() {
                         <Bot size={16} />
                       </Box>
                       <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Shift Assignment Bot</Typography>
-                        <Typography variant="caption" color="text.secondary">Runs weekly on Sunday</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>بۆتی دابەشکردنی شفت</Typography>
+                        <Typography variant="caption" color="text.secondary">هەفتانە ڕۆژی یەکشەممە</Typography>
                       </Box>
                     </Box>
                   </Box>

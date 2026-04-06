@@ -270,7 +270,7 @@ export default function Login() {
               variant="caption"
               sx={{ fontWeight: 700, letterSpacing: '0.08em', fontSize: 10, color: '#9CA3AF' }}
             >
-              DEMO ACCOUNTS
+              {t('demoAccounts')}
             </Typography>
           </Divider>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -344,7 +344,7 @@ export default function Login() {
             fontSize: '0.7rem',
           }}
         >
-          شاری پزیشکی گەرمیان · HIGH Q HOSPITALS © 2025
+          {t('highQHospitals')} © 2025
         </Typography>
       </motion.div>
     </Box>

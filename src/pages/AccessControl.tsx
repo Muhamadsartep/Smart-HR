@@ -269,7 +269,7 @@ export default function AccessControl() {
                         <TableCell align="right">
                           <IconButton
                             size="small"
-                            title="Edit user"
+                            title={t('editUser')}
                             onClick={() => handleOpenEdit(user)}
                           >
                             <Edit2 size={16} />
@@ -277,7 +277,7 @@ export default function AccessControl() {
                           <IconButton
                             size="small"
                             color="error"
-                            title="Delete user"
+                            title={t('deleteUser')}
                             onClick={() => handleDelete(user)}
                           >
                             <Trash2 size={16} />
@@ -314,14 +314,14 @@ export default function AccessControl() {
             <Box sx={{ display: 'flex', gap: 2 }}>
               <TextField
                 fullWidth required
-                label="First Name"
+                label={t('firstNameLabel')}
                 value={form.firstName}
                 onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))}
                 disabled={submitting}
               />
               <TextField
                 fullWidth required
-                label="Last Name"
+                label={t('lastNameLabel')}
                 value={form.lastName}
                 onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))}
                 disabled={submitting}
@@ -337,7 +337,7 @@ export default function AccessControl() {
             />
             <TextField
               select fullWidth required
-              label="Department"
+              label={t('department')}
               value={form.departmentId}
               onChange={e => setForm(f => ({ ...f, departmentId: e.target.value }))}
               disabled={submitting}

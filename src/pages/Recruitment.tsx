@@ -84,7 +84,7 @@ function CandidateCard({
               <Building2 size={11} /> {candidate.department.name}
             </Typography>
           </Box>
-          <Tooltip title="Delete candidate">
+          <Tooltip title={t('deleteCandidate')}>
             <IconButton size="small" onClick={() => onDelete(candidate.id)} sx={{ color: 'text.disabled', '&:hover': { color: '#ef4444' }, mt: -0.5 }}>
               <Trash2 size={14} />
             </IconButton>
@@ -103,7 +103,7 @@ function CandidateCard({
           )}
           {candidate.probationEndDate && (
             <Typography variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: '#fbbf24' }}>
-              <CalendarDays size={12} /> Probation ends: {new Date(candidate.probationEndDate).toLocaleDateString()}
+              <CalendarDays size={12} /> {t('probation')}: {new Date(candidate.probationEndDate).toLocaleDateString()}
             </Typography>
           )}
         </Box>
@@ -120,10 +120,10 @@ function CandidateCard({
 
         {/* Footer */}
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 0.5 }}>
-          <Typography variant="caption" color="text.disabled">{days}d ago</Typography>
+          <Typography variant="caption" color="text.disabled">{days} {t('days')}</Typography>
           <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
             {candidate.cvUrl && (
-              <Tooltip title="View CV">
+              <Tooltip title={t('viewCVTooltip')}>
                 <IconButton size="small" onClick={() => onViewCV(candidate)} sx={{ color: '#60a5fa' }}>
                   <FileText size={14} />
                 </IconButton>
@@ -131,51 +131,51 @@ function CandidateCard({
             )}
             {candidate.status === 'APPLIED' && (
               <>
-                <Tooltip title="Move to Interview">
+                <Tooltip title={t('moveToInterviewTooltip')}>
                   <Button size="small" variant="outlined" sx={{ fontSize: 10, px: 1, py: 0.25, borderColor: '#a78bfa', color: '#a78bfa', minWidth: 'auto' }}
                     onClick={() => onAction(candidate.id, 'INTERVIEW')}>
-                    Interview
+                    {t('interview')}
                   </Button>
                 </Tooltip>
-                <Tooltip title="Reject">
+                <Tooltip title={t('rejectCandidate')}>
                   <Button size="small" variant="outlined" sx={{ fontSize: 10, px: 1, py: 0.25, borderColor: '#f87171', color: '#f87171', minWidth: 'auto' }}
                     onClick={() => onAction(candidate.id, 'REJECTED')}>
-                    Reject
+                    {t('reject')}
                   </Button>
                 </Tooltip>
               </>
             )}
             {candidate.status === 'INTERVIEW' && (
               <>
-                <Tooltip title={`Start ${PROBATION_DAYS}-day probation`}>
+                <Tooltip title={t('startProbation')}>
                   <Button size="small" variant="outlined" sx={{ fontSize: 10, px: 1, py: 0.25, borderColor: '#fbbf24', color: '#fbbf24', minWidth: 'auto' }}
                     onClick={() => {
                       const probEnd = new Date(Date.now() + PROBATION_DAYS * 86400000).toISOString();
                       onAction(candidate.id, 'PROBATION', { probationEndDate: probEnd });
                     }}>
-                    Probation
+                    {t('probation')}
                   </Button>
                 </Tooltip>
-                <Tooltip title="Reject">
+                <Tooltip title={t('rejectCandidate')}>
                   <Button size="small" variant="outlined" sx={{ fontSize: 10, px: 1, py: 0.25, borderColor: '#f87171', color: '#f87171', minWidth: 'auto' }}
                     onClick={() => onAction(candidate.id, 'REJECTED')}>
-                    Reject
+                    {t('reject')}
                   </Button>
                 </Tooltip>
               </>
             )}
             {candidate.status === 'PROBATION' && (
               <>
-                <Tooltip title="Accept & Hire — creates employee record">
+                <Tooltip title={t('acceptAndHireTooltip')}>
                   <Button size="small" variant="contained" sx={{ fontSize: 10, px: 1, py: 0.25, bgcolor: '#34d399', '&:hover': { bgcolor: '#10b981' }, minWidth: 'auto' }}
                     onClick={() => onAction(candidate.id, 'HIRED')}>
-                    Hire ✓
+                    {t('acceptAndHire')} ✓
                   </Button>
                 </Tooltip>
-                <Tooltip title="Reject">
+                <Tooltip title={t('rejectCandidate')}>
                   <Button size="small" variant="outlined" sx={{ fontSize: 10, px: 1, py: 0.25, borderColor: '#f87171', color: '#f87171', minWidth: 'auto' }}
                     onClick={() => onAction(candidate.id, 'REJECTED')}>
-                    Reject
+                    {t('reject')}
                   </Button>
                 </Tooltip>
               </>
@@ -348,22 +348,22 @@ export default function Recruitment() {
       <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Briefcase size={24} /> Recruitment & ATS
+            <Briefcase size={24} /> {t('recruitment')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Manage your hiring pipeline from application to employee
+            {t('registerNewStaff')}
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
           <TextField
-            size="small" placeholder="Search candidates…"
+            size="small" placeholder={t('searchCandidates')}
             value={search} onChange={e => setSearch(e.target.value)}
             InputProps={{ startAdornment: <InputAdornment position="start"><Search size={16} /></InputAdornment> }}
             sx={{ width: 220 }}
           />
-          <Tooltip title="Refresh"><IconButton onClick={load} size="small"><RefreshCw size={18} /></IconButton></Tooltip>
+          <Tooltip title={t('refreshTooltip')}><IconButton onClick={load} size="small"><RefreshCw size={18} /></IconButton></Tooltip>
           <Button variant="contained" startIcon={<Plus size={16} />} onClick={() => setAddOpen(true)} sx={{ borderRadius: 2, fontWeight: 700 }}>
-            Add Candidate
+            {t('addCandidate')}
           </Button>
         </Box>
       </Box>
@@ -386,12 +386,12 @@ export default function Recruitment() {
         <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
         <Box sx={{ flex: 1, minWidth: 140 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-            <Typography variant="caption" color="text.secondary">Conversion Rate</Typography>
+            <Typography variant="caption" color="text.secondary">{t('review')}</Typography>
             <Typography variant="caption" sx={{ fontWeight: 700, color: '#34d399' }}>{conversionRate}%</Typography>
           </Box>
           <LinearProgress variant="determinate" value={conversionRate}
             sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover', '& .MuiLinearProgress-bar': { bgcolor: '#34d399', borderRadius: 3 } }} />
-          <Typography variant="caption" color="text.disabled">{hired} hired of {total} total</Typography>
+          <Typography variant="caption" color="text.disabled">{hired} {t('hired')} / {total}</Typography>
         </Box>
       </Box>
 
@@ -399,12 +399,12 @@ export default function Recruitment() {
       <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField
           select size="small"
-          label="Filter by Department"
+          label={t('filterByDepartment')}
           value={deptFilterId}
           onChange={e => setDeptFilterId(e.target.value)}
           sx={{ minWidth: 220 }}
         >
-          <MenuItem value="all">All Departments</MenuItem>
+          <MenuItem value="all">{t('allDepartments')}</MenuItem>
           {departments.map(d => (
             <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
           ))}
@@ -478,32 +478,32 @@ export default function Recruitment() {
       {/* ── Add Candidate Dialog ─────────────────── */}
       <Dialog open={addOpen} onClose={() => setAddOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Plus size={20} /> New Candidate</Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><Plus size={20} /> {t('addCandidate')}</Box>
           <IconButton size="small" onClick={() => setAddOpen(false)}><X size={18} /></IconButton>
         </DialogTitle>
         <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
           <Box sx={{ display: 'flex', gap: 2 }}>
-            <TextField fullWidth label="First Name *" value={form.firstName}
+            <TextField fullWidth label={`${t('firstNameLabel')} *`} value={form.firstName}
               error={!!addErrors.firstName} helperText={addErrors.firstName}
               onChange={e => { setForm(f => ({ ...f, firstName: e.target.value })); setAddErrors(er => ({ ...er, firstName: '' })); }} />
-            <TextField fullWidth label="Last Name *" value={form.lastName}
+            <TextField fullWidth label={`${t('lastNameLabel')} *`} value={form.lastName}
               error={!!addErrors.lastName} helperText={addErrors.lastName}
               onChange={e => { setForm(f => ({ ...f, lastName: e.target.value })); setAddErrors(er => ({ ...er, lastName: '' })); }} />
           </Box>
-          <TextField fullWidth label="Email *" type="email" value={form.email}
+          <TextField fullWidth label={`${t('emailLabel')} *`} type="email" value={form.email}
             error={!!addErrors.email} helperText={addErrors.email}
             onChange={e => { setForm(f => ({ ...f, email: e.target.value })); setAddErrors(er => ({ ...er, email: '' })); }} />
-          <TextField fullWidth label="Phone" value={form.phone}
+          <TextField fullWidth label={t('phoneLabel')} value={form.phone}
             onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} />
           <FormControl fullWidth error={!!addErrors.departmentId}>
-            <InputLabel>Department *</InputLabel>
-            <Select value={form.departmentId} label="Department *"
+            <InputLabel>{t('department')} *</InputLabel>
+            <Select value={form.departmentId} label={`${t('department')} *`}
               onChange={e => { setForm(f => ({ ...f, departmentId: e.target.value })); setAddErrors(er => ({ ...er, departmentId: '' })); }}>
               {departments.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
             </Select>
             {addErrors.departmentId && <FormHelperText>{addErrors.departmentId}</FormHelperText>}
           </FormControl>
-          <TextField fullWidth label="Notes / Summary" multiline rows={2} value={form.notes}
+          <TextField fullWidth label={t('notesLabel')} multiline rows={2} value={form.notes}
             onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
 
           {/* CV Upload */}
@@ -511,7 +511,7 @@ export default function Recruitment() {
             <input ref={cvInputRef} type="file" accept=".pdf,.doc,.docx,image/*" style={{ display: 'none' }} onChange={handleCvChange} />
             <Button variant="outlined" startIcon={<Upload size={16} />} onClick={() => cvInputRef.current?.click()}
               sx={{ borderRadius: 2, borderStyle: 'dashed' }}>
-              {cvFile ? cvFile.name : 'Upload CV (PDF / Image)'}
+              {cvFile ? cvFile.name : `${t('cv')} (PDF)`}
             </Button>
             {cvFile && (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
@@ -521,9 +521,9 @@ export default function Recruitment() {
           </Box>
         </DialogContent>
         <DialogActions sx={{ p: 2, gap: 1 }}>
-          <Button onClick={() => setAddOpen(false)}>Cancel</Button>
+          <Button onClick={() => setAddOpen(false)}>{t('cancel')}</Button>
           <Button variant="contained" onClick={handleAdd} disabled={addLoading} sx={{ borderRadius: 2, fontWeight: 700 }}>
-            {addLoading ? <CircularProgress size={18} /> : 'Add Candidate'}
+            {addLoading ? <CircularProgress size={18} /> : t('addCandidate')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -532,26 +532,26 @@ export default function Recruitment() {
       <Dialog open={hireOpen} onClose={() => setHireOpen(false)} maxWidth="xs" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
           <UserCheck size={20} style={{ color: '#34d399' }} />
-          Accept & Hire
+          {t('acceptAndHire')}
         </DialogTitle>
         <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
           {hireCandidate && (
             <Alert severity="success" sx={{ mb: 1 }}>
-              Hiring <strong>{hireCandidate.firstName} {hireCandidate.lastName}</strong> will create a new employee record linked to the payroll system.
+              {t('acceptAndHireTooltip')}: <strong>{hireCandidate.firstName} {hireCandidate.lastName}</strong>
             </Alert>
           )}
-          <TextField fullWidth label="Job Title *" value={hireForm.jobTitle}
+          <TextField fullWidth label={`${t('jobTitleLabel')} *`} value={hireForm.jobTitle}
             onChange={e => setHireForm(f => ({ ...f, jobTitle: e.target.value }))}
-            placeholder="e.g. Senior Nurse, Lab Technician" />
-          <TextField fullWidth label="Base Monthly Salary *" type="number" value={hireForm.baseSalary}
+            placeholder={t('jobTitlePlaceholder')} />
+          <TextField fullWidth label={`${t('baseMonthySalary')} *`} type="number" value={hireForm.baseSalary}
             onChange={e => setHireForm(f => ({ ...f, baseSalary: e.target.value }))}
-            InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment> }} />
+            InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }} />
         </DialogContent>
         <DialogActions sx={{ p: 2, gap: 1 }}>
-          <Button onClick={() => setHireOpen(false)}>Cancel</Button>
+          <Button onClick={() => setHireOpen(false)}>{t('cancel')}</Button>
           <Button variant="contained" onClick={handleHire} disabled={hireLoading}
             sx={{ bgcolor: '#34d399', '&:hover': { bgcolor: '#10b981' }, borderRadius: 2, fontWeight: 700 }}>
-            {hireLoading ? <CircularProgress size={18} /> : 'Confirm Hire'}
+            {hireLoading ? <CircularProgress size={18} /> : t('acceptAndHire')}
           </Button>
         </DialogActions>
       </Dialog>

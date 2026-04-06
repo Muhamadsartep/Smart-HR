@@ -24,6 +24,13 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - **Table Pagination**: Attendance (15/page), Payroll (15/page), Reports HR + Payroll tabs (20/page) — all use `.slice()` with pagination controls; filters reset page to 1
 - **Dashboard fetch fix**: `useEffect` dependency changed from `[t]` to `[]` — prevents re-fetching on every render
 
+## i18n (Kurdish Sorani Localization)
+- **Translation file**: `src/i18n/translations.ts` — ~120+ keys in both `en` and `ku` sections
+- **All pages use `t()` calls** from `useLanguage()` context — no hardcoded English in user-visible text
+- **Pages fully translated**: Login, Dashboard, Attendance, AttendanceAutomation, ShiftManagement, ShiftRoster, LeaveDashboard, LeaveAnalytics, Compliance, Recruitment, AccessControl, OrganizationChart, Performance, AddEmployee, Departments, AccountingMessages, PayrollAdjustments, Payroll, Reports, Announcements
+- **Chart labels**: Recharts Bar/Area/Legend `name` props use `t()` for Kurdish chart legends
+- **Placeholders & tooltips**: All form placeholders, button labels, chip labels use translation keys
+
 ## Recent Features Added
 - **Per-Employee Leave Balance**: `annualLeaveBalance Int @default(14)` + `sickLeaveBalance Int @default(7)` added to Employee schema; HR can set custom values per employee in Add Employee form (Step 2); values baked into JWT so no extra API call needed; LeaveManagement staff view shows two balance cards (مۆڵەتی ساڵانە / مۆڵەتی نەخۆشی) with remaining days, progress bar, and used/remaining caption; balance deducted by approved leave requests in the current calendar year
 - **Leave Date Validation**: `todayStr` min constraint, `totalDays` inclusive useMemo, `dateError` guard, Submit button disabled on invalid dates; Kurdish error messages

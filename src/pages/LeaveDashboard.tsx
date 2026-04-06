@@ -179,16 +179,16 @@ export default function LeaveDashboard() {
 
       <Grid container spacing={3} sx={{ mb: 4 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title="Total Requests" value={leaveRequests.length} icon={Calendar} color="#2b7cee" loading={leavesLoading} />
+          <StatCard title={t('totalRequests')} value={leaveRequests.length} icon={Calendar} color="#2b7cee" loading={leavesLoading} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title="Approved" value={stats.approved} icon={CheckCircle} color="#10b981" loading={statsLoading} />
+          <StatCard title={t('approvedLabel')} value={stats.approved} icon={CheckCircle} color="#10b981" loading={statsLoading} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title="Pending Approval" value={stats.pending} icon={Clock} color="#f59e0b" loading={statsLoading} />
+          <StatCard title={t('pendingApproval')} value={stats.pending} icon={Clock} color="#f59e0b" loading={statsLoading} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title="On Leave Today" value={stats.onLeaveToday} icon={Activity} color="#8b5cf6" loading={statsLoading} />
+          <StatCard title={t('onLeaveToday2')} value={stats.onLeaveToday} icon={Activity} color="#8b5cf6" loading={statsLoading} />
         </Grid>
       </Grid>
 
@@ -219,9 +219,9 @@ export default function LeaveDashboard() {
                       <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} allowDecimals={false} />
                       <Tooltip cursor={{ fill: '#f8fafc' }} contentStyle={{ borderRadius: 8, border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.1)' }} />
                       <Legend iconType="circle" />
-                      <Bar dataKey="sick" name="Sick Leave" stackId="a" fill="#ef4444" radius={[0,0,4,4]} barSize={20} />
-                      <Bar dataKey="emergency" name="Emergency" stackId="a" fill="#f59e0b" barSize={20} />
-                      <Bar dataKey="annual" name="Annual Leave" stackId="a" fill="#10b981" radius={[4,4,0,0]} barSize={20} />
+                      <Bar dataKey="sick" name={t('sickLeave')} stackId="a" fill="#ef4444" radius={[0,0,4,4]} barSize={20} />
+                      <Bar dataKey="emergency" name={t('emergency')} stackId="a" fill="#f59e0b" barSize={20} />
+                      <Bar dataKey="annual" name={t('annualLeave')} stackId="a" fill="#10b981" radius={[4,4,0,0]} barSize={20} />
                     </BarChart>
                   </ResponsiveContainer>
                 </Box>

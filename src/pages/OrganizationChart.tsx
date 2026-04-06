@@ -169,12 +169,12 @@ export default function OrganizationChart() {
         <Typography variant="h4" fontWeight={700}>{t('orgChart')}</Typography>
       </Box>
       <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-        Visual hierarchy of Garmyan Medical City — {employees.length} staff across {depts.length} departments
+        {t('orgChartDescription')} — {employees.length} {t('staff')} / {depts.length} {t('departments')}
       </Typography>
 
       <TextField
         size="small"
-        placeholder="Search department or employee..."
+        placeholder={t('searchDeptOrEmployee')}
         value={search}
         onChange={e => setSearch(e.target.value)}
         sx={{ mb: 4, width: 340 }}

@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import http from 'http';
 import 'dotenv/config';
 
 import departmentRoutes from './routes/departments';
@@ -50,8 +51,28 @@ app.use('/api/licenses', licensesRoutes);
 app.use('/api/shift-types', shiftTypesRoutes);
 app.use('/api/shift-swaps', shiftSwapsRoutes);
 
+// Proxy all non-API requests to the Vite frontend (port 5000).
+// This is necessary because .replit maps externalPort=80 → localPort=3001 (this server),
+// so the base domain URL hits Express. We forward non-API traffic to Vite transparently.
 app.use((req, res) => {
-  res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
+  if (req.path.startsWith('/api')) {
+    return res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
+  }
+  const options: http.RequestOptions = {
+    hostname: '127.0.0.1',
+    port: 5000,
+    path: req.url,
+    method: req.method,
+    headers: { ...req.headers, host: 'localhost:5000' },
+  };
+  const proxy = http.request(options, (proxyRes) => {
+    res.writeHead(proxyRes.statusCode ?? 200, proxyRes.headers);
+    proxyRes.pipe(res, { end: true });
+  });
+  proxy.on('error', () => {
+    if (!res.headersSent) res.status(502).send('Frontend unavailable — start Vite on port 5000');
+  });
+  req.pipe(proxy, { end: true });
 });
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

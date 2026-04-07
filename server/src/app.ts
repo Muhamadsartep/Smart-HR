@@ -19,6 +19,7 @@ import announcementsRoutes from './routes/announcements';
 import dashboardRoutes from './routes/dashboard';
 import licensesRoutes from './routes/licenses';
 import shiftTypesRoutes from './routes/shiftTypes';
+import shiftSwapsRoutes from './routes/shiftSwaps';
 
 const app = express();
 
@@ -47,6 +48,7 @@ app.use('/api/announcements', announcementsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/licenses', licensesRoutes);
 app.use('/api/shift-types', shiftTypesRoutes);
+app.use('/api/shift-swaps', shiftSwapsRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });

@@ -1,16 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box, Typography, Button, CircularProgress,
   Dialog, DialogTitle, DialogContent, DialogActions,
-  TextField, MenuItem
+  TextField, MenuItem, Snackbar, Alert, Avatar, Chip,
 } from '@mui/material';
-import { Calendar as CalendarIcon, Repeat, Clock, MapPin, AlertCircle } from 'lucide-react';
-import { motion } from 'motion/react';
+import { Calendar as CalendarIcon, Repeat, Clock, MapPin, AlertCircle, Users, User } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { shiftsApi } from '../../services/api';
+import { shiftsApi, employeesApi, shiftSwapsApi } from '../../services/api';
 
-// ── Glass card style ──────────────────────────────────────────
+// ── Glass card ────────────────────────────────────────────────────
 const glass = {
   background: 'rgba(255,255,255,0.72)',
   backdropFilter: 'blur(20px) saturate(180%)',
@@ -20,74 +20,173 @@ const glass = {
   boxShadow: '0 8px 32px rgba(31,38,135,0.07)',
 };
 
-// ── Shift type → display label + time range ───────────────────
-function shiftDisplay(type: string) {
-  const t = (type || '').toUpperCase();
-  if (t === 'DAY')     return { label: 'ڕۆژانە',    time: '08:00 - 16:00', color: '#3b82f6', bg: 'rgba(219,234,254,0.9)' };
-  if (t === 'NIGHT')   return { label: 'شەوانە',    time: '20:00 - 06:00', color: '#8b5cf6', bg: 'rgba(237,233,254,0.9)' };
-  if (t === 'EVENING') return { label: 'ئێوارانە',  time: '16:00 - 00:00', color: '#f59e0b', bg: 'rgba(254,243,199,0.9)' };
-  if (t === 'OFF')     return { label: 'پشووە',     time: '—',             color: '#94a3b8', bg: 'rgba(241,245,249,0.9)' };
-  return { label: type, time: '—', color: '#64748b', bg: 'rgba(241,245,249,0.9)' };
+// ── Kurdish locale helpers ────────────────────────────────────────
+const KU_DAYS   = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
+const KU_MONTHS = [
+  'کانوونی دووەم', 'شوبات', 'ئازار', 'نیسان', 'ئایار', 'حوزەیران',
+  'تەمموز', 'ئاب', 'ئەیلوول', 'تشرینی یەکەم', 'تشرینی دووەم', 'کانوونی یەکەم',
+];
+
+function kuDate(dateStr: string): string {
+  const d = new Date(dateStr);
+  return `${KU_DAYS[d.getDay()]} ${d.getDate()} ${KU_MONTHS[d.getMonth()]}`;
+}
+
+function localDateStr(d: Date) {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+// ── Shift display — template-first, LEGACY_META fallback ─────────
+const LEGACY: Record<string, { label: string; time: string; color: string; bg: string }> = {
+  DAY:     { label: 'ڕۆژانە',   time: '08:00 - 16:00', color: '#3b82f6', bg: 'rgba(219,234,254,0.9)' },
+  MORNING: { label: 'بەیانی',   time: '08:00 - 14:00', color: '#10b981', bg: 'rgba(220,252,231,0.9)' },
+  EVENING: { label: 'ئێوارانە', time: '14:00 - 20:00', color: '#f59e0b', bg: 'rgba(254,243,199,0.9)' },
+  NIGHT:   { label: 'شەوانە',   time: '20:00 - 08:00', color: '#8b5cf6', bg: 'rgba(237,233,254,0.9)' },
+  OFF:     { label: 'پشووە',    time: '—',             color: '#94a3b8', bg: 'rgba(241,245,249,0.9)' },
+};
+
+function shiftDisplay(type: string, template?: any) {
+  if (template) {
+    return {
+      label: template.label ?? type,
+      time:  `${template.startTime} - ${template.endTime}`,
+      color: template.color  ?? '#64748b',
+      bg:    template.bgColor ?? 'rgba(241,245,249,0.9)',
+    };
+  }
+  return LEGACY[(type || '').toUpperCase()] ?? { label: type, time: '—', color: '#64748b', bg: 'rgba(241,245,249,0.9)' };
 }
 
 function statusDisplay(status: string) {
   const s = (status || '').toUpperCase();
-  if (s === 'SCHEDULED') return { label: 'دیاریکراوە', color: '#059669', bg: 'rgba(220,252,231,0.9)', border: 'rgba(134,239,172,0.6)' };
-  if (s === 'COMPLETED') return { label: 'تەواوبووە',  color: '#3b82f6', bg: 'rgba(219,234,254,0.9)', border: 'rgba(147,197,253,0.6)' };
+  if (s === 'SCHEDULED') return { label: 'دیاریکراوە',     color: '#059669', bg: 'rgba(220,252,231,0.9)', border: 'rgba(134,239,172,0.6)' };
+  if (s === 'COMPLETED') return { label: 'تەواوبووە',      color: '#3b82f6', bg: 'rgba(219,234,254,0.9)', border: 'rgba(147,197,253,0.6)' };
   if (s === 'CANCELLED') return { label: 'هەڵوەشراوەتەوە', color: '#ef4444', bg: 'rgba(254,226,226,0.9)', border: 'rgba(252,165,165,0.6)' };
   return { label: status, color: '#64748b', bg: 'rgba(241,245,249,0.9)', border: 'rgba(203,213,225,0.6)' };
 }
 
-function formatDate(dt: string | Date) {
-  return new Date(dt).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
-}
+const ITEM_VARIANTS: any = {
+  hidden:  { opacity: 0, y: 14 },
+  visible: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 380, damping: 30 } },
+  exit:    { opacity: 0, y: -10, transition: { duration: 0.15 } },
+};
 
-// ── Component ─────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────
 export default function StaffSchedule() {
   const { t } = useLanguage();
   const { user } = useAuth();
-  const [shifts, setShifts]       = useState<any[]>([]);
-  const [loading, setLoading]     = useState(true);
-  const [error, setError]         = useState<string | null>(null);
-  const [swapOpen, setSwapOpen]   = useState(false);
-  const [swapShift, setSwapShift] = useState('');
 
-  useEffect(() => { fetchShifts(); }, [user?.id]);
+  // ── Tab: 0 = my shifts, 1 = colleagues ───────────────────────
+  const [tab, setTab] = useState(0);
 
-  const fetchShifts = async () => {
+  // ── My shifts ─────────────────────────────────────────────────
+  const [shifts, setShifts]     = useState<any[]>([]);
+  const [loading, setLoading]   = useState(true);
+  const [error, setError]       = useState<string | null>(null);
+
+  // ── Colleagues' shifts ────────────────────────────────────────
+  const [colleagueShifts, setColleagueShifts]   = useState<any[]>([]);
+  const [colleagueLoading, setColleagueLoading] = useState(false);
+  const [colleagueError, setColleagueError]     = useState<string | null>(null);
+
+  // ── Swap dialog ───────────────────────────────────────────────
+  const [swapOpen, setSwapOpen]           = useState(false);
+  const [swapShiftId, setSwapShiftId]     = useState('');
+  const [swapColleagueId, setSwapColleagueId] = useState('');
+  const [swapReason, setSwapReason]       = useState('');
+  const [colleagues, setColleagues]       = useState<any[]>([]);
+  const [colleaguesLoading, setColleaguesLoading] = useState(false);
+  const [submitting, setSubmitting]       = useState(false);
+  const [toast, setToast] = useState<{ open: boolean; severity: 'success' | 'error'; msg: string }>({ open: false, severity: 'success', msg: '' });
+
+  // ── Fetch my shifts ───────────────────────────────────────────
+  const fetchShifts = useCallback(async () => {
     if (!user?.id) return;
     setLoading(true);
     setError(null);
     try {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-
-      // Fetch all shifts for this employee (no date filter — we filter client-side for future)
       const all = await shiftsApi.getAll({ employeeId: user.id });
-
-      // Only show today onwards, sorted ascending
       const upcoming = all
         .filter((s: any) => new Date(s.date) >= today)
         .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
       setShifts(upcoming);
-    } catch (e) {
+    } catch {
       setError('شیفتەکان بارنەبوون. تکایە دووبارە هەوڵبدەرەوە.');
     } finally {
       setLoading(false);
     }
+  }, [user?.id]);
+
+  useEffect(() => { fetchShifts(); }, [fetchShifts]);
+
+  // ── Fetch colleagues' shifts when tab switches to 1 ───────────
+  const fetchColleagueShifts = useCallback(async () => {
+    if (!user?.id || !user?.departmentId) return;
+    setColleagueLoading(true);
+    setColleagueError(null);
+    try {
+      const data = await shiftsApi.getColleagues(user.departmentId, user.id);
+      setColleagueShifts(data);
+    } catch {
+      setColleagueError('شیفتی هاوکاران بارنەبوون.');
+    } finally {
+      setColleagueLoading(false);
+    }
+  }, [user?.id, user?.departmentId]);
+
+  useEffect(() => {
+    if (tab === 1) fetchColleagueShifts();
+  }, [tab, fetchColleagueShifts]);
+
+  // ── Fetch colleagues for swap dialog dropdown ─────────────────
+  const openSwapDialog = async () => {
+    setSwapOpen(true);
+    setSwapShiftId('');
+    setSwapColleagueId('');
+    setSwapReason('');
+    if (!user?.departmentId || colleagues.length > 0) return;
+    setColleaguesLoading(true);
+    try {
+      const data = await employeesApi.getAll({ department: user.departmentId });
+      setColleagues(data.filter((e: any) => e.id !== user.id));
+    } catch {
+      setColleagues([]);
+    } finally {
+      setColleaguesLoading(false);
+    }
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const itemVariants: any = {
-    hidden:  { opacity: 0, y: 16 },
-    visible: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 360, damping: 28 } },
+  // ── Submit swap request ───────────────────────────────────────
+  const handleSubmitSwap = async () => {
+    if (!user?.id || !swapShiftId || !swapColleagueId) return;
+    setSubmitting(true);
+    try {
+      await shiftSwapsApi.create({
+        requesterId:      user.id,
+        targetEmployeeId: swapColleagueId,
+        requestedShiftId: swapShiftId,
+        reason:           swapReason || undefined,
+      });
+      setSwapOpen(false);
+      setToast({ open: true, severity: 'success', msg: 'داواکاری گۆڕینی شیفت بە سەرکەوتوویی نێردرا!' });
+    } catch (err: any) {
+      setToast({ open: true, severity: 'error', msg: err?.message || 'هەڵەیەک ڕوویدا. تکایە دووبارە هەوڵبدەرەوە.' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
+  // ── Non-OFF upcoming shifts for dropdown ─────────────────────
+  const swappableShifts = shifts.filter(s => (s.type || '').toUpperCase() !== 'OFF');
+
+  // ─────────────────────────────────────────────────────────────
   return (
     <Box sx={{ pb: { xs: 2, md: 0 } }}>
+
       {/* ── Header ─────────────────────────────────────────── */}
-      <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <Box sx={{ mb: 2.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Box>
           <Typography variant="h6" sx={{ fontWeight: 900, letterSpacing: '-0.02em' }}>{t('schedules')}</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
@@ -95,143 +194,275 @@ export default function StaffSchedule() {
           </Typography>
         </Box>
         <Button
-          variant="outlined"
-          size="small"
-          startIcon={<Repeat size={15} />}
-          onClick={() => setSwapOpen(true)}
-          disabled={shifts.length === 0}
+          variant="outlined" size="small"
+          startIcon={<Repeat size={14} />}
+          onClick={openSwapDialog}
+          disabled={swappableShifts.length === 0}
           sx={{ borderRadius: 99, fontWeight: 700, fontSize: 12, borderColor: 'divider', color: 'text.secondary' }}>
           {t('requestSwap')}
         </Button>
       </Box>
 
-      {/* ── Content ────────────────────────────────────────── */}
-      {loading ? (
-        <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
-          <CircularProgress size={32} sx={{ color: '#2b7cee', mb: 2 }} />
-          <Typography variant="body2" color="text.secondary">شیفتەکان دەگێرێن…</Typography>
-        </Box>
-      ) : error ? (
-        <Box sx={{ ...glass, p: 4, textAlign: 'center' }}>
-          <Typography variant="body2" color="error" sx={{ mb: 2 }}>{error}</Typography>
-          <Button variant="outlined" size="small" onClick={fetchShifts} sx={{ borderRadius: 99 }}>
-            دووبارە هەوڵبدەرەوە
+      {/* ── Tab Toggle ─────────────────────────────────────── */}
+      <Box sx={{
+        display: 'flex', gap: 1, mb: 2.5, p: 0.5,
+        background: 'rgba(255,255,255,0.55)',
+        backdropFilter: 'blur(12px)',
+        border: '1px solid rgba(255,255,255,0.7)',
+        borderRadius: 99,
+        width: 'fit-content',
+      }}>
+        {[
+          { label: 'شەفتەکانی من', icon: User,  idx: 0 },
+          { label: 'شەفتی هاوکاران', icon: Users, idx: 1 },
+        ].map(({ label, icon: Icon, idx }) => (
+          <Button
+            key={idx}
+            size="small"
+            onClick={() => setTab(idx)}
+            startIcon={<Icon size={14} />}
+            sx={{
+              borderRadius: 99, fontWeight: 700, fontSize: 12, px: 2, py: 0.6,
+              minWidth: 0,
+              transition: 'all 0.2s',
+              bgcolor: tab === idx ? 'white' : 'transparent',
+              color: tab === idx ? '#1e40af' : 'text.secondary',
+              boxShadow: tab === idx ? '0 2px 10px rgba(30,64,175,0.12)' : 'none',
+              '&:hover': { bgcolor: tab === idx ? 'white' : 'rgba(255,255,255,0.5)' },
+            }}>
+            {label}
           </Button>
-        </Box>
-      ) : shifts.length === 0 ? (
-        <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
-          <CalendarIcon size={40} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
-          <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>
-            هیچ شیفتی داهاتوویەک نییە
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            دەستەی HR شیفتی تازەت دابین دەکات
-          </Typography>
-        </Box>
-      ) : (
-        <motion.div
-          variants={{ hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.07 } } }}
-          initial="hidden" animate="visible"
-        >
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            {shifts.map((shift) => {
-              const disp   = shiftDisplay(shift.type);
-              const status = statusDisplay(shift.status);
-              const isOff  = (shift.type || '').toUpperCase() === 'OFF';
-              const isToday = new Date(shift.date).toDateString() === new Date().toDateString();
-              const dept   = shift.employee?.department?.name || '';
+        ))}
+      </Box>
 
-              return (
-                <motion.div key={shift.id} variants={itemVariants}>
-                  <Box sx={{
-                    ...glass,
-                    p: 2.5,
-                    border: isToday ? '2px solid rgba(43,124,238,0.35)' : '1px solid rgba(255,255,255,0.55)',
-                    position: 'relative',
-                    overflow: 'hidden',
-                  }}>
-                    {/* Today badge */}
-                    {isToday && (
-                      <Box sx={{ position: 'absolute', top: 0, left: 0, px: 1.5, py: 0.3, borderRadius: '24px 0 12px 0',
-                        bgcolor: 'rgba(43,124,238,0.12)', border: '1px solid rgba(43,124,238,0.2)' }}>
-                        <Typography variant="caption" sx={{ fontWeight: 800, color: '#2b7cee', fontSize: 10 }}>ئەمڕۆ</Typography>
-                      </Box>
-                    )}
+      {/* ── Tab Content ────────────────────────────────────── */}
+      <AnimatePresence mode="wait">
 
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mt: isToday ? 1.5 : 0 }}>
-                      <Box sx={{ flex: 1 }}>
-                        {/* Date */}
-                        <Typography variant="body2" sx={{ fontWeight: 800, mb: 0.5 }}>
-                          {formatDate(shift.date)}
-                        </Typography>
+        {tab === 0 ? (
+          /* ── MY SHIFTS ── */
+          <motion.div key="my-shifts" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.18 }}>
+            {loading ? (
+              <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
+                <CircularProgress size={32} sx={{ color: '#2b7cee', mb: 2 }} />
+                <Typography variant="body2" color="text.secondary">شیفتەکان دەگێرێن…</Typography>
+              </Box>
+            ) : error ? (
+              <Box sx={{ ...glass, p: 4, textAlign: 'center' }}>
+                <Typography variant="body2" color="error" sx={{ mb: 2 }}>{error}</Typography>
+                <Button variant="outlined" size="small" onClick={fetchShifts} sx={{ borderRadius: 99 }}>
+                  دووبارە هەوڵبدەرەوە
+                </Button>
+              </Box>
+            ) : shifts.length === 0 ? (
+              <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
+                <CalendarIcon size={40} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
+                <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>هیچ شیفتی داهاتوویەک نییە</Typography>
+                <Typography variant="caption" color="text.secondary">دەستەی HR شیفتی تازەت دابین دەکات</Typography>
+              </Box>
+            ) : (
+              <motion.div
+                variants={{ hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.07 } } }}
+                initial="hidden" animate="visible"
+              >
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {shifts.map(shift => {
+                    const disp   = shiftDisplay(shift.type, shift.template);
+                    const status = statusDisplay(shift.status);
+                    const isOff  = (shift.type || '').toUpperCase() === 'OFF';
+                    const shiftLocalStr = localDateStr(new Date(shift.date));
+                    const isToday = shiftLocalStr === localDateStr(new Date());
+                    const dept   = shift.employee?.department?.name || '';
 
-                        {/* Time */}
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, mb: dept ? 0.5 : 0 }}>
-                          <Box sx={{ px: 1.2, py: 0.3, borderRadius: 99, bgcolor: disp.bg,
-                            border: `1px solid ${disp.color}30`, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <Clock size={12} color={disp.color} />
-                            <Typography variant="caption" sx={{ fontWeight: 800, color: disp.color, fontSize: 11 }}>
-                              {isOff ? disp.label : disp.time}
-                            </Typography>
-                          </Box>
-                          {!isOff && (
-                            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: 11 }}>
-                              {disp.label}
-                            </Typography>
+                    return (
+                      <motion.div key={shift.id} variants={ITEM_VARIANTS}>
+                        <Box sx={{ ...glass, p: 2.5, position: 'relative', overflow: 'hidden',
+                          border: isToday ? '2px solid rgba(43,124,238,0.35)' : '1px solid rgba(255,255,255,0.55)' }}>
+                          {isToday && (
+                            <Box sx={{ position: 'absolute', top: 0, left: 0, px: 1.5, py: 0.3,
+                              borderRadius: '24px 0 12px 0', bgcolor: 'rgba(43,124,238,0.12)',
+                              border: '1px solid rgba(43,124,238,0.2)' }}>
+                              <Typography variant="caption" sx={{ fontWeight: 800, color: '#2b7cee', fontSize: 10 }}>ئەمڕۆ</Typography>
+                            </Box>
                           )}
-                        </Box>
 
-                        {/* Department */}
-                        {dept && (
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4, mt: 0.5 }}>
-                            <MapPin size={11} color="#94a3b8" />
-                            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, fontSize: 11 }}>
-                              {dept}
-                            </Typography>
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mt: isToday ? 1.5 : 0 }}>
+                            <Box sx={{ flex: 1 }}>
+                              {/* Kurdish date */}
+                              <Typography variant="body2" sx={{ fontWeight: 800, mb: 0.5 }}>
+                                {kuDate(shift.date)}
+                              </Typography>
+
+                              {/* Time + type pill */}
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, mb: dept ? 0.5 : 0 }}>
+                                <Box sx={{ px: 1.2, py: 0.3, borderRadius: 99, bgcolor: disp.bg,
+                                  border: `1px solid ${disp.color}30`, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                  <Clock size={12} color={disp.color} />
+                                  <Typography variant="caption" sx={{ fontWeight: 800, color: disp.color, fontSize: 11 }}>
+                                    {isOff ? disp.label : disp.time}
+                                  </Typography>
+                                </Box>
+                                {!isOff && (
+                                  <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: 11 }}>
+                                    {disp.label}
+                                  </Typography>
+                                )}
+                              </Box>
+
+                              {/* Department */}
+                              {dept && (
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4, mt: 0.5 }}>
+                                  <MapPin size={11} color="#94a3b8" />
+                                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, fontSize: 11 }}>{dept}</Typography>
+                                </Box>
+                              )}
+                            </Box>
+
+                            {/* Status pill */}
+                            <Box sx={{ px: 1.2, py: 0.4, borderRadius: 99, bgcolor: status.bg, border: `1px solid ${status.border}` }}>
+                              <Typography variant="caption" sx={{ fontWeight: 700, color: status.color, fontSize: 10 }}>
+                                {status.label}
+                              </Typography>
+                            </Box>
                           </Box>
-                        )}
-                      </Box>
+                        </Box>
+                      </motion.div>
+                    );
+                  })}
+                </Box>
+              </motion.div>
+            )}
+          </motion.div>
 
-                      {/* Status pill */}
-                      <Box sx={{ px: 1.2, py: 0.4, borderRadius: 99, bgcolor: status.bg, border: `1px solid ${status.border}` }}>
-                        <Typography variant="caption" sx={{ fontWeight: 700, color: status.color, fontSize: 10 }}>
-                          {status.label}
-                        </Typography>
-                      </Box>
-                    </Box>
-                  </Box>
-                </motion.div>
-              );
-            })}
-          </Box>
-        </motion.div>
-      )}
+        ) : (
+          /* ── COLLEAGUES' SHIFTS ── */
+          <motion.div key="colleague-shifts" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.18 }}>
+            {colleagueLoading ? (
+              <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
+                <CircularProgress size={32} sx={{ color: '#2b7cee', mb: 2 }} />
+                <Typography variant="body2" color="text.secondary">شیفتی هاوکاران دەگێرێن…</Typography>
+              </Box>
+            ) : colleagueError ? (
+              <Box sx={{ ...glass, p: 4, textAlign: 'center' }}>
+                <Typography variant="body2" color="error" sx={{ mb: 2 }}>{colleagueError}</Typography>
+                <Button variant="outlined" size="small" onClick={fetchColleagueShifts} sx={{ borderRadius: 99 }}>دووبارە هەوڵبدەرەوە</Button>
+              </Box>
+            ) : colleagueShifts.length === 0 ? (
+              <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
+                <Users size={40} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
+                <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>هیچ شیفتێکی هاوکار نییە</Typography>
+                <Typography variant="caption" color="text.secondary">بۆ دوو هەفتەی داهاتوو هیچ شیفتی پەسەندکراوی هاوکار نییە</Typography>
+              </Box>
+            ) : (
+              <motion.div
+                variants={{ hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.06 } } }}
+                initial="hidden" animate="visible"
+              >
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                  {colleagueShifts.map(shift => {
+                    const disp = shiftDisplay(shift.type, shift.template);
+                    const isOff = (shift.type || '').toUpperCase() === 'OFF';
+                    const empName = `${shift.employee?.firstName ?? ''} ${shift.employee?.lastName ?? ''}`.trim();
+                    const jobTitle = shift.employee?.jobTitle || '';
 
-      {/* ── Shift Swap Dialog ───────────────────────────────── */}
+                    return (
+                      <motion.div key={shift.id} variants={ITEM_VARIANTS}>
+                        <Box sx={{ ...glass, p: 2.5 }}>
+                          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                            {/* Avatar */}
+                            <Avatar sx={{ width: 40, height: 40, bgcolor: disp.bg, color: disp.color, fontWeight: 800, fontSize: 15, border: `2px solid ${disp.color}30`, flexShrink: 0 }}>
+                              {empName.charAt(0)}
+                            </Avatar>
+
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              {/* Name + date row */}
+                              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, gap: 1 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 800, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {empName}
+                                </Typography>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: 11, flexShrink: 0 }}>
+                                  {kuDate(shift.date)}
+                                </Typography>
+                              </Box>
+
+                              {/* Job title + time pill */}
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
+                                {jobTitle && (
+                                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 11, fontWeight: 500 }}>
+                                    {jobTitle}
+                                  </Typography>
+                                )}
+                                <Chip
+                                  size="small"
+                                  icon={<Clock size={11} color={disp.color} style={{ marginRight: -2 }} />}
+                                  label={isOff ? disp.label : `${disp.time}  ${disp.label}`}
+                                  sx={{ height: 22, fontSize: 10, fontWeight: 700, bgcolor: disp.bg, color: disp.color, border: `1px solid ${disp.color}25`, '& .MuiChip-icon': { ml: 0.8 } }}
+                                />
+                              </Box>
+                            </Box>
+                          </Box>
+                        </Box>
+                      </motion.div>
+                    );
+                  })}
+                </Box>
+              </motion.div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── Shift Swap Dialog ─────────────────────────────── */}
       <Dialog open={swapOpen} onClose={() => setSwapOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 4 } }}>
         <DialogTitle sx={{ fontWeight: 800 }}>{t('shiftSwap')}</DialogTitle>
-        <DialogContent sx={{ pt: 2 }}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, mt: 1 }}>
-            <TextField select fullWidth label="شیفتەکەت هەڵبژێرە" value={swapShift}
-              onChange={e => setSwapShift(e.target.value)}>
-              {shifts.filter(s => (s.type || '').toUpperCase() !== 'OFF').map(s => (
-                <MenuItem key={s.id} value={s.id}>
-                  {formatDate(s.date)} ({shiftDisplay(s.type).time})
+        <DialogContent sx={{ pt: 1 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, mt: 1 }}>
+
+            {/* Dropdown 1 — My shifts */}
+            <TextField
+              select fullWidth label="شیفتەکەت هەڵبژێرە"
+              value={swapShiftId} onChange={e => setSwapShiftId(e.target.value)}
+            >
+              {swappableShifts.length === 0 ? (
+                <MenuItem disabled>هیچ شیفتی بەردەست نییە</MenuItem>
+              ) : swappableShifts.map(s => {
+                const disp = shiftDisplay(s.type, s.template);
+                return (
+                  <MenuItem key={s.id} value={s.id}>
+                    {kuDate(s.date)}&nbsp;—&nbsp;{disp.time}&nbsp;({disp.label})
+                  </MenuItem>
+                );
+              })}
+            </TextField>
+
+            {/* Dropdown 2 — Colleagues */}
+            <TextField
+              select fullWidth label={t('selectColleague')}
+              value={swapColleagueId} onChange={e => setSwapColleagueId(e.target.value)}
+              disabled={colleaguesLoading}
+            >
+              {colleaguesLoading ? (
+                <MenuItem disabled>
+                  <CircularProgress size={16} sx={{ mr: 1 }} /> بارکردن…
+                </MenuItem>
+              ) : colleagues.length === 0 ? (
+                <MenuItem disabled>هیچ هاوکارێک نەدۆزرایەوە</MenuItem>
+              ) : colleagues.map(emp => (
+                <MenuItem key={emp.id} value={emp.id}>
+                  {emp.firstName} {emp.lastName}
+                  {emp.jobTitle ? ` — ${emp.jobTitle}` : ''}
                 </MenuItem>
               ))}
             </TextField>
 
-            <TextField select fullWidth label={t('selectColleague')}>
-              <MenuItem value="1">Dr. Emily Chen (Emergency)</MenuItem>
-              <MenuItem value="2">Linda Kim (Neuro)</MenuItem>
-              <MenuItem value="3">James Lee (ICU)</MenuItem>
-            </TextField>
+            {/* Reason */}
+            <TextField
+              fullWidth label={t('reason')} multiline rows={2}
+              value={swapReason} onChange={e => setSwapReason(e.target.value)}
+            />
 
-            <TextField fullWidth label={t('reason')} multiline rows={2} />
-
-            <Box sx={{ p: 2, bgcolor: 'rgba(219,234,254,0.6)', borderRadius: 3, display: 'flex', gap: 1.5,
-              border: '1px solid rgba(147,197,253,0.5)' }}>
-              <AlertCircle size={20} color="#0284c7" style={{ flexShrink: 0 }} />
+            {/* Info box */}
+            <Box sx={{ p: 2, bgcolor: 'rgba(219,234,254,0.6)', borderRadius: 3, display: 'flex', gap: 1.5, border: '1px solid rgba(147,197,253,0.5)' }}>
+              <AlertCircle size={20} color="#0284c7" style={{ flexShrink: 0, marginTop: 2 }} />
               <Typography variant="caption" color="info.main">
                 هاوکارەکەت دەبێت داواکارییەکە قبوڵ بکات، پاشان دەگات بە سەرۆکی بەش بۆ پەسەندکردنی کۆتایی.
               </Typography>
@@ -240,11 +471,24 @@ export default function StaffSchedule() {
         </DialogContent>
         <DialogActions sx={{ p: 3, pt: 1 }}>
           <Button onClick={() => setSwapOpen(false)} color="inherit" sx={{ fontWeight: 600 }}>پاشگەزبوونەوە</Button>
-          <Button variant="contained" onClick={() => setSwapOpen(false)} disabled={!swapShift} sx={{ fontWeight: 700, borderRadius: 2 }}>
-            ناردنی داواکاری
+          <Button
+            variant="contained"
+            onClick={handleSubmitSwap}
+            disabled={!swapShiftId || !swapColleagueId || submitting}
+            sx={{ fontWeight: 700, borderRadius: 2, minWidth: 130 }}
+          >
+            {submitting ? <CircularProgress size={18} color="inherit" /> : 'ناردنی داواکاری'}
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* ── Toast ────────────────────────────────────────── */}
+      <Snackbar open={toast.open} autoHideDuration={4000} onClose={() => setToast(t => ({ ...t, open: false }))}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
+        <Alert severity={toast.severity} onClose={() => setToast(t => ({ ...t, open: false }))} sx={{ fontWeight: 700, borderRadius: 3 }}>
+          {toast.msg}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

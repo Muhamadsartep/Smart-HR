@@ -112,6 +112,8 @@ model Employee {
   performanceReviews  PerformanceReview[]
   announcements       Announcement[]
   licenses            License[]
+  shiftSwapsRequested ShiftSwap[]          @relation("SwapRequester")
+  shiftSwapsTargeted  ShiftSwap[]          @relation("SwapTarget")
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 }
@@ -312,6 +314,19 @@ model License {
   expiryDate       DateTime @db.Date
   notes            String?
   documentUrl      String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model ShiftSwap {
+  id               String   @id @default(cuid())
+  requesterId      String
+  requester        Employee @relation("SwapRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  targetEmployeeId String
+  targetEmployee   Employee @relation("SwapTarget", fields: [targetEmployeeId], references: [id], onDelete: Cascade)
+  requestedShiftId String
+  reason           String?
+  status           String   @default("PENDING")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }

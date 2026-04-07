@@ -250,6 +250,8 @@ export const candidatesApi = {
 export const shiftsApi = {
   getUpcoming: (employeeId: string) =>
     request<any | null>(`/shifts/upcoming?employeeId=${encodeURIComponent(employeeId)}`),
+  getColleagues: (departmentId: string, excludeEmployeeId: string) =>
+    request<any[]>(`/shifts/colleagues?departmentId=${encodeURIComponent(departmentId)}&excludeEmployeeId=${encodeURIComponent(excludeEmployeeId)}`),
   getAll: (params?: { weekStart?: string; employeeId?: string; departmentId?: string; approvalStatus?: string }) => {
     const qs = new URLSearchParams(
       Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))
@@ -265,6 +267,15 @@ export const shiftsApi = {
   reject: (id: string) =>
     request<any>(`/shifts/${id}/reject`, { method: 'PUT' }),
   delete: (id: string) => request<any>(`/shifts/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Shift Swaps
+// ─────────────────────────────────────────────────
+export const shiftSwapsApi = {
+  create: (data: { requesterId: string; targetEmployeeId: string; requestedShiftId: string; reason?: string }) =>
+    request<any>('/shift-swaps', { method: 'POST', body: JSON.stringify(data) }),
+  getAll: () => request<any[]>('/shift-swaps'),
 };
 
 // ─────────────────────────────────────────────────

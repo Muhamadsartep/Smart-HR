@@ -40,6 +40,56 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/shifts/colleagues?departmentId=xxx&excludeEmployeeId=xxx
+// Returns upcoming shifts for all employees in a department, excluding the caller
+router.get('/colleagues', async (req: Request, res: Response) => {
+  try {
+    const { departmentId, excludeEmployeeId } = req.query;
+    if (!departmentId) return res.status(400).json({ error: 'departmentId is required' });
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const sevenDaysLater = new Date(today);
+    sevenDaysLater.setDate(sevenDaysLater.getDate() + 14); // 2-week window
+
+    // Find all employees in the department (excluding self)
+    const empWhere: any = { departmentId: departmentId as string, isActive: true };
+    if (excludeEmployeeId) empWhere.id = { not: excludeEmployeeId as string };
+
+    const employees = await prisma.employee.findMany({
+      where: empWhere,
+      select: { id: true, firstName: true, lastName: true, jobTitle: true },
+    });
+
+    const employeeIds = employees.map((e: any) => e.id);
+    if (employeeIds.length === 0) return res.json([]);
+
+    const shifts = await prisma.shift.findMany({
+      where: {
+        employeeId: { in: employeeIds },
+        date: { gte: today, lt: sevenDaysLater },
+        approvalStatus: 'APPROVED',
+      },
+      include: {
+        employee: { select: { firstName: true, lastName: true, jobTitle: true } },
+      },
+      orderBy: [{ date: 'asc' }, { employeeId: 'asc' }],
+    });
+
+    // Enrich with template data for times/colors
+    const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
+    const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
+    const templateMap: Record<string, any> = {};
+    for (const t of templates) templateMap[t.name] = t;
+
+    const enriched = shifts.map((s: any) => ({ ...s, template: templateMap[s.type] ?? null }));
+    res.json(enriched);
+  } catch (error) {
+    console.error('Colleagues shifts error:', error);
+    res.status(500).json({ error: 'Failed to fetch colleagues shifts' });
+  }
+});
+
 // GET /api/shifts/upcoming?employeeId=xxx
 // Returns the next approved non-OFF shift for a staff member, enriched with ShiftTemplate data
 router.get('/upcoming', async (req: Request, res: Response) => {

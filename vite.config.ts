@@ -60,10 +60,18 @@ export default defineConfig(({mode}) => {
         'Cache-Control': 'no-store, no-cache, must-revalidate',
         'Pragma': 'no-cache',
       },
-      hmr: process.env.DISABLE_HMR !== 'true' ? {
-        port: 24678,
-        strictPort: false,
-      } : false,
+      watch: {
+        ignored: [
+          '**/.local/**',
+          '**/.agents/**',
+          '**/node_modules/**',
+          '**/.git/**',
+        ],
+      },
+      hmr: {
+        clientPort: 443,
+        protocol: 'wss',
+      },
       proxy: {
         '/api': {
           target: 'http://localhost:3001',

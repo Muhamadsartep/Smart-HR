@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { candidatesApi, departmentsApi } from '../services/api';
 import { useThemeMode } from '../contexts/ThemeContext';
+import { useLanguage } from '../contexts/LanguageContext';
 
 // ─────────────────────────────────────────────────
 // Types & Constants
@@ -57,6 +58,7 @@ function CandidateCard({
   onViewCV: (candidate: Candidate) => void;
 }) {
   const { mode } = useThemeMode();
+  const { t } = useLanguage();
   const initials = `${candidate.firstName[0]}${candidate.lastName[0]}`.toUpperCase();
   const days = Math.ceil((Date.now() - new Date(candidate.createdAt).getTime()) / 86400000);
 
@@ -192,6 +194,7 @@ function CandidateCard({
 // ─────────────────────────────────────────────────
 export default function Recruitment() {
   const { mode } = useThemeMode();
+  const { t } = useLanguage();
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);

@@ -8,7 +8,7 @@ const DEFAULT_TEMPLATES = [
   { name: 'MORNING', label: 'بەیانی',    startTime: '08:00', endTime: '20:00', color: '#f59e0b', bgColor: '#fef3c7', isDefault: true },
   { name: 'EVENING', label: 'ئێوارەی',   startTime: '14:00', endTime: '22:00', color: '#2b7cee', bgColor: '#dbeafe', isDefault: true },
   { name: 'NIGHT',   label: 'شەوانە',    startTime: '20:00', endTime: '08:00', color: '#8b5cf6', bgColor: '#ede9fe', isDefault: true },
-  { name: 'OFF',     label: 'ناکارکردن', startTime: '00:00', endTime: '00:00', color: '#94a3b8', bgColor: '#f1f5f9', isDefault: true },
+  { name: 'OFF',     label: 'دەوامنەکردن', startTime: '00:00', endTime: '00:00', color: '#94a3b8', bgColor: '#f1f5f9', isDefault: true },
 ];
 
 // GET /api/shift-types
@@ -72,7 +72,6 @@ router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const template = await prisma.shiftTemplate.findUnique({ where: { id: req.params.id } });
     if (!template) return res.status(404).json({ error: 'Not found' });
-    if (template.isDefault) return res.status(400).json({ error: 'Cannot delete built-in shift types' });
 
     await prisma.shiftTemplate.delete({ where: { id: req.params.id } });
     res.json({ success: true });

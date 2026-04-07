@@ -24,7 +24,7 @@ const LEGACY_META: Record<string, { label: string; ku: string; color: string; bg
   MORNING: { label: 'Morning',  ku: 'بەیانی',    color: '#f59e0b', bg: '#fef3c7' },
   EVENING: { label: 'Evening',  ku: 'ئێوارەی',   color: '#2b7cee', bg: '#dbeafe' },
   NIGHT:   { label: 'Night',    ku: 'شەوانە',    color: '#8b5cf6', bg: '#ede9fe' },
-  OFF:     { label: 'Day Off',  ku: 'ناکارکردن', color: '#94a3b8', bg: '#f1f5f9' },
+  OFF:     { label: 'Day Off',  ku: 'دەوامنەکردن', color: '#94a3b8', bg: '#f1f5f9' },
 };
 const FALLBACK_META = { label: '—', ku: '—', color: '#94a3b8', bg: '#f1f5f9' };
 
@@ -56,6 +56,13 @@ function addDays(date: Date, days: number) {
 }
 function toDateStr(date: Date) {
   return date.toISOString().slice(0, 10);
+}
+// Local-timezone date string — used only for UI comparisons (e.g. "today" highlight)
+function toLocalDateStr(date: Date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -372,56 +379,116 @@ export default function ShiftManagement() {
       ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 0 && (
         <>
-          {/* ── Week Nav + Filters ── */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3, flexWrap: 'wrap' }}>
-            <IconButton onClick={() => setWeekStart(w => addDays(w, -7))}><ChevronLeft size={20} /></IconButton>
+          {/* ── Toolbar ── */}
+          <Box
+            sx={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              flexWrap: 'wrap', gap: 2,
+              bgcolor: 'background.paper',
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 3,
+              px: 3, py: 2,
+              mb: 4,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
+            }}
+          >
+            {/* ── Left: Date Navigator ── */}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Calendar size={18} color="#2b7cee" />
-              <Typography fontWeight={700}>{weekLabel}</Typography>
-            </Box>
-            <IconButton onClick={() => setWeekStart(w => addDays(w, 7))}><ChevronRight size={20} /></IconButton>
-            <Button variant="text" size="small" onClick={() => setWeekStart(getWeekStart(new Date()))}>
-              ئەمەیەی
-            </Button>
+              <Tooltip title="هەفتەی پێشوو">
+                <IconButton
+                  onClick={() => setWeekStart(w => addDays(w, -7))}
+                  size="small"
+                  sx={{
+                    width: 36, height: 36, borderRadius: '50%',
+                    border: '1px solid', borderColor: 'divider',
+                    '&:hover': { bgcolor: 'action.hover' },
+                  }}
+                >
+                  <ChevronLeft size={18} />
+                </IconButton>
+              </Tooltip>
 
-            {/* Department filter — hidden for DEPT_HEAD */}
-            {!isDeptHead && (
-              <FormControl size="small" sx={{ minWidth: 160 }}>
-                <InputLabel>بەش</InputLabel>
-                <Select value={deptFilter} label="بەش" onChange={e => setDeptFilter(e.target.value)}>
-                  <MenuItem value="ALL">بۆ همووی</MenuItem>
-                  {departments.map(d => (
-                    <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1 }}>
+                <Calendar size={18} color="#2b7cee" />
+                <Typography
+                  fontWeight={800}
+                  fontSize={17}
+                  color="text.primary"
+                  sx={{ letterSpacing: '-0.3px', whiteSpace: 'nowrap' }}
+                >
+                  {weekLabel}
+                </Typography>
+              </Box>
+
+              <Tooltip title="هەفتەی داهاتوو">
+                <IconButton
+                  onClick={() => setWeekStart(w => addDays(w, 7))}
+                  size="small"
+                  sx={{
+                    width: 36, height: 36, borderRadius: '50%',
+                    border: '1px solid', borderColor: 'divider',
+                    '&:hover': { bgcolor: 'action.hover' },
+                  }}
+                >
+                  <ChevronRight size={18} />
+                </IconButton>
+              </Tooltip>
+
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={() => setWeekStart(getWeekStart(new Date()))}
+                sx={{
+                  ml: 0.5, fontWeight: 700, borderRadius: 2,
+                  borderColor: 'divider', color: 'text.secondary',
+                  fontSize: 12,
+                  '&:hover': { bgcolor: 'action.hover', borderColor: 'text.secondary' },
+                }}
+              >
+                ئەمەیەی
+              </Button>
+            </Box>
+
+            {/* ── Right: Filters ── */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+              {/* Department filter — hidden for DEPT_HEAD */}
+              {!isDeptHead && (
+                <FormControl size="small" sx={{ minWidth: 160 }}>
+                  <InputLabel>بەش</InputLabel>
+                  <Select value={deptFilter} label="بەش" onChange={e => setDeptFilter(e.target.value)}>
+                    <MenuItem value="ALL">هەموو کارمەندان</MenuItem>
+                    {departments.map(d => (
+                      <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+
+              {/* Shift type filter */}
+              <FormControl size="small" sx={{ minWidth: 150 }}>
+                <InputLabel>جۆری شفت</InputLabel>
+                <Select value={shiftTypeFilter} label="جۆری شفت" onChange={e => setShiftTypeFilter(e.target.value)}>
+                  <MenuItem value="ALL">هەموو جۆرەکان</MenuItem>
+                  {shiftTemplates.map(tpl => (
+                    <MenuItem key={tpl.name} value={tpl.name}>
+                      <Chip
+                        label={tpl.label}
+                        size="small"
+                        sx={{ bgcolor: tpl.bgColor, color: tpl.color, fontWeight: 700 }}
+                      />
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
-            )}
 
-            {/* Shift type filter */}
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>جۆری شفت</InputLabel>
-              <Select value={shiftTypeFilter} label="جۆری شفت" onChange={e => setShiftTypeFilter(e.target.value)}>
-                <MenuItem value="ALL">هەموو جۆرەکان</MenuItem>
-                {shiftTemplates.map(tpl => (
-                  <MenuItem key={tpl.name} value={tpl.name}>
-                    <Chip
-                      label={tpl.label}
-                      size="small"
-                      sx={{ bgcolor: tpl.bgColor, color: tpl.color, fontWeight: 700 }}
-                    />
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            {/* Text search */}
-            <Box sx={{ ml: 'auto' }}>
+              {/* Text search */}
               <TextField
                 size="small"
                 placeholder={t('filterEmployees')}
                 value={textFilter}
                 onChange={e => setTextFilter(e.target.value)}
-                sx={{ width: { xs: '100%', sm: 220 } }}
+                sx={{ width: { xs: '100%', sm: 210 } }}
               />
             </Box>
           </Box>
@@ -441,7 +508,7 @@ export default function ShiftManagement() {
                         کارمەند
                       </TableCell>
                       {weekDays.map(day => {
-                        const today = toDateStr(new Date()) === toDateStr(day);
+                        const today = toLocalDateStr(new Date()) === toLocalDateStr(day);
                         return (
                           <TableCell
                             key={day.toISOString()}
@@ -937,36 +1004,21 @@ export default function ShiftManagement() {
                         </Box>
                       )}
 
-                      {/* Default badge */}
-                      {tpl.isDefault && (
-                        <Chip label="بنەڕەتی" size="small" variant="outlined" sx={{ fontSize: 10, height: 20, color: 'text.secondary' }} />
-                      )}
-
-                      {/* Delete button — only for custom templates */}
+                      {/* Delete button — active for ALL templates */}
                       <Box sx={{ ml: 'auto' }}>
-                        {!tpl.isDefault ? (
-                          <Tooltip title="سڕینەوە">
-                            <IconButton
-                              size="small"
-                              onClick={() => handleDeleteTemplate(tpl.id)}
-                              disabled={deletingId === tpl.id}
-                              sx={{ color: '#ef4444', '&:hover': { bgcolor: 'rgba(239,68,68,0.08)' } }}
-                            >
-                              {deletingId === tpl.id
-                                ? <CircularProgress size={16} />
-                                : <Trash2 size={16} />
-                              }
-                            </IconButton>
-                          </Tooltip>
-                        ) : (
-                          <Tooltip title="شفتەکانی بنەڕەتی سڕانەوەیان ناکرێت">
-                            <span>
-                              <IconButton size="small" disabled sx={{ color: '#D1D5DB' }}>
-                                <Trash2 size={16} />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                        )}
+                        <Tooltip title="سڕینەوە">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleDeleteTemplate(tpl.id)}
+                            disabled={deletingId === tpl.id}
+                            sx={{ color: '#ef4444', '&:hover': { bgcolor: 'rgba(239,68,68,0.08)' } }}
+                          >
+                            {deletingId === tpl.id
+                              ? <CircularProgress size={16} />
+                              : <Trash2 size={16} />
+                            }
+                          </IconButton>
+                        </Tooltip>
                       </Box>
                     </CardContent>
                   </Card>

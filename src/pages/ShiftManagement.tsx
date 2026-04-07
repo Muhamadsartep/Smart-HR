@@ -4,57 +4,61 @@ import {
   CircularProgress, Select, MenuItem, FormControl, InputLabel,
   IconButton, Table, TableBody, TableCell, TableHead,
   TableRow, TableContainer, Snackbar, Alert, TextField, Tabs, Tab,
-  Tooltip, Paper,
+  Tooltip, Paper, Dialog, DialogTitle, DialogContent, DialogActions,
+  Divider,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import { Clock, ChevronLeft, ChevronRight, Calendar, CheckCircle, XCircle, Hourglass, Users } from 'lucide-react';
+import {
+  Clock, ChevronLeft, ChevronRight, Calendar, CheckCircle, XCircle,
+  Hourglass, Settings, Trash2, Plus, Save,
+} from 'lucide-react';
 import { motion } from 'motion/react';
-import { shiftsApi, employeesApi, departmentsApi } from '../services/api';
+import { shiftsApi, employeesApi, departmentsApi, shiftTypesApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { format, parseISO } from 'date-fns';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const SHIFT_TYPES = ['MORNING', 'EVENING', 'NIGHT', 'OFF'] as const;
-type ShiftType = typeof SHIFT_TYPES[number];
-
-const SHIFT_META: Record<string, { label: string; ku: string; color: string; bg: string }> = {
-  MORNING: { label: 'Morning',  ku: 'بەیانی',    color: '#f59e0b', bg: '#fef3c7' },
+// ─── Legacy fallbacks (for older DB data that used DAY/NIGHT enum) ────────────
+const LEGACY_META: Record<string, { label: string; ku: string; color: string; bg: string }> = {
   DAY:     { label: 'Day',      ku: 'ڕۆژانە',    color: '#f59e0b', bg: '#fef3c7' },
+  MORNING: { label: 'Morning',  ku: 'بەیانی',    color: '#f59e0b', bg: '#fef3c7' },
   EVENING: { label: 'Evening',  ku: 'ئێوارەی',   color: '#2b7cee', bg: '#dbeafe' },
   NIGHT:   { label: 'Night',    ku: 'شەوانە',    color: '#8b5cf6', bg: '#ede9fe' },
   OFF:     { label: 'Day Off',  ku: 'ناکارکردن', color: '#94a3b8', bg: '#f1f5f9' },
 };
-
 const FALLBACK_META = { label: '—', ku: '—', color: '#94a3b8', bg: '#f1f5f9' };
-const getMeta = (type: string) => SHIFT_META[type] ?? FALLBACK_META;
+
+// ─── Color presets for template builder ──────────────────────────────────────
+const COLOR_PRESETS = [
+  { color: '#f59e0b', bg: '#fef3c7' },
+  { color: '#2b7cee', bg: '#dbeafe' },
+  { color: '#8b5cf6', bg: '#ede9fe' },
+  { color: '#10b981', bg: '#d1fae5' },
+  { color: '#ef4444', bg: '#fee2e2' },
+  { color: '#f97316', bg: '#ffedd5' },
+  { color: '#06b6d4', bg: '#cffafe' },
+  { color: '#6366f1', bg: '#eef2ff' },
+];
 
 const DAY_KU = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
 const DAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
 function getWeekStart(date: Date) {
   const d = new Date(date);
-  const day = d.getDay();
-  d.setDate(d.getDate() - day);
+  d.setDate(d.getDate() - d.getDay());
   d.setHours(0, 0, 0, 0);
   return d;
 }
-
 function addDays(date: Date, days: number) {
   const d = new Date(date);
   d.setDate(d.getDate() + days);
   return d;
 }
-
 function toDateStr(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
-
 export default function ShiftManagement() {
   const { t, language } = useLanguage();
   const isRTL = language === 'ku';
@@ -75,11 +79,21 @@ export default function ShiftManagement() {
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
   const [shiftTypeFilter, setShiftTypeFilter] = useState<string>('ALL');
 
+  // ── Shift templates state ────────────────────────────────────────────────
+  const [shiftTemplates, setShiftTemplates]     = useState<any[]>([]);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [templateSaving, setTemplateSaving]     = useState(false);
+  const [deletingId, setDeletingId]             = useState<string | null>(null);
+  const [newTemplate, setNewTemplate] = useState({
+    name: '', label: '', startTime: '08:00', endTime: '20:00',
+    color: '#6366f1', bgColor: '#eef2ff',
+  });
+
   // ── Pending approvals state ─────────────────────────────────────────────
-  const [activeTab, setActiveTab]       = useState(0);
+  const [activeTab, setActiveTab]         = useState(0);
   const [pendingShifts, setPendingShifts] = useState<any[]>([]);
   const [pendingLoading, setPendingLoading] = useState(false);
-  const [actioning, setActioning]       = useState<Set<string>>(new Set());
+  const [actioning, setActioning]         = useState<Set<string>>(new Set());
 
   // ── Snackbar ────────────────────────────────────────────────────────────
   const [snackbar, setSnackbar] = useState({
@@ -95,13 +109,19 @@ export default function ShiftManagement() {
     if (isDeptHead && user?.departmentId) setDeptFilter(user.departmentId);
   }, [isDeptHead, user?.departmentId]);
 
+  // ── Dynamic meta lookup (template first, then legacy fallback) ───────────
+  const getTemplateMeta = useCallback((type: string) => {
+    const tpl = shiftTemplates.find(t => t.name === type);
+    if (tpl) return { label: tpl.label, ku: tpl.label, color: tpl.color, bg: tpl.bgColor };
+    return LEGACY_META[type] ?? FALLBACK_META;
+  }, [shiftTemplates]);
+
   // ── Load grid data ──────────────────────────────────────────────────────
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const shiftParams: Record<string, string> = { weekStart: toDateStr(weekStart) };
       if (isDeptHead && user?.departmentId) shiftParams.departmentId = user.departmentId;
-
       const [emps, sh, depts] = await Promise.all([
         employeesApi.getAll(),
         shiftsApi.getAll(shiftParams),
@@ -127,17 +147,29 @@ export default function ShiftManagement() {
     } finally { setPendingLoading(false); }
   }, [canApprove]);
 
-  useEffect(() => { loadData(); }, [loadData]);
-  useEffect(() => { if (activeTab === 1) loadPending(); }, [activeTab, loadPending]);
+  // ── Load shift templates ─────────────────────────────────────────────────
+  const loadTemplates = useCallback(async () => {
+    setTemplatesLoading(true);
+    try {
+      const data = await shiftTypesApi.getAll();
+      setShiftTemplates(Array.isArray(data) ? data : []);
+    } catch {
+      showSnack('بەدەستهێنانی جۆرەکانی شفت سەرکەوتوو نەبوو', 'error');
+    } finally { setTemplatesLoading(false); }
+  }, []);
 
-  // ── Shift helpers ───────────────────────────────────────────────────────
+  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => { loadTemplates(); }, [loadTemplates]);
+  useEffect(() => { if (activeTab === 1 && canApprove) loadPending(); }, [activeTab, loadPending, canApprove]);
+
+  // ── Shift helpers ────────────────────────────────────────────────────────
   const getShiftRecord = (employeeId: string, date: Date) => {
     const ds = toDateStr(date);
     return shifts.find(s => s.employeeId === employeeId && toDateStr(new Date(s.date)) === ds) ?? null;
   };
 
-  // ── Assign / upsert ─────────────────────────────────────────────────────
-  const handleAssign = async (employeeId: string, date: Date, type: ShiftType) => {
+  // ── Assign / upsert ──────────────────────────────────────────────────────
+  const handleAssign = async (employeeId: string, date: Date, type: string) => {
     const key = `${employeeId}-${toDateStr(date)}`;
     setSaving(key);
     try {
@@ -165,7 +197,7 @@ export default function ShiftManagement() {
     } finally { setSaving(null); }
   };
 
-  // ── Approve ─────────────────────────────────────────────────────────────
+  // ── Approve ──────────────────────────────────────────────────────────────
   const handleApprove = async (shiftId: string) => {
     setActioning(prev => new Set(prev).add(shiftId));
     try {
@@ -180,7 +212,7 @@ export default function ShiftManagement() {
     }
   };
 
-  // ── Reject ──────────────────────────────────────────────────────────────
+  // ── Reject ───────────────────────────────────────────────────────────────
   const handleReject = async (shiftId: string) => {
     setActioning(prev => new Set(prev).add(shiftId));
     try {
@@ -195,11 +227,41 @@ export default function ShiftManagement() {
     }
   };
 
-  // ── Filter ──────────────────────────────────────────────────────────────
+  // ── Save new template ────────────────────────────────────────────────────
+  const handleSaveTemplate = async () => {
+    if (!newTemplate.name.trim() || !newTemplate.label.trim() || !newTemplate.startTime || !newTemplate.endTime) {
+      showSnack('تکایە هەموو خانەکان پڕ بکەوە', 'error');
+      return;
+    }
+    setTemplateSaving(true);
+    try {
+      await shiftTypesApi.create(newTemplate);
+      await loadTemplates();
+      setNewTemplate({ name: '', label: '', startTime: '08:00', endTime: '20:00', color: '#6366f1', bgColor: '#eef2ff' });
+      showSnack('جۆری شفتی نوێ زیادکرا ✓');
+    } catch (err: any) {
+      showSnack(err?.message || 'پاشەکەوتکردن سەرکەوتوو نەبوو', 'error');
+    } finally { setTemplateSaving(false); }
+  };
+
+  // ── Delete template ──────────────────────────────────────────────────────
+  const handleDeleteTemplate = async (id: string) => {
+    setDeletingId(id);
+    try {
+      await shiftTypesApi.delete(id);
+      setShiftTemplates(prev => prev.filter(t => t.id !== id));
+      showSnack('شفت سڕایەوە');
+    } catch (err: any) {
+      showSnack(err?.message || 'سڕینەوە سەرکەوتوو نەبوو', 'error');
+    } finally { setDeletingId(null); }
+  };
+
+  // ── Derived data ─────────────────────────────────────────────────────────
   const filteredEmployees = employees.filter(e => {
     const matchesDept = deptFilter === 'ALL' ? true : e.departmentId === deptFilter;
     const matchesText = textFilter
-      ? `${e.firstName} ${e.lastName} ${e.jobTitle} ${e.department?.name}`.toLowerCase().includes(textFilter.toLowerCase())
+      ? `${e.firstName} ${e.lastName} ${e.jobTitle} ${e.department?.name}`
+          .toLowerCase().includes(textFilter.toLowerCase())
       : true;
     const matchesShiftType = shiftTypeFilter === 'ALL' ? true :
       weekDays.some(day => {
@@ -209,23 +271,35 @@ export default function ShiftManagement() {
     return matchesDept && matchesText && matchesShiftType;
   });
 
-  const shiftCounts: Record<ShiftType, number> = { MORNING: 0, EVENING: 0, NIGHT: 0, OFF: 0 };
-  shifts.forEach(s => { if (s.type in shiftCounts) shiftCounts[s.type as ShiftType]++; });
+  // Count by type across the current week
+  const shiftCounts: Record<string, number> = {};
+  shifts.forEach(s => {
+    if (s.type) shiftCounts[s.type] = (shiftCounts[s.type] || 0) + 1;
+  });
 
   const pendingCount = shifts.filter(s => s.approvalStatus === 'PENDING_HR').length;
-
   const weekLabel = `${weekDays[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // Render
-  // ─────────────────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
     <Box sx={{ p: { xs: 2, md: 4 } }}>
 
       {/* ── Page Header ── */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
-        <Clock size={28} color="#2b7cee" />
-        <Typography variant="h4" fontWeight={700}>{t('shiftManagement')}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 1, flexWrap: 'wrap' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Clock size={28} color="#2b7cee" />
+          <Typography variant="h4" fontWeight={700}>{t('shiftManagement')}</Typography>
+        </Box>
+        {/* Quick link to template manager */}
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<Settings size={15} />}
+          onClick={() => setActiveTab(2)}
+          sx={{ fontWeight: 600, borderRadius: 2 }}
+        >
+          ڕێکخستنی کاتەکانی شەفت
+        </Button>
       </Box>
       <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
         {isDeptHead
@@ -234,16 +308,16 @@ export default function ShiftManagement() {
         }
       </Typography>
 
-      {/* ── Stats ── */}
+      {/* ── Stats (dynamic from templates) ── */}
       <Box sx={{ display: 'flex', gap: 2, mb: 4, flexWrap: 'wrap' }}>
-        {SHIFT_TYPES.filter(s => s !== 'OFF').map(type => (
-          <Card key={type} sx={{ border: '1px solid', borderColor: getMeta(type).color, borderRadius: 3, minWidth: 100 }}>
+        {shiftTemplates.filter(t => t.name !== 'OFF').map(tpl => (
+          <Card key={tpl.name} sx={{ border: '1px solid', borderColor: tpl.color, borderRadius: 3, minWidth: 100 }}>
             <CardContent sx={{ py: 1.5, px: 2.5, textAlign: 'center' }}>
-              <Typography variant="h5" fontWeight={800} sx={{ color: getMeta(type).color }}>
-                {shiftCounts[type]}
+              <Typography variant="h5" fontWeight={800} sx={{ color: tpl.color }}>
+                {shiftCounts[tpl.name] ?? 0}
               </Typography>
-              <Typography variant="caption" sx={{ color: getMeta(type).color, fontWeight: 600 }}>
-                {isRTL ? getMeta(type).ku : getMeta(type).label}
+              <Typography variant="caption" sx={{ color: tpl.color, fontWeight: 600 }}>
+                {tpl.label}
               </Typography>
             </CardContent>
           </Card>
@@ -251,21 +325,20 @@ export default function ShiftManagement() {
         {canApprove && pendingCount > 0 && (
           <Card sx={{ border: '2px solid #f59e0b', borderRadius: 3, minWidth: 100 }}>
             <CardContent sx={{ py: 1.5, px: 2.5, textAlign: 'center' }}>
-              <Typography variant="h5" fontWeight={800} sx={{ color: '#f59e0b' }}>
-                {pendingCount}
-              </Typography>
-              <Typography variant="caption" sx={{ color: '#92400e', fontWeight: 600 }}>
-                چاوەڕوانکراو
-              </Typography>
+              <Typography variant="h5" fontWeight={800} sx={{ color: '#f59e0b' }}>{pendingCount}</Typography>
+              <Typography variant="caption" sx={{ color: '#92400e', fontWeight: 600 }}>چاوەڕوانکراو</Typography>
             </CardContent>
           </Card>
         )}
       </Box>
 
-      {/* ── Tabs (HR only for Pending tab) ── */}
+      {/* ── Tabs ── */}
       <Box sx={{ borderBottom: '1px solid', borderColor: 'divider', mb: 3 }}>
-        <Tabs value={activeTab} onChange={(_, v) => setActiveTab(v)}
-          sx={{ '& .MuiTab-root': { fontWeight: 700, fontFamily: 'inherit' } }}>
+        <Tabs
+          value={activeTab}
+          onChange={(_, v) => setActiveTab(v)}
+          sx={{ '& .MuiTab-root': { fontWeight: 700, fontFamily: 'inherit' } }}
+        >
           <Tab label="خشتەی شفت" />
           {canApprove && (
             <Tab
@@ -283,6 +356,14 @@ export default function ShiftManagement() {
               }
             />
           )}
+          <Tab
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                <Settings size={14} />
+                ڕێکخستنی کاتەکانی شەفت
+              </Box>
+            }
+          />
         </Tabs>
       </Box>
 
@@ -293,16 +374,12 @@ export default function ShiftManagement() {
         <>
           {/* ── Week Nav + Filters ── */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3, flexWrap: 'wrap' }}>
-            <IconButton onClick={() => setWeekStart(w => addDays(w, -7))}>
-              <ChevronLeft size={20} />
-            </IconButton>
+            <IconButton onClick={() => setWeekStart(w => addDays(w, -7))}><ChevronLeft size={20} /></IconButton>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <Calendar size={18} color="#2b7cee" />
               <Typography fontWeight={700}>{weekLabel}</Typography>
             </Box>
-            <IconButton onClick={() => setWeekStart(w => addDays(w, 7))}>
-              <ChevronRight size={20} />
-            </IconButton>
+            <IconButton onClick={() => setWeekStart(w => addDays(w, 7))}><ChevronRight size={20} /></IconButton>
             <Button variant="text" size="small" onClick={() => setWeekStart(getWeekStart(new Date()))}>
               ئەمەیەی
             </Button>
@@ -311,11 +388,7 @@ export default function ShiftManagement() {
             {!isDeptHead && (
               <FormControl size="small" sx={{ minWidth: 160 }}>
                 <InputLabel>بەش</InputLabel>
-                <Select
-                  value={deptFilter}
-                  label="بەش"
-                  onChange={e => setDeptFilter(e.target.value)}
-                >
+                <Select value={deptFilter} label="بەش" onChange={e => setDeptFilter(e.target.value)}>
                   <MenuItem value="ALL">بۆ همووی</MenuItem>
                   {departments.map(d => (
                     <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
@@ -327,18 +400,14 @@ export default function ShiftManagement() {
             {/* Shift type filter */}
             <FormControl size="small" sx={{ minWidth: 150 }}>
               <InputLabel>جۆری شفت</InputLabel>
-              <Select
-                value={shiftTypeFilter}
-                label="جۆری شفت"
-                onChange={e => setShiftTypeFilter(e.target.value)}
-              >
+              <Select value={shiftTypeFilter} label="جۆری شفت" onChange={e => setShiftTypeFilter(e.target.value)}>
                 <MenuItem value="ALL">هەموو جۆرەکان</MenuItem>
-                {SHIFT_TYPES.map(type => (
-                  <MenuItem key={type} value={type}>
+                {shiftTemplates.map(tpl => (
+                  <MenuItem key={tpl.name} value={tpl.name}>
                     <Chip
-                      label={isRTL ? getMeta(type).ku : getMeta(type).label}
+                      label={tpl.label}
                       size="small"
-                      sx={{ bgcolor: getMeta(type).bg, color: getMeta(type).color, fontWeight: 700 }}
+                      sx={{ bgcolor: tpl.bgColor, color: tpl.color, fontWeight: 700 }}
                     />
                   </MenuItem>
                 ))}
@@ -422,18 +491,15 @@ export default function ShiftManagement() {
                         {/* Day cells */}
                         {weekDays.map(day => {
                           const record = getShiftRecord(emp.id, day);
-                          const currentType = (record?.type as ShiftType) ?? null;
-                          const isPending = record?.approvalStatus === 'PENDING_HR';
+                          const currentType = record?.type ?? null;
+                          const isPending  = record?.approvalStatus === 'PENDING_HR';
                           const isRejected = record?.approvalStatus === 'REJECTED';
                           const key = `${emp.id}-${toDateStr(day)}`;
                           const isSaving = saving === key;
+                          const meta = currentType ? getTemplateMeta(currentType) : FALLBACK_META;
 
                           return (
-                            <TableCell
-                              key={day.toISOString()}
-                              align="center"
-                              sx={{ p: 0.5 }}
-                            >
+                            <TableCell key={day.toISOString()} align="center" sx={{ p: 0.5 }}>
                               {isSaving ? (
                                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 1 }}>
                                   <CircularProgress size={18} />
@@ -442,61 +508,77 @@ export default function ShiftManagement() {
                                 <Box
                                   sx={{
                                     borderRadius: '6px',
-                                    ...(isPending && {
-                                      border: '2px dashed #f59e0b',
-                                      p: 0.25,
-                                    }),
-                                    ...(isRejected && {
-                                      border: '2px dashed #ef4444',
-                                      p: 0.25,
-                                    }),
+                                    ...(isPending && { border: '2px dashed #f59e0b', p: 0.25 }),
+                                    ...(isRejected && { border: '2px dashed #ef4444', p: 0.25 }),
                                   }}
                                 >
                                   <FormControl size="small" fullWidth>
                                     <Select
                                       value={currentType ?? 'OFF'}
-                                      onChange={e => handleAssign(emp.id, day, e.target.value as ShiftType)}
+                                      onChange={e => handleAssign(emp.id, day, e.target.value)}
                                       displayEmpty
                                       sx={{
                                         fontSize: 11,
                                         '& .MuiSelect-select': {
                                           py: 0.7,
-                                          bgcolor: currentType ? getMeta(currentType).bg : 'transparent',
-                                          color: currentType ? getMeta(currentType).color : 'text.secondary',
+                                          bgcolor: currentType ? meta.bg : 'transparent',
+                                          color: currentType ? meta.color : 'text.secondary',
                                           fontWeight: 700,
                                           borderRadius: 1,
                                         },
                                       }}
                                       renderValue={val => {
-                                        const meta = getMeta(val as string);
+                                        const m = getTemplateMeta(val as string);
                                         return (
-                                          <Typography variant="caption" sx={{ fontWeight: 700, color: meta.color }}>
-                                            {isRTL ? meta.ku : meta.label}
+                                          <Typography variant="caption" sx={{ fontWeight: 700, color: m.color }}>
+                                            {m.ku}
                                           </Typography>
                                         );
                                       }}
                                     >
-                                      {SHIFT_TYPES.map(type => (
-                                        <MenuItem key={type} value={type}>
-                                          <Chip
-                                            label={isRTL ? getMeta(type).ku : getMeta(type).label}
-                                            size="small"
-                                            sx={{ bgcolor: getMeta(type).bg, color: getMeta(type).color, fontWeight: 700 }}
-                                          />
+                                      {/* OFF option always first */}
+                                      {(() => {
+                                        const offTpl = shiftTemplates.find(t => t.name === 'OFF');
+                                        const offMeta = offTpl
+                                          ? { label: offTpl.label, ku: offTpl.label, color: offTpl.color, bg: offTpl.bgColor }
+                                          : LEGACY_META.OFF;
+                                        return (
+                                          <MenuItem value="OFF">
+                                            <Chip
+                                              label={offMeta.ku}
+                                              size="small"
+                                              sx={{ bgcolor: offMeta.bg, color: offMeta.color, fontWeight: 700 }}
+                                            />
+                                          </MenuItem>
+                                        );
+                                      })()}
+                                      {shiftTemplates.filter(t => t.name !== 'OFF').map(tpl => (
+                                        <MenuItem key={tpl.name} value={tpl.name}>
+                                          <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+                                            <Chip
+                                              label={tpl.label}
+                                              size="small"
+                                              sx={{ bgcolor: tpl.bgColor, color: tpl.color, fontWeight: 700 }}
+                                            />
+                                            {tpl.startTime !== '00:00' && (
+                                              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.25 }}>
+                                                {tpl.startTime} – {tpl.endTime}
+                                              </Typography>
+                                            )}
+                                          </Box>
                                         </MenuItem>
                                       ))}
                                     </Select>
                                   </FormControl>
 
-                                  {/* Approval status badge */}
                                   {isPending && (
                                     <Chip
                                       label="چاوەڕوانکراو"
                                       size="small"
                                       sx={{
                                         mt: 0.25, height: 15, fontSize: 9,
-                                        bgcolor: '#fef3c7', color: '#92400e',
-                                        fontWeight: 700, border: '1px solid #f59e0b',
+                                        bgcolor: '#fef3c7', color: '#92400e', fontWeight: 700,
+                                        border: '1px solid #f59e0b',
                                         '& .MuiChip-label': { px: 0.75 },
                                       }}
                                     />
@@ -507,8 +589,8 @@ export default function ShiftManagement() {
                                       size="small"
                                       sx={{
                                         mt: 0.25, height: 15, fontSize: 9,
-                                        bgcolor: '#fee2e2', color: '#991b1b',
-                                        fontWeight: 700, border: '1px solid #ef4444',
+                                        bgcolor: '#fee2e2', color: '#991b1b', fontWeight: 700,
+                                        border: '1px solid #ef4444',
                                         '& .MuiChip-label': { px: 0.75 },
                                       }}
                                     />
@@ -536,12 +618,12 @@ export default function ShiftManagement() {
 
           {/* ── Legend ── */}
           <Box sx={{ display: 'flex', gap: 2, mt: 3, flexWrap: 'wrap', alignItems: 'center' }}>
-            {SHIFT_TYPES.map(type => (
+            {shiftTemplates.map(tpl => (
               <Chip
-                key={type}
-                label={isRTL ? getMeta(type).ku : getMeta(type).label}
+                key={tpl.name}
+                label={`${tpl.label}${tpl.startTime !== '00:00' ? ` (${tpl.startTime}–${tpl.endTime})` : ''}`}
                 size="small"
-                sx={{ bgcolor: getMeta(type).bg, color: getMeta(type).color, fontWeight: 600 }}
+                sx={{ bgcolor: tpl.bgColor, color: tpl.color, fontWeight: 600 }}
               />
             ))}
             <Chip
@@ -566,9 +648,7 @@ export default function ShiftManagement() {
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
               <Hourglass size={20} color="#f59e0b" />
-              <Typography variant="h6" fontWeight={700}>
-                داواکارییە چاوەڕوانکراوەکان
-              </Typography>
+              <Typography variant="h6" fontWeight={700}>داواکارییە چاوەڕوانکراوەکان</Typography>
               {pendingShifts.length > 0 && (
                 <Chip
                   label={pendingShifts.length}
@@ -589,21 +669,12 @@ export default function ShiftManagement() {
           </Box>
 
           {pendingLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
-              <CircularProgress />
-            </Box>
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}><CircularProgress /></Box>
           ) : pendingShifts.length === 0 ? (
-            <Paper
-              variant="outlined"
-              sx={{ borderRadius: 4, py: 10, textAlign: 'center', borderStyle: 'dashed' }}
-            >
+            <Paper variant="outlined" sx={{ borderRadius: 4, py: 10, textAlign: 'center', borderStyle: 'dashed' }}>
               <CheckCircle size={40} color="#22c55e" style={{ marginBottom: 12 }} />
-              <Typography variant="h6" fontWeight={700} gutterBottom>
-                هیچ داواکارییەکی چاوەڕوان نییە
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                هەموو شفتەکان پەسەند کراون
-              </Typography>
+              <Typography variant="h6" fontWeight={700} gutterBottom>هیچ داواکارییەکی چاوەڕوان نییە</Typography>
+              <Typography variant="body2" color="text.secondary">هەموو شفتەکان پەسەند کراون</Typography>
             </Paper>
           ) : (
             <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, overflow: 'hidden' }}>
@@ -614,22 +685,18 @@ export default function ShiftManagement() {
                       <TableCell sx={{ fontWeight: 700, minWidth: 180 }}>کارمەند</TableCell>
                       <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>بەش</TableCell>
                       <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>بەروار</TableCell>
-                      <TableCell sx={{ fontWeight: 700, minWidth: 100 }} align="center">جۆری شفت</TableCell>
-                      <TableCell sx={{ fontWeight: 700, minWidth: 200 }} align="center">کردارەکان</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 120 }} align="center">جۆری شفت</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 220 }} align="center">کردارەکان</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {pendingShifts.map((shift, idx) => {
-                      const meta = getMeta(shift.type);
+                      const meta = getTemplateMeta(shift.type);
                       const isActioning = actioning.has(shift.id);
                       const dateStr = (() => {
-                        try {
-                          return format(parseISO(shift.date.slice(0, 10)), 'dd/MM/yyyy');
-                        } catch {
-                          return shift.date?.slice(0, 10) ?? '—';
-                        }
+                        try { return format(parseISO(shift.date.slice(0, 10)), 'dd/MM/yyyy'); }
+                        catch { return shift.date?.slice(0, 10) ?? '—'; }
                       })();
-
                       return (
                         <motion.tr
                           key={shift.id}
@@ -639,7 +706,6 @@ export default function ShiftManagement() {
                           transition={{ delay: idx * 0.04 }}
                           hover
                         >
-                          {/* Employee */}
                           <TableCell>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                               <Avatar src={shift.employee?.avatar} sx={{ width: 32, height: 32 }}>
@@ -655,31 +721,23 @@ export default function ShiftManagement() {
                               </Box>
                             </Box>
                           </TableCell>
-
-                          {/* Department */}
                           <TableCell>
                             <Typography variant="body2" color="text.secondary">
                               {shift.employee?.department?.name ?? '—'}
                             </Typography>
                           </TableCell>
-
-                          {/* Date */}
                           <TableCell>
-                            <Typography variant="body2" fontWeight={600}>
-                              {dateStr}
-                            </Typography>
+                            <Typography variant="body2" fontWeight={600}>{dateStr}</Typography>
                           </TableCell>
-
-                          {/* Shift type */}
                           <TableCell align="center">
-                            <Chip
-                              label={isRTL ? meta.ku : meta.label}
-                              size="small"
-                              sx={{ bgcolor: meta.bg, color: meta.color, fontWeight: 700, border: `1px solid ${meta.color}` }}
-                            />
+                            <Box>
+                              <Chip
+                                label={meta.ku}
+                                size="small"
+                                sx={{ bgcolor: meta.bg, color: meta.color, fontWeight: 700, border: `1px solid ${meta.color}` }}
+                              />
+                            </Box>
                           </TableCell>
-
-                          {/* Actions */}
                           <TableCell align="center">
                             <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
                               <Tooltip title="پەسەندکردن">
@@ -689,20 +747,15 @@ export default function ShiftManagement() {
                                   disabled={isActioning}
                                   onClick={() => handleApprove(shift.id)}
                                   sx={{
-                                    bgcolor: '#22c55e', color: 'white', minWidth: 90,
-                                    fontWeight: 700, fontSize: 12,
+                                    bgcolor: '#22c55e', color: 'white', minWidth: 90, fontWeight: 700, fontSize: 12,
                                     '&:hover': { bgcolor: '#16a34a' },
                                     '&.Mui-disabled': { bgcolor: '#dcfce7', color: '#86efac' },
                                   }}
-                                  startIcon={isActioning
-                                    ? <CircularProgress size={13} sx={{ color: 'inherit' }} />
-                                    : <CheckCircle size={14} />
-                                  }
+                                  startIcon={isActioning ? <CircularProgress size={13} sx={{ color: 'inherit' }} /> : <CheckCircle size={14} />}
                                 >
                                   پەسەندکردن
                                 </Button>
                               </Tooltip>
-
                               <Tooltip title="ڕەتکردنەوە">
                                 <Button
                                   size="small"
@@ -710,14 +763,10 @@ export default function ShiftManagement() {
                                   disabled={isActioning}
                                   onClick={() => handleReject(shift.id)}
                                   sx={{
-                                    borderColor: '#ef4444', color: '#ef4444', minWidth: 90,
-                                    fontWeight: 700, fontSize: 12,
+                                    borderColor: '#ef4444', color: '#ef4444', minWidth: 90, fontWeight: 700, fontSize: 12,
                                     '&:hover': { bgcolor: alpha('#ef4444', 0.06), borderColor: '#ef4444' },
                                   }}
-                                  startIcon={isActioning
-                                    ? <CircularProgress size={13} sx={{ color: 'inherit' }} />
-                                    : <XCircle size={14} />
-                                  }
+                                  startIcon={isActioning ? <CircularProgress size={13} sx={{ color: 'inherit' }} /> : <XCircle size={14} />}
                                 >
                                   ڕەتکردنەوە
                                 </Button>
@@ -733,6 +782,199 @@ export default function ShiftManagement() {
             </Card>
           )}
         </>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════
+          TAB 2 — Shift Template Manager
+      ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 2 && (
+        <Box sx={{ maxWidth: 900, mx: 'auto' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
+            <Settings size={22} color="#6366f1" />
+            <Typography variant="h6" fontWeight={700}>ڕێکخستنی کاتەکانی شەفت</Typography>
+          </Box>
+
+          {/* ── Add New Template Form ── */}
+          <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3, mb: 4 }}>
+            <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2.5 }}>
+                <Plus size={18} color="#6366f1" />
+                <Typography variant="subtitle1" fontWeight={700}>زیادکردنی جۆری شفتی نوێ</Typography>
+              </Box>
+
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr 1fr' }, gap: 2 }}>
+                {/* Name key */}
+                <TextField
+                  label="کۆدی شفت (ئینگلیزی)"
+                  placeholder="CUSTOM_1"
+                  value={newTemplate.name}
+                  onChange={e => setNewTemplate(p => ({ ...p, name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '') }))}
+                  size="small"
+                  helperText="تەنها پیت و ژمارە (A-Z, 0-9)"
+                  fullWidth
+                />
+                {/* Kurdish label */}
+                <TextField
+                  label="ناوی شەفت (کوردی)"
+                  placeholder="تایبەت"
+                  value={newTemplate.label}
+                  onChange={e => setNewTemplate(p => ({ ...p, label: e.target.value }))}
+                  size="small"
+                  fullWidth
+                />
+                {/* Start time */}
+                <TextField
+                  label="کاتی دەستپێکردن"
+                  type="time"
+                  value={newTemplate.startTime}
+                  onChange={e => setNewTemplate(p => ({ ...p, startTime: e.target.value }))}
+                  size="small"
+                  InputLabelProps={{ shrink: true }}
+                  fullWidth
+                />
+                {/* End time */}
+                <TextField
+                  label="کاتی کۆتایی"
+                  type="time"
+                  value={newTemplate.endTime}
+                  onChange={e => setNewTemplate(p => ({ ...p, endTime: e.target.value }))}
+                  size="small"
+                  InputLabelProps={{ shrink: true }}
+                  fullWidth
+                />
+              </Box>
+
+              {/* Color picker */}
+              <Box sx={{ mt: 2.5 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  ڕەنگی شفت
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                  {COLOR_PRESETS.map(preset => (
+                    <Box
+                      key={preset.color}
+                      onClick={() => setNewTemplate(p => ({ ...p, color: preset.color, bgColor: preset.bg }))}
+                      sx={{
+                        width: 32, height: 32, borderRadius: '8px',
+                        bgcolor: preset.color,
+                        cursor: 'pointer',
+                        border: newTemplate.color === preset.color ? '3px solid #111827' : '3px solid transparent',
+                        transition: 'all 0.15s ease',
+                        '&:hover': { transform: 'scale(1.15)' },
+                      }}
+                    />
+                  ))}
+                  {/* Preview */}
+                  {newTemplate.label && (
+                    <Chip
+                      label={`${newTemplate.label}${newTemplate.startTime ? ` · ${newTemplate.startTime}–${newTemplate.endTime}` : ''}`}
+                      sx={{ bgcolor: newTemplate.bgColor, color: newTemplate.color, fontWeight: 700, alignSelf: 'center', ml: 1 }}
+                    />
+                  )}
+                </Box>
+              </Box>
+
+              <Box sx={{ mt: 3, display: 'flex', justifyContent: 'flex-end' }}>
+                <Button
+                  variant="contained"
+                  startIcon={templateSaving ? <CircularProgress size={16} sx={{ color: 'inherit' }} /> : <Save size={16} />}
+                  onClick={handleSaveTemplate}
+                  disabled={templateSaving || !newTemplate.name || !newTemplate.label}
+                  sx={{ fontWeight: 700, borderRadius: 2, minWidth: 160 }}
+                >
+                  {templateSaving ? 'پاشەکەوتکردن...' : 'پاشەکەوتکردن'}
+                </Button>
+              </Box>
+            </CardContent>
+          </Card>
+
+          {/* ── Existing Templates List ── */}
+          <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>
+            شفتە ئێستاکانی دیاریکراوەکان ({shiftTemplates.length})
+          </Typography>
+
+          {templatesLoading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
+          ) : (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+              {shiftTemplates.map(tpl => (
+                <motion.div
+                  key={tpl.id}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                >
+                  <Card
+                    sx={{
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      borderRadius: 2,
+                      borderLeft: `4px solid ${tpl.color}`,
+                    }}
+                  >
+                    <CardContent sx={{ py: 1.5, px: 2.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                      {/* Color swatch */}
+                      <Box sx={{ width: 16, height: 16, borderRadius: '4px', bgcolor: tpl.color, flexShrink: 0 }} />
+
+                      {/* Label */}
+                      <Chip
+                        label={tpl.label}
+                        size="small"
+                        sx={{ bgcolor: tpl.bgColor, color: tpl.color, fontWeight: 700 }}
+                      />
+
+                      {/* Code */}
+                      <Typography variant="caption" sx={{ fontFamily: 'monospace', color: 'text.secondary', bgcolor: 'action.hover', px: 1, py: 0.25, borderRadius: 1 }}>
+                        {tpl.name}
+                      </Typography>
+
+                      {/* Times */}
+                      {tpl.startTime !== '00:00' && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
+                          <Clock size={13} />
+                          <Typography variant="caption" fontWeight={600}>
+                            {tpl.startTime} – {tpl.endTime}
+                          </Typography>
+                        </Box>
+                      )}
+
+                      {/* Default badge */}
+                      {tpl.isDefault && (
+                        <Chip label="بنەڕەتی" size="small" variant="outlined" sx={{ fontSize: 10, height: 20, color: 'text.secondary' }} />
+                      )}
+
+                      {/* Delete button — only for custom templates */}
+                      <Box sx={{ ml: 'auto' }}>
+                        {!tpl.isDefault ? (
+                          <Tooltip title="سڕینەوە">
+                            <IconButton
+                              size="small"
+                              onClick={() => handleDeleteTemplate(tpl.id)}
+                              disabled={deletingId === tpl.id}
+                              sx={{ color: '#ef4444', '&:hover': { bgcolor: 'rgba(239,68,68,0.08)' } }}
+                            >
+                              {deletingId === tpl.id
+                                ? <CircularProgress size={16} />
+                                : <Trash2 size={16} />
+                              }
+                            </IconButton>
+                          </Tooltip>
+                        ) : (
+                          <Tooltip title="شفتەکانی بنەڕەتی سڕانەوەیان ناکرێت">
+                            <span>
+                              <IconButton size="small" disabled sx={{ color: '#D1D5DB' }}>
+                                <Trash2 size={16} />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        )}
+                      </Box>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              ))}
+            </Box>
+          )}
+        </Box>
       )}
 
       {/* ── Snackbar ── */}

@@ -266,6 +266,16 @@ export const shiftsApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Shift Types (Templates)
+// ─────────────────────────────────────────────────
+export const shiftTypesApi = {
+  getAll: () => request<any[]>('/shift-types'),
+  create: (data: { name: string; label: string; startTime: string; endTime: string; color?: string; bgColor?: string }) =>
+    request<any>('/shift-types', { method: 'POST', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/shift-types/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
 // Performance Reviews
 // ─────────────────────────────────────────────────
 export const performanceApi = {

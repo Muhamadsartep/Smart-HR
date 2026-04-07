@@ -17,6 +17,17 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - **Sidebar nav text**: All nav links font-weight 600 (inactive) / 700 (active), dark #374151 color
 - **Animations**: Minimal — 0.2s page transitions, `scale(0.98)` button press, no translateY hover lifts
 
+## Shift Template Manager (Dynamic Shift Types)
+- **ShiftTemplate Prisma model**: `id, name (unique), label (Kurdish), startTime, endTime, color, bgColor, isDefault, createdAt, updatedAt`
+- **Backend**: `GET/POST/DELETE /api/shift-types` — auto-seeds 4 defaults (MORNING/EVENING/NIGHT/OFF) on first call; `isDefault=true` rows are delete-protected
+- **Frontend API**: `shiftTypesApi.getAll/create/delete` in `src/services/api.ts`
+- **ShiftManagement.tsx** — 3-tab UI:
+  - Tab 0 (Weekly Grid): shift type dropdowns and filter both driven dynamically from `shiftTemplates` state
+  - Tab 1 (Pending Approvals): for HR/SUPER_ADMIN roles; approve/reject buttons
+  - Tab 2 (Template Manager): create form (code key, Kurdish label, start/end time, 8-color palette with preview chip), list of all templates with delete (guarded for isDefault)
+- **Dynamic `getTemplateMeta(type)`**: checks `shiftTemplates` array first, falls back to `LEGACY_META` for old `DAY`/`NIGHT` enum data
+- **Shift `type` field**: stored as `String` (not enum) — allows any custom template name
+
 ## Performance Optimizations
 - **Route Code Splitting**: All 28 page components use `React.lazy()` with `<Suspense>` boundaries — initial bundle loads only the active page
 - **Dynamic Import for Heavy Libs**: `jspdf`, `jspdf-autotable`, `xlsx` are dynamically imported only when export buttons are clicked (Reports.tsx, Attendance.tsx) — prevents chunk-load conflicts with React context tree and reduces initial page load

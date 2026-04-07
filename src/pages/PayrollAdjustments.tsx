@@ -340,7 +340,7 @@ export default function PayrollAdjustments() {
               {dataLoading ? (
                 <Box sx={{ p: 2 }}><Skeleton height={48} /><Skeleton height={48} /></Box>
               ) : bonuses.length > 0 ? (
-                <TableContainer>
+                <TableContainer sx={{ overflowX: 'auto' }}>
                   <Table size="small">
                     <TableBody>
                       {bonuses.map(b => (
@@ -389,7 +389,7 @@ export default function PayrollAdjustments() {
               {dataLoading ? (
                 <Box sx={{ p: 2 }}><Skeleton height={48} /><Skeleton height={48} /></Box>
               ) : increases.length > 0 ? (
-                <TableContainer>
+                <TableContainer sx={{ overflowX: 'auto' }}>
                   <Table size="small">
                     <TableBody>
                       {increases.map(inc => {
@@ -445,7 +445,7 @@ export default function PayrollAdjustments() {
               {dataLoading ? (
                 <Box sx={{ p: 2 }}><Skeleton height={48} /><Skeleton height={48} /></Box>
               ) : deductions.length > 0 ? (
-                <TableContainer>
+                <TableContainer sx={{ overflowX: 'auto' }}>
                   <Table size="small">
                     <TableBody>
                       {deductions.map(d => (
@@ -520,7 +520,7 @@ export default function PayrollAdjustments() {
             </Button>
           </Box>
         </Box>
-        <TableContainer>
+        <TableContainer sx={{ overflowX: 'auto' }}>
           <Table>
             <TableHead sx={{ bgcolor: 'grey.50' }}>
               <TableRow>

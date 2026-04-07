@@ -152,8 +152,8 @@ export default function Departments() {
   const staffMembers = detailDept?.employees?.filter(e => e.id !== detailDept.headId) ?? [];
 
   return (
-    <Box sx={{ p: 4 }}>
-      <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <Box sx={{ p: { xs: 2, md: 4 } }}>
+      <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>{t('departments')}</Typography>
           <Typography variant="body1" color="text.secondary">

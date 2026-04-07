@@ -318,7 +318,7 @@ export default function LeaveDashboard() {
             <Typography color="text.secondary">{t('noLeaveRequests')}</Typography>
           ) : (
             <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
-              <TableContainer>
+              <TableContainer sx={{ overflowX: 'auto' }}>
                 <Table>
                   <TableHead>
                     <TableRow>
@@ -368,7 +368,7 @@ export default function LeaveDashboard() {
             <Typography color="text.secondary">{t('noLeaveRequests')}</Typography>
           ) : (
             <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
-              <TableContainer>
+              <TableContainer sx={{ overflowX: 'auto' }}>
                 <Table>
                   <TableHead>
                     <TableRow>

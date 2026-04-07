@@ -347,7 +347,7 @@ export default function Attendance() {
           ) : (
             <>
               <Box sx={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 700 }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
                       {['Employee', 'Role', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (

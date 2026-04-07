@@ -167,8 +167,8 @@ export default function ShiftManagement() {
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress /></Box>
         ) : (
-          <TableContainer>
-            <Table stickyHeader size="small">
+          <TableContainer sx={{ overflowX: 'auto' }}>
+            <Table stickyHeader size="small" sx={{ minWidth: 950 }}>
               <TableHead>
                 <TableRow>
                   <TableCell sx={{ fontWeight: 700, minWidth: 180, bgcolor: 'background.paper' }}>

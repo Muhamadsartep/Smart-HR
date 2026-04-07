@@ -598,11 +598,13 @@ export default function Dashboard() {
               initial="hidden"
               animate="show"
             >
+              <Box sx={{ overflowX: 'auto' }}>
               <Paper
                 variant="outlined"
                 sx={{
                   borderRadius: 3,
                   overflow: "hidden",
+                  minWidth: 520,
                   borderColor:
                     mode === "light"
                       ? "rgba(0,0,0,0.1)"
@@ -683,6 +685,7 @@ export default function Dashboard() {
                   )}
                 </Box>
               </Paper>
+              </Box>
             </motion.div>
           </motion.div>
         </Grid>

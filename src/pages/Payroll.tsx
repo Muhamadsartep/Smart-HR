@@ -191,7 +191,7 @@ export default function Payroll() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto font-sans">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto font-sans">
       {notification && (
         <div className="mb-4 p-4 bg-blue-50 border border-blue-200 text-blue-900 rounded-xl text-sm font-medium flex justify-between items-center">
           <span>{notification}</span>

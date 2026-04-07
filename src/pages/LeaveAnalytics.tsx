@@ -261,7 +261,7 @@ export default function LeaveAnalytics() {
             sx={{ bgcolor: '#10b98115', color: '#10b981', fontWeight: 600 }}
           />
         </Box>
-        <TableContainer>
+        <TableContainer sx={{ overflowX: 'auto' }}>
           <Table sx={{ minWidth: 800 }}>
             <TableHead sx={{ bgcolor: '#f9fafb' }}>
               <TableRow>

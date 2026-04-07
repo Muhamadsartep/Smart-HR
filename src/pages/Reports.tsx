@@ -170,8 +170,8 @@ export default function Reports() {
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
               ) : (
                 <>
-                  <TableContainer>
-                    <Table size="small">
+                  <TableContainer sx={{ overflowX: 'auto' }}>
+                    <Table size="small" sx={{ minWidth: 750 }}>
                       <TableHead>
                         <TableRow sx={{ bgcolor: 'action.hover' }}>
                           {[t('employeeId'), t('fullName'), t('jobTitle'), t('department'), t('status'), t('employmentType'), t('joiningDate')].map(h => (
@@ -256,8 +256,8 @@ export default function Reports() {
                 </Typography>
               ) : (
                 <>
-                  <TableContainer>
-                    <Table size="small">
+                  <TableContainer sx={{ overflowX: 'auto' }}>
+                    <Table size="small" sx={{ minWidth: 850 }}>
                       <TableHead>
                         <TableRow sx={{ bgcolor: 'action.hover' }}>
                           {[t('fullName'), t('department'), t('baseSalary'), t('overtimePay'), t('grossPay'), t('taxDeduction'), t('insuranceDeduction'), t('netPay'), t('status')].map(h => (

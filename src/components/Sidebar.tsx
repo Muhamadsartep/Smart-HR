@@ -27,6 +27,8 @@ import {
   Calculator,
   Activity,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -158,47 +160,85 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       }}>
 
       <Box sx={{
-        px: isCollapsed ? 1.5 : 2.5,
-        pt: 2.5,
-        pb: 1.5,
+        px: isCollapsed ? 1 : 2.5,
+        pt: isCollapsed ? 1.5 : 2.5,
+        pb: isCollapsed ? 1 : 1.5,
         display: 'flex',
+        flexDirection: isCollapsed ? 'column' : 'row',
         alignItems: 'center',
-        gap: 1.5,
-        justifyContent: isCollapsed ? 'center' : 'flex-start',
+        justifyContent: isCollapsed ? 'center' : 'space-between',
+        gap: isCollapsed ? 0.75 : 0,
       }}>
-        <Box sx={{
-          width: 34,
-          height: 34,
-          borderRadius: '8px',
-          flexShrink: 0,
-          background: '#111827',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}>
-          <Activity size={17} color="#fff" strokeWidth={2.2} />
+        {/* Logo + text */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, overflow: 'hidden' }}>
+          <Box sx={{
+            width: 34,
+            height: 34,
+            borderRadius: '8px',
+            flexShrink: 0,
+            background: '#111827',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+            <Activity size={17} color="#fff" strokeWidth={2.2} />
+          </Box>
+
+          {!isCollapsed && (
+            <Box sx={{ overflow: 'hidden' }}>
+              <Typography sx={{
+                fontWeight: 700,
+                fontSize: '0.85rem',
+                lineHeight: 1.2,
+                color: isDark ? '#F1F5F9' : '#111827',
+                whiteSpace: 'nowrap',
+              }}>
+                {t('hospitalName')}
+              </Typography>
+              <Typography sx={{
+                fontSize: '0.68rem',
+                fontWeight: 400,
+                color: isDark ? '#64748B' : '#9CA3AF',
+                whiteSpace: 'nowrap',
+              }}>
+                {t('adminDashboard')}
+              </Typography>
+            </Box>
+          )}
         </Box>
 
-        {!isCollapsed && (
-          <Box sx={{ overflow: 'hidden' }}>
-            <Typography sx={{
-              fontWeight: 700,
-              fontSize: '0.85rem',
-              lineHeight: 1.2,
-              color: isDark ? '#F1F5F9' : '#111827',
-              whiteSpace: 'nowrap',
-            }}>
-              {t('hospitalName')}
-            </Typography>
-            <Typography sx={{
-              fontSize: '0.68rem',
-              fontWeight: 400,
-              color: isDark ? '#64748B' : '#9CA3AF',
-              whiteSpace: 'nowrap',
-            }}>
-              {t('adminDashboard')}
-            </Typography>
-          </Box>
+        {/* Collapse / expand toggle — hidden inside mobile drawer */}
+        {!onMobileClose && (
+          <Tooltip
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            placement={isRTL ? 'left' : 'right'}
+            arrow
+          >
+            <IconButton
+              size="small"
+              onClick={() => setIsCollapsed(prev => !prev)}
+              sx={{
+                width: 26,
+                height: 26,
+                flexShrink: 0,
+                color: isDark ? 'rgba(255,255,255,0.35)' : '#9CA3AF',
+                border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : '#E5E7EB'}`,
+                borderRadius: '6px',
+                '&:hover': {
+                  bgcolor: isDark ? 'rgba(255,255,255,0.07)' : '#F3F4F6',
+                  color: isDark ? '#E2E8F0' : '#374151',
+                },
+                transition: 'all 0.15s ease',
+              }}
+            >
+              {/* LTR expanded → ChevronLeft (point left to collapse) */}
+              {/* LTR collapsed → ChevronRight (point right to expand) */}
+              {/* RTL expanded → ChevronRight, RTL collapsed → ChevronLeft */}
+              {isCollapsed !== isRTL
+                ? <ChevronRight size={14} />
+                : <ChevronLeft size={14} />}
+            </IconButton>
+          </Tooltip>
         )}
       </Box>
 

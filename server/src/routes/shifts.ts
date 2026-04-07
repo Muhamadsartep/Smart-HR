@@ -33,7 +33,15 @@ router.get('/', async (req: Request, res: Response) => {
       include: { employee: { select: EMPLOYEE_SELECT } },
       orderBy: { date: 'asc' },
     });
-    res.json(shifts);
+
+    // Enrich each shift with its ShiftTemplate (for real label, startTime, endTime, color)
+    const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
+    const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
+    const templateMap: Record<string, any> = {};
+    for (const tpl of templates) templateMap[tpl.name] = tpl;
+    const enriched = shifts.map((s: any) => ({ ...s, template: templateMap[s.type] ?? null }));
+
+    res.json(enriched);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to fetch shifts' });

@@ -453,6 +453,21 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
             </>
           )}
         </Box>
+
+        {/* Developer credit */}
+        {!isCollapsed && (
+          <Typography sx={{
+            fontSize: '0.62rem',
+            fontWeight: 500,
+            color: isDark ? 'rgba(255,255,255,0.18)' : '#C9CDD4',
+            textAlign: 'center',
+            mt: 1.25,
+            letterSpacing: '0.01em',
+            userSelect: 'none',
+          }}>
+            دروست کراوە لەلایەن Muhammad IT
+          </Typography>
+        )}
       </Box>
     </Box>
   );

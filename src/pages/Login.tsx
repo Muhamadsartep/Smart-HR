@@ -346,6 +346,24 @@ export default function Login() {
         >
           {t('highQHospitals')} © 2025
         </Typography>
+
+        {/* Developer credit */}
+        <Typography
+          variant="caption"
+          sx={{
+            display: 'block',
+            textAlign: 'center',
+            mt: 1,
+            direction: 'rtl',
+            color: '#C9CDD4',
+            fontSize: '0.62rem',
+            fontWeight: 500,
+            letterSpacing: '0.01em',
+            userSelect: 'none',
+          }}
+        >
+          دروست کراوە لەلایەن Muhammad IT
+        </Typography>
       </motion.div>
     </Box>
   );

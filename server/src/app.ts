@@ -17,6 +17,7 @@ import performanceRoutes from './routes/performance';
 import reportsRoutes from './routes/reports';
 import announcementsRoutes from './routes/announcements';
 import dashboardRoutes from './routes/dashboard';
+import licensesRoutes from './routes/licenses';
 
 const app = express();
 
@@ -43,6 +44,7 @@ app.use('/api/performance', performanceRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/announcements', announcementsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/licenses', licensesRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });

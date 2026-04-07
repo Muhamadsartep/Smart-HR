@@ -1,0 +1,76 @@
+import { Router, Request, Response } from 'express';
+import prisma from '../prisma';
+
+const router = Router();
+
+function computeStatus(expiryDate: Date): 'Active' | 'Expiring Soon' | 'Expired' {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expiry = new Date(expiryDate);
+  expiry.setHours(0, 0, 0, 0);
+  const daysLeft = Math.ceil((expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (daysLeft < 0) return 'Expired';
+  if (daysLeft <= 30) return 'Expiring Soon';
+  return 'Active';
+}
+
+const EMPLOYEE_SELECT = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  jobTitle: true,
+  department: { select: { id: true, name: true } },
+};
+
+// GET /api/licenses
+router.get('/', async (_req: Request, res: Response) => {
+  try {
+    const licenses = await prisma.license.findMany({
+      include: { employee: { select: EMPLOYEE_SELECT } },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(licenses.map(l => ({ ...l, status: computeStatus(l.expiryDate) })));
+  } catch {
+    res.status(500).json({ error: 'Failed to fetch licenses' });
+  }
+});
+
+// POST /api/licenses
+router.post('/', async (req: Request, res: Response) => {
+  try {
+    const { employeeId, licenseType, licenseNumber, issuingAuthority, issueDate, expiryDate, notes } = req.body;
+
+    if (!employeeId || !licenseType || !licenseNumber || !issueDate || !expiryDate) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    const license = await prisma.license.create({
+      data: {
+        employeeId,
+        licenseType,
+        licenseNumber,
+        issuingAuthority: issuingAuthority || null,
+        issueDate: new Date(issueDate),
+        expiryDate: new Date(expiryDate),
+        notes: notes || null,
+      },
+      include: { employee: { select: EMPLOYEE_SELECT } },
+    });
+
+    res.status(201).json({ ...license, status: computeStatus(license.expiryDate) });
+  } catch {
+    res.status(500).json({ error: 'Failed to create license' });
+  }
+});
+
+// DELETE /api/licenses/:id
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    await prisma.license.delete({ where: { id: req.params.id } });
+    res.json({ message: 'License deleted' });
+  } catch {
+    res.status(500).json({ error: 'Failed to delete license' });
+  }
+});
+
+export default router;

@@ -1,230 +1,239 @@
-import React, { useState } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Paper, 
-  Grid, 
-  TextField, 
-  InputAdornment, 
-  MenuItem, 
-  Select, 
-  FormControl, 
-  InputLabel, 
-  Chip,
-  IconButton,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Button,
-  Tooltip,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Box, Typography, Paper, Grid, TextField, InputAdornment,
+  MenuItem, Select, FormControl, InputLabel, Chip, IconButton,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+  Button, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions,
+  Menu, ListItemIcon, ListItemText, CircularProgress, Alert, Skeleton,
 } from '@mui/material';
 import { useLanguage } from '../contexts/LanguageContext';
-import { 
-  Search, 
-  Filter, 
-  AlertTriangle, 
-  CheckCircle, 
-  FileText, 
-  Download, 
-  MoreVertical,
-  Shield,
-  AlertCircle,
-  PlusCircle,
-  X,
+import {
+  Search, Filter, AlertTriangle, CheckCircle, FileText,
+  Download, MoreVertical, Shield, AlertCircle, PlusCircle, X,
+  Trash2, RefreshCw,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
+import jsPDF from 'jspdf';
+import { licensesApi, employeesApi } from '../services/api';
 
-// ─── Types ──────────────────────────────────────────────────────────────────
+// ─── Types ───────────────────────────────────────────────────────────────────
 
-interface License {
+interface LicenseRow {
   id: string;
-  employeeName: string;
-  role: string;
-  department: string;
   licenseType: string;
   licenseNumber: string;
+  issuingAuthority: string | null;
   issueDate: string;
   expiryDate: string;
+  notes: string | null;
   status: 'Active' | 'Expiring Soon' | 'Expired';
+  employee: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    jobTitle: string;
+    department: { id: string; name: string } | null;
+  };
 }
 
-// ─── Seed data ───────────────────────────────────────────────────────────────
-
-const seedLicenses: License[] = [
-  {
-    id: '1',
-    employeeName: 'Dr. Sarah Jenkins',
-    role: 'Senior Cardiologist',
-    department: 'Cardiology',
-    licenseType: 'Medical License',
-    licenseNumber: 'MD-12345678',
-    issueDate: '2020-05-15',
-    expiryDate: '2025-05-15',
-    status: 'Active',
-  },
-  {
-    id: '2',
-    employeeName: 'Nurse John Doe',
-    role: 'Registered Nurse',
-    department: 'Emergency',
-    licenseType: 'Nursing License',
-    licenseNumber: 'RN-87654321',
-    issueDate: '2021-08-10',
-    expiryDate: '2024-08-10',
-    status: 'Expiring Soon',
-  },
-  {
-    id: '3',
-    employeeName: 'Dr. Emily Chen',
-    role: 'Pediatrician',
-    department: 'Pediatrics',
-    licenseType: 'Board Certification',
-    licenseNumber: 'BC-11223344',
-    issueDate: '2019-03-20',
-    expiryDate: '2024-03-20',
-    status: 'Expired',
-  },
-  {
-    id: '4',
-    employeeName: 'James Wilson',
-    role: 'Radiology Tech',
-    department: 'Radiology',
-    licenseType: 'Radiation Safety',
-    licenseNumber: 'RS-99887766',
-    issueDate: '2022-01-15',
-    expiryDate: '2025-01-15',
-    status: 'Active',
-  },
-  {
-    id: '5',
-    employeeName: 'Maria Garcia',
-    role: 'Head Nurse',
-    department: 'ICU',
-    licenseType: 'ACLS Certification',
-    licenseNumber: 'ACLS-554433',
-    issueDate: '2023-06-01',
-    expiryDate: '2025-06-01',
-    status: 'Active',
-  },
-];
-
-const EMPLOYEE_OPTIONS = [
-  'Dr. Sarah Jenkins',
-  'Nurse John Doe',
-  'Dr. Emily Chen',
-  'James Wilson',
-  'Maria Garcia',
-  'Dr. Ali Hassan',
-  'Nurse Fatima Omar',
-  'Dr. Soran Ahmed',
-  'Parwin Karim',
-  'Dr. Sherzad Mahmoud',
-];
+interface EmployeeOption {
+  id: string;
+  firstName: string;
+  lastName: string;
+  jobTitle: string;
+  department: { id: string; name: string };
+}
 
 // ─── Stat Card ───────────────────────────────────────────────────────────────
 
-const StatCard = ({ title, value, icon, color, subtitle }: {
+const StatCard = ({ title, value, icon, color, subtitle, loading }: {
   title: string; value: string | number; icon: React.ReactNode;
-  color: string; subtitle?: string;
+  color: string; subtitle?: string; loading?: boolean;
 }) => (
   <Paper sx={{ p: 3, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
       <Box>
-        <Typography variant="subtitle2" color="text.secondary" gutterBottom>
-          {title}
-        </Typography>
-        <Typography variant="h4" fontWeight="bold">
-          {value}
-        </Typography>
+        <Typography variant="subtitle2" color="text.secondary" gutterBottom>{title}</Typography>
+        {loading
+          ? <Skeleton width={60} height={48} />
+          : <Typography variant="h4" fontWeight="bold">{value}</Typography>}
       </Box>
-      <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: `${color}15`, color }}>
-        {icon}
-      </Box>
+      <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: `${color}15`, color }}>{icon}</Box>
     </Box>
-    {subtitle && (
-      <Typography variant="caption" color="text.secondary">
-        {subtitle}
-      </Typography>
-    )}
+    {subtitle && <Typography variant="caption" color="text.secondary">{subtitle}</Typography>}
   </Paper>
 );
 
+// ─── PDF Generation ───────────────────────────────────────────────────────────
+
+function downloadLicensePDF(license: LicenseRow) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  const cert = document.createElement('div');
+  cert.style.cssText = [
+    'position:fixed', 'top:-9999px', 'left:-9999px',
+    'width:680px', 'padding:40px',
+    "font-family:'Segoe UI',Tahoma,Arial,sans-serif",
+    'direction:rtl', 'background:#ffffff',
+  ].join(';');
+
+  const statusColor =
+    license.status === 'Active' ? '#10b981' :
+    license.status === 'Expiring Soon' ? '#f59e0b' : '#ef4444';
+
+  cert.innerHTML = `
+    <div style="background:#1e293b;color:#fff;padding:28px;text-align:center;border-radius:10px;margin-bottom:28px;">
+      <div style="font-size:13px;letter-spacing:2px;opacity:0.7;margin-bottom:6px;">مێژووی شاری پزیشکی گەرمیان</div>
+      <div style="font-size:24px;font-weight:700;">بڕوانامەی مۆڵەتنامە</div>
+      <div style="font-size:12px;opacity:0.6;margin-top:6px;">Garmyan Medical City — License Certificate</div>
+    </div>
+
+    <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:24px;">
+      <tr style="background:#f8fafc;">
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;width:38%;color:#374151;">ناوی کارمەند</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;">${license.employee.firstName} ${license.employee.lastName}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;color:#374151;">پیشەی کار</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;">${license.employee.jobTitle}</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;color:#374151;">بەش</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;">${license.employee.department?.name ?? '—'}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;color:#374151;">جۆری مۆڵەتنامە</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;">${license.licenseType}</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;color:#374151;">ژمارەی مۆڵەتنامە</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-family:monospace;">${license.licenseNumber}</td>
+      </tr>
+      ${license.issuingAuthority ? `
+      <tr>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;color:#374151;">دەرکردنی لایەن</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;">${license.issuingAuthority}</td>
+      </tr>` : ''}
+      <tr style="background:#f8fafc;">
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;color:#374151;">بەرواری دەرچوون</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;">${format(parseISO(license.issueDate), 'yyyy/MM/dd')}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;color:#374151;">بەرواری بەسەرچوون</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;">${format(parseISO(license.expiryDate), 'yyyy/MM/dd')}</td>
+      </tr>
+      <tr style="background:#f8fafc;">
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;font-weight:700;color:#374151;">بارودۆخ</td>
+        <td style="padding:12px 16px;border:1px solid #e2e8f0;">
+          <span style="background:${statusColor}20;color:${statusColor};padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px;">
+            ${license.status}
+          </span>
+        </td>
+      </tr>
+    </table>
+
+    <div style="border-top:1px solid #e2e8f0;padding-top:16px;text-align:center;color:#94a3b8;font-size:11px;">
+      Generated: ${format(new Date(), 'yyyy/MM/dd HH:mm')} — Garmyan Medical City HRIS
+    </div>
+  `;
+
+  document.body.appendChild(cert);
+
+  doc.html(cert, {
+    callback: (pdf) => {
+      pdf.save(`license-${license.licenseNumber}.pdf`);
+      document.body.removeChild(cert);
+    },
+    x: 10,
+    y: 10,
+    width: 190,
+    windowWidth: 760,
+    autoPaging: 'text',
+  });
+}
+
 // ─── Add License Modal ────────────────────────────────────────────────────────
+
+const BLANK_FORM = {
+  employeeId: '',
+  licenseType: '',
+  licenseNumber: '',
+  issuingAuthority: '',
+  issueDate: '',
+  expiryDate: '',
+  notes: '',
+};
 
 interface AddLicenseModalProps {
   open: boolean;
   onClose: () => void;
-  onSave: (data: Omit<License, 'id' | 'role' | 'department' | 'status'>) => void;
+  onSaved: (license: LicenseRow) => void;
+  employees: EmployeeOption[];
   isRTL: boolean;
 }
 
-const BLANK_FORM = {
-  employeeName: '',
-  licenseType: '',
-  licenseNumber: '',
-  issueDate: '',
-  expiryDate: '',
-};
-
-function AddLicenseModal({ open, onClose, onSave, isRTL }: AddLicenseModalProps) {
+function AddLicenseModal({ open, onClose, onSaved, employees, isRTL }: AddLicenseModalProps) {
   const [form, setForm] = useState(BLANK_FORM);
   const [errors, setErrors] = useState<Partial<typeof BLANK_FORM>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const set = (key: keyof typeof BLANK_FORM) => (
     e: React.ChangeEvent<HTMLInputElement | { value: unknown }>
   ) => {
     setForm(prev => ({ ...prev, [key]: e.target.value as string }));
     if (errors[key]) setErrors(prev => ({ ...prev, [key]: '' }));
+    if (saveError) setSaveError('');
   };
 
   const validate = () => {
     const next: Partial<typeof BLANK_FORM> = {};
-    if (!form.employeeName) next.employeeName = 'پێویستە';
-    if (!form.licenseType) next.licenseType = 'پێویستە';
-    if (!form.licenseNumber) next.licenseNumber = 'پێویستە';
+    if (!form.employeeId) next.employeeId = 'پێویستە';
+    if (!form.licenseType.trim()) next.licenseType = 'پێویستە';
+    if (!form.licenseNumber.trim()) next.licenseNumber = 'پێویستە';
     if (!form.issueDate) next.issueDate = 'پێویستە';
     if (!form.expiryDate) next.expiryDate = 'پێویستە';
     setErrors(next);
     return Object.keys(next).length === 0;
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!validate()) return;
-    onSave(form);
-    setForm(BLANK_FORM);
-    setErrors({});
+    setSaving(true);
+    setSaveError('');
+    try {
+      const created = await licensesApi.create({
+        employeeId: form.employeeId,
+        licenseType: form.licenseType.trim(),
+        licenseNumber: form.licenseNumber.trim(),
+        issuingAuthority: form.issuingAuthority.trim() || undefined,
+        issueDate: form.issueDate,
+        expiryDate: form.expiryDate,
+        notes: form.notes.trim() || undefined,
+      });
+      onSaved(created);
+      setForm(BLANK_FORM);
+      setErrors({});
+    } catch (err: any) {
+      setSaveError(err.message || 'تووشی هەڵەیەک بوو');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleClose = () => {
     setForm(BLANK_FORM);
     setErrors({});
+    setSaveError('');
     onClose();
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={handleClose}
-      maxWidth="sm"
-      fullWidth
+    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth
       dir={isRTL ? 'rtl' : 'ltr'}
       PaperProps={{ sx: { borderRadius: '12px' } }}
     >
-      <DialogTitle sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        pb: 1,
-        fontWeight: 700,
-        fontSize: '1.05rem',
-      }}>
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 700, fontSize: '1.05rem' }}>
         زیادکردنی مۆڵەتنامەی نوێ
         <IconButton size="small" onClick={handleClose} sx={{ color: 'text.secondary' }}>
           <X size={18} />
@@ -232,91 +241,116 @@ function AddLicenseModal({ open, onClose, onSave, isRTL }: AddLicenseModalProps)
       </DialogTitle>
 
       <DialogContent dividers>
+        {saveError && <Alert severity="error" sx={{ mb: 2 }}>{saveError}</Alert>}
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 0.5 }}>
 
           {/* ناوی کارمەند */}
-          <FormControl fullWidth size="small" error={!!errors.employeeName}>
+          <FormControl fullWidth size="small" error={!!errors.employeeId}>
             <InputLabel>ناوی کارمەند</InputLabel>
-            <Select
-              value={form.employeeName}
-              label="ناوی کارمەند"
-              onChange={e => setForm(prev => ({ ...prev, employeeName: e.target.value as string }))}
-            >
-              {EMPLOYEE_OPTIONS.map(name => (
-                <MenuItem key={name} value={name}>{name}</MenuItem>
+            <Select value={form.employeeId} label="ناوی کارمەند"
+              onChange={e => setForm(prev => ({ ...prev, employeeId: e.target.value as string }))}>
+              {employees.map(emp => (
+                <MenuItem key={emp.id} value={emp.id}>
+                  {emp.firstName} {emp.lastName}
+                  <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                    — {emp.department?.name}
+                  </Typography>
+                </MenuItem>
               ))}
             </Select>
-            {errors.employeeName && (
-              <Typography variant="caption" color="error" sx={{ mt: 0.5, mx: 1.75 }}>
-                {errors.employeeName}
-              </Typography>
+            {errors.employeeId && (
+              <Typography variant="caption" color="error" sx={{ mt: 0.5, mx: 1.75 }}>{errors.employeeId}</Typography>
             )}
           </FormControl>
 
           {/* جۆری مۆڵەتنامە */}
-          <TextField
-            fullWidth
-            size="small"
-            label="جۆری مۆڵەتنامە"
+          <TextField fullWidth size="small" label="جۆری مۆڵەتنامە"
             placeholder="وەک: مۆڵەتی پزیشکی، بڕوانامەی نەشتەرگەری…"
-            value={form.licenseType}
-            onChange={set('licenseType')}
-            error={!!errors.licenseType}
-            helperText={errors.licenseType}
-          />
+            value={form.licenseType} onChange={set('licenseType')}
+            error={!!errors.licenseType} helperText={errors.licenseType} />
 
           {/* ژمارەی مۆڵەتنامە */}
-          <TextField
-            fullWidth
-            size="small"
-            label="ژمارەی مۆڵەتنامە"
+          <TextField fullWidth size="small" label="ژمارەی مۆڵەتنامە"
             placeholder="وەک: MD-12345678"
-            value={form.licenseNumber}
-            onChange={set('licenseNumber')}
-            error={!!errors.licenseNumber}
-            helperText={errors.licenseNumber}
-            inputProps={{ style: { fontFamily: 'monospace' } }}
-          />
+            value={form.licenseNumber} onChange={set('licenseNumber')}
+            error={!!errors.licenseNumber} helperText={errors.licenseNumber}
+            inputProps={{ style: { fontFamily: 'monospace' } }} />
 
-          {/* بەرواری دەرچوون / بەرواری بەسەرچوون — side by side */}
+          {/* دەرکردنی لایەن */}
+          <TextField fullWidth size="small" label="دەرکردنی لایەن (ئارەزوومەندانە)"
+            placeholder="وەک: وەزارەتی تەندروستی"
+            value={form.issuingAuthority} onChange={set('issuingAuthority')} />
+
+          {/* Dates — side by side */}
           <Box sx={{ display: 'flex', gap: 2 }}>
-            <TextField
-              fullWidth
-              size="small"
-              type="date"
-              label="بەرواری دەرچوون"
+            <TextField fullWidth size="small" type="date" label="بەرواری دەرچوون"
               InputLabelProps={{ shrink: true }}
-              value={form.issueDate}
-              onChange={set('issueDate')}
-              error={!!errors.issueDate}
-              helperText={errors.issueDate}
-            />
-            <TextField
-              fullWidth
-              size="small"
-              type="date"
-              label="بەرواری بەسەرچوون"
+              value={form.issueDate} onChange={set('issueDate')}
+              error={!!errors.issueDate} helperText={errors.issueDate} />
+            <TextField fullWidth size="small" type="date" label="بەرواری بەسەرچوون"
               InputLabelProps={{ shrink: true }}
-              value={form.expiryDate}
-              onChange={set('expiryDate')}
-              error={!!errors.expiryDate}
-              helperText={errors.expiryDate}
-              inputProps={{ min: form.issueDate || undefined }}
-            />
+              value={form.expiryDate} onChange={set('expiryDate')}
+              error={!!errors.expiryDate} helperText={errors.expiryDate}
+              inputProps={{ min: form.issueDate || undefined }} />
           </Box>
+
+          {/* تێبینی */}
+          <TextField fullWidth size="small" label="تێبینی (ئارەزوومەندانە)" multiline rows={2}
+            value={form.notes} onChange={set('notes')} />
 
         </Box>
       </DialogContent>
 
       <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
-        <Button variant="outlined" onClick={handleClose} color="inherit">
+        <Button variant="outlined" onClick={handleClose} color="inherit" disabled={saving}>
           پاشگەزبونەوە
         </Button>
-        <Button variant="contained" onClick={handleSave} startIcon={<PlusCircle size={16} />}>
-          پاشەکەوتکردن
+        <Button variant="contained" onClick={handleSave} disabled={saving}
+          startIcon={saving ? <CircularProgress size={16} /> : <PlusCircle size={16} />}>
+          {saving ? 'پاشەکەوتکردن…' : 'پاشەکەوتکردن'}
         </Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+// ─── Row Action Menu (More / Delete) ─────────────────────────────────────────
+
+function RowActionMenu({ license, onDeleted }: {
+  license: LicenseRow;
+  onDeleted: (id: string) => void;
+}) {
+  const [anchor, setAnchor] = useState<null | HTMLElement>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      await licensesApi.delete(license.id);
+      onDeleted(license.id);
+    } catch {
+    } finally {
+      setDeleting(false);
+      setAnchor(null);
+    }
+  };
+
+  return (
+    <>
+      <IconButton size="small" onClick={e => setAnchor(e.currentTarget)} disabled={deleting}>
+        {deleting ? <CircularProgress size={16} /> : <MoreVertical size={18} />}
+      </IconButton>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}
+        transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+        anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}>
+        <MenuItem onClick={handleDelete} sx={{ color: 'error.main', minWidth: 140 }}>
+          <ListItemIcon sx={{ color: 'error.main', minWidth: 36 }}>
+            <Trash2 size={16} />
+          </ListItemIcon>
+          <ListItemText>سڕینەوە</ListItemText>
+        </MenuItem>
+      </Menu>
+    </>
   );
 }
 
@@ -324,19 +358,49 @@ function AddLicenseModal({ open, onClose, onSave, isRTL }: AddLicenseModalProps)
 
 export default function Compliance() {
   const { t, isRTL } = useLanguage();
-  const [licenses, setLicenses] = useState<License[]>(seedLicenses);
+
+  const [licenses, setLicenses] = useState<LicenseRow[]>([]);
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [downloading, setDownloading] = useState<string | null>(null);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [addOpen, setAddOpen] = useState(false);
 
-  const filteredLicenses = licenses.filter(license => {
-    const matchesSearch =
-      license.employeeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      license.licenseNumber.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesDepartment = departmentFilter === 'All' || license.department === departmentFilter;
-    const matchesStatus = statusFilter === 'All' || license.status === statusFilter;
-    return matchesSearch && matchesDepartment && matchesStatus;
+  // ── Load data ──────────────────────────────────────────────────────────────
+  const loadLicenses = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const data = await licensesApi.getAll();
+      setLicenses(data);
+    } catch (err: any) {
+      setLoadError(err.message || 'Failed to load licenses');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadLicenses();
+    employeesApi.getAll().then(setEmployees).catch(() => {});
+  }, [loadLicenses]);
+
+  // ── Derived data ───────────────────────────────────────────────────────────
+  const departments = [...new Set(licenses.map(l => l.employee?.department?.name).filter(Boolean))];
+
+  const filtered = licenses.filter(l => {
+    const name = `${l.employee?.firstName} ${l.employee?.lastName}`.toLowerCase();
+    const matchSearch =
+      name.includes(searchTerm.toLowerCase()) ||
+      l.licenseNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      l.licenseType.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchDept = departmentFilter === 'All' || l.employee?.department?.name === departmentFilter;
+    const matchStatus = statusFilter === 'All' || l.status === statusFilter;
+    return matchSearch && matchDept && matchStatus;
   });
 
   const totalLicenses = licenses.length;
@@ -345,93 +409,78 @@ export default function Compliance() {
   const compliantCount = licenses.filter(l => l.status === 'Active').length;
   const complianceRate = totalLicenses > 0 ? Math.round((compliantCount / totalLicenses) * 100) : 0;
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'Active': return 'success';
-      case 'Expiring Soon': return 'warning';
-      case 'Expired': return 'error';
-      default: return 'default';
-    }
-  };
+  const getStatusColor = (s: string) =>
+    s === 'Active' ? 'success' : s === 'Expiring Soon' ? 'warning' : 'error';
 
-  const handleAddLicense = (data: Omit<License, 'id' | 'role' | 'department' | 'status'>) => {
-    const today = new Date();
-    const expiry = new Date(data.expiryDate);
-    const daysUntilExpiry = Math.ceil((expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    const status: License['status'] =
-      daysUntilExpiry < 0 ? 'Expired' :
-      daysUntilExpiry <= 30 ? 'Expiring Soon' :
-      'Active';
-
-    const newLicense: License = {
-      id: String(Date.now()),
-      role: '',
-      department: '',
-      status,
-      ...data,
-    };
-    setLicenses(prev => [newLicense, ...prev]);
+  // ── Handlers ───────────────────────────────────────────────────────────────
+  const handleAdded = (license: LicenseRow) => {
+    setLicenses(prev => [license, ...prev]);
     setAddOpen(false);
   };
 
+  const handleDeleted = (id: string) => {
+    setLicenses(prev => prev.filter(l => l.id !== id));
+  };
+
+  const handleDownload = async (license: LicenseRow) => {
+    setDownloading(license.id);
+    try {
+      downloadLicensePDF(license);
+    } finally {
+      setTimeout(() => setDownloading(null), 1500);
+    }
+  };
+
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <Box sx={{ p: { xs: 2, md: 3 } }}>
+
       {/* Header */}
       <Box sx={{ mb: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
         <Box>
-          <Typography variant="h4" fontWeight="bold" gutterBottom>
-            {t('compliance')}
-          </Typography>
+          <Typography variant="h4" fontWeight="bold" gutterBottom>{t('compliance')}</Typography>
           <Typography variant="body1" color="text.secondary">
             Monitor staff certifications, licenses, and regulatory requirements.
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          startIcon={<PlusCircle size={18} />}
-          onClick={() => setAddOpen(true)}
-        >
-          {t('addLicense')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <Tooltip title="Refresh">
+            <IconButton onClick={loadLicenses} disabled={loading}
+              sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '8px' }}>
+              <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
+            </IconButton>
+          </Tooltip>
+          <Button variant="contained" startIcon={<PlusCircle size={18} />} onClick={() => setAddOpen(true)}>
+            {t('addLicense')}
+          </Button>
+        </Box>
       </Box>
+
+      {/* Error banner */}
+      {loadError && (
+        <Alert severity="error" sx={{ mb: 3 }} action={
+          <Button size="small" onClick={loadLicenses}>Retry</Button>
+        }>{loadError}</Alert>
+      )}
 
       {/* Stats Grid */}
       <Grid container spacing={3} sx={{ mb: 4 }}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard
-            title={t('overallCompliance')}
-            value={`${complianceRate}%`}
-            icon={<Shield size={24} />}
-            color="#10b981"
-            subtitle={`${compliantCount} / ${totalLicenses} ${t('activeLabel')}`}
-          />
+          <StatCard loading={loading} title={t('overallCompliance')} value={`${complianceRate}%`}
+            icon={<Shield size={24} />} color="#10b981"
+            subtitle={`${compliantCount} / ${totalLicenses} ${t('activeLabel')}`} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard
-            title={t('expiringSoon')}
-            value={expiringSoon}
-            icon={<AlertCircle size={24} />}
-            color="#f59e0b"
-            subtitle={t('withinNext30Days')}
-          />
+          <StatCard loading={loading} title={t('expiringSoon')} value={expiringSoon}
+            icon={<AlertCircle size={24} />} color="#f59e0b" subtitle={t('withinNext30Days')} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard
-            title={t('expiredLabel')}
-            value={expired}
-            icon={<AlertTriangle size={24} />}
-            color="#ef4444"
-            subtitle={t('actionRequiredImmediately')}
-          />
+          <StatCard loading={loading} title={t('expiredLabel')} value={expired}
+            icon={<AlertTriangle size={24} />} color="#ef4444" subtitle={t('actionRequiredImmediately')} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard
-            title={t('totalLicenses')}
-            value={totalLicenses}
-            icon={<FileText size={24} />}
-            color="#3b82f6"
-            subtitle={t('acrossAllDepartments')}
-          />
+          <StatCard loading={loading} title={t('totalLicenses')} value={totalLicenses}
+            icon={<FileText size={24} />} color="#3b82f6" subtitle={t('acrossAllDepartments')} />
         </Grid>
       </Grid>
 
@@ -439,46 +488,23 @@ export default function Compliance() {
       <Paper sx={{ p: 2, mb: 3 }}>
         <Grid container spacing={2} alignItems="center">
           <Grid size={{ xs: 12, md: 4 }}>
-            <TextField
-              fullWidth
-              placeholder={t('searchStaffOrLicense')}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Search size={20} color="#94a3b8" />
-                  </InputAdornment>
-                ),
-              }}
-              size="small"
-            />
+            <TextField fullWidth size="small" placeholder={t('searchStaffOrLicense')}
+              value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
+              InputProps={{ startAdornment: <InputAdornment position="start"><Search size={20} color="#94a3b8" /></InputAdornment> }} />
           </Grid>
           <Grid size={{ xs: 12, md: 3 }}>
             <FormControl fullWidth size="small">
               <InputLabel>{t('department')}</InputLabel>
-              <Select
-                value={departmentFilter}
-                label={t('department')}
-                onChange={(e) => setDepartmentFilter(e.target.value)}
-              >
+              <Select value={departmentFilter} label={t('department')} onChange={e => setDepartmentFilter(e.target.value)}>
                 <MenuItem value="All">{t('allDepartments')}</MenuItem>
-                <MenuItem value="Cardiology">{t('cardiology')}</MenuItem>
-                <MenuItem value="Emergency">{t('emergency')}</MenuItem>
-                <MenuItem value="Pediatrics">{t('pediatrics')}</MenuItem>
-                <MenuItem value="Radiology">Radiology</MenuItem>
-                <MenuItem value="ICU">ICU</MenuItem>
+                {departments.map(d => <MenuItem key={d} value={d!}>{d}</MenuItem>)}
               </Select>
             </FormControl>
           </Grid>
           <Grid size={{ xs: 12, md: 3 }}>
             <FormControl fullWidth size="small">
               <InputLabel>{t('status')}</InputLabel>
-              <Select
-                value={statusFilter}
-                label={t('status')}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
+              <Select value={statusFilter} label={t('status')} onChange={e => setStatusFilter(e.target.value)}>
                 <MenuItem value="All">{t('allStatuses')}</MenuItem>
                 <MenuItem value="Active">{t('activeLabel')}</MenuItem>
                 <MenuItem value="Expiring Soon">{t('expiringSoon')}</MenuItem>
@@ -487,7 +513,8 @@ export default function Compliance() {
             </FormControl>
           </Grid>
           <Grid size={{ xs: 12, md: 2 }} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button variant="outlined" startIcon={<Filter size={18} />}>
+            <Button variant="outlined" startIcon={<Filter size={18} />}
+              onClick={() => { setSearchTerm(''); setDepartmentFilter('All'); setStatusFilter('All'); }}>
               {t('filters')}
             </Button>
           </Grid>
@@ -496,7 +523,7 @@ export default function Compliance() {
 
       {/* Table */}
       <TableContainer component={Paper} sx={{ overflowX: 'auto' }}>
-        <Table sx={{ minWidth: 800 }}>
+        <Table sx={{ minWidth: 860 }}>
           <TableHead>
             <TableRow>
               <TableCell>{t('employee')}</TableCell>
@@ -506,96 +533,97 @@ export default function Compliance() {
               <TableCell>{t('issueDate')}</TableCell>
               <TableCell>{t('expiryDate')}</TableCell>
               <TableCell>{t('status')}</TableCell>
-              <TableCell>{t('actions')}</TableCell>
+              <TableCell align="right">{t('actions')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {filteredLicenses.map((license) => (
-              <TableRow key={license.id} hover>
-                <TableCell>
-                  <Box>
-                    <Typography variant="subtitle2" fontWeight={600}>
-                      {license.employeeName}
-                    </Typography>
-                    {license.role && (
-                      <Typography variant="caption" color="text.secondary">
-                        {license.role}
-                      </Typography>
-                    )}
-                  </Box>
-                </TableCell>
-                <TableCell>{license.licenseType}</TableCell>
-                <TableCell>
-                  <Typography variant="body2" fontFamily="monospace">
-                    {license.licenseNumber}
-                  </Typography>
-                </TableCell>
-                <TableCell>
-                  {license.department
-                    ? <Chip label={license.department} size="small" variant="outlined" />
-                    : <Typography variant="body2" color="text.disabled">—</Typography>
-                  }
-                </TableCell>
-                <TableCell>{format(parseISO(license.issueDate), 'MMM d, yyyy')}</TableCell>
-                <TableCell>
-                  <Typography
-                    variant="body2"
-                    color={
-                      license.status === 'Expired' ? 'error.main' :
-                      license.status === 'Expiring Soon' ? 'warning.main' :
-                      'text.primary'
-                    }
-                    fontWeight={license.status !== 'Active' ? 600 : 400}
-                  >
-                    {format(parseISO(license.expiryDate), 'MMM d, yyyy')}
-                  </Typography>
-                </TableCell>
-                <TableCell>
-                  <Chip
-                    label={license.status}
-                    color={getStatusColor(license.status) as any}
-                    size="small"
-                    icon={
-                      license.status === 'Active' ? <CheckCircle size={14} /> :
-                      license.status === 'Expired' ? <AlertTriangle size={14} /> :
-                      <AlertCircle size={14} />
-                    }
-                  />
-                </TableCell>
-                <TableCell align="right">
-                  <Tooltip title="Download">
-                    <IconButton size="small">
-                      <Download size={18} />
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip title="More">
-                    <IconButton size="small">
-                      <MoreVertical size={18} />
-                    </IconButton>
-                  </Tooltip>
-                </TableCell>
-              </TableRow>
-            ))}
-            {filteredLicenses.length === 0 && (
+            {loading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={i}>
+                  {Array.from({ length: 8 }).map((__, j) => (
+                    <TableCell key={j}><Skeleton /></TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : filtered.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} align="center" sx={{ py: 8 }}>
                   <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, opacity: 0.5 }}>
                     <FileText size={48} />
-                    <Typography variant="h6">{t('noResultsFound') || 'No licenses found'}</Typography>
-                    <Typography variant="body2">Try adjusting your search or filters</Typography>
+                    <Typography variant="h6">
+                      {licenses.length > 0 ? t('noResultsFound') : 'No licenses in the database yet'}
+                    </Typography>
+                    {licenses.length === 0 && (
+                      <Button variant="outlined" size="small" startIcon={<PlusCircle size={16} />}
+                        onClick={() => setAddOpen(true)}>
+                        {t('addLicense')}
+                      </Button>
+                    )}
                   </Box>
                 </TableCell>
               </TableRow>
+            ) : (
+              filtered.map(license => (
+                <TableRow key={license.id} hover>
+                  <TableCell>
+                    <Box>
+                      <Typography variant="subtitle2" fontWeight={600}>
+                        {license.employee.firstName} {license.employee.lastName}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {license.employee.jobTitle}
+                      </Typography>
+                    </Box>
+                  </TableCell>
+                  <TableCell>{license.licenseType}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2" fontFamily="monospace">{license.licenseNumber}</Typography>
+                  </TableCell>
+                  <TableCell>
+                    {license.employee.department
+                      ? <Chip label={license.employee.department.name} size="small" variant="outlined" />
+                      : <Typography color="text.disabled">—</Typography>}
+                  </TableCell>
+                  <TableCell>{format(parseISO(license.issueDate), 'MMM d, yyyy')}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2"
+                      color={license.status === 'Expired' ? 'error.main' : license.status === 'Expiring Soon' ? 'warning.main' : 'text.primary'}
+                      fontWeight={license.status !== 'Active' ? 600 : 400}>
+                      {format(parseISO(license.expiryDate), 'MMM d, yyyy')}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      label={license.status}
+                      color={getStatusColor(license.status) as any}
+                      size="small"
+                      icon={license.status === 'Active' ? <CheckCircle size={14} /> : license.status === 'Expired' ? <AlertTriangle size={14} /> : <AlertCircle size={14} />}
+                    />
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    <Tooltip title="داگرتنی PDF">
+                      <IconButton size="small" onClick={() => handleDownload(license)}
+                        disabled={downloading === license.id}>
+                        {downloading === license.id
+                          ? <CircularProgress size={16} />
+                          : <Download size={18} />}
+                      </IconButton>
+                    </Tooltip>
+                    <RowActionMenu license={license} onDeleted={handleDeleted} />
+                  </TableCell>
+                </TableRow>
+              ))
             )}
           </TableBody>
         </Table>
       </TableContainer>
 
-      {/* Add License Modal */}
+      {/* Add Modal */}
       <AddLicenseModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        onSave={handleAddLicense}
+        onSaved={handleAdded}
+        employees={employees}
         isRTL={isRTL}
       />
     </Box>

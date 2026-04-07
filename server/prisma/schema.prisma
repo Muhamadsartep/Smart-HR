@@ -111,6 +111,7 @@ model Employee {
   shifts              Shift[]
   performanceReviews  PerformanceReview[]
   announcements       Announcement[]
+  licenses            License[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 }
@@ -278,4 +279,18 @@ model PerformanceReview {
   date       DateTime @db.Date
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+}
+
+model License {
+  id               String   @id @default(cuid())
+  employeeId       String
+  employee         Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  licenseType      String
+  licenseNumber    String
+  issuingAuthority String?
+  issueDate        DateTime @db.Date
+  expiryDate       DateTime @db.Date
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }

@@ -306,6 +306,23 @@ export const dashboardApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Licenses (Compliance)
+// ─────────────────────────────────────────────────
+export const licensesApi = {
+  getAll: () => request<any[]>('/licenses'),
+  create: (data: {
+    employeeId: string;
+    licenseType: string;
+    licenseNumber: string;
+    issuingAuthority?: string;
+    issueDate: string;
+    expiryDate: string;
+    notes?: string;
+  }) => request<any>('/licenses', { method: 'POST', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/licenses/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

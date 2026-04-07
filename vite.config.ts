@@ -55,6 +55,7 @@ export default defineConfig(({mode}) => {
     server: {
       host: '0.0.0.0',
       port: 5000,
+      strictPort: true,
       allowedHosts: true,
       headers: {
         'Cache-Control': 'no-store, no-cache, must-revalidate',
@@ -69,7 +70,8 @@ export default defineConfig(({mode}) => {
         ],
       },
       hmr: {
-        clientPort: 443,
+        host: process.env.REPLIT_DEV_DOMAIN || 'localhost',
+        clientPort: 5000,
         protocol: 'wss',
       },
       proxy: {

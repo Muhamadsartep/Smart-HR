@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node -e \"try{require('child_process').execSync('lsof -ti:5000 | xargs kill -9 2>/dev/null',{stdio:'ignore'})}catch(e){}\" && vite",
     "dev:server": "cd server && npm run dev",
     "dev:all": "concurrently \"npm run dev\" \"npm run dev:server\"",
     "build": "vite build",

@@ -40,6 +40,51 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/shifts/upcoming?employeeId=xxx
+// Returns the next approved non-OFF shift for a staff member, enriched with ShiftTemplate data
+router.get('/upcoming', async (req: Request, res: Response) => {
+  try {
+    const { employeeId } = req.query;
+    if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const sevenDaysLater = new Date(today);
+    sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
+
+    const shift = await prisma.shift.findFirst({
+      where: {
+        employeeId: employeeId as string,
+        date: { gte: today, lt: sevenDaysLater },
+        approvalStatus: 'APPROVED',
+        NOT: { type: 'OFF' },
+      },
+      include: {
+        employee: {
+          select: {
+            firstName: true,
+            lastName: true,
+            department: { select: { id: true, name: true } },
+          },
+        },
+      },
+      orderBy: { date: 'asc' },
+    });
+
+    if (!shift) return res.json(null);
+
+    // Enrich with ShiftTemplate for start/end times and color
+    const template = await prisma.shiftTemplate.findUnique({
+      where: { name: shift.type },
+    });
+
+    res.json({ shift, template });
+  } catch (error) {
+    console.error('Upcoming shift error:', error);
+    res.status(500).json({ error: 'Failed to fetch upcoming shift' });
+  }
+});
+
 // POST /api/shifts  (upsert)
 router.post('/', async (req: Request, res: Response) => {
   try {

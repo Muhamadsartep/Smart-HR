@@ -248,6 +248,8 @@ export const candidatesApi = {
 // Shifts
 // ─────────────────────────────────────────────────
 export const shiftsApi = {
+  getUpcoming: (employeeId: string) =>
+    request<any | null>(`/shifts/upcoming?employeeId=${encodeURIComponent(employeeId)}`),
   getAll: (params?: { weekStart?: string; employeeId?: string; departmentId?: string; approvalStatus?: string }) => {
     const qs = new URLSearchParams(
       Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))

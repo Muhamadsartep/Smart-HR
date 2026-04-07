@@ -57,20 +57,11 @@ export default defineConfig(({mode}) => {
       port: 5000,
       strictPort: true,
       allowedHosts: true,
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
-        'Pragma': 'no-cache',
-      },
       watch: {
         ignored: (filePath: string) => {
           const rel = filePath.replace(process.cwd(), '');
           return !rel.startsWith('/src') && !rel.startsWith('/public') && rel !== '';
         },
-      },
-      hmr: {
-        host: process.env.REPLIT_DEV_DOMAIN || 'localhost',
-        clientPort: 5000,
-        protocol: 'wss',
       },
       proxy: {
         '/api': {

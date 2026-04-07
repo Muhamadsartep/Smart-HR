@@ -73,6 +73,7 @@ export default function ShiftManagement() {
   const [saving, setSaving]         = useState<string | null>(null);
   const [textFilter, setTextFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
+  const [shiftTypeFilter, setShiftTypeFilter] = useState<string>('ALL');
 
   // ── Pending approvals state ─────────────────────────────────────────────
   const [activeTab, setActiveTab]       = useState(0);
@@ -200,7 +201,12 @@ export default function ShiftManagement() {
     const matchesText = textFilter
       ? `${e.firstName} ${e.lastName} ${e.jobTitle} ${e.department?.name}`.toLowerCase().includes(textFilter.toLowerCase())
       : true;
-    return matchesDept && matchesText;
+    const matchesShiftType = shiftTypeFilter === 'ALL' ? true :
+      weekDays.some(day => {
+        const record = shifts.find(s => s.employeeId === e.id && s.date?.slice(0, 10) === toDateStr(day));
+        return record?.type === shiftTypeFilter;
+      });
+    return matchesDept && matchesText && matchesShiftType;
   });
 
   const shiftCounts: Record<ShiftType, number> = { MORNING: 0, EVENING: 0, NIGHT: 0, OFF: 0 };
@@ -318,6 +324,27 @@ export default function ShiftManagement() {
               </FormControl>
             )}
 
+            {/* Shift type filter */}
+            <FormControl size="small" sx={{ minWidth: 150 }}>
+              <InputLabel>جۆری شفت</InputLabel>
+              <Select
+                value={shiftTypeFilter}
+                label="جۆری شفت"
+                onChange={e => setShiftTypeFilter(e.target.value)}
+              >
+                <MenuItem value="ALL">هەموو جۆرەکان</MenuItem>
+                {SHIFT_TYPES.map(type => (
+                  <MenuItem key={type} value={type}>
+                    <Chip
+                      label={isRTL ? getMeta(type).ku : getMeta(type).label}
+                      size="small"
+                      sx={{ bgcolor: getMeta(type).bg, color: getMeta(type).color, fontWeight: 700 }}
+                    />
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
             {/* Text search */}
             <Box sx={{ ml: 'auto' }}>
               <TextField
@@ -325,7 +352,7 @@ export default function ShiftManagement() {
                 placeholder={t('filterEmployees')}
                 value={textFilter}
                 onChange={e => setTextFilter(e.target.value)}
-                sx={{ width: 220 }}
+                sx={{ width: { xs: '100%', sm: 220 } }}
               />
             </Box>
           </Box>
@@ -580,15 +607,15 @@ export default function ShiftManagement() {
             </Paper>
           ) : (
             <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, overflow: 'hidden' }}>
-              <TableContainer>
-                <Table size="small">
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table size="small" sx={{ minWidth: 600 }}>
                   <TableHead>
                     <TableRow sx={{ bgcolor: 'background.paper' }}>
-                      <TableCell sx={{ fontWeight: 700 }}>کارمەند</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>بەش</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>بەروار</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }} align="center">جۆری شفت</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }} align="center">کردارەکان</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 180 }}>کارمەند</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>بەش</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>بەروار</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 100 }} align="center">جۆری شفت</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 200 }} align="center">کردارەکان</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>

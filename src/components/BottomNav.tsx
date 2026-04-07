@@ -1,10 +1,8 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
-import { LayoutDashboard, CalendarDays, Umbrella, CreditCard, Clock, Users, Settings } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, Umbrella, Clock, Settings } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
-import { useAuth } from '../contexts/AuthContext';
-import { UserRole } from '../types';
 import { motion } from 'motion/react';
 import { useThemeMode } from '../contexts/ThemeContext';
 
@@ -12,22 +10,14 @@ export default function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useLanguage();
-  const { user } = useAuth();
   const { mode } = useThemeMode();
-  const isStaff = user?.role === UserRole.STAFF;
 
-  const navItems = isStaff ? [
+  const navItems = [
     { label: t('dashboard'), icon: <LayoutDashboard size={22} />, path: '/' },
     { label: t('schedules'),  icon: <CalendarDays size={22} />, path: '/roster' },
     { label: t('attendance'), icon: <Clock size={22} />,         path: '/attendance' },
     { label: t('applyLeave'), icon: <Umbrella size={22} />,      path: '/leave' },
     { label: t('settings'),   icon: <Settings size={22} />,      path: '/settings' },
-  ] : [
-    { label: t('dashboard'),    icon: <LayoutDashboard size={22} />, path: '/' },
-    { label: t('employeeList'), icon: <Users size={22} />,           path: '/staff' },
-    { label: t('schedules'),    icon: <CalendarDays size={22} />,    path: '/roster' },
-    { label: t('payroll'),      icon: <CreditCard size={22} />,      path: '/payroll' },
-    { label: t('settings'),     icon: <Settings size={22} />,        path: '/settings' },
   ];
 
   const activeIndex = navItems.findIndex(item =>
@@ -35,26 +25,22 @@ export default function BottomNav() {
   );
   const safeActiveIndex = activeIndex === -1 ? 0 : activeIndex;
 
-  // Active item color per nav
   const activeColor = '#2b7cee';
 
   return (
     <Box sx={{
-      display: isStaff ? 'block' : { xs: 'block', md: 'none' },
+      display: 'block',
       position: 'fixed',
       bottom: 0,
       left: 0,
       right: 0,
       zIndex: 2000,
-      // Safe-area bottom padding for iPhone notches
       pb: 'env(safe-area-inset-bottom)',
     }}>
-      {/* Floating pill bar */}
       <Box sx={{
         mx: { xs: 1.5, sm: 2 },
         mb: { xs: 1, sm: 1.5 },
         borderRadius: '28px',
-        // Premium glass
         background: mode === 'light'
           ? 'rgba(255,255,255,0.82)'
           : 'rgba(15,23,42,0.88)',
@@ -96,7 +82,6 @@ export default function BottomNav() {
                   '&:active': { opacity: 0.7 },
                 }}
               >
-                {/* Active background pill */}
                 {isActive && (
                   <motion.div
                     layoutId="nav-active-bg"
@@ -113,7 +98,6 @@ export default function BottomNav() {
                   />
                 )}
 
-                {/* Icon */}
                 <motion.div
                   animate={{ scale: isActive ? 1.12 : 1, y: isActive ? -1 : 0 }}
                   transition={{ type: 'spring', stiffness: 500, damping: 32 }}
@@ -122,7 +106,6 @@ export default function BottomNav() {
                   {item.icon}
                 </motion.div>
 
-                {/* Label */}
                 <Typography
                   variant="caption"
                   sx={{

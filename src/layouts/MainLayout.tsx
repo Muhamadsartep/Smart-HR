@@ -48,6 +48,7 @@ export default function MainLayout() {
         bgcolor: isDark ? '#09090B' : '#F9FAFB',
       }}>
 
+      {/* Permanent sidebar: visible for non-staff on desktop only */}
       <Box sx={{
         display: isStaff ? 'none' : { xs: 'none', md: 'block' },
         flexShrink: 0,
@@ -57,6 +58,7 @@ export default function MainLayout() {
         <MemoizedSidebar />
       </Box>
 
+      {/* Mobile drawer: only for non-staff (admins/managers on small screens) */}
       <Drawer
         variant="temporary"
         open={mobileOpen}
@@ -64,7 +66,7 @@ export default function MainLayout() {
         anchor={isRTL ? 'right' : 'left'}
         ModalProps={{ keepMounted: true }}
         sx={{
-          display: isStaff ? 'block' : { xs: 'block', md: 'none' },
+          display: { xs: 'block', md: 'none' },
           '& .MuiDrawer-paper': {
             boxSizing: 'border-box',
             width: 260,
@@ -81,7 +83,8 @@ export default function MainLayout() {
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        pb: { xs: 8, md: isStaff ? 8 : 0 },
+        // Only add bottom padding for staff (bottom nav clearance), never for admins
+        pb: isStaff ? { xs: 8, md: 8 } : 0,
         height: '100vh',
         position: 'relative',
         zIndex: 1,
@@ -138,7 +141,9 @@ export default function MainLayout() {
             </motion.div>
           </AnimatePresence>
         </Box>
-        <BottomNav />
+
+        {/* Bottom nav: strictly STAFF only — never rendered for any admin role */}
+        {isStaff && <BottomNav />}
       </Box>
     </Box>
   );

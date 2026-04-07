@@ -4,7 +4,7 @@
  */
 
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { CssBaseline, CircularProgress, Box } from '@mui/material';
 import { ThemeModeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
@@ -92,6 +92,9 @@ function AppRoutes() {
 
   return (
     <Routes>
+      {/* Redirect authenticated users away from /login back to their dashboard */}
+      <Route path="/login" element={<Navigate to="/" replace />} />
+
       <Route path="/" element={<MainLayout />}>
         <Route index element={
           <Suspense fallback={<PageLoader />}><DashboardRouter /></Suspense>
@@ -139,7 +142,9 @@ function AppRoutes() {
           <Suspense fallback={<PageLoader />}><AttendanceRouter /></Suspense>
         } />
         <Route path="attendance/automation" element={
-          <Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+            <Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>
+          </ProtectedRoute>
         } />
         <Route path="payroll" element={
           <Suspense fallback={<PageLoader />}><PayrollRouter /></Suspense>
@@ -150,7 +155,9 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="compliance" element={
-          <Suspense fallback={<PageLoader />}><Compliance /></Suspense>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
+            <Suspense fallback={<PageLoader />}><Compliance /></Suspense>
+          </ProtectedRoute>
         } />
 
         <Route path="recruitment" element={

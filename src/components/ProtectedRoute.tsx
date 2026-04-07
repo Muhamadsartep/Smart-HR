@@ -13,13 +13,10 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
   const location = useLocation();
 
   if (!isAuthenticated) {
-    // In a real app, redirect to login
-    // return <Navigate to="/login" state={{ from: location }} replace />;
-    return <>{children}</>; // For demo purposes, allow if not authenticated
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   if (allowedRoles && user && !allowedRoles.includes(user.role)) {
-    // Redirect to unauthorized or dashboard
     return <Navigate to="/" replace />;
   }
 

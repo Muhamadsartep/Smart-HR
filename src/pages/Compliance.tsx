@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box, Typography, Paper, Grid, TextField, InputAdornment,
   MenuItem, Select, FormControl, InputLabel, Chip, IconButton,
@@ -10,8 +10,9 @@ import { useLanguage } from '../contexts/LanguageContext';
 import {
   Search, Filter, AlertTriangle, CheckCircle, FileText,
   Download, MoreVertical, Shield, AlertCircle, PlusCircle, X,
-  Trash2, RefreshCw,
+  Trash2, RefreshCw, Upload, Eye,
 } from 'lucide-react';
+import { alpha } from '@mui/material/styles';
 import { format, parseISO } from 'date-fns';
 import jsPDF from 'jspdf';
 import { licensesApi, employeesApi } from '../services/api';
@@ -26,6 +27,7 @@ interface LicenseRow {
   issueDate: string;
   expiryDate: string;
   notes: string | null;
+  documentUrl: string | null;
   status: 'Active' | 'Expiring Soon' | 'Expired';
   employee: {
     id: string;
@@ -172,11 +174,32 @@ interface AddLicenseModalProps {
   isRTL: boolean;
 }
 
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function toBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function AddLicenseModal({ open, onClose, onSaved, employees, isRTL }: AddLicenseModalProps) {
   const [form, setForm] = useState(BLANK_FORM);
   const [errors, setErrors] = useState<Partial<typeof BLANK_FORM>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const set = (key: keyof typeof BLANK_FORM) => (
     e: React.ChangeEvent<HTMLInputElement | { value: unknown }>
@@ -184,6 +207,16 @@ function AddLicenseModal({ open, onClose, onSaved, employees, isRTL }: AddLicens
     setForm(prev => ({ ...prev, [key]: e.target.value as string }));
     if (errors[key]) setErrors(prev => ({ ...prev, [key]: '' }));
     if (saveError) setSaveError('');
+  };
+
+  const handleFileSelect = (file: File | undefined | null) => {
+    if (!file) return;
+    if (file.size > MAX_FILE_BYTES) {
+      setFileError('باری فایلەکە زیاتر لە 5MB ە — فایلێکی بچووکتر هەڵبژێرە');
+      return;
+    }
+    setFileError('');
+    setUploadFile(file);
   };
 
   const validate = () => {
@@ -202,6 +235,10 @@ function AddLicenseModal({ open, onClose, onSaved, employees, isRTL }: AddLicens
     setSaving(true);
     setSaveError('');
     try {
+      let documentUrl: string | undefined;
+      if (uploadFile) {
+        documentUrl = await toBase64(uploadFile);
+      }
       const created = await licensesApi.create({
         employeeId: form.employeeId,
         licenseType: form.licenseType.trim(),
@@ -210,10 +247,13 @@ function AddLicenseModal({ open, onClose, onSaved, employees, isRTL }: AddLicens
         issueDate: form.issueDate,
         expiryDate: form.expiryDate,
         notes: form.notes.trim() || undefined,
+        documentUrl,
       });
       onSaved(created);
       setForm(BLANK_FORM);
       setErrors({});
+      setUploadFile(null);
+      setFileError('');
     } catch (err: any) {
       setSaveError(err.message || 'تووشی هەڵەیەک بوو');
     } finally {
@@ -225,6 +265,9 @@ function AddLicenseModal({ open, onClose, onSaved, employees, isRTL }: AddLicens
     setForm(BLANK_FORM);
     setErrors({});
     setSaveError('');
+    setUploadFile(null);
+    setFileError('');
+    setIsDragging(false);
     onClose();
   };
 
@@ -294,6 +337,124 @@ function AddLicenseModal({ open, onClose, onSaved, employees, isRTL }: AddLicens
               inputProps={{ min: form.issueDate || undefined }} />
           </Box>
 
+          {/* ─── Upload Zone ─────────────────────────────────────────── */}
+          <Box>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary', mb: 1, display: 'block' }}>
+              هاوپێچکردنی بەڵگەنامە
+            </Typography>
+
+            {/* Drop zone */}
+            <Box
+              onClick={() => !uploadFile && fileInputRef.current?.click()}
+              onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
+              onDragLeave={e => { e.preventDefault(); setIsDragging(false); }}
+              onDrop={e => {
+                e.preventDefault();
+                setIsDragging(false);
+                handleFileSelect(e.dataTransfer.files[0]);
+              }}
+              sx={{
+                border: '2px dashed',
+                borderColor: isDragging ? 'primary.main' : fileError ? 'error.main' : 'divider',
+                borderRadius: '10px',
+                p: uploadFile ? 1.5 : 3,
+                textAlign: 'center',
+                cursor: uploadFile ? 'default' : 'pointer',
+                bgcolor: theme =>
+                  isDragging
+                    ? alpha(theme.palette.primary.main, 0.06)
+                    : uploadFile
+                    ? alpha(theme.palette.success.main, 0.05)
+                    : 'background.paper',
+                transition: 'all 0.2s ease',
+                ...(!uploadFile && {
+                  '&:hover': {
+                    borderColor: 'primary.main',
+                    bgcolor: theme => alpha(theme.palette.primary.main, 0.04),
+                  },
+                }),
+              }}
+            >
+              {uploadFile ? (
+                /* ── File selected ──────────────────────────── */
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1 }}>
+                  {/* Icon: PDF or image */}
+                  <Box sx={{
+                    width: 36, height: 36, flexShrink: 0, borderRadius: '8px',
+                    bgcolor: theme => alpha(
+                      uploadFile.type === 'application/pdf'
+                        ? theme.palette.error.main
+                        : theme.palette.info.main, 0.12),
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <FileText size={18}
+                      color={uploadFile.type === 'application/pdf' ? '#ef4444' : '#3b82f6'} />
+                  </Box>
+
+                  {/* Name + size */}
+                  <Box sx={{ flex: 1, overflow: 'hidden', textAlign: isRTL ? 'right' : 'left' }}>
+                    <Typography variant="body2" fontWeight={600}
+                      sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {uploadFile.name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {formatBytes(uploadFile.size)}
+                    </Typography>
+                  </Box>
+
+                  {/* Change / remove */}
+                  <Tooltip title="گۆڕانکاری / سڕینەوە">
+                    <IconButton size="small"
+                      onClick={e => { e.stopPropagation(); setUploadFile(null); setFileError(''); if (fileInputRef.current) fileInputRef.current.value = ''; }}
+                      sx={{
+                        width: 28, height: 28, flexShrink: 0,
+                        color: 'text.secondary',
+                        '&:hover': { color: 'error.main', bgcolor: theme => alpha(theme.palette.error.main, 0.08) },
+                      }}>
+                      <X size={15} />
+                    </IconButton>
+                  </Tooltip>
+                </Box>
+              ) : (
+                /* ── Empty / drop state ─────────────────────── */
+                <Box sx={{ pointerEvents: 'none' }}>
+                  <Box sx={{
+                    width: 44, height: 44, borderRadius: '12px', mx: 'auto', mb: 1.5,
+                    bgcolor: theme => alpha(theme.palette.primary.main, 0.08),
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <Upload size={20} color="#3b82f6" strokeWidth={2} />
+                  </Box>
+                  <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                    {isDragging ? 'لێرە بەجێبهێڵە…' : 'کلیک بکە یان فایل بکێشە ئێرە'}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    PDF، JPG، PNG — باری زۆرینە 5MB
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+
+            {/* Hidden file input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,image/*"
+              style={{ display: 'none' }}
+              onChange={e => {
+                handleFileSelect(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+
+            {/* File size error */}
+            {fileError && (
+              <Typography variant="caption" color="error" sx={{ mt: 0.75, display: 'block' }}>
+                {fileError}
+              </Typography>
+            )}
+          </Box>
+
           {/* تێبینی */}
           <TextField fullWidth size="small" label="تێبینی (ئارەزوومەندانە)" multiline rows={2}
             value={form.notes} onChange={set('notes')} />
@@ -343,7 +504,25 @@ function RowActionMenu({ license, onDeleted }: {
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}
         transformOrigin={{ horizontal: 'right', vertical: 'top' }}
         anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}>
-        <MenuItem onClick={handleDelete} sx={{ color: 'error.main', minWidth: 140 }}>
+        {license.documentUrl && (
+          <MenuItem
+            onClick={() => {
+              setAnchor(null);
+              const a = document.createElement('a');
+              a.href = license.documentUrl as string;
+              a.download = `license-${license.licenseNumber}`;
+              a.target = '_blank';
+              a.click();
+            }}
+            sx={{ minWidth: 160 }}
+          >
+            <ListItemIcon sx={{ minWidth: 36 }}>
+              <Eye size={16} />
+            </ListItemIcon>
+            <ListItemText>بینینی بەڵگەنامە</ListItemText>
+          </MenuItem>
+        )}
+        <MenuItem onClick={handleDelete} sx={{ color: 'error.main', minWidth: 160 }}>
           <ListItemIcon sx={{ color: 'error.main', minWidth: 36 }}>
             <Trash2 size={16} />
           </ListItemIcon>

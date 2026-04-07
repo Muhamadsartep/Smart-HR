@@ -318,6 +318,7 @@ export const licensesApi = {
     issueDate: string;
     expiryDate: string;
     notes?: string;
+    documentUrl?: string;
   }) => request<any>('/licenses', { method: 'POST', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/licenses/${id}`, { method: 'DELETE' }),
 };

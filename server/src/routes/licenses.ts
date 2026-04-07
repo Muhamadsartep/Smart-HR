@@ -38,7 +38,7 @@ router.get('/', async (_req: Request, res: Response) => {
 // POST /api/licenses
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { employeeId, licenseType, licenseNumber, issuingAuthority, issueDate, expiryDate, notes } = req.body;
+    const { employeeId, licenseType, licenseNumber, issuingAuthority, issueDate, expiryDate, notes, documentUrl } = req.body;
 
     if (!employeeId || !licenseType || !licenseNumber || !issueDate || !expiryDate) {
       return res.status(400).json({ error: 'Missing required fields' });
@@ -53,6 +53,7 @@ router.post('/', async (req: Request, res: Response) => {
         issueDate: new Date(issueDate),
         expiryDate: new Date(expiryDate),
         notes: notes || null,
+        documentUrl: documentUrl || null,
       },
       include: { employee: { select: EMPLOYEE_SELECT } },
     });

@@ -62,12 +62,10 @@ export default defineConfig(({mode}) => {
         'Pragma': 'no-cache',
       },
       watch: {
-        ignored: [
-          '**/.local/**',
-          '**/.agents/**',
-          '**/node_modules/**',
-          '**/.git/**',
-        ],
+        ignored: (filePath: string) => {
+          const rel = filePath.replace(process.cwd(), '');
+          return !rel.startsWith('/src') && !rel.startsWith('/public') && rel !== '';
+        },
       },
       hmr: {
         host: process.env.REPLIT_DEV_DOMAIN || 'localhost',

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   Box,
   Grid,
@@ -12,6 +12,10 @@ import {
   IconButton,
   Paper,
   CircularProgress,
+  FormControl,
+  Select,
+  MenuItem,
+  InputLabel,
 } from "@mui/material";
 import {
   Users,
@@ -26,6 +30,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { motion, useMotionValue, useTransform, useSpring } from "motion/react";
+import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
 import { dashboardApi } from "../services/api";
@@ -240,6 +245,7 @@ const RosterRow = ({ row, mode, t }: any) => {
 export default function Dashboard() {
   const { t } = useLanguage();
   const { mode } = useThemeMode();
+  const navigate = useNavigate();
 
   // Real Data States
   const [loading, setLoading] = useState(true);
@@ -251,6 +257,10 @@ export default function Dashboard() {
     roster: [],
     alerts: [],
   });
+
+  // Roster filter state
+  const [rosterDeptFilter, setRosterDeptFilter] = useState('All');
+  const [rosterStatusFilter, setRosterStatusFilter] = useState('All');
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -310,6 +320,32 @@ export default function Dashboard() {
       color: "#10b981",
     },
   ];
+
+  // Derive unique departments and statuses from the roster data
+  const rosterDepts = useMemo(() => {
+    const depts = new Set<string>();
+    (dashboardData.roster as any[]).forEach((row: any) => {
+      const dept = row.employee?.department?.name;
+      if (dept) depts.add(dept);
+    });
+    return Array.from(depts);
+  }, [dashboardData.roster]);
+
+  const rosterStatuses = useMemo(() => {
+    const statuses = new Set<string>();
+    (dashboardData.roster as any[]).forEach((row: any) => {
+      if (row.status) statuses.add(row.status);
+    });
+    return Array.from(statuses);
+  }, [dashboardData.roster]);
+
+  const filteredRoster = useMemo(() => {
+    return (dashboardData.roster as any[]).filter((row: any) => {
+      const deptMatch = rosterDeptFilter === 'All' || row.employee?.department?.name === rosterDeptFilter;
+      const statusMatch = rosterStatusFilter === 'All' || row.status === rosterStatusFilter;
+      return deptMatch && statusMatch;
+    });
+  }, [dashboardData.roster, rosterDeptFilter, rosterStatusFilter]);
 
   if (loading) {
     return (
@@ -579,18 +615,39 @@ export default function Dashboard() {
             transition={{ duration: 0.6, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
             style={{ height: "100%" }}
           >
-            <Box
-              sx={{
-                mb: 3,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
+            <Box sx={{ mb: 3, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2 }}>
               <Typography variant="h4">{t("currentRoster")}</Typography>
-              <MagneticButton variant="outlined" sx={{ fontWeight: 500 }}>
-                {t("viewAll")}
-              </MagneticButton>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+                <FormControl size="small" sx={{ minWidth: 130 }}>
+                  <InputLabel>{t("department")}</InputLabel>
+                  <Select
+                    value={rosterDeptFilter}
+                    label={t("department")}
+                    onChange={e => setRosterDeptFilter(e.target.value)}
+                  >
+                    <MenuItem value="All">{t("allDepartments")}</MenuItem>
+                    {rosterDepts.map(d => (
+                      <MenuItem key={d} value={d}>{d}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <FormControl size="small" sx={{ minWidth: 130 }}>
+                  <InputLabel>{t("status")}</InputLabel>
+                  <Select
+                    value={rosterStatusFilter}
+                    label={t("status")}
+                    onChange={e => setRosterStatusFilter(e.target.value)}
+                  >
+                    <MenuItem value="All">{t("allStatuses")}</MenuItem>
+                    {rosterStatuses.map(s => (
+                      <MenuItem key={s} value={s}>{s}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <MagneticButton variant="outlined" sx={{ fontWeight: 500 }} onClick={() => navigate('/attendance')}>
+                  {t("viewAll")}
+                </MagneticButton>
+              </Box>
             </Box>
 
             <motion.div
@@ -670,8 +727,8 @@ export default function Dashboard() {
                   </Typography>
                 </Box>
                 <Box sx={{ display: "flex", flexDirection: "column" }}>
-                  {dashboardData.roster.length > 0 ? (
-                    dashboardData.roster.map((row: any) => (
+                  {filteredRoster.length > 0 ? (
+                    filteredRoster.map((row: any) => (
                       <motion.div key={row.id} variants={itemVariants}>
                         <RosterRow row={row} mode={mode} t={t} />
                       </motion.div>
@@ -679,7 +736,9 @@ export default function Dashboard() {
                   ) : (
                     <Box sx={{ p: 4, textAlign: "center" }}>
                       <Typography color="text.secondary">
-                        No active shifts found for today.
+                        {dashboardData.roster.length > 0
+                          ? t('noResultsFound') || 'No matching shifts for selected filters.'
+                          : 'No active shifts found for today.'}
                       </Typography>
                     </Box>
                   )}

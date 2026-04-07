@@ -13,12 +13,16 @@ import { useLanguage } from '../contexts/LanguageContext';
 const SHIFT_TYPES = ['MORNING', 'EVENING', 'NIGHT', 'OFF'] as const;
 type ShiftType = typeof SHIFT_TYPES[number];
 
-const SHIFT_META: Record<ShiftType, { label: string; color: string; bg: string }> = {
+const SHIFT_META: Record<string, { label: string; color: string; bg: string }> = {
   MORNING: { label: 'Morning',  color: '#f59e0b', bg: '#fef3c7' },
+  DAY:     { label: 'Day',      color: '#f59e0b', bg: '#fef3c7' },
   EVENING: { label: 'Evening',  color: '#2b7cee', bg: '#dbeafe' },
   NIGHT:   { label: 'Night',    color: '#8b5cf6', bg: '#ede9fe' },
   OFF:     { label: 'Day Off',  color: '#94a3b8', bg: '#f1f5f9' },
 };
+
+const FALLBACK_META = { label: 'Unknown', color: '#94a3b8', bg: '#f1f5f9' };
+const getMeta = (type: string) => SHIFT_META[type] ?? FALLBACK_META;
 
 function getWeekStart(date: Date) {
   const d = new Date(date);
@@ -118,13 +122,13 @@ export default function ShiftManagement() {
       {/* ── Week Stats ── */}
       <Box sx={{ display: 'flex', gap: 2, mb: 4, flexWrap: 'wrap' }}>
         {SHIFT_TYPES.filter(s => s !== 'OFF').map(type => (
-          <Card key={type} sx={{ border: '1px solid', borderColor: SHIFT_META[type].color, borderRadius: 3, minWidth: 100 }}>
+          <Card key={type} sx={{ border: '1px solid', borderColor: getMeta(type).color, borderRadius: 3, minWidth: 100 }}>
             <CardContent sx={{ py: 1.5, px: 2.5, textAlign: 'center' }}>
-              <Typography variant="h5" fontWeight={800} sx={{ color: SHIFT_META[type].color }}>
+              <Typography variant="h5" fontWeight={800} sx={{ color: getMeta(type).color }}>
                 {shiftCounts[type]}
               </Typography>
-              <Typography variant="caption" sx={{ color: SHIFT_META[type].color, fontWeight: 600 }}>
-                {SHIFT_META[type].label}
+              <Typography variant="caption" sx={{ color: getMeta(type).color, fontWeight: 600 }}>
+                {getMeta(type).label}
               </Typography>
             </CardContent>
           </Card>
@@ -234,17 +238,17 @@ export default function ShiftManagement() {
                                   fontSize: 11,
                                   '& .MuiSelect-select': {
                                     py: 0.7,
-                                    bgcolor: current ? SHIFT_META[current].bg : 'transparent',
-                                    color: current ? SHIFT_META[current].color : 'text.secondary',
+                                    bgcolor: current ? getMeta(current).bg : 'transparent',
+                                    color: current ? getMeta(current).color : 'text.secondary',
                                     fontWeight: 700,
                                     borderRadius: 1,
                                   },
                                 }}
                                 renderValue={val => {
-                                  const type = val as ShiftType;
+                                  const meta = getMeta(val as string);
                                   return (
-                                    <Typography variant="caption" sx={{ fontWeight: 700, color: SHIFT_META[type].color }}>
-                                      {SHIFT_META[type].label}
+                                    <Typography variant="caption" sx={{ fontWeight: 700, color: meta.color }}>
+                                      {meta.label}
                                     </Typography>
                                   );
                                 }}
@@ -252,9 +256,9 @@ export default function ShiftManagement() {
                                 {SHIFT_TYPES.map(type => (
                                   <MenuItem key={type} value={type}>
                                     <Chip
-                                      label={SHIFT_META[type].label}
+                                      label={getMeta(type).label}
                                       size="small"
-                                      sx={{ bgcolor: SHIFT_META[type].bg, color: SHIFT_META[type].color, fontWeight: 700 }}
+                                      sx={{ bgcolor: getMeta(type).bg, color: getMeta(type).color, fontWeight: 700 }}
                                     />
                                   </MenuItem>
                                 ))}
@@ -285,9 +289,9 @@ export default function ShiftManagement() {
         {SHIFT_TYPES.map(type => (
           <Chip
             key={type}
-            label={SHIFT_META[type].label}
+            label={getMeta(type).label}
             size="small"
-            sx={{ bgcolor: SHIFT_META[type].bg, color: SHIFT_META[type].color, fontWeight: 600 }}
+            sx={{ bgcolor: getMeta(type).bg, color: getMeta(type).color, fontWeight: 600 }}
           />
         ))}
       </Box>

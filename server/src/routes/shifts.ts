@@ -4,10 +4,20 @@ import { PrismaClient } from '@prisma/client';
 const router = Router();
 const prisma = new PrismaClient();
 
+const EMPLOYEE_SELECT = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  jobTitle: true,
+  department: { select: { id: true, name: true } },
+};
+
+// GET /api/shifts
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { weekStart, employeeId } = req.query;
+    const { weekStart, employeeId, departmentId, approvalStatus } = req.query;
     const where: any = {};
+
     if (weekStart) {
       const start = new Date(weekStart as string);
       const end = new Date(start);
@@ -15,10 +25,12 @@ router.get('/', async (req: Request, res: Response) => {
       where.date = { gte: start, lte: end };
     }
     if (employeeId) where.employeeId = employeeId;
+    if (departmentId) where.employee = { departmentId };
+    if (approvalStatus) where.approvalStatus = approvalStatus;
 
     const shifts = await prisma.shift.findMany({
       where,
-      include: { employee: { select: { id: true, firstName: true, lastName: true, jobTitle: true, department: { select: { name: true } } } } },
+      include: { employee: { select: EMPLOYEE_SELECT } },
       orderBy: { date: 'asc' },
     });
     res.json(shifts);
@@ -28,17 +40,21 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/shifts  (upsert)
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { employeeId, date, type, status } = req.body;
+    const { employeeId, date, type, status, approvalStatus } = req.body;
     if (!employeeId || !date || !type) {
       return res.status(400).json({ error: 'employeeId, date, and type are required' });
     }
+
+    const resolvedApproval = approvalStatus ?? 'APPROVED';
+
     const shift = await prisma.shift.upsert({
       where: { employeeId_date: { employeeId, date: new Date(date) } },
-      update: { type, status: status || 'SCHEDULED' },
-      create: { employeeId, date: new Date(date), type, status: status || 'SCHEDULED' },
-      include: { employee: { select: { id: true, firstName: true, lastName: true } } },
+      update: { type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval },
+      create: { employeeId, date: new Date(date), type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval },
+      include: { employee: { select: EMPLOYEE_SELECT } },
     });
     res.status(201).json(shift);
   } catch (error) {
@@ -47,13 +63,44 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
+// PUT /api/shifts/:id/approve
+router.put('/:id/approve', async (req: Request, res: Response) => {
+  try {
+    const shift = await prisma.shift.update({
+      where: { id: req.params.id },
+      data: { approvalStatus: 'APPROVED' },
+      include: { employee: { select: EMPLOYEE_SELECT } },
+    });
+    res.json(shift);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to approve shift' });
+  }
+});
+
+// PUT /api/shifts/:id/reject
+router.put('/:id/reject', async (req: Request, res: Response) => {
+  try {
+    const shift = await prisma.shift.update({
+      where: { id: req.params.id },
+      data: { approvalStatus: 'REJECTED' },
+      include: { employee: { select: EMPLOYEE_SELECT } },
+    });
+    res.json(shift);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to reject shift' });
+  }
+});
+
+// PUT /api/shifts/:id
 router.put('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { type, status } = req.body;
+    const { type, status, approvalStatus } = req.body;
     const shift = await prisma.shift.update({
       where: { id },
-      data: { type, status },
+      data: { type, status, approvalStatus },
     });
     res.json(shift);
   } catch (error) {
@@ -61,6 +108,7 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
+// DELETE /api/shifts/:id
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     await prisma.shift.delete({ where: { id: req.params.id } });

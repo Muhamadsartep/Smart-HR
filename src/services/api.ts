@@ -248,16 +248,20 @@ export const candidatesApi = {
 // Shifts
 // ─────────────────────────────────────────────────
 export const shiftsApi = {
-  getAll: (params?: { weekStart?: string; employeeId?: string }) => {
+  getAll: (params?: { weekStart?: string; employeeId?: string; departmentId?: string; approvalStatus?: string }) => {
     const qs = new URLSearchParams(
       Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))
     ).toString();
     return request<any[]>(`/shifts${qs ? `?${qs}` : ''}`);
   },
-  create: (data: { employeeId: string; date: string; type: string; status?: string }) =>
+  create: (data: { employeeId: string; date: string; type: string; status?: string; approvalStatus?: string }) =>
     request<any>('/shifts', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: { type?: string; status?: string }) =>
+  update: (id: string, data: { type?: string; status?: string; approvalStatus?: string }) =>
     request<any>(`/shifts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  approve: (id: string) =>
+    request<any>(`/shifts/${id}/approve`, { method: 'PUT' }),
+  reject: (id: string) =>
+    request<any>(`/shifts/${id}/reject`, { method: 'PUT' }),
   delete: (id: string) => request<any>(`/shifts/${id}`, { method: 'DELETE' }),
 };
 

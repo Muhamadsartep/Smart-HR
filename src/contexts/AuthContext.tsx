@@ -41,6 +41,7 @@ interface AuthContextType {
   token: string | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  updateSession: (newToken: string) => void;
   isAuthenticated: boolean;
 }
 
@@ -99,11 +100,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
+  const updateSession = (newToken: string) => {
+    const updatedUser = tokenToUser(newToken);
+    if (!updatedUser) return;
+    localStorage.setItem(TOKEN_KEY, newToken);
+    setToken(newToken);
+    setUser(updatedUser);
+  };
+
   // Don't render children until we've checked localStorage
   if (!ready) return null;
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, token, login, logout, updateSession, isAuthenticated: !!user }}>
       {children}
     </AuthContext.Provider>
   );

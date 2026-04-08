@@ -229,12 +229,14 @@ export default function Attendance() {
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, mb: 2
               }}>
                 {shiftType === 'day' ? <Sun size={32} color="#f59e0b" /> : <Moon size={32} color="#6366f1" />}
-                <Box sx={{ textAlign: 'left' }}>
+                <Box sx={{ textAlign: 'start' }}>
                   <Typography variant="h6" sx={{ fontWeight: 800, color: shiftType === 'day' ? 'warning.dark' : 'primary.dark', lineHeight: 1.2 }}>
                     {shiftType === 'day' ? t('dayShift') : t('nightShift')}
                   </Typography>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                    {shiftType === 'day' ? '08:00 AM → 08:00 PM (8H, no break deduction)' : '08:00 PM → 06:00 AM (10H, 60min break deducted)'}
+                    {shiftType === 'day'
+                      ? 'لە 08:00 تا 16:00 (8 کاتژمێر، بێ داگیرسانی پشوو)'
+                      : 'لە 19:00 تا 07:00 (10 کاتژمێر، 60 خولەک پشوو داگیردەکرێت)'}
                   </Typography>
                 </Box>
               </Box>
@@ -351,7 +353,7 @@ export default function Attendance() {
                   <thead>
                     <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
                       {['Employee', 'Role', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (
-                        <th key={h} style={{ padding: '12px 16px', textAlign: 'left', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>{h}</th>
+                        <th key={h} style={{ padding: '12px 16px', textAlign: 'start', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>{h}</th>
                       ))}
                     </tr>
                   </thead>

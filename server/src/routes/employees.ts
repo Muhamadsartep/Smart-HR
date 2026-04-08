@@ -1,8 +1,36 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 import prisma from '../prisma';
 
 const router = Router();
+
+const JWT_SECRET    = process.env.JWT_SECRET   || 'hospital-hr-dev-secret-2024';
+const JWT_EXPIRES_IN = '8h';
+
+// ── Avatar upload multer config ──────────────────────────────────────────────
+const avatarsDir = path.join(__dirname, '../../../uploads/avatars');
+if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true });
+
+const avatarStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, avatarsDir),
+  filename:    (_req,  file, cb) => {
+    const ext = path.extname(file.originalname);
+    cb(null, `avatar_${Date.now()}${ext}`);
+  },
+});
+
+const uploadAvatar = multer({
+  storage: avatarStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed'));
+  },
+});
 
 // GET all employees — active by default; ?archived=true for deactivated
 router.get('/', async (req: Request, res: Response) => {
@@ -163,6 +191,61 @@ router.patch('/:id/restore', async (req: Request, res: Response) => {
     res.json({ success: true, employee });
   } catch (error) {
     res.status(500).json({ error: 'Failed to restore employee' });
+  }
+});
+
+// PATCH update avatar — re-issues JWT with updated avatar so session persists across refreshes
+router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, res: Response) => {
+  try {
+    const auth = req.headers.authorization;
+    if (!auth?.startsWith('Bearer ')) {
+      if (req.file) fs.unlink(req.file.path, () => {});
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    let caller: any;
+    try {
+      caller = jwt.verify(auth.slice(7), JWT_SECRET);
+    } catch {
+      if (req.file) fs.unlink(req.file.path, () => {});
+      return res.status(401).json({ error: 'Invalid token' });
+    }
+
+    const { id } = req.params;
+    const isOwner = (caller as any).sub === id;
+    const isAdmin = ['SUPER_ADMIN', 'HR_MANAGER'].includes((caller as any).role);
+    if (!isOwner && !isAdmin) {
+      if (req.file) fs.unlink(req.file.path, () => {});
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image file provided' });
+    }
+
+    const avatarUrl = `/uploads/avatars/${req.file.filename}`;
+
+    const employee = await prisma.employee.update({
+      where: { id },
+      data: { avatar: avatarUrl },
+    });
+
+    const payload = {
+      sub:               employee.id,
+      email:             employee.email,
+      role:              employee.role,
+      name:              `${employee.firstName} ${employee.lastName}`,
+      departmentId:      employee.departmentId,
+      avatar:            avatarUrl,
+      annualLeaveBalance: employee.annualLeaveBalance,
+      sickLeaveBalance:  employee.sickLeaveBalance,
+    };
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+
+    res.json({ avatarUrl, token });
+  } catch (error) {
+    if (req.file) fs.unlink(req.file.path, () => {});
+    res.status(500).json({ error: 'Failed to upload avatar' });
   }
 });
 

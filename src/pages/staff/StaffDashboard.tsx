@@ -3,7 +3,7 @@ import { Box, Typography, Chip, Skeleton } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
   Clock, Umbrella, CalendarClock, Users, Stethoscope,
-  CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowRight,
+  CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowLeft,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -205,7 +205,7 @@ export default function StaffDashboard() {
                   }}>
                     {startTime}
                   </Typography>
-                  <ArrowRight size={18} style={{ color: alpha('#000', 0.3), flexShrink: 0 }} />
+                  <ArrowLeft size={18} style={{ color: alpha('#000', 0.3), flexShrink: 0 }} />
                   <Typography sx={{
                     fontSize: '2.25rem', fontWeight: 900, color: 'text.primary',
                     letterSpacing: '-0.04em', lineHeight: 1, fontVariantNumeric: 'tabular-nums',

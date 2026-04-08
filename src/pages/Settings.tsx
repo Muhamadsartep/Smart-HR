@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -15,6 +15,7 @@ import {
   MenuItem,
   FormControl,
   InputLabel,
+  CircularProgress,
 } from '@mui/material';
 import {
   User,
@@ -34,23 +35,52 @@ import { useAuth } from '../contexts/AuthContext';
 export default function Settings() {
   const { t, language, setLanguage } = useLanguage();
   const { mode, primaryColor, toggleTheme, setPrimaryColor } = useThemeMode();
-  const { user, logout } = useAuth();
+  const { user, logout, updateSession } = useAuth();
   const [snackbar, setSnackbar] = useState({ open: false, message: '' });
 
   // ── Profile image upload ──────────────────────────────────────
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [avatarSrc, setAvatarSrc] = useState<string | undefined>(undefined);
+  const [avatarSrc, setAvatarSrc] = useState<string | undefined>(user?.avatar || undefined);
+  const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    setAvatarSrc(user?.avatar || undefined);
+  }, [user?.avatar]);
 
   function handleAvatarClick() {
     fileInputRef.current?.click();
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setAvatarSrc(url);
+    if (!file || !user?.id) return;
     e.target.value = '';
+
+    const previewUrl = URL.createObjectURL(file);
+    setAvatarSrc(previewUrl);
+    setUploading(true);
+
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const token = localStorage.getItem('hospital_hr_token');
+
+    try {
+      const res = await fetch(`/api/employees/${user.id}/avatar`, {
+        method: 'PATCH',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      updateSession(data.token);
+      setAvatarSrc(data.avatarUrl);
+      setSnackbar({ open: true, message: 'وێنەی پرۆفایل نوێکرایەوە!' });
+    } catch (err: any) {
+      setAvatarSrc(user?.avatar || undefined);
+      setSnackbar({ open: true, message: `هەڵە: ${err.message}` });
+    } finally {
+      setUploading(false);
+    }
   }
 
   // ── Theme colour swatches ─────────────────────────────────────
@@ -121,14 +151,28 @@ export default function Settings() {
                         border: '4px solid #f1f5f9',
                         fontSize: '2rem',
                         bgcolor: 'primary.main',
+                        opacity: uploading ? 0.6 : 1,
+                        transition: 'opacity 0.2s',
                       }}
                     >
                       {!avatarSrc && displayName.charAt(0)}
                     </Avatar>
 
+                    {/* Upload progress overlay */}
+                    {uploading && (
+                      <Box sx={{
+                        position: 'absolute', inset: 0,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        borderRadius: '50%',
+                      }}>
+                        <CircularProgress size={32} thickness={4} />
+                      </Box>
+                    )}
+
                     {/* Camera badge */}
                     <IconButton
                       size="small"
+                      disabled={uploading}
                       onClick={(e) => { e.stopPropagation(); handleAvatarClick(); }}
                       sx={{
                         position: 'absolute',

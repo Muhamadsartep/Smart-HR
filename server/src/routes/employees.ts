@@ -26,8 +26,17 @@ router.get('/', async (req: Request, res: Response) => {
 
     const employees = await prisma.employee.findMany({
       where,
-      include: { department: { select: { id: true, name: true } } },
-      orderBy: { firstName: 'asc' }
+      select: {
+        id: true, firstName: true, lastName: true, email: true,
+        phone: true, gender: true, role: true, jobTitle: true,
+        employmentType: true, status: true, isActive: true,
+        departmentId: true, joiningDate: true, baseSalary: true,
+        employeeId: true, experience: true, avatar: true,
+        annualLeaveBalance: true, sickLeaveBalance: true,
+        licenseNumber: true, issuingAuthority: true, licenseExpiryDate: true,
+        department: { select: { id: true, name: true } },
+      },
+      orderBy: { firstName: 'asc' },
     });
 
     res.json(employees);

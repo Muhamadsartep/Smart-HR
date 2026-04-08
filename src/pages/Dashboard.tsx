@@ -25,11 +25,8 @@ import {
   TrendingUp,
   TrendingDown,
   Plus,
-  ChevronRight,
-  Phone,
-  MessageSquare,
 } from "lucide-react";
-import { motion, useMotionValue, useTransform, useSpring } from "motion/react";
+import { motion, useMotionValue, useSpring } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
@@ -55,7 +52,7 @@ const itemVariants: any = {
 };
 
 // Magnetic Button Component
-const MagneticButton = ({
+const MagneticButton = React.memo(({
   children,
   onClick,
   variant = "contained",
@@ -98,6 +95,7 @@ const MagneticButton = ({
       }}
       whileTap={{ scale: 0.95 }}
     >
+
       <Button
         variant={variant}
         startIcon={startIcon}
@@ -133,10 +131,10 @@ const MagneticButton = ({
       </Button>
     </motion.div>
   );
-};
+});
 
 // Animated Icon Component
-const AnimatedIcon = ({ icon: Icon, color, delay = 0 }: any) => {
+const AnimatedIcon = React.memo(({ icon: Icon, color, delay = 0 }: any) => {
   return (
     <motion.div
       initial={{ scale: 0.85, opacity: 0.7 }}
@@ -153,10 +151,10 @@ const AnimatedIcon = ({ icon: Icon, color, delay = 0 }: any) => {
       <Icon size={24} />
     </motion.div>
   );
-};
+});
 
 // Roster Row Component
-const RosterRow = ({ row, mode, t }: any) => {
+const RosterRow = React.memo(({ row, mode, t }: any) => {
   return (
     <Box
       sx={{
@@ -240,7 +238,7 @@ const RosterRow = ({ row, mode, t }: any) => {
       </Box>
     </Box>
   );
-};
+});
 
 export default function Dashboard() {
   const { t } = useLanguage();
@@ -286,7 +284,7 @@ export default function Dashboard() {
     fetchDashboardData();
   }, []);
 
-  const stats = [
+  const stats = useMemo(() => [
     {
       title: t("activeStaff"),
       value: dashboardData.activeStaffCount.toString(),
@@ -319,7 +317,7 @@ export default function Dashboard() {
       icon: UserPlus,
       color: "#10b981",
     },
-  ];
+  ], [dashboardData, t]);
 
   // Derive unique departments and statuses from the roster data
   const rosterDepts = useMemo(() => {

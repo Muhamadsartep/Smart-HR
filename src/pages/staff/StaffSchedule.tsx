@@ -33,7 +33,10 @@ function kuDate(dateStr: string): string {
 }
 
 function localDateStr(d: Date) {
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 // ── Shift display — template-first, LEGACY_META fallback ─────────

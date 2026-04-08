@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Avatar, Button, Chip,
   CircularProgress, Select, MenuItem, FormControl, InputLabel,
@@ -109,7 +109,10 @@ export default function ShiftManagement() {
   const showSnack = (message: string, severity: 'success' | 'error' = 'success') =>
     setSnackbar({ open: true, message, severity });
 
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const weekDays = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
+    [weekStart],
+  );
 
   // Auto-lock DEPT_HEAD to their department
   useEffect(() => {
@@ -169,11 +172,19 @@ export default function ShiftManagement() {
   useEffect(() => { loadTemplates(); }, [loadTemplates]);
   useEffect(() => { if (activeTab === 1 && canApprove) loadPending(); }, [activeTab, loadPending, canApprove]);
 
+  // ── Prebuilt lookup map: "employeeId|dateStr" → shift ─────────────────────
+  const shiftMap = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const s of shifts) {
+      map.set(`${s.employeeId}|${toDateStr(new Date(s.date))}`, s);
+    }
+    return map;
+  }, [shifts]);
+
   // ── Shift helpers ────────────────────────────────────────────────────────
-  const getShiftRecord = (employeeId: string, date: Date) => {
-    const ds = toDateStr(date);
-    return shifts.find(s => s.employeeId === employeeId && toDateStr(new Date(s.date)) === ds) ?? null;
-  };
+  const getShiftRecord = useCallback((employeeId: string, date: Date) => {
+    return shiftMap.get(`${employeeId}|${toDateStr(date)}`) ?? null;
+  }, [shiftMap]);
 
   // ── Assign / upsert ──────────────────────────────────────────────────────
   const handleAssign = async (employeeId: string, date: Date, type: string) => {
@@ -181,9 +192,7 @@ export default function ShiftManagement() {
     setSaving(key);
     try {
       if (type === 'OFF') {
-        const existing = shifts.find(
-          s => s.employeeId === employeeId && toDateStr(new Date(s.date)) === toDateStr(date),
-        );
+        const existing = shiftMap.get(`${employeeId}|${toDateStr(date)}`);
         if (existing) {
           await shiftsApi.delete(existing.id);
           setShifts(prev => prev.filter(s => s.id !== existing.id));
@@ -264,28 +273,34 @@ export default function ShiftManagement() {
   };
 
   // ── Derived data ─────────────────────────────────────────────────────────
-  const filteredEmployees = employees.filter(e => {
+  const filteredEmployees = useMemo(() => employees.filter(e => {
     const matchesDept = deptFilter === 'ALL' ? true : e.departmentId === deptFilter;
     const matchesText = textFilter
       ? `${e.firstName} ${e.lastName} ${e.jobTitle} ${e.department?.name}`
           .toLowerCase().includes(textFilter.toLowerCase())
       : true;
     const matchesShiftType = shiftTypeFilter === 'ALL' ? true :
-      weekDays.some(day => {
-        const record = shifts.find(s => s.employeeId === e.id && s.date?.slice(0, 10) === toDateStr(day));
-        return record?.type === shiftTypeFilter;
-      });
+      weekDays.some(day => shiftMap.get(`${e.id}|${toDateStr(day)}`)?.type === shiftTypeFilter);
     return matchesDept && matchesText && matchesShiftType;
-  });
+  }), [employees, deptFilter, textFilter, shiftTypeFilter, weekDays, shiftMap]);
 
   // Count by type across the current week
-  const shiftCounts: Record<string, number> = {};
-  shifts.forEach(s => {
-    if (s.type) shiftCounts[s.type] = (shiftCounts[s.type] || 0) + 1;
-  });
+  const shiftCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const s of shifts) {
+      if (s.type) counts[s.type] = (counts[s.type] || 0) + 1;
+    }
+    return counts;
+  }, [shifts]);
 
-  const pendingCount = shifts.filter(s => s.approvalStatus === 'PENDING_HR').length;
-  const weekLabel = `${weekDays[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  const pendingCount = useMemo(
+    () => shifts.filter(s => s.approvalStatus === 'PENDING_HR').length,
+    [shifts],
+  );
+  const weekLabel = useMemo(
+    () => `${weekDays[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`,
+    [weekDays],
+  );
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (

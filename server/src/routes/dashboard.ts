@@ -39,9 +39,13 @@ router.get('/stats', async (_req: Request, res: Response) => {
       }),
       prisma.attendance.findMany({
         where: { date: { gte: today, lt: tomorrow } },
-        include: {
+        select: {
+          id: true, date: true, checkIn: true, checkOut: true, status: true, shiftType: true,
           employee: {
-            include: { department: { select: { name: true } } },
+            select: {
+              firstName: true, lastName: true, avatar: true, jobTitle: true,
+              department: { select: { name: true } },
+            },
           },
         },
         orderBy: { checkIn: 'desc' },

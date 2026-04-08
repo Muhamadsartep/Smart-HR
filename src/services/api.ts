@@ -320,8 +320,25 @@ export const reportsApi = {
 export const announcementsApi = {
   getAll: () => request<any[]>('/announcements'),
   history: () => request<any[]>('/announcements/history'),
-  create: (data: { title: string; content: string; targetDepartmentId?: string | null }) =>
-    request<any>('/announcements', { method: 'POST', body: JSON.stringify(data) }),
+  create: async (data: { title: string; content: string; targetDepartmentId?: string | null; image?: File | null }) => {
+    const token = localStorage.getItem('hospital_hr_token');
+    const form = new FormData();
+    form.append('title', data.title);
+    form.append('content', data.content);
+    if (data.targetDepartmentId) form.append('targetDepartmentId', data.targetDepartmentId);
+    if (data.image) form.append('image', data.image);
+    const res = await fetch(`${API_BASE}/announcements`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const e = await res.json(); msg = e.error || msg; } catch {}
+      throw new Error(msg);
+    }
+    return res.json();
+  },
   delete: (id: string) => request<any>(`/announcements/${id}`, { method: 'DELETE' }),
 };
 

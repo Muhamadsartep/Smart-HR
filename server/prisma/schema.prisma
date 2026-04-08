@@ -254,6 +254,7 @@ model Announcement {
   sender             Employee    @relation(fields: [senderId], references: [id])
   title              String
   content            String      @db.Text
+  imageUrl           String?
   targetDepartmentId String?
   targetDepartment   Department? @relation(fields: [targetDepartmentId], references: [id])
   createdAt          DateTime    @default(now())

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Box, Typography, Button, Paper, Avatar, Chip,
   Dialog, DialogTitle, DialogContent, DialogActions,
@@ -27,6 +27,7 @@ interface Announcement {
   id: string;
   title: string;
   content: string;
+  imageUrl?: string | null;
   createdAt: string;
   sender: { firstName: string; lastName: string; jobTitle: string; role: string; avatar?: string };
   targetDepartment: { name: string } | null;
@@ -144,6 +145,9 @@ export default function Announcements() {
   const [saving, setSaving]               = useState(false);
   const [snack, setSnack] = useState<{ open: boolean; msg: string; sev: 'success' | 'error' }>({ open: false, msg: '', sev: 'success' });
   const [form, setForm] = useState({ title: '', content: '', targetDepartmentId: '' });
+  const [imageFile, setImageFile]   = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch]         = useState('');
   const [filterDept, setFilterDept] = useState('');
   const [filterDate, setFilterDate] = useState('');
@@ -162,6 +166,13 @@ export default function Announcements() {
     departmentsApi.getAll().then(setDepartments).catch(() => {});
   }, [load]);
 
+  const resetModal = () => {
+    setForm({ title: '', content: '', targetDepartmentId: '' });
+    setImageFile(null);
+    setImagePreview(null);
+    if (imageInputRef.current) imageInputRef.current.value = '';
+  };
+
   const handlePost = async () => {
     if (!form.title.trim() || !form.content.trim()) return;
     setSaving(true);
@@ -170,14 +181,22 @@ export default function Announcements() {
         title: form.title.trim(),
         content: form.content.trim(),
         targetDepartmentId: form.targetDepartmentId || null,
+        image: imageFile,
       });
       setModalOpen(false);
+      resetModal();
       setSnack({ open: true, msg: t('messageSent'), sev: 'success' });
       load();
     } catch {
       setSnack({ open: true, msg: 'Failed to post announcement.', sev: 'error' });
     }
     setSaving(false);
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    setImageFile(file);
+    setImagePreview(file ? URL.createObjectURL(file) : null);
   };
 
   const handleDelete = async (id: string) => {
@@ -263,7 +282,7 @@ export default function Announcements() {
               variant="contained"
               size="small"
               startIcon={<Plus size={15} />}
-              onClick={() => { setForm({ title: '', content: '', targetDepartmentId: '' }); setModalOpen(true); }}
+              onClick={() => { resetModal(); setModalOpen(true); }}
               sx={{
                 borderRadius: '10px',
                 fontWeight: 700,
@@ -533,6 +552,24 @@ export default function Announcements() {
                           {ann.content}
                         </Typography>
 
+                        {/* ── Announcement image ───────────────── */}
+                        {ann.imageUrl && (
+                          <Box
+                            component="img"
+                            src={ann.imageUrl}
+                            alt={ann.title}
+                            sx={{
+                              mt: 1.5,
+                              width: '100%',
+                              maxHeight: 280,
+                              objectFit: 'cover',
+                              borderRadius: '12px',
+                              border: `1px solid ${border}`,
+                              display: 'block',
+                            }}
+                          />
+                        )}
+
                         {/* ── Footer ──────────────────────────────── */}
                         <Box sx={{
                           mt: 1.75,
@@ -561,7 +598,7 @@ export default function Announcements() {
       {/* ── Compose dialog ──────────────────────────────────────────── */}
       <Dialog
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => { setModalOpen(false); resetModal(); }}
         maxWidth="sm"
         fullWidth
         PaperProps={{
@@ -638,15 +675,75 @@ export default function Announcements() {
               rows={5}
               placeholder={t('announcementContent')}
             />
+
+            {/* ── Image upload ── */}
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 600, mb: 1, color: isDark ? '#CBD5E1' : '#374151', fontSize: '0.83rem' }}>
+                بارکردنی وێنە (ئارەزوومەندانە)
+              </Typography>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={handleImageChange}
+              />
+              <Box
+                onClick={() => imageInputRef.current?.click()}
+                sx={{
+                  border: `2px dashed ${imagePreview ? '#10B981' : (isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.15)')}`,
+                  borderRadius: '14px',
+                  p: imagePreview ? 0 : 2.5,
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  overflow: 'hidden',
+                  transition: 'border-color 0.2s',
+                  '&:hover': { borderColor: '#10B981' },
+                }}
+              >
+                {imagePreview ? (
+                  <Box sx={{ position: 'relative' }}>
+                    <Box
+                      component="img"
+                      src={imagePreview}
+                      alt="Preview"
+                      sx={{ width: '100%', maxHeight: 200, objectFit: 'cover', display: 'block', borderRadius: '12px' }}
+                    />
+                    <Button
+                      size="small"
+                      onClick={e => { e.stopPropagation(); setImageFile(null); setImagePreview(null); if (imageInputRef.current) imageInputRef.current.value = ''; }}
+                      sx={{
+                        position: 'absolute', top: 8, right: 8,
+                        minWidth: 0, p: 0.5, bgcolor: 'rgba(0,0,0,0.55)', color: '#fff',
+                        borderRadius: '8px', fontSize: 11, fontWeight: 700,
+                        '&:hover': { bgcolor: 'rgba(225,29,72,0.85)' },
+                      }}
+                    >
+                      سڕینەوە
+                    </Button>
+                  </Box>
+                ) : (
+                  <Box>
+                    <Typography sx={{ fontSize: '1.6rem', mb: 0.5 }}>🖼️</Typography>
+                    <Typography variant="body2" sx={{ color: textSec, fontWeight: 600, fontSize: '0.78rem' }}>
+                      کلیک بکە بۆ هەڵبژاردنی وێنە
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: textSec, opacity: 0.7 }}>
+                      PNG، JPG، WEBP · زیاتر نەبێت لە ٨ MB
+                    </Typography>
+                  </Box>
+                )}
+              </Box>
+            </Box>
           </Box>
         </DialogContent>
 
         <DialogActions sx={{ px: 3, pb: 3, gap: 1 }}>
           <Button
-            onClick={() => setModalOpen(false)}
+            onClick={() => { setModalOpen(false); resetModal(); }}
             sx={{ borderRadius: '10px', fontWeight: 600, color: textSec }}
           >
-            Cancel
+            پاشگەزبوونەوە
           </Button>
           <Button
             variant="contained"
@@ -656,11 +753,13 @@ export default function Announcements() {
               borderRadius: '10px',
               fontWeight: 700,
               px: 3,
+              color: '#ffffff',
               background: 'linear-gradient(145deg, #1E293B, #0F172A)',
               boxShadow: '0 2px 8px rgba(15,23,42,0.2)',
               '&:hover': {
                 background: 'linear-gradient(145deg, #334155, #1E293B)',
                 boxShadow: '0 4px 16px rgba(15,23,42,0.3)',
+                color: '#ffffff',
               },
               '&.Mui-disabled': {
                 bgcolor: 'rgba(15,23,42,0.06)',
@@ -668,7 +767,7 @@ export default function Announcements() {
               },
             }}
           >
-            {saving ? 'Posting…' : 'Post Announcement'}
+            {saving ? 'نێردەکرێت…' : 'ناردنی ئاگاداری'}
           </Button>
         </DialogActions>
       </Dialog>

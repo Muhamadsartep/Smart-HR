@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { TenantBranding } from '../types';
+import { getTenantSlugFromUrl } from '../utils/tenant';
 
 const TENANT_SLUG_KEY = 'tenant_slug';
 
@@ -73,7 +74,12 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (tenantSlug && !tenant) {
+    const subdomainSlug = getTenantSlugFromUrl();
+    if (subdomainSlug) {
+      setTenantSlug(subdomainSlug);
+      localStorage.setItem(TENANT_SLUG_KEY, subdomainSlug);
+      resolveTenant(subdomainSlug);
+    } else if (tenantSlug && !tenant) {
       resolveTenant(tenantSlug);
     }
   }, []);

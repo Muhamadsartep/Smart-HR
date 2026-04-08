@@ -82,6 +82,15 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 - `POST /api/auth/login` now **requires** `tenantSlug` — no global email fallback
 - Prevents cross-tenant authentication when emails overlap
 
+### Wildcard Subdomain Resolution
+- `src/utils/tenant.ts` — `getTenantSlugFromUrl()` extracts tenant slug from subdomain (e.g. `gmc.kalar-hr.com` → `gmc`)
+- Recognizes main domains: `localhost`, `replit.dev`, `replit.app`, `repl.co`, `kalar-hr.com`
+- Falls back to manual slug entry portal when no subdomain detected (plain `localhost`, bare domain)
+- `TenantContext.tsx` auto-detects subdomain on mount → calls `resolveTenant(subdomainSlug)` → applies branding
+- Login page hides the "back to slug" arrow when in subdomain mode (user can't switch orgs via URL)
+- `src/services/api.ts` sends `X-Tenant-Slug` header on every API request (read from `localStorage('tenant_slug')`)
+- Backend `tenant-settings.ts` already reads `x-tenant-slug` header as fallback for branding endpoint
+
 ### White-Label / Dynamic Strings
 - All hardcoded "GMC", "Garmyan", "Hospital" replaced with dynamic tenant name or generic text
 - `Header.tsx` uses `useTenant()` for org name

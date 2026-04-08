@@ -8,13 +8,19 @@ import { useTenant } from '../contexts/TenantContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Eye, EyeOff, KeyRound, Mail, Activity, ArrowLeft, Building2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { getTenantSlugFromUrl } from '../utils/tenant';
 
 export default function Login() {
   const { login } = useAuth();
   const { tenant, tenantSlug, loading: tenantLoading, error: tenantError, resolveTenant, clearTenant } = useTenant();
   const { t } = useLanguage();
 
-  const [step, setStep] = useState<'slug' | 'credentials'>(tenantSlug && tenant ? 'credentials' : 'slug');
+  const subdomainSlug = getTenantSlugFromUrl();
+  const isSubdomainMode = !!subdomainSlug;
+
+  const [step, setStep] = useState<'slug' | 'credentials'>(
+    isSubdomainMode || (tenantSlug && tenant) ? 'credentials' : 'slug'
+  );
   const [slugInput, setSlugInput] = useState(tenantSlug ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,10 +29,12 @@ export default function Login() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (tenant && tenantSlug) {
+    if (isSubdomainMode) {
+      setStep('credentials');
+    } else if (tenant && tenantSlug) {
       setStep('credentials');
     }
-  }, [tenant, tenantSlug]);
+  }, [tenant, tenantSlug, isSubdomainMode]);
 
   const handleSlugSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -277,19 +285,21 @@ export default function Login() {
             }}>
               <Box sx={{ textAlign: 'center', mb: 4 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1, mb: 2 }}>
-                  <IconButton
-                    size="small"
-                    onClick={handleBackToSlug}
-                    sx={{
-                      position: 'absolute',
-                      left: { xs: 20, md: 24 },
-                      top: { xs: 20, md: 24 },
-                      color: '#9CA3AF',
-                      '&:hover': { color: '#374151' },
-                    }}
-                  >
-                    <ArrowLeft size={18} />
-                  </IconButton>
+                  {!isSubdomainMode && (
+                    <IconButton
+                      size="small"
+                      onClick={handleBackToSlug}
+                      sx={{
+                        position: 'absolute',
+                        left: { xs: 20, md: 24 },
+                        top: { xs: 20, md: 24 },
+                        color: '#9CA3AF',
+                        '&:hover': { color: '#374151' },
+                      }}
+                    >
+                      <ArrowLeft size={18} />
+                    </IconButton>
+                  )}
 
                   {tenant?.logoUrl ? (
                     <Box

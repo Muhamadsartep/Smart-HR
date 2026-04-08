@@ -4,6 +4,7 @@
  */
 
 const API_BASE = '/api';
+const TENANT_SLUG_KEY = 'tenant_slug';
 
 // ─────────────────────────────────────────────────
 // Generic fetch helper
@@ -14,9 +15,14 @@ async function request<T>(
 ): Promise<T> {
   const url = `${API_BASE}${path}`;
   const token = localStorage.getItem('hospital_hr_token');
-  const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  const slug = localStorage.getItem(TENANT_SLUG_KEY);
+  const defaultHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(slug ? { 'X-Tenant-Slug': slug } : {}),
+  };
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...authHeader, ...options.headers },
+    headers: { ...defaultHeaders, ...options.headers },
     ...options,
   });
 

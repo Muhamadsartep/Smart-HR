@@ -8,14 +8,28 @@ export enum UserRole {
 
 export interface User {
   id: string;
+  tenantId: string;
   name: string;
   email: string;
   role: UserRole;
+  roleName: string;
+  isTenantAdmin: boolean;
   departmentId?: string;
   avatar?: string;
   annualLeaveBalance?: number;
   sickLeaveBalance?: number;
   allowedPages?: string[];
+  permissions: string[];
+}
+
+export interface TenantBranding {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+  primaryColor: string;
+  accentColor: string;
+  industry: string | null;
 }
 
 export interface Permission {

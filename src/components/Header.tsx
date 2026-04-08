@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { useLanguage } from '../contexts/LanguageContext';
 import InstallAppButton from './InstallAppButton';
+import { useTenant } from '../contexts/TenantContext';
 
 interface HeaderProps {
   onMenuClick?: () => void;
@@ -36,6 +37,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const [userAnchorEl, setUserAnchorEl] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const { tenant } = useTenant();
   const isDark = mode === 'dark';
 
   const handleBellClick = (e: React.MouseEvent<HTMLButtonElement>) => setAnchorEl(e.currentTarget);
@@ -159,7 +161,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
         />
 
         <Typography variant="h6" sx={{ display: { xs: 'block', sm: 'none' }, fontWeight: 700, color: 'text.primary', fontSize: '0.9rem' }}>
-          GMC
+          {tenant?.name ?? 'HRIS'}
         </Typography>
       </Box>
 

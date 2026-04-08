@@ -36,9 +36,34 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useEffectiveUser } from '../contexts/ViewAsContext';
 import { useThemeMode } from '../contexts/ThemeContext';
+import { useTenant } from '../contexts/TenantContext';
 import { TranslationKey } from '../i18n/translations';
-import { UserRole } from '../types';
 import { hasPageAccess } from '../config/pages';
+
+interface MenuItem {
+  text: string;
+  key: TranslationKey;
+  pageKey?: string;
+  permission?: string;
+  icon: React.ReactNode;
+  path: string;
+  iconColor: string;
+}
+
+function userHasAccess(user: any, item: MenuItem): boolean {
+  if (!user) return false;
+  if (user.isTenantAdmin) return true;
+
+  if (item.permission) {
+    if (!user.permissions?.includes(item.permission)) return false;
+  }
+
+  if (item.pageKey) {
+    return hasPageAccess(user.allowedPages, user.role, item.pageKey);
+  }
+
+  return true;
+}
 
 export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void }) {
   const navigate = useNavigate();
@@ -47,9 +72,11 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
   const { user, logout } = useAuth();
   const effectiveUser = useEffectiveUser();
   const { mode } = useThemeMode();
+  const { tenant } = useTenant();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const isDark = mode === 'dark';
+  const tenantPrimary = tenant?.primaryColor ?? '#111827';
 
   const handleNavigate = (path: string) => {
     navigate(path);
@@ -58,53 +85,53 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
 
   const menuSections: {
     titleKey: TranslationKey;
-    items: { text: string; key: TranslationKey; pageKey?: string; icon: React.ReactNode; path: string; roles: UserRole[]; iconColor: string }[];
+    items: MenuItem[];
   }[] = [
     {
       titleKey: 'menuOverview',
       items: [
-        { text: 'Dashboard', key: 'dashboard', pageKey: 'dashboard', icon: <LayoutDashboard size={18} />, path: '/', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#3B82F6' },
+        { text: 'Dashboard', key: 'dashboard', pageKey: 'dashboard', permission: 'dashboard:view', icon: <LayoutDashboard size={18} />, path: '/', iconColor: '#3B82F6' },
       ],
     },
     {
       titleKey: 'menuHR',
       items: [
-        { text: 'Add Employee', key: 'addEmployee', pageKey: 'staff', icon: <PlusCircle size={18} />, path: '/staff/add', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#10B981' },
-        { text: 'Employee List', key: 'employeeList', pageKey: 'staff', icon: <Users size={18} />, path: '/staff', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#3B82F6' },
-        { text: 'Recruitment', key: 'recruitment', pageKey: 'recruitment', icon: <Briefcase size={18} />, path: '/recruitment', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#8B5CF6' },
-        { text: 'Compliance & Licenses', key: 'compliance', pageKey: 'compliance', icon: <ClipboardList size={18} />, path: '/compliance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#EF4444' },
-        { text: 'Departments', key: 'departments', pageKey: 'departments', icon: <Building2 size={18} />, path: '/departments', roles: [UserRole.SUPER_ADMIN], iconColor: '#8B5CF6' },
-        { text: 'Reports', key: 'reports', pageKey: 'reports', icon: <BarChart3 size={18} />, path: '/reports', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#06B6D4' },
-        { text: 'Org Chart', key: 'orgChart', pageKey: 'orgchart', icon: <Network size={18} />, path: '/org-chart', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#6366F1' },
-        { text: 'Performance', key: 'performance', pageKey: 'performance', icon: <Star size={18} />, path: '/performance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#F59E0B' },
-        { text: 'Announcements', key: 'announcements', pageKey: 'announcements', icon: <Megaphone size={18} />, path: '/announcements', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING], iconColor: '#EC4899' },
-        { text: 'Accounting Center', key: 'accountingCenter', pageKey: 'accounting', icon: <Calculator size={18} />, path: '/accounting-messages', roles: [UserRole.SUPER_ADMIN, UserRole.ACCOUNTING], iconColor: '#10B981' },
+        { text: 'Add Employee', key: 'addEmployee', pageKey: 'staff', permission: 'staff:create', icon: <PlusCircle size={18} />, path: '/staff/add', iconColor: '#10B981' },
+        { text: 'Employee List', key: 'employeeList', pageKey: 'staff', permission: 'staff:view', icon: <Users size={18} />, path: '/staff', iconColor: '#3B82F6' },
+        { text: 'Recruitment', key: 'recruitment', pageKey: 'recruitment', permission: 'recruitment:view', icon: <Briefcase size={18} />, path: '/recruitment', iconColor: '#8B5CF6' },
+        { text: 'Compliance & Licenses', key: 'compliance', pageKey: 'compliance', permission: 'compliance:view', icon: <ClipboardList size={18} />, path: '/compliance', iconColor: '#EF4444' },
+        { text: 'Departments', key: 'departments', pageKey: 'departments', permission: 'departments:view', icon: <Building2 size={18} />, path: '/departments', iconColor: '#8B5CF6' },
+        { text: 'Reports', key: 'reports', pageKey: 'reports', permission: 'reports:view', icon: <BarChart3 size={18} />, path: '/reports', iconColor: '#06B6D4' },
+        { text: 'Org Chart', key: 'orgChart', pageKey: 'orgchart', permission: 'orgchart:view', icon: <Network size={18} />, path: '/org-chart', iconColor: '#6366F1' },
+        { text: 'Performance', key: 'performance', pageKey: 'performance', permission: 'performance:view', icon: <Star size={18} />, path: '/performance', iconColor: '#F59E0B' },
+        { text: 'Announcements', key: 'announcements', pageKey: 'announcements', permission: 'announcements:view', icon: <Megaphone size={18} />, path: '/announcements', iconColor: '#EC4899' },
+        { text: 'Accounting Center', key: 'accountingCenter', pageKey: 'accounting', permission: 'accounting:view', icon: <Calculator size={18} />, path: '/accounting-messages', iconColor: '#10B981' },
       ],
     },
     {
       titleKey: 'menuOperations',
       items: [
-        { text: 'Shifts', key: 'shiftManagement', pageKey: 'shifts', icon: <Clock size={18} />, path: '/shifts', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#F59E0B' },
-        { text: 'Attendance', key: 'attendance', pageKey: 'attendance', icon: <Activity size={18} />, path: '/attendance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#10B981' },
-        { text: 'Automation', key: 'attendanceAutomation', pageKey: 'attendance-automation', icon: <Bot size={18} />, path: '/attendance/automation', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#6366F1' },
-        { text: 'Schedules', key: 'schedules', pageKey: 'roster', icon: <CalendarDays size={18} />, path: '/roster', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#3B82F6' },
-        { text: 'Leave Dashboard', key: 'leaveDashboard', pageKey: 'leave-dashboard', icon: <PieChart size={18} />, path: '/leave-dashboard', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#8B5CF6' },
-        { text: 'Leave', key: 'applyLeave', pageKey: 'leave', icon: <Umbrella size={18} />, path: '/leave', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF, UserRole.DEPT_HEAD], iconColor: '#F59E0B' },
+        { text: 'Shifts', key: 'shiftManagement', pageKey: 'shifts', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
+        { text: 'Attendance', key: 'attendance', pageKey: 'attendance', permission: 'attendance:view', icon: <Activity size={18} />, path: '/attendance', iconColor: '#10B981' },
+        { text: 'Automation', key: 'attendanceAutomation', pageKey: 'attendance-automation', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
+        { text: 'Schedules', key: 'schedules', pageKey: 'roster', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
+        { text: 'Leave Dashboard', key: 'leaveDashboard', pageKey: 'leave-dashboard', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
+        { text: 'Leave', key: 'applyLeave', pageKey: 'leave', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
       ],
     },
     {
       titleKey: 'menuFinance',
       items: [
-        { text: 'Payroll', key: 'payroll', pageKey: 'payroll', icon: <CreditCard size={18} />, path: '/payroll', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF], iconColor: '#10B981' },
+        { text: 'Payroll', key: 'payroll', pageKey: 'payroll', permission: 'payroll:view', icon: <CreditCard size={18} />, path: '/payroll', iconColor: '#10B981' },
       ],
     },
     {
       titleKey: 'menuSystem',
       items: [
-        { text: 'Profile', key: 'personalDetails', pageKey: 'profile', icon: <User size={18} />, path: '/profile', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#6B7280' },
-        { text: 'Settings', key: 'settings', pageKey: 'settings', icon: <Settings size={18} />, path: '/settings', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#6B7280' },
-        { text: 'Access Control', key: 'accessControl', pageKey: 'access-control', icon: <ShieldCheck size={18} />, path: '/access-control', roles: [UserRole.SUPER_ADMIN], iconColor: '#EF4444' },
-        { text: 'Permissions',   key: 'permissions',   pageKey: 'permissions', icon: <KeyRound size={18} />,   path: '/permissions',    roles: [UserRole.SUPER_ADMIN], iconColor: '#6366F1' },
+        { text: 'Profile', key: 'personalDetails', pageKey: 'profile', icon: <User size={18} />, path: '/profile', iconColor: '#6B7280' },
+        { text: 'Settings', key: 'settings', pageKey: 'settings', icon: <Settings size={18} />, path: '/settings', iconColor: '#6B7280' },
+        { text: 'Access Control', key: 'accessControl', pageKey: 'access-control', permission: 'access-control:manage', icon: <ShieldCheck size={18} />, path: '/access-control', iconColor: '#EF4444' },
+        { text: 'Permissions', key: 'permissions', pageKey: 'permissions', permission: 'roles:manage', icon: <KeyRound size={18} />, path: '/permissions', iconColor: '#6366F1' },
       ],
     },
   ];
@@ -174,20 +201,34 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         justifyContent: isCollapsed ? 'center' : 'space-between',
         gap: isCollapsed ? 0.75 : 0,
       }}>
-        {/* Logo + text */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, overflow: 'hidden' }}>
-          <Box sx={{
-            width: 34,
-            height: 34,
-            borderRadius: '8px',
-            flexShrink: 0,
-            background: '#111827',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-            <Activity size={17} color="#fff" strokeWidth={2.2} />
-          </Box>
+          {tenant?.logoUrl ? (
+            <Box
+              component="img"
+              src={tenant.logoUrl}
+              alt={tenant.name}
+              sx={{
+                width: 34,
+                height: 34,
+                borderRadius: '8px',
+                objectFit: 'contain',
+                flexShrink: 0,
+              }}
+            />
+          ) : (
+            <Box sx={{
+              width: 34,
+              height: 34,
+              borderRadius: '8px',
+              flexShrink: 0,
+              background: tenantPrimary,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+              <Activity size={17} color="#fff" strokeWidth={2.2} />
+            </Box>
+          )}
 
           {!isCollapsed && (
             <Box sx={{ overflow: 'hidden' }}>
@@ -198,7 +239,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 color: isDark ? '#F1F5F9' : '#111827',
                 whiteSpace: 'nowrap',
               }}>
-                {t('hospitalName')}
+                {tenant?.name ?? t('hospitalName')}
               </Typography>
               <Typography sx={{
                 fontSize: '0.68rem',
@@ -212,7 +253,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           )}
         </Box>
 
-        {/* Collapse / expand toggle — hidden inside mobile drawer */}
         {!onMobileClose && (
           <Tooltip
             title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -236,9 +276,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 transition: 'all 0.15s ease',
               }}
             >
-              {/* LTR expanded → ChevronLeft (point left to collapse) */}
-              {/* LTR collapsed → ChevronRight (point right to expand) */}
-              {/* RTL expanded → ChevronRight, RTL collapsed → ChevronLeft */}
               {isCollapsed !== isRTL
                 ? <ChevronRight size={14} />
                 : <ChevronLeft size={14} />}
@@ -259,10 +296,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       }}>
         {menuSections.map((section) => {
           const filteredItems = section.items.filter(
-            (item) =>
-              effectiveUser &&
-              item.roles.includes(effectiveUser.role) &&
-              (!item.pageKey || hasPageAccess(effectiveUser.allowedPages, effectiveUser.role, item.pageKey))
+            (item) => effectiveUser && userHasAccess(effectiveUser, item)
           );
           if (filteredItems.length === 0) return null;
 
@@ -440,7 +474,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                 }}>
-                  {user?.role?.replace(/_/g, ' ')}
+                  {user?.roleName?.replace(/_/g, ' ') || user?.role?.replace(/_/g, ' ')}
                 </Typography>
               </Box>
               <Tooltip title={t('logout')} placement={isRTL ? 'left' : 'right'}>
@@ -462,7 +496,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           )}
         </Box>
 
-        {/* Developer credit */}
         {!isCollapsed && (
           <Typography sx={{
             fontSize: '0.62rem',

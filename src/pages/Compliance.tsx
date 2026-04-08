@@ -87,7 +87,7 @@ function downloadLicensePDF(license: LicenseRow) {
     <div style="background:#1e293b;color:#fff;padding:28px;text-align:center;border-radius:10px;margin-bottom:28px;">
       <div style="font-size:13px;letter-spacing:2px;opacity:0.7;margin-bottom:6px;">مێژووی شاری پزیشکی گەرمیان</div>
       <div style="font-size:24px;font-weight:700;">بڕوانامەی مۆڵەتنامە</div>
-      <div style="font-size:12px;opacity:0.6;margin-top:6px;">Garmyan Medical City — License Certificate</div>
+      <div style="font-size:12px;opacity:0.6;margin-top:6px;">License Certificate</div>
     </div>
 
     <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:24px;">
@@ -135,7 +135,7 @@ function downloadLicensePDF(license: LicenseRow) {
     </table>
 
     <div style="border-top:1px solid #e2e8f0;padding-top:16px;text-align:center;color:#94a3b8;font-size:11px;">
-      Generated: ${format(new Date(), 'yyyy/MM/dd HH:mm')} — Garmyan Medical City HRIS
+      Generated: ${format(new Date(), 'yyyy/MM/dd HH:mm')} — HRIS
     </div>
   `;
 

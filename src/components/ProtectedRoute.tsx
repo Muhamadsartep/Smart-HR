@@ -1,32 +1,33 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { UserRole } from '../types';
 import { hasPageAccess } from '../config/pages';
 import AccessDenied from '../pages/AccessDenied';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  allowedRoles?: UserRole[];
+  permission?: string;
   pageKey?: string;
 }
 
-export default function ProtectedRoute({ children, allowedRoles, pageKey }: ProtectedRouteProps) {
+export default function ProtectedRoute({ children, permission, pageKey }: ProtectedRouteProps) {
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (allowedRoles && user && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/" replace />;
+  if (user.isTenantAdmin) {
+    return <>{children}</>;
   }
 
-  if (pageKey && user && user.role !== UserRole.SUPER_ADMIN) {
-    if (!hasPageAccess(user.allowedPages, user.role, pageKey)) {
-      return <AccessDenied />;
-    }
+  if (permission && !user.permissions?.includes(permission)) {
+    return <AccessDenied />;
+  }
+
+  if (pageKey && !hasPageAccess(user.allowedPages, user.role, pageKey)) {
+    return <AccessDenied />;
   }
 
   return <>{children}</>;

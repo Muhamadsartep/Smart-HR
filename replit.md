@@ -1,7 +1,7 @@
-# Garmyan Medical City HRIS — Multi-Tenant B2B SaaS
+# Multi-Tenant HR & Payroll SaaS (HRIS)
 
 ## Overview
-Full-stack Hospital HR & Payroll ERP being transformed into a **Multi-Tenant B2B SaaS** (Garmyan Medical City HRIS). Built with React 19 + Vite + TypeScript + MUI v7 + Tailwind CSS v4 (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
+Full-stack HR & Payroll ERP as a **Multi-Tenant B2B SaaS**. Built with React 19 + Vite + TypeScript + MUI v7 + Tailwind CSS v4 (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
 
 ## Multi-Tenant Architecture (Phase 1 — COMPLETE)
 
@@ -54,6 +54,39 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 
 ### Super Admin Tenant Registration Flow
 `POST /api/super-admin/tenants` — accepts `{ name, slug, industry, adminEmail, adminPassword, adminFirstName, adminLastName }`. Creates tenant + 4 default roles (ADMIN, HR_MANAGER, DEPT_HEAD, STAFF) + an Administration department + the first admin employee, all in a single transaction.
+
+## Phase 3: Frontend Multi-Tenancy (COMPLETE)
+
+### TenantContext (`src/contexts/TenantContext.tsx`)
+- Resolves tenant branding via `GET /api/tenant/branding?slug=xxx`
+- Stores branding (name, logo, colors, industry) in React context
+- Injects CSS variables `--tenant-primary`, `--tenant-accent` into `:root`
+- Slug persisted in `localStorage('tenant_slug')`
+
+### AuthContext Changes
+- `login(email, password, tenantSlug)` — tenantSlug is now **required**
+- `mapRoleNameToEnum()` maps dynamic role names (ADMIN, HR_MANAGER, etc.) to legacy enum for backward compat
+- JWT now includes `tenantId, roleName, isTenantAdmin, permissions[]`
+
+### Two-Step Login Flow (`src/pages/Login.tsx`)
+- Step 1: Enter organisation code (slug) → resolves tenant branding
+- Step 2: Enter credentials with dynamic tenant name/logo displayed
+- Tenant branding colors applied dynamically
+
+### Permission-Based Access Control (Frontend)
+- `Sidebar.tsx`: `userHasAccess()` checks `user.permissions[]`; tenant admins bypass all checks
+- `ProtectedRoute.tsx`: accepts `permission` prop; checks `user.permissions.includes(permission)`
+- Unified permission keys: `dashboard:view`, `staff:view/create/edit/delete`, `departments:view/manage`, `recruitment:view/manage`, `compliance:view/manage`, `orgchart:view`, `performance:view/manage`, `announcements:view/create/delete`, `accounting:view`, `reports:view`, `shifts:view/manage`, `attendance:view/manage`, `roster:view`, `leave:view/request/approve`, `payroll:view/manage`, `access-control:manage`, `roles:manage`
+
+### Security: Login Endpoint
+- `POST /api/auth/login` now **requires** `tenantSlug` — no global email fallback
+- Prevents cross-tenant authentication when emails overlap
+
+### White-Label / Dynamic Strings
+- All hardcoded "GMC", "Garmyan", "Hospital" replaced with dynamic tenant name or generic text
+- `Header.tsx` uses `useTenant()` for org name
+- `InstallAppButton.tsx`, `Compliance.tsx`, `vite.config.ts`, `metadata.json` all use generic text
+- i18n translations updated in both `en` and `ku` sections
 
 ## UI Design System (Latest — Flat Minimalist SaaS)
 - **Background**: Solid `#F9FAFB` — strictly NO gradients, no radial effects

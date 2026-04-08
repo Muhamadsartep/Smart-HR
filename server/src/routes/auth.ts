@@ -29,30 +29,21 @@ function buildPayload(employee: any) {
 }
 
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
-// Body: { email, password, tenantSlug? }
-// tenantSlug is optional in Phase 1 for backward-compatibility with the existing
-// frontend. Phase 3 will make it required and supply it from the subdomain.
+// Body: { email, password, tenantSlug }
 router.post('/login', async (req: Request, res: Response) => {
   try {
     const { email, password, tenantSlug } = req.body;
 
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
+    if (!email || !password || !tenantSlug) {
+      return res.status(400).json({ error: 'Email, password, and organisation code are required' });
     }
 
-    let tenantId: string | undefined;
+    const tenant = await prisma.tenant.findUnique({ where: { slug: tenantSlug } });
+    if (!tenant) return res.status(404).json({ error: 'Organisation not found' });
+    if (!tenant.isActive) return res.status(403).json({ error: 'Organisation account is suspended' });
+    const tenantId = tenant.id;
 
-    if (tenantSlug) {
-      const tenant = await prisma.tenant.findUnique({ where: { slug: tenantSlug } });
-      if (!tenant) return res.status(404).json({ error: 'Organisation not found' });
-      if (!tenant.isActive) return res.status(403).json({ error: 'Organisation account is suspended' });
-      tenantId = tenant.id;
-    }
-
-    // Look up the employee scoped to tenant (if provided) or globally
-    const whereClause = tenantId
-      ? { tenantId, email: email.toLowerCase().trim() }
-      : { email: email.toLowerCase().trim() };
+    const whereClause = { tenantId, email: email.toLowerCase().trim() };
 
     const employee = await prisma.employee.findFirst({
       where: whereClause,

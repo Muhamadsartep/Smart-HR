@@ -14,9 +14,9 @@ export default defineConfig(({mode}) => {
         registerType: 'autoUpdate',
         includeAssets: ['garmyan-medical-city.jpg'],
         manifest: {
-          name: 'Garmyan Medical City HRIS',
-          short_name: 'GMC HR',
-          description: 'Hospital HR & Payroll ERP — شاری پزیشکی گەرمیان',
+          name: 'HR & Payroll SaaS',
+          short_name: 'HRIS',
+          description: 'Multi-Tenant HR & Payroll Management System',
           theme_color: '#0f172a',
           background_color: '#0f172a',
           display: 'standalone',
@@ -55,7 +55,7 @@ export default defineConfig(({mode}) => {
     },
     server: {
       host: '0.0.0.0',
-      port: 5173,
+      port: 5000,
       strictPort: true,
       allowedHosts: true,
       watch: {

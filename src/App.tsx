@@ -1,19 +1,14 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { CssBaseline, CircularProgress, Box } from '@mui/material';
 import { ThemeModeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
+import { TenantProvider } from './contexts/TenantContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { ViewAsProvider } from './contexts/ViewAsContext';
 import { LeaveProvider } from './contexts/LeaveContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import ProtectedRoute from './components/ProtectedRoute';
-import { UserRole } from './types';
 import MainLayout from './layouts/MainLayout';
 import { useAuth } from './contexts/AuthContext';
 
@@ -57,25 +52,25 @@ function PageLoader() {
 
 function DashboardRouter() {
   const { user } = useAuth();
-  if (user?.role === UserRole.STAFF) return <StaffDashboard />;
+  if (user?.roleName === 'STAFF') return <StaffDashboard />;
   return <Dashboard />;
 }
 
 function PayrollRouter() {
   const { user } = useAuth();
-  if (user?.role === UserRole.STAFF) return <StaffPayroll />;
+  if (user?.roleName === 'STAFF') return <StaffPayroll />;
   return <Payroll />;
 }
 
 function ScheduleRouter() {
   const { user } = useAuth();
-  if (user?.role === UserRole.STAFF) return <StaffSchedule />;
+  if (user?.roleName === 'STAFF') return <StaffSchedule />;
   return <ShiftRoster />;
 }
 
 function AttendanceRouter() {
   const { user } = useAuth();
-  if (user?.role === UserRole.STAFF) return <StaffAttendance />;
+  if (user?.roleName === 'STAFF') return <StaffAttendance />;
   return <Attendance />;
 }
 
@@ -94,7 +89,6 @@ function AppRoutes() {
 
   return (
     <Routes>
-      {/* Redirect authenticated users away from /login back to their dashboard */}
       <Route path="/login" element={<Navigate to="/" replace />} />
 
       <Route path="/" element={<MainLayout />}>
@@ -103,89 +97,89 @@ function AppRoutes() {
         } />
         
         <Route path="staff" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="staff">
+          <ProtectedRoute permission="staff:view" pageKey="staff">
             <Suspense fallback={<PageLoader />}><StaffDirectory /></Suspense>
           </ProtectedRoute>
         } />
         
         <Route path="staff/add" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="staff">
+          <ProtectedRoute permission="staff:create" pageKey="staff">
             <Suspense fallback={<PageLoader />}><AddEmployee /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="departments" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]} pageKey="departments">
+          <ProtectedRoute permission="departments:view" pageKey="departments">
             <Suspense fallback={<PageLoader />}><Departments /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="settings" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]} pageKey="settings">
+          <ProtectedRoute pageKey="settings">
             <Suspense fallback={<PageLoader />}><Settings /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="access-control" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]} pageKey="access-control">
+          <ProtectedRoute permission="access-control:manage" pageKey="access-control">
             <Suspense fallback={<PageLoader />}><AccessControl /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="shifts" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="shifts">
+          <ProtectedRoute permission="shifts:view" pageKey="shifts">
             <Suspense fallback={<PageLoader />}><ShiftManagement /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="roster" element={
-          <ProtectedRoute pageKey="roster">
+          <ProtectedRoute permission="roster:view" pageKey="roster">
             <Suspense fallback={<PageLoader />}><ScheduleRouter /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="attendance" element={
-          <ProtectedRoute pageKey="attendance">
+          <ProtectedRoute permission="attendance:view" pageKey="attendance">
             <Suspense fallback={<PageLoader />}><AttendanceRouter /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="attendance/automation" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="attendance-automation">
+          <ProtectedRoute permission="attendance:manage" pageKey="attendance-automation">
             <Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="payroll" element={
-          <ProtectedRoute pageKey="payroll">
+          <ProtectedRoute permission="payroll:view" pageKey="payroll">
             <Suspense fallback={<PageLoader />}><PayrollRouter /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="payroll/adjustments" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="payroll-adjustments">
+          <ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments">
             <Suspense fallback={<PageLoader />}><PayrollAdjustments /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="compliance" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="compliance">
+          <ProtectedRoute permission="compliance:view" pageKey="compliance">
             <Suspense fallback={<PageLoader />}><Compliance /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="recruitment" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="recruitment">
+          <ProtectedRoute permission="recruitment:view" pageKey="recruitment">
             <Suspense fallback={<PageLoader />}><Recruitment /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="leave" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]} pageKey="leave">
+          <ProtectedRoute permission="leave:request" pageKey="leave">
             <Suspense fallback={<PageLoader />}><LeaveManagement /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="leave-dashboard" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]} pageKey="leave-dashboard">
+          <ProtectedRoute permission="leave:view" pageKey="leave-dashboard">
             <Suspense fallback={<PageLoader />}><LeaveDashboard /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="leave-analytics" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="leave-analytics">
+          <ProtectedRoute permission="leave:view" pageKey="leave-analytics">
             <Suspense fallback={<PageLoader />}><LeaveAnalytics /></Suspense>
           </ProtectedRoute>
         } />
@@ -196,33 +190,33 @@ function AppRoutes() {
         } />
 
         <Route path="reports" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="reports">
+          <ProtectedRoute permission="reports:view" pageKey="reports">
             <Suspense fallback={<PageLoader />}><Reports /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="org-chart" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="orgchart">
+          <ProtectedRoute permission="orgchart:view" pageKey="orgchart">
             <Suspense fallback={<PageLoader />}><OrganizationChart /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="performance" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="performance">
+          <ProtectedRoute permission="performance:view" pageKey="performance">
             <Suspense fallback={<PageLoader />}><Performance /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="announcements" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING]} pageKey="announcements">
+          <ProtectedRoute permission="announcements:view" pageKey="announcements">
             <Suspense fallback={<PageLoader />}><Announcements /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="accounting-messages" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.ACCOUNTING]} pageKey="accounting">
+          <ProtectedRoute permission="accounting:view" pageKey="accounting">
             <Suspense fallback={<PageLoader />}><AccountingMessages /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="permissions" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]} pageKey="permissions">
+          <ProtectedRoute permission="roles:manage" pageKey="permissions">
             <Suspense fallback={<PageLoader />}><Permissions /></Suspense>
           </ProtectedRoute>
         } />
@@ -236,17 +230,19 @@ export default function App() {
     <LanguageProvider>
       <ThemeModeProvider>
         <CssBaseline />
-        <AuthProvider>
-          <ViewAsProvider>
-            <LeaveProvider>
-              <NotificationProvider>
-                <BrowserRouter>
-                  <AppRoutes />
-                </BrowserRouter>
-              </NotificationProvider>
-            </LeaveProvider>
-          </ViewAsProvider>
-        </AuthProvider>
+        <TenantProvider>
+          <AuthProvider>
+            <ViewAsProvider>
+              <LeaveProvider>
+                <NotificationProvider>
+                  <BrowserRouter>
+                    <AppRoutes />
+                  </BrowserRouter>
+                </NotificationProvider>
+              </LeaveProvider>
+            </ViewAsProvider>
+          </AuthProvider>
+        </TenantProvider>
       </ThemeModeProvider>
     </LanguageProvider>
   );

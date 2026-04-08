@@ -26,13 +26,13 @@ args = "Backend API"
 name = "Start application"
 author = "agent"
 
+[workflows.workflow.metadata]
+outputType = "webview"
+
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npm run dev"
-waitForPort = 5173
-
-[workflows.workflow.metadata]
-outputType = "webview"
+waitForPort = 5000
 
 [[workflows.workflow]]
 name = "Backend API"
@@ -52,10 +52,7 @@ externalPort = 80
 
 [[ports]]
 localPort = 5000
-externalPort = 5000
-
-[[ports]]
-localPort = 5001
+externalPort = 80
 
 [[ports]]
 localPort = 5173

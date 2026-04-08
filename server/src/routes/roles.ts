@@ -5,14 +5,23 @@ import { requireTenantAdmin } from '../middleware/auth';
 const router = Router();
 
 const AVAILABLE_PERMISSIONS = [
-  'employee:view', 'employee:create', 'employee:edit', 'employee:delete',
-  'attendance:view', 'attendance:manage',
-  'leave:view_all', 'leave:view_department', 'leave:approve',
-  'payroll:view', 'payroll:manage',
-  'announcement:view_all', 'announcement:create', 'announcement:delete',
-  'report:view',
+  'dashboard:view',
+  'staff:view', 'staff:create', 'staff:edit', 'staff:delete',
+  'departments:view', 'departments:manage',
+  'recruitment:view', 'recruitment:manage',
+  'compliance:view', 'compliance:manage',
+  'orgchart:view',
   'performance:view', 'performance:manage',
-  'license:view', 'license:manage',
+  'announcements:view', 'announcements:create', 'announcements:delete',
+  'accounting:view',
+  'reports:view',
+  'shifts:view', 'shifts:manage',
+  'attendance:view', 'attendance:manage',
+  'roster:view',
+  'leave:view', 'leave:request', 'leave:approve',
+  'payroll:view', 'payroll:manage',
+  'access-control:manage',
+  'roles:manage',
 ];
 
 // ── GET /api/roles — list all roles for the current tenant ────────────────────

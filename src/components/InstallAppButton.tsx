@@ -44,7 +44,7 @@ export default function InstallAppButton() {
 
   return (
     <>
-      <Tooltip title="Install GMC HR as an app on your device">
+      <Tooltip title="Install HR app on your device">
         <Button
           size="small"
           variant="outlined"
@@ -68,7 +68,7 @@ export default function InstallAppButton() {
       <Snackbar open={snack} autoHideDuration={4000} onClose={() => setSnack(false)}
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity="success" sx={{ width: '100%' }}>
-          GMC HR installed successfully! You can now open it from your home screen.
+          App installed successfully! You can now open it from your home screen.
         </Alert>
       </Snackbar>
     </>

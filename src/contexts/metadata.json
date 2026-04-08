@@ -1,6 +1,6 @@
 {
-  "name": "GMC HR ",
-  "description": "Human Resource Management System for Hospital de Clínicas de Porto Alegre (HCPA), managing staff, shifts, and compliance.",
+  "name": "HRIS SaaS",
+  "description": "Multi-Tenant HR & Payroll Management System",
   "requestFramePermissions": [
     "geolocation",
     "camera"

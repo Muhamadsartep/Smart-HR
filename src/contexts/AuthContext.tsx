@@ -19,28 +19,46 @@ function decodeJwt(token: string): any {
   }
 }
 
+function mapRoleNameToEnum(roleName: string): UserRole {
+  const mapping: Record<string, UserRole> = {
+    ADMIN: UserRole.SUPER_ADMIN,
+    SUPER_ADMIN: UserRole.SUPER_ADMIN,
+    HR_MANAGER: UserRole.HR_MANAGER,
+    DEPT_HEAD: UserRole.DEPT_HEAD,
+    STAFF: UserRole.STAFF,
+    ACCOUNTING: UserRole.ACCOUNTING,
+  };
+  return mapping[roleName] ?? UserRole.STAFF;
+}
+
 function tokenToUser(token: string): User | null {
   const payload = decodeJwt(token);
   if (!payload) return null;
-  // Check expiry
   if (payload.exp && Date.now() / 1000 > payload.exp) return null;
+
+  const roleName = payload.roleName ?? payload.role ?? '';
+
   return {
     id: payload.sub,
+    tenantId: payload.tenantId ?? '',
     email: payload.email,
     name: payload.name,
-    role: payload.role as UserRole,
+    role: mapRoleNameToEnum(roleName),
+    roleName: roleName,
+    isTenantAdmin: payload.isTenantAdmin ?? false,
     departmentId: payload.departmentId,
     avatar: payload.avatar,
     annualLeaveBalance: payload.annualLeaveBalance,
     sickLeaveBalance: payload.sickLeaveBalance,
     allowedPages: payload.allowedPages ?? [],
+    permissions: payload.permissions ?? [],
   };
 }
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, tenantSlug?: string) => Promise<void>;
   logout: () => void;
   updateSession: (newToken: string) => void;
   isAuthenticated: boolean;
@@ -53,7 +71,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
-  // Restore session from localStorage on mount
   useEffect(() => {
     const stored = localStorage.getItem(TOKEN_KEY);
     if (stored) {
@@ -68,11 +85,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setReady(true);
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, tenantSlug?: string) => {
+    const body: Record<string, string> = { email, password };
+    if (tenantSlug) body.tenantSlug = tenantSlug;
+
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(body),
     });
 
     const data = await res.json();
@@ -83,16 +103,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { token: jwt, user: userData } = data;
     localStorage.setItem(TOKEN_KEY, jwt);
     setToken(jwt);
+
+    const roleName = userData.roleName ?? userData.role ?? '';
+
     setUser({
       id: userData.id,
+      tenantId: userData.tenantId ?? '',
       email: userData.email,
       name: userData.name,
-      role: userData.role as UserRole,
+      role: mapRoleNameToEnum(roleName),
+      roleName: roleName,
+      isTenantAdmin: userData.isTenantAdmin ?? false,
       departmentId: userData.departmentId,
       avatar: userData.avatar,
       annualLeaveBalance: userData.annualLeaveBalance,
       sickLeaveBalance: userData.sickLeaveBalance,
       allowedPages: userData.allowedPages ?? [],
+      permissions: userData.permissions ?? [],
     });
   };
 
@@ -110,7 +137,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(updatedUser);
   };
 
-  // Don't render children until we've checked localStorage
   if (!ready) return null;
 
   return (

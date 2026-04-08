@@ -86,9 +86,9 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       items: [
         { text: 'Shifts', key: 'shiftManagement', pageKey: 'shifts', icon: <Clock size={18} />, path: '/shifts', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#F59E0B' },
         { text: 'Attendance', key: 'attendance', pageKey: 'attendance', icon: <Activity size={18} />, path: '/attendance', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD], iconColor: '#10B981' },
-        { text: 'Automation', key: 'attendanceAutomation', pageKey: 'attendance', icon: <Bot size={18} />, path: '/attendance/automation', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#6366F1' },
-        { text: 'Schedules', key: 'schedules', pageKey: 'shifts', icon: <CalendarDays size={18} />, path: '/roster', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#3B82F6' },
-        { text: 'Leave Dashboard', key: 'leaveDashboard', pageKey: 'leave', icon: <PieChart size={18} />, path: '/leave-dashboard', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#8B5CF6' },
+        { text: 'Automation', key: 'attendanceAutomation', pageKey: 'attendance-automation', icon: <Bot size={18} />, path: '/attendance/automation', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], iconColor: '#6366F1' },
+        { text: 'Schedules', key: 'schedules', pageKey: 'roster', icon: <CalendarDays size={18} />, path: '/roster', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#3B82F6' },
+        { text: 'Leave Dashboard', key: 'leaveDashboard', pageKey: 'leave-dashboard', icon: <PieChart size={18} />, path: '/leave-dashboard', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#8B5CF6' },
         { text: 'Leave', key: 'applyLeave', pageKey: 'leave', icon: <Umbrella size={18} />, path: '/leave', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF, UserRole.DEPT_HEAD], iconColor: '#F59E0B' },
       ],
     },

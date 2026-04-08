@@ -138,7 +138,7 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="roster" element={
-          <ProtectedRoute pageKey="shifts">
+          <ProtectedRoute pageKey="roster">
             <Suspense fallback={<PageLoader />}><ScheduleRouter /></Suspense>
           </ProtectedRoute>
         } />
@@ -148,7 +148,7 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="attendance/automation" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="attendance">
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="attendance-automation">
             <Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>
           </ProtectedRoute>
         } />
@@ -158,7 +158,7 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="payroll/adjustments" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="payroll">
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="payroll-adjustments">
             <Suspense fallback={<PageLoader />}><PayrollAdjustments /></Suspense>
           </ProtectedRoute>
         } />
@@ -180,12 +180,12 @@ function AppRoutes() {
           </ProtectedRoute>
         } />
         <Route path="leave-dashboard" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]} pageKey="leave">
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]} pageKey="leave-dashboard">
             <Suspense fallback={<PageLoader />}><LeaveDashboard /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="leave-analytics" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="leave">
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="leave-analytics">
             <Suspense fallback={<PageLoader />}><LeaveAnalytics /></Suspense>
           </ProtectedRoute>
         } />

@@ -7,7 +7,7 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions, Switch,
 } from '@mui/material';
 import { Search, ShieldCheck, Users, RefreshCw, Save, KeyRound, AlertTriangle, FileLock2 } from 'lucide-react';
-import { PAGE_REGISTRY } from '../config/pages';
+import { PAGE_REGISTRY, PAGE_GROUPS } from '../config/pages';
 import { useAuth } from '../contexts/AuthContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { employeesApi } from '../services/api';
@@ -632,7 +632,7 @@ export default function Permissions() {
       <Dialog
         open={pageModal.open}
         onClose={() => !pageModal.saving && setPageModal(prev => ({ ...prev, open: false }))}
-        maxWidth="sm"
+        maxWidth="md"
         fullWidth
         PaperProps={{ sx: { borderRadius: 3, bgcolor: isDark ? '#1E1E2E' : '#fff' } }}
       >
@@ -654,49 +654,101 @@ export default function Permissions() {
           </Box>
         </DialogTitle>
 
-        <DialogContent sx={{ pt: 2, pb: 1 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ mb: 2, display: 'block' }}>
-            ئەگەر هیچ پەڕەیەک هەڵنەبژێردرێت، بەکارهێنەر پەڕەکانی پێشوەختەی رۆڵەکەی دەبینێت.
-          </Typography>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            {PAGE_REGISTRY.map(page => {
-              const checked = pageModal.pendingPages.includes(page.key);
-              return (
-                <Box
-                  key={page.key}
-                  onClick={() => togglePage(page.key)}
-                  sx={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    px: 2, py: 1.25, borderRadius: 2, cursor: 'pointer',
-                    border: '1px solid',
-                    borderColor: checked ? '#6366F1' : (isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB'),
-                    bgcolor: checked ? 'rgba(99,102,241,0.06)' : 'transparent',
-                    transition: 'all 0.15s',
-                    '&:hover': { bgcolor: checked ? 'rgba(99,102,241,0.1)' : (isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB') },
-                  }}
-                >
-                  <Box>
-                    <Typography variant="body2" fontWeight={checked ? 600 : 400} color={checked ? '#6366F1' : 'text.primary'}>
-                      {page.labelKu}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {page.paths[0]}
-                    </Typography>
-                  </Box>
-                  <Switch
-                    checked={checked}
-                    size="small"
-                    onClick={e => e.stopPropagation()}
-                    onChange={() => togglePage(page.key)}
-                    sx={{
-                      '& .MuiSwitch-switchBase.Mui-checked': { color: '#6366F1' },
-                      '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: '#6366F1' },
-                    }}
-                  />
-                </Box>
-              );
-            })}
+        <DialogContent sx={{ pt: 1.5, pb: 1, px: 2.5 }}>
+          {/* Select All / Deselect All */}
+          <Box sx={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            mb: 1.5, pb: 1.5,
+            borderBottom: '1px solid',
+            borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#F3F4F6',
+          }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
+              {pageModal.pendingPages.length} / {PAGE_REGISTRY.length} هەڵبژێردراوە
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setPageModal(prev => ({ ...prev, pendingPages: [] }))}
+                sx={{ fontSize: 10, py: 0.25, px: 1.25, borderRadius: 1.5, minWidth: 0, borderColor: borderCol }}
+              >
+                لابردنی هەمووی
+              </Button>
+              <Button
+                size="small"
+                variant="contained"
+                onClick={() => setPageModal(prev => ({ ...prev, pendingPages: PAGE_REGISTRY.map(p => p.key) }))}
+                sx={{
+                  fontSize: 10, py: 0.25, px: 1.25, borderRadius: 1.5, minWidth: 0,
+                  bgcolor: '#6366F1', '&:hover': { bgcolor: '#4F46E5' },
+                }}
+              >
+                دیاریکردنی هەمووی
+              </Button>
+            </Box>
           </Box>
+
+          {/* Grouped pages in 2-column grid */}
+          {PAGE_GROUPS.map(group => {
+            const groupPages = PAGE_REGISTRY.filter(p => p.group === group);
+            return (
+              <Box key={group} sx={{ mb: 2 }}>
+                <Typography variant="caption" sx={{
+                  fontWeight: 700, fontSize: 10, letterSpacing: 0.5,
+                  color: '#6366F1', textTransform: 'uppercase',
+                  display: 'block', mb: 0.75, px: 0.5,
+                }}>
+                  {group}
+                </Typography>
+                <Box sx={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 0.75,
+                }}>
+                  {groupPages.map(page => {
+                    const checked = pageModal.pendingPages.includes(page.key);
+                    return (
+                      <Box
+                        key={page.key}
+                        onClick={() => togglePage(page.key)}
+                        sx={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                          px: 1.5, py: 1, borderRadius: 1.5, cursor: 'pointer',
+                          border: '1px solid',
+                          borderColor: checked ? '#6366F1' : (isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB'),
+                          bgcolor: checked ? 'rgba(99,102,241,0.07)' : (isDark ? 'rgba(255,255,255,0.02)' : '#FAFAFA'),
+                          transition: 'all 0.15s',
+                          '&:hover': { bgcolor: checked ? 'rgba(99,102,241,0.12)' : (isDark ? 'rgba(255,255,255,0.05)' : '#F3F4F6') },
+                        }}
+                      >
+                        <Typography variant="body2" sx={{
+                          fontWeight: checked ? 600 : 400,
+                          fontSize: 12,
+                          color: checked ? '#6366F1' : 'text.primary',
+                          lineHeight: 1.3,
+                          flex: 1,
+                          pr: 0.5,
+                        }}>
+                          {page.labelKu}
+                        </Typography>
+                        <Switch
+                          checked={checked}
+                          size="small"
+                          onClick={e => e.stopPropagation()}
+                          onChange={() => togglePage(page.key)}
+                          sx={{
+                            flexShrink: 0,
+                            '& .MuiSwitch-switchBase.Mui-checked': { color: '#6366F1' },
+                            '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: '#6366F1' },
+                          }}
+                        />
+                      </Box>
+                    );
+                  })}
+                </Box>
+              </Box>
+            );
+          })}
         </DialogContent>
 
         <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>

@@ -5,118 +5,187 @@ export interface PageEntry {
   labelKu: string;
   paths: string[];
   roles: UserRole[];
+  group: string;
 }
 
 export const PAGE_REGISTRY: PageEntry[] = [
+  // ── گشتی ──────────────────────────────────────────────────────────────────
   {
     key: 'dashboard',
     labelKu: 'داشبۆرد',
     paths: ['/'],
     roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING],
+    group: 'گشتی',
   },
   {
-    key: 'staff',
-    labelKu: 'لیستی کارمەندان',
-    paths: ['/staff', '/staff/add'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
-  },
-  {
-    key: 'departments',
-    labelKu: 'بەشەکان',
-    paths: ['/departments'],
-    roles: [UserRole.SUPER_ADMIN],
-  },
-  {
-    key: 'recruitment',
-    labelKu: 'دامەزراندن',
-    paths: ['/recruitment'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
-  },
-  {
-    key: 'compliance',
-    labelKu: 'مەرجەکان و مۆڵەتنامەکان',
-    paths: ['/compliance'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD],
-  },
-  {
-    key: 'attendance',
-    labelKu: 'ئامادەبوون',
-    paths: ['/attendance', '/attendance/automation'],
+    key: 'profile',
+    labelKu: 'پرۆفایلی کەسی',
+    paths: ['/profile'],
     roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
-  },
-  {
-    key: 'shifts',
-    labelKu: 'شیفتەکان و خشتەکان',
-    paths: ['/shifts', '/roster'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
-  },
-  {
-    key: 'leave',
-    labelKu: 'مۆڵەتەکان',
-    paths: ['/leave', '/leave-dashboard', '/leave-analytics'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
-  },
-  {
-    key: 'payroll',
-    labelKu: 'مووچەکان',
-    paths: ['/payroll', '/payroll/adjustments'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF, UserRole.ACCOUNTING],
-  },
-  {
-    key: 'reports',
-    labelKu: 'ڕاپۆرتەکان',
-    paths: ['/reports'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
-  },
-  {
-    key: 'orgchart',
-    labelKu: 'چارتی ئۆرگانی',
-    paths: ['/org-chart'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD],
-  },
-  {
-    key: 'performance',
-    labelKu: 'ئەنجامەکان',
-    paths: ['/performance'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'گشتی',
   },
   {
     key: 'announcements',
     labelKu: 'ئاگادارییەکان',
     paths: ['/announcements'],
     roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING],
+    group: 'گشتی',
+  },
+
+  // ── چاودێری کارمەندان ───────────────────────────────────────────────────
+  {
+    key: 'staff',
+    labelKu: 'لیستی کارمەندان',
+    paths: ['/staff', '/staff/add'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'چاودێری کارمەندان',
+  },
+  {
+    key: 'departments',
+    labelKu: 'بەشەکان',
+    paths: ['/departments'],
+    roles: [UserRole.SUPER_ADMIN],
+    group: 'چاودێری کارمەندان',
+  },
+  {
+    key: 'recruitment',
+    labelKu: 'دامەزراندنی کارمەند',
+    paths: ['/recruitment'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'چاودێری کارمەندان',
+  },
+  {
+    key: 'compliance',
+    labelKu: 'مەرجەکان و مۆڵەتنامەکان',
+    paths: ['/compliance'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD],
+    group: 'چاودێری کارمەندان',
+  },
+  {
+    key: 'orgchart',
+    labelKu: 'چارتی ئۆرگانی',
+    paths: ['/org-chart'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD],
+    group: 'چاودێری کارمەندان',
+  },
+  {
+    key: 'performance',
+    labelKu: 'ئەنجام و کاراییەکان',
+    paths: ['/performance'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'چاودێری کارمەندان',
+  },
+
+  // ── کارپێکردنەکان ────────────────────────────────────────────────────────
+  {
+    key: 'attendance',
+    labelKu: 'ئامادەبوون و دەوام',
+    paths: ['/attendance'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
+    group: 'کارپێکردنەکان',
+  },
+  {
+    key: 'attendance-automation',
+    labelKu: 'ئۆتۆماسیۆنی ئامادەبوون',
+    paths: ['/attendance/automation'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'کارپێکردنەکان',
+  },
+  {
+    key: 'shifts',
+    labelKu: 'بەڕێوەبردنی شەفتەکان',
+    paths: ['/shifts'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD],
+    group: 'کارپێکردنەکان',
+  },
+  {
+    key: 'roster',
+    labelKu: 'خشتەی شەفتەکان',
+    paths: ['/roster'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
+    group: 'کارپێکردنەکان',
+  },
+
+  // ── مۆڵەتەکان ────────────────────────────────────────────────────────────
+  {
+    key: 'leave',
+    labelKu: 'داواکارییەکانی مۆڵەت',
+    paths: ['/leave'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
+    group: 'مۆڵەتەکان',
+  },
+  {
+    key: 'leave-dashboard',
+    labelKu: 'داشبۆردی مۆڵەتەکان',
+    paths: ['/leave-dashboard'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
+    group: 'مۆڵەتەکان',
+  },
+  {
+    key: 'leave-analytics',
+    labelKu: 'شیکاری مۆڵەتەکان',
+    paths: ['/leave-analytics'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD],
+    group: 'مۆڵەتەکان',
+  },
+
+  // ── دارایی ────────────────────────────────────────────────────────────────
+  {
+    key: 'payroll',
+    labelKu: 'مووچە و ژمێریاری',
+    paths: ['/payroll'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.STAFF, UserRole.ACCOUNTING],
+    group: 'دارایی',
+  },
+  {
+    key: 'payroll-adjustments',
+    labelKu: 'گۆڕانکاری مووچەکان',
+    paths: ['/payroll/adjustments'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'دارایی',
   },
   {
     key: 'accounting',
-    labelKu: 'ژمێرداری',
+    labelKu: 'سەنتەری ژمێرداری',
     paths: ['/accounting-messages'],
     roles: [UserRole.SUPER_ADMIN, UserRole.ACCOUNTING],
+    group: 'دارایی',
   },
+
+  // ── ئامار و ڕاپۆرت ────────────────────────────────────────────────────────
+  {
+    key: 'reports',
+    labelKu: 'ڕاپۆرتەکان و شیکاری',
+    paths: ['/reports'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'ئامار و ڕاپۆرت',
+  },
+
+  // ── سیستەم ───────────────────────────────────────────────────────────────
   {
     key: 'settings',
     labelKu: 'ڕێکخستنەکان',
     paths: ['/settings'],
     roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
+    group: 'سیستەم',
   },
   {
     key: 'permissions',
-    labelKu: 'دەسەڵاتەکان',
+    labelKu: 'دەسەڵاتەکان و RBAC',
     paths: ['/permissions'],
     roles: [UserRole.SUPER_ADMIN],
+    group: 'سیستەم',
   },
   {
     key: 'access-control',
     labelKu: 'کۆنتڕۆڵی دەسترسی',
     paths: ['/access-control'],
     roles: [UserRole.SUPER_ADMIN],
-  },
-  {
-    key: 'profile',
-    labelKu: 'پرۆفایل',
-    paths: ['/profile'],
-    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
+    group: 'سیستەم',
   },
 ];
+
+export const PAGE_GROUPS = Array.from(new Set(PAGE_REGISTRY.map(p => p.group)));
 
 export function getDefaultPagesForRole(role: UserRole): string[] {
   return PAGE_REGISTRY.filter(p => p.roles.includes(role)).map(p => p.key);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Box, Typography, Stepper, Step, StepLabel, Card, CardContent, Grid, TextField, Button, MenuItem, Avatar, Badge, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Chip, CircularProgress, Alert, InputAdornment, Autocomplete, Snackbar } from '@mui/material';
 import { Camera, ChevronRight, ChevronLeft, Save, User, Briefcase, ShieldCheck, FileText, UploadCloud, CheckCircle2, Trash2, Info, GraduationCap, FileCheck, Eye, EyeOff, X, Search, Bell, UserCheck, Edit2, Sun, MapPin, Upload, Download, Plus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -61,7 +61,37 @@ export default function AddEmployee() {
   const [docFormType, setDocFormType] = useState('');
   const [docFormFile, setDocFormFile] = useState<File | null>(null);
   const [viewingDoc, setViewingDoc] = useState<PendingDoc | null>(null);
+  const [pdfFailed,  setPdfFailed]  = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+
+  const isMobile = useMemo(() => typeof window !== 'undefined' && window.innerWidth < 768, []);
+
+  const isPdfDoc = (doc: PendingDoc | null) => {
+    if (!doc) return false;
+    const name = (doc.fileName || '').toLowerCase();
+    return doc.mimeType === 'application/pdf' ||
+           doc.mimeType === 'application/octet-stream' && name.endsWith('.pdf') ||
+           name.endsWith('.pdf');
+  };
+
+  const pdfBlobUrl = useMemo(() => {
+    if (!viewingDoc || !isPdfDoc(viewingDoc)) return null;
+    const src = viewingDoc.fileUrl;
+    if (!src?.startsWith('data:')) return src || null;
+    try {
+      const [, b64] = src.split(',');
+      const binary  = atob(b64);
+      const bytes   = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    } catch { return null; }
+  }, [viewingDoc]);
+
+  useEffect(() => {
+    setPdfFailed(false);
+    return () => { if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl); };
+  }, [pdfBlobUrl]);
+
   const [stepErrors, setStepErrors] = useState<Record<string, string>>({});
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -268,31 +298,91 @@ export default function AddEmployee() {
         </Alert>
       </Snackbar>
 
-      <Dialog open={!!viewingDoc} onClose={() => setViewingDoc(null)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Box>
-            <Typography fontWeight={700}>{viewingDoc?.fileName}</Typography>
-            <Typography variant="caption" color="text.secondary">{viewingDoc?.documentType} · {viewingDoc?.size}</Typography>
-          </Box>
-          <IconButton onClick={() => setViewingDoc(null)} size="small"><X size={20} /></IconButton>
-        </DialogTitle>
-        <DialogContent dividers sx={{ p: 0 }}>
-          {viewingDoc?.mimeType?.startsWith('image/') ? (
-            <Box sx={{ textAlign: 'center', p: 2 }}>
-              <img src={viewingDoc.fileUrl} alt={viewingDoc.fileName} style={{ maxWidth: '100%', maxHeight: 400, borderRadius: 8 }} />
+      <Dialog open={!!viewingDoc} onClose={() => setViewingDoc(null)} maxWidth="md" fullWidth
+        PaperProps={{ sx: { borderRadius: 4 } }}>
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pr: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+            {isPdfDoc(viewingDoc)
+              ? <FileText size={20} color="#e53e3e" style={{ flexShrink: 0 }} />
+              : <FileText size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+            }
+            <Box sx={{ minWidth: 0 }}>
+              <Typography fontWeight={700} noWrap>{viewingDoc?.fileName}</Typography>
+              <Typography variant="caption" color="text.secondary">{viewingDoc?.documentType} · {viewingDoc?.size}</Typography>
             </Box>
-          ) : viewingDoc?.mimeType === 'application/pdf' ? (
-            <iframe src={viewingDoc.fileUrl} title={viewingDoc.fileName} style={{ width: '100%', height: 480, border: 'none' }} />
+          </Box>
+          <IconButton onClick={() => setViewingDoc(null)} size="small" sx={{ flexShrink: 0 }}><X size={20} /></IconButton>
+        </DialogTitle>
+
+        <DialogContent dividers sx={{ p: 0, minHeight: 400 }}>
+          {/* ── Image ── */}
+          {viewingDoc?.mimeType?.startsWith('image/') && !isPdfDoc(viewingDoc) ? (
+            <Box sx={{ p: 2, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+              <img src={viewingDoc.fileUrl} alt={viewingDoc.fileName}
+                style={{ maxWidth: '100%', maxHeight: 500, borderRadius: 8, objectFit: 'contain' }} />
+            </Box>
+
+          /* ── PDF ── */
+          ) : isPdfDoc(viewingDoc) ? (
+            isMobile || pdfFailed || !pdfBlobUrl ? (
+              /* Mobile / fallback — Kurdish premium UI */
+              <Box sx={{
+                minHeight: 380, display: 'flex', flexDirection: 'column',
+                alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center',
+              }}>
+                <Box sx={{
+                  width: 96, height: 96, borderRadius: '50%',
+                  bgcolor: 'rgba(229,62,62,0.08)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 2.5,
+                }}>
+                  <FileText size={52} color="#e53e3e" />
+                </Box>
+                <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>
+                  {viewingDoc?.fileName}
+                </Typography>
+                <Typography sx={{ color: 'text.secondary', mb: 0.5, fontSize: '0.9rem' }}>
+                  پێشبینینی ڕاستەوخۆ بەردەست نییە
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  بۆ بینینی ئەم بەڵگەنامەیە، تکایە دوگمەی داگرتن دابگرە
+                </Typography>
+                <Button
+                  variant="contained"
+                  startIcon={<Download size={16} />}
+                  onClick={() => viewingDoc && handleDownloadDoc(viewingDoc)}
+                  sx={{ mt: 3, borderRadius: 2, px: 3 }}
+                >
+                  داگرتنی بەڵگەنامە
+                </Button>
+              </Box>
+            ) : (
+              /* Desktop — iframe with blob URL */
+              <iframe
+                key={pdfBlobUrl}
+                src={pdfBlobUrl}
+                title={viewingDoc?.fileName}
+                style={{ width: '100%', height: 560, border: 'none', display: 'block' }}
+                onError={() => setPdfFailed(true)}
+              />
+            )
+
+          /* ── Other types ── */
           ) : (
             <Box sx={{ p: 4, textAlign: 'center' }}>
-              <FileText size={64} color="#2b7cee" style={{ marginBottom: 16 }} />
-              <Typography variant="body2" color="text.secondary">Preview not available for this file type.</Typography>
+              <FileText size={56} color="#94a3b8" style={{ marginBottom: 12 }} />
+              <Typography variant="body2" color="text.secondary">
+                بۆ بینینی ئەم بەڵگەنامەیە، تکایە دوگمەی داگرتن دابگرە
+              </Typography>
             </Box>
           )}
         </DialogContent>
+
         <DialogActions sx={{ p: 2, gap: 1 }}>
-          <Button startIcon={<Download size={16} />} onClick={() => viewingDoc && handleDownloadDoc(viewingDoc)} variant="outlined">Download</Button>
-          <Button onClick={() => setViewingDoc(null)} variant="contained">Close</Button>
+          <Button startIcon={<Download size={16} />} onClick={() => viewingDoc && handleDownloadDoc(viewingDoc)} variant="outlined"
+            sx={{ borderRadius: 2 }}>
+            داگرتن
+          </Button>
+          <Button onClick={() => setViewingDoc(null)} variant="contained" sx={{ borderRadius: 2 }}>داخستن</Button>
         </DialogActions>
       </Dialog>
 

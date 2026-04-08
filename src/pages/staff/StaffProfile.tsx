@@ -1,10 +1,10 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, TextField, Button,
   Avatar, Divider, IconButton, Chip, Tooltip, Dialog, DialogTitle,
   DialogContent, DialogActions, Snackbar, Alert, CircularProgress, Skeleton
 } from '@mui/material';
-import { Camera, Save, Phone, User as UserIcon, Heart, MapPin, ShieldCheck, Eye, Download, Upload, X, Trash2 } from 'lucide-react';
+import { Camera, Save, Phone, User as UserIcon, Heart, MapPin, ShieldCheck, Eye, Download, Upload, X, Trash2, FileText } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -46,7 +46,37 @@ export default function StaffProfile() {
   const [documents,    setDocuments]    = useState<any[]>([]);
   const [previewOpen,  setPreviewOpen]  = useState(false);
   const [selectedDoc,  setSelectedDoc]  = useState<any>(null);
+  const [pdfFailed,    setPdfFailed]    = useState(false);
   const [snackbar,     setSnackbar]     = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' | 'info' });
+
+  const isMobile = useMemo(() => typeof window !== 'undefined' && window.innerWidth < 768, []);
+
+  const isPdfDoc = (doc: any) => {
+    if (!doc) return false;
+    const url  = (doc.fileUrl  || '').toLowerCase();
+    const name = (doc.fileName || '').toLowerCase();
+    return url.startsWith('data:application/pdf') ||
+           url.startsWith('data:application/octet-stream') && name.endsWith('.pdf') ||
+           name.endsWith('.pdf');
+  };
+
+  const pdfBlobUrl = useMemo(() => {
+    if (!selectedDoc || !isPdfDoc(selectedDoc)) return null;
+    const src = selectedDoc.fileUrl as string;
+    if (!src?.startsWith('data:')) return src || null;
+    try {
+      const [, b64] = src.split(',');
+      const binary  = atob(b64);
+      const bytes   = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    } catch { return null; }
+  }, [selectedDoc]);
+
+  useEffect(() => {
+    setPdfFailed(false);
+    return () => { if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl); };
+  }, [pdfBlobUrl]);
 
   /* ── Form state ── */
   const [form, setForm] = useState({
@@ -530,27 +560,87 @@ export default function StaffProfile() {
         fullWidth
         PaperProps={{ sx: { borderRadius: 4 } }}
       >
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}>
-          {t('secureDocPreview')}: {selectedDoc?.fileName}
-          <IconButton onClick={() => setPreviewOpen(false)} size="small">
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700, pr: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+            {isPdfDoc(selectedDoc)
+              ? <FileText size={20} color="#e53e3e" style={{ flexShrink: 0 }} />
+              : <ShieldCheck size={20} color="#3b82f6" style={{ flexShrink: 0 }} />
+            }
+            <Typography noWrap sx={{ fontWeight: 700, fontSize: '0.95rem' }}>
+              {selectedDoc?.fileName}
+            </Typography>
+          </Box>
+          <IconButton onClick={() => setPreviewOpen(false)} size="small" sx={{ flexShrink: 0 }}>
             <X size={20} />
           </IconButton>
         </DialogTitle>
-        <DialogContent dividers>
-          {selectedDoc?.fileUrl?.startsWith('data:image') ? (
-            <Box component="img" src={selectedDoc.fileUrl} alt={selectedDoc.fileName}
-              sx={{ width: '100%', maxHeight: 500, objectFit: 'contain', borderRadius: 2 }} />
-          ) : selectedDoc?.fileUrl?.startsWith('data:application/pdf') ? (
-            <Box component="iframe" src={selectedDoc.fileUrl}
-              sx={{ width: '100%', height: 500, border: 'none', borderRadius: 2 }} />
+
+        <DialogContent dividers sx={{ p: 0, minHeight: 420 }}>
+          {/* ── Image ── */}
+          {selectedDoc?.fileUrl?.startsWith('data:image') && !isPdfDoc(selectedDoc) ? (
+            <Box sx={{ p: 2, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+              <Box component="img" src={selectedDoc.fileUrl} alt={selectedDoc.fileName}
+                sx={{ maxWidth: '100%', maxHeight: 520, objectFit: 'contain', borderRadius: 2 }} />
+            </Box>
+
+          /* ── PDF ── */
+          ) : isPdfDoc(selectedDoc) ? (
+            isMobile || pdfFailed || !pdfBlobUrl ? (
+              /* Mobile / fallback — Kurdish premium UI */
+              <Box sx={{
+                minHeight: 400, display: 'flex', flexDirection: 'column',
+                alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center',
+              }}>
+                <Box sx={{
+                  width: 96, height: 96, borderRadius: '50%',
+                  bgcolor: 'rgba(229,62,62,0.08)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 2.5,
+                }}>
+                  <FileText size={52} color="#e53e3e" />
+                </Box>
+                <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.75 }}>
+                  {selectedDoc?.fileName}
+                </Typography>
+                <Typography sx={{ color: 'text.secondary', mb: 0.5, fontSize: '0.9rem' }}>
+                  پێشبینینی ڕاستەوخۆ بەردەست نییە
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  بۆ بینینی ئەم بەڵگەنامەیە، تکایە دوگمەی داگرتن دابگرە
+                </Typography>
+                <Button
+                  variant="contained"
+                  startIcon={<Download size={16} />}
+                  onClick={() => { handleDownload(selectedDoc); setPreviewOpen(false); }}
+                  sx={{ mt: 3, borderRadius: 2, px: 3 }}
+                >
+                  داگرتنی بەڵگەنامە
+                </Button>
+              </Box>
+            ) : (
+              /* Desktop — iframe with blob URL */
+              <iframe
+                key={pdfBlobUrl}
+                src={pdfBlobUrl}
+                title={selectedDoc?.fileName}
+                style={{ width: '100%', height: 560, border: 'none', display: 'block' }}
+                onError={() => setPdfFailed(true)}
+              />
+            )
+
+          /* ── Other file types ── */
           ) : (
             <Box sx={{
-              height: 360, bgcolor: 'grey.100', borderRadius: 2,
-              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              border: '1px dashed', borderColor: 'grey.300',
+              minHeight: 360, display: 'flex', flexDirection: 'column',
+              alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center',
             }}>
-              <ShieldCheck size={56} color="#94a3b8" />
-              <Typography variant="body1" sx={{ mt: 2, color: 'text.secondary', fontWeight: 500 }}>
+              <Box sx={{
+                width: 80, height: 80, borderRadius: '50%',
+                bgcolor: 'action.hover',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 2,
+              }}>
+                <ShieldCheck size={40} color="#94a3b8" />
+              </Box>
+              <Typography variant="body1" sx={{ fontWeight: 600, mb: 0.5 }}>
                 {selectedDoc?.fileName}
               </Typography>
               <Typography variant="caption" color="text.secondary">
@@ -561,12 +651,16 @@ export default function StaffProfile() {
             </Box>
           )}
         </DialogContent>
-        <DialogActions sx={{ p: 2.5 }}>
-          <Button onClick={() => setPreviewOpen(false)} color="inherit">{t('close')}</Button>
+
+        <DialogActions sx={{ p: 2.5, gap: 1 }}>
+          <Button onClick={() => setPreviewOpen(false)} color="inherit" sx={{ borderRadius: 2 }}>
+            {t('close')}
+          </Button>
           <Button
             variant="contained"
             startIcon={<Download size={18} />}
             onClick={() => { handleDownload(selectedDoc); setPreviewOpen(false); }}
+            sx={{ borderRadius: 2 }}
           >
             {t('downloadDocument')}
           </Button>

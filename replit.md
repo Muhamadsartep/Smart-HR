@@ -16,6 +16,10 @@ Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (front
 - **Sidebar icon colors**: Each nav item has a unique soft color — blue (#3B82F6) for Dashboard/Employees, green (#10B981) for Add Employee/Attendance/Payroll, purple (#8B5CF6) for Recruitment/Departments/Leave Dashboard, amber (#F59E0B) for Shifts/Performance/Leave, red (#EF4444) for Compliance/Access Control, pink (#EC4899) for Announcements, cyan (#06B6D4) for Reports, indigo (#6366F1) for Org Chart/Automation
 - **Sidebar nav text**: All nav links font-weight 600 (inactive) / 700 (active), dark #374151 color
 - **Animations**: Minimal — 0.2s page transitions, `scale(0.98)` button press, no translateY hover lifts
+- **AnimatedState component**: `src/components/AnimatedState.tsx` — reusable illustrated state component; accepts `imageSrc, title, description, animationType ('float'|'bounce'|'pulse'), imageSize, action, py`; used for loading screens and empty states across all key pages
+- **3D Illustration assets**: `src/assets/images/` — `loading.jpg` (hourglass), `empty.jpg` (red box), `search.jpg` (laptop/magnifier), `success.jpg` (green checkmark); `@assets` Vite alias maps to this directory
+- **CSS state animations**: `src/index.css` defines `@keyframes float`, `gentle-bounce`, `pulse-glow` + utility classes `.animate-float`, `.animate-gentle-bounce`, `.animate-pulse-glow`
+- **Pages with AnimatedState**: Dashboard (full-page load), Attendance (loading + empty), StaffDirectory (loading + grid empty), Announcements (empty + search empty state), StaffSchedule (my-shifts + colleague-shifts loading & empty)
 
 ## Shift Template Manager (Dynamic Shift Types)
 - **ShiftTemplate Prisma model**: `id, name (unique), label (Kurdish), startTime, endTime, color, bgColor, isDefault, createdAt, updatedAt`

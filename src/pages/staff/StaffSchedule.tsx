@@ -4,6 +4,9 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   TextField, MenuItem, Snackbar, Alert, Avatar, Chip,
 } from '@mui/material';
+import AnimatedState from '../../components/AnimatedState';
+import loadingImg from '@assets/loading.jpg';
+import emptyImg   from '@assets/empty.jpg';
 import { Calendar as CalendarIcon, Repeat, Clock, MapPin, AlertCircle, Users, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -245,9 +248,8 @@ export default function StaffSchedule() {
           /* ── MY SHIFTS ── */
           <motion.div key="my-shifts" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.18 }}>
             {loading ? (
-              <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
-                <CircularProgress size={32} sx={{ color: '#2b7cee', mb: 2 }} />
-                <Typography variant="body2" color="text.secondary">شیفتەکان دەگێرێن…</Typography>
+              <Box sx={{ ...glass }}>
+                <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={140} title="شیفتەکان دەگێرێن…" py={5} />
               </Box>
             ) : error ? (
               <Box sx={{ ...glass, p: 4, textAlign: 'center' }}>
@@ -257,10 +259,8 @@ export default function StaffSchedule() {
                 </Button>
               </Box>
             ) : shifts.length === 0 ? (
-              <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
-                <CalendarIcon size={40} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
-                <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>هیچ شیفتی داهاتوویەک نییە</Typography>
-                <Typography variant="caption" color="text.secondary">دەستەی HR شیفتی تازەت دابین دەکات</Typography>
+              <Box sx={{ ...glass }}>
+                <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={140} title="هیچ شیفتی داهاتوویەک نییە" description="دەستەی HR شیفتی تازەت دابین دەکات" py={5} />
               </Box>
             ) : (
               <motion.div
@@ -340,9 +340,8 @@ export default function StaffSchedule() {
           /* ── COLLEAGUES' SHIFTS ── */
           <motion.div key="colleague-shifts" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.18 }}>
             {colleagueLoading ? (
-              <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
-                <CircularProgress size={32} sx={{ color: '#2b7cee', mb: 2 }} />
-                <Typography variant="body2" color="text.secondary">شیفتی هاوکاران دەگێرێن…</Typography>
+              <Box sx={{ ...glass }}>
+                <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={140} title="شیفتی هاوکاران دەگێرێن…" py={5} />
               </Box>
             ) : colleagueError ? (
               <Box sx={{ ...glass, p: 4, textAlign: 'center' }}>
@@ -350,10 +349,8 @@ export default function StaffSchedule() {
                 <Button variant="outlined" size="small" onClick={fetchColleagueShifts} sx={{ borderRadius: 99 }}>دووبارە هەوڵبدەرەوە</Button>
               </Box>
             ) : colleagueShifts.length === 0 ? (
-              <Box sx={{ ...glass, p: 6, textAlign: 'center' }}>
-                <Users size={40} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
-                <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>هیچ شیفتێکی هاوکار نییە</Typography>
-                <Typography variant="caption" color="text.secondary">بۆ دوو هەفتەی داهاتوو هیچ شیفتی پەسەندکراوی هاوکار نییە</Typography>
+              <Box sx={{ ...glass }}>
+                <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={140} title="هیچ شیفتێکی هاوکار نییە" description="بۆ دوو هەفتەی داهاتوو هیچ شیفتی پەسەندکراوی هاوکار نییە" py={5} />
               </Box>
             ) : (
               <motion.div

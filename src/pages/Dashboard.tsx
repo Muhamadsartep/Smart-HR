@@ -31,6 +31,8 @@ import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
 import { dashboardApi } from "../services/api";
+import AnimatedState from '../components/AnimatedState';
+import loadingImg from '@assets/loading.jpg';
 
 const containerVariants: any = {
   hidden: { opacity: 0 },
@@ -347,15 +349,8 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "100vh",
-        }}
-      >
-        <CircularProgress sx={{ color: "#6366f1" }} />
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={200} title="Loading dashboard…" py={0} />
       </Box>
     );
   }

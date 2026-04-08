@@ -16,9 +16,8 @@
     "allowJs": true,
     "jsx": "react-jsx",
     "paths": {
-      "@/*": [
-        "./*"
-      ]
+      "@/*": ["./*"],
+      "@assets/*": ["./src/assets/images/*"]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true

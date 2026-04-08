@@ -16,6 +16,27 @@
   to   { opacity: 1; }
 }
 
+/* ── Illustrated State Animations ─────────────────────────────────────── */
+@keyframes float {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  33%       { transform: translateY(-10px) rotate(0.5deg); }
+  66%       { transform: translateY(-6px) rotate(-0.5deg); }
+}
+
+@keyframes gentle-bounce {
+  0%, 100% { transform: translateY(0); animation-timing-function: cubic-bezier(0.8,0,1,1); }
+  50%       { transform: translateY(-14px); animation-timing-function: cubic-bezier(0,0,0.2,1); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { transform: scale(1);    opacity: 1;    filter: drop-shadow(0 6px 18px rgba(99,102,241,0.18)); }
+  50%       { transform: scale(1.07); opacity: 0.88; filter: drop-shadow(0 10px 28px rgba(99,102,241,0.32)); }
+}
+
+.animate-float         { animation: float         3.6s ease-in-out infinite; }
+.animate-gentle-bounce { animation: gentle-bounce 1.6s ease-in-out infinite; }
+.animate-pulse-glow    { animation: pulse-glow    2.2s ease-in-out infinite; }
+
 /* ── Global Base ────────────────────────────────────────────────────────── */
 @layer base {
   *, *::before, *::after { box-sizing: border-box; }

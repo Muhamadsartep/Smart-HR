@@ -12,6 +12,9 @@ import { announcementsApi, departmentsApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
+import AnimatedState from '../components/AnimatedState';
+import emptyImg  from '@assets/empty.jpg';
+import searchImg from '@assets/search.jpg';
 
 const CAN_POST = ['SUPER_ADMIN', 'HR_MANAGER', 'ACCOUNTING'];
 
@@ -51,82 +54,32 @@ function groupByDate(items: Announcement[]) {
   return groups;
 }
 
-// ── Premium empty state SVG composition ──────────────────────────────────
+// ── Illustrated empty state ───────────────────────────────────────────────
 function EmptyState({ hasFilters, canPost, onClear }: { hasFilters: boolean; canPost: boolean; onClear: () => void }) {
   return (
-    <Box sx={{ textAlign: 'center', py: 10, px: 4 }}>
-      {/* Geometric SVG composition */}
-      <Box sx={{ display: 'flex', justifyContent: 'center', mb: 4 }}>
-        <svg width="96" height="96" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
-          {/* Outer ring */}
-          <circle cx="48" cy="48" r="46" stroke="rgba(15,23,42,0.06)" strokeWidth="1.5" strokeDasharray="4 4" />
-          {/* Mid ring */}
-          <circle cx="48" cy="48" r="34" stroke="rgba(15,23,42,0.07)" strokeWidth="1" />
-          {/* Inner fill circle */}
-          <circle cx="48" cy="48" r="24" fill="rgba(15,23,42,0.03)" />
-          {/* Megaphone body */}
-          <path
-            d="M38 44h-5a2 2 0 00-2 2v4a2 2 0 002 2h5l8 6V38l-8 6z"
-            fill="rgba(15,23,42,0.15)"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {/* Speaker waves */}
-          <path d="M51 43.5a6 6 0 010 9" stroke="rgba(15,23,42,0.2)" strokeWidth="1.5" strokeLinecap="round" fill="none"/>
-          <path d="M55 40a11 11 0 010 16" stroke="rgba(15,23,42,0.1)" strokeWidth="1.5" strokeLinecap="round" fill="none"/>
-          {/* Small dots for decoration */}
-          <circle cx="22" cy="28" r="2" fill="rgba(14,165,233,0.2)" />
-          <circle cx="74" cy="68" r="2" fill="rgba(99,102,241,0.2)" />
-          <circle cx="72" cy="24" r="1.5" fill="rgba(16,185,129,0.25)" />
-          <circle cx="24" cy="70" r="1.5" fill="rgba(245,158,11,0.25)" />
-        </svg>
-      </Box>
-
-      <Typography sx={{
-        fontWeight: 800,
-        fontSize: '1.1rem',
-        color: '#0F172A',
-        letterSpacing: '-0.02em',
-        mb: 1,
-      }}>
-        {hasFilters ? 'No results found' : 'Nothing here yet'}
-      </Typography>
-
-      <Typography sx={{
-        fontSize: '0.85rem',
-        color: '#94A3B8',
-        lineHeight: 1.7,
-        maxWidth: 300,
-        mx: 'auto',
-        mb: hasFilters ? 3 : 0,
-      }}>
-        {hasFilters
-          ? 'Try adjusting your filters or broadening your search to find what you\'re looking for.'
+    <AnimatedState
+      imageSrc={hasFilters ? searchImg : emptyImg}
+      animationType="float"
+      imageSize={180}
+      title={hasFilters ? 'No results found' : 'Nothing here yet'}
+      description={
+        hasFilters
+          ? "Try adjusting your filters or broadening your search."
           : canPost
-            ? 'Start the conversation — post the first announcement for your team.'
-            : 'Check back later for updates from HR and management.'}
-      </Typography>
-
-      {hasFilters && (
+            ? "Start the conversation — post the first announcement for your team."
+            : "Check back later for updates from HR and management."
+      }
+      action={hasFilters ? (
         <Button
           size="small"
           onClick={onClear}
           variant="outlined"
-          sx={{
-            borderRadius: '10px',
-            fontWeight: 600,
-            fontSize: '0.8rem',
-            px: 3,
-            py: 0.9,
-            borderColor: 'rgba(15,23,42,0.15)',
-            color: '#64748B',
-            '&:hover': { borderColor: 'rgba(15,23,42,0.25)', bgcolor: 'rgba(15,23,42,0.03)' },
-          }}
+          sx={{ borderRadius: '10px', fontWeight: 600, fontSize: '0.8rem', px: 3 }}
         >
           Clear filters
         </Button>
-      )}
-    </Box>
+      ) : undefined}
+    />
   );
 }
 

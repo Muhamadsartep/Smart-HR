@@ -5,6 +5,9 @@ import {
   CircularProgress, Alert, Snackbar, Dialog, DialogTitle, DialogContent,
   DialogActions, IconButton, Tooltip, Tabs, Tab, Badge, Divider
 } from '@mui/material';
+import AnimatedState from '../components/AnimatedState';
+import loadingImg from '@assets/loading.jpg';
+import emptyImg   from '@assets/empty.jpg';
 import { DataGrid, GridColDef, GridToolbar } from '@mui/x-data-grid';
 import {
   Search, Plus, LayoutGrid, List as ListIcon, Stethoscope, Clock,
@@ -431,9 +434,7 @@ export default function StaffDirectory() {
 
       {/* ── Content ───────────────────────────────────────────── */}
       {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
-          <CircularProgress />
-        </Box>
+        <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={180} title="Loading staff directory…" py={10} />
       ) : (
         <AnimatePresence mode="wait">
           <motion.div
@@ -463,23 +464,14 @@ export default function StaffDirectory() {
             {(viewMode === 'grid' || isMobile) && (
               <>
                 {staffRows.length === 0 ? (
-                  <Box sx={{
-                    textAlign: 'center', py: 12,
-                    border: '2px dashed', borderColor: 'divider',
-                    borderRadius: 4,
-                  }}>
-                    {isArchivedTab
-                      ? <UserX size={52} color="#cbd5e1" />
-                      : <Users size={52} color="#cbd5e1" />}
-                    <Typography variant="h6" color="text.secondary" sx={{ mt: 2, fontWeight: 700 }}>
-                      {isArchivedTab ? 'No archived employees found' : 'No active employees found'}
-                    </Typography>
-                    <Typography variant="body2" color="text.disabled" sx={{ mt: 0.5 }}>
-                      {isArchivedTab
-                        ? 'When employees are deactivated, they appear here.'
-                        : 'Add your first employee to get started.'}
-                    </Typography>
-                  </Box>
+                  <AnimatedState
+                    imageSrc={emptyImg}
+                    animationType="float"
+                    imageSize={180}
+                    title={isArchivedTab ? 'No archived employees' : 'No active employees'}
+                    description={isArchivedTab ? 'When employees are deactivated, they appear here.' : 'Add your first employee to get started.'}
+                    py={10}
+                  />
                 ) : (
                   <>
                     <Grid container spacing={3}>

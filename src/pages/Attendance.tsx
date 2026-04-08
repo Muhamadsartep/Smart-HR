@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip, TextField, InputAdornment, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, ToggleButton, ToggleButtonGroup, MenuItem, Select, FormControl, Alert, Snackbar, CircularProgress } from '@mui/material';
+import AnimatedState from '../components/AnimatedState';
+import loadingImg from '@assets/loading.jpg';
+import emptyImg   from '@assets/empty.jpg';
 import { Clock, Search, Filter, Download, Calendar, CheckCircle2, XCircle, AlertCircle, MoreHorizontal, X, Sun, Moon, MapPin, Upload, FileText, ChevronRight, QrCode } from 'lucide-react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
@@ -338,12 +341,9 @@ export default function Attendance() {
           </Box>
 
           {loading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
+            <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={160} title="Loading attendance…" py={6} />
           ) : filteredData.length === 0 ? (
-            <Box sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
-              <Clock size={48} style={{ marginBottom: 8, opacity: 0.3 }} />
-              <Typography>No attendance records found for this date.</Typography>
-            </Box>
+            <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={160} title="No records found" description="No attendance records found for this date." py={6} />
           ) : (
             <>
               <Box sx={{ overflowX: 'auto' }}>

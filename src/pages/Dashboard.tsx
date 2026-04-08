@@ -32,7 +32,7 @@ import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
 import { dashboardApi } from "../services/api";
 import AnimatedState from '../components/AnimatedState';
-import loadingImg from '@assets/loading.jpg';
+import loadingImg from '@assets/loading.png';
 
 const containerVariants: any = {
   hidden: { opacity: 0 },

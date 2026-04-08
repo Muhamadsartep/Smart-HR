@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip, TextField, InputAdornment, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, ToggleButton, ToggleButtonGroup, MenuItem, Select, FormControl, Alert, Snackbar, CircularProgress } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
-import loadingImg from '@assets/loading.jpg';
-import emptyImg   from '@assets/empty.jpg';
+import loadingImg from '@assets/loading.png';
+import emptyImg   from '@assets/empty.png';
 import { Clock, Search, Filter, Download, Calendar, CheckCircle2, XCircle, AlertCircle, MoreHorizontal, X, Sun, Moon, MapPin, Upload, FileText, ChevronRight, QrCode } from 'lucide-react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';

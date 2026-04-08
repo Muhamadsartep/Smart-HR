@@ -13,8 +13,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import AnimatedState from '../components/AnimatedState';
-import emptyImg  from '@assets/empty.jpg';
-import searchImg from '@assets/search.jpg';
+import emptyImg  from '@assets/empty.png';
+import searchImg from '@assets/search.png';
 
 const CAN_POST = ['SUPER_ADMIN', 'HR_MANAGER', 'ACCOUNTING'];
 

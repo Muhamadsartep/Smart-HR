@@ -6,8 +6,8 @@ import {
   DialogActions, IconButton, Tooltip, Tabs, Tab, Badge, Divider
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
-import loadingImg from '@assets/loading.jpg';
-import emptyImg   from '@assets/empty.jpg';
+import loadingImg from '@assets/loading.png';
+import emptyImg   from '@assets/empty.png';
 import { DataGrid, GridColDef, GridToolbar } from '@mui/x-data-grid';
 import {
   Search, Plus, LayoutGrid, List as ListIcon, Stethoscope, Clock,

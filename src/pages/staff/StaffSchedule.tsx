@@ -5,8 +5,8 @@ import {
   TextField, MenuItem, Snackbar, Alert, Avatar, Chip,
 } from '@mui/material';
 import AnimatedState from '../../components/AnimatedState';
-import loadingImg from '@assets/loading.jpg';
-import emptyImg   from '@assets/empty.jpg';
+import loadingImg from '@assets/loading.png';
+import emptyImg   from '@assets/empty.png';
 import { Calendar as CalendarIcon, Repeat, Clock, MapPin, AlertCircle, Users, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';

@@ -33,6 +33,7 @@ function tokenToUser(token: string): User | null {
     avatar: payload.avatar,
     annualLeaveBalance: payload.annualLeaveBalance,
     sickLeaveBalance: payload.sickLeaveBalance,
+    allowedPages: payload.allowedPages ?? [],
   };
 }
 
@@ -91,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       avatar: userData.avatar,
       annualLeaveBalance: userData.annualLeaveBalance,
       sickLeaveBalance: userData.sickLeaveBalance,
+      allowedPages: userData.allowedPages ?? [],
     });
   };
 

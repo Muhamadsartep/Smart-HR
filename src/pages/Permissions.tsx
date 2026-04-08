@@ -4,8 +4,10 @@ import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Select, MenuItem, Button, Snackbar, Alert, TextField, InputAdornment,
   CircularProgress, Skeleton, Tooltip, Divider, FormControl, InputLabel,
+  Dialog, DialogTitle, DialogContent, DialogActions, Switch,
 } from '@mui/material';
-import { Search, ShieldCheck, Users, RefreshCw, Save, KeyRound, AlertTriangle } from 'lucide-react';
+import { Search, ShieldCheck, Users, RefreshCw, Save, KeyRound, AlertTriangle, FileLock2 } from 'lucide-react';
+import { PAGE_REGISTRY } from '../config/pages';
 import { useAuth } from '../contexts/AuthContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { employeesApi } from '../services/api';
@@ -48,8 +50,16 @@ interface EmpRow {
   avatar?: string;
   role: string;
   department?: { id: string; name: string } | null;
+  allowedPages: string[];
   // local pending selection (unsaved)
   pendingRole: string;
+  saving: boolean;
+}
+
+interface PageModalState {
+  open: boolean;
+  emp: EmpRow | null;
+  pendingPages: string[];
   saving: boolean;
 }
 
@@ -64,6 +74,7 @@ export default function Permissions() {
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
   const [savingAll, setSavingAll]   = useState(false);
   const [snack, setSnack]         = useState<SnackState>({ open: false, message: '', severity: 'success' });
+  const [pageModal, setPageModal] = useState<PageModalState>({ open: false, emp: null, pendingPages: [], saving: false });
 
   const borderCol = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';
 
@@ -75,6 +86,7 @@ export default function Permissions() {
       setEmployees(
         data.map((e: any) => ({
           ...e,
+          allowedPages: e.allowedPages ?? [],
           pendingRole: e.role,
           saving:      false,
         }))
@@ -180,6 +192,41 @@ export default function Permissions() {
       setSnack({ open: true, message: `✓ ${successCount} گۆڕانکاری بە سەرکەوتوویی پاشەکەوت کرا`, severity: 'success' });
     } else {
       setSnack({ open: true, message: `${successCount} سەرکەوتوو — ${failCount} شکستهێنا`, severity: 'error' });
+    }
+  };
+
+  // ── Page Access Modal ──────────────────────────────────────────────────────
+  const openPageModal = (emp: EmpRow) => {
+    setPageModal({ open: true, emp, pendingPages: [...emp.allowedPages], saving: false });
+  };
+
+  const togglePage = (pageKey: string) => {
+    setPageModal(prev => {
+      const has = prev.pendingPages.includes(pageKey);
+      return {
+        ...prev,
+        pendingPages: has
+          ? prev.pendingPages.filter(p => p !== pageKey)
+          : [...prev.pendingPages, pageKey],
+      };
+    });
+  };
+
+  const savePageAccess = async () => {
+    if (!pageModal.emp) return;
+    setPageModal(prev => ({ ...prev, saving: true }));
+    try {
+      await employeesApi.updatePageAccess(pageModal.emp!.id, pageModal.pendingPages);
+      setEmployees(prev =>
+        prev.map(e =>
+          e.id === pageModal.emp!.id ? { ...e, allowedPages: pageModal.pendingPages } : e
+        )
+      );
+      setSnack({ open: true, message: `✓ دەسەڵاتی پەڕەکانی ${pageModal.emp!.firstName} ${pageModal.emp!.lastName} نوێ کرایەوە`, severity: 'success' });
+      setPageModal({ open: false, emp: null, pendingPages: [], saving: false });
+    } catch {
+      setSnack({ open: true, message: 'هەڵە: نەتوانرا دەسەڵاتی پەڕەکان پاشەکەوت بکرێت', severity: 'error' });
+      setPageModal(prev => ({ ...prev, saving: false }));
     }
   };
 
@@ -474,34 +521,52 @@ export default function Permissions() {
 
                       {/* Save action */}
                       <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
-                        {emp.saving ? (
-                          <CircularProgress size={22} thickness={4} />
-                        ) : (
-                          <Tooltip title={!isDirty ? 'هیچ گۆڕانکارییەک نییە' : 'پاشەکەوتکردن'} arrow>
-                            <span>
-                              <Button
-                                size="small"
-                                variant={isDirty ? 'contained' : 'outlined'}
-                                disabled={!isDirty || isSelf}
-                                onClick={() => handleSave(emp)}
-                                startIcon={<Save size={14} />}
-                                sx={{
-                                  borderRadius: 2,
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  px: 2,
-                                  minWidth: 100,
-                                  ...(isDirty && {
-                                    bgcolor: '#6366F1',
-                                    '&:hover': { bgcolor: '#4F46E5' },
-                                  }),
-                                }}
-                              >
-                                پاشەکەوتکردن
-                              </Button>
-                            </span>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                          <Tooltip title="دەسەڵاتی پەڕەکان" arrow>
+                            <IconButton
+                              size="small"
+                              onClick={() => openPageModal(emp)}
+                              sx={{
+                                color: emp.allowedPages.length > 0 ? '#6366F1' : 'text.secondary',
+                                border: '1px solid',
+                                borderColor: emp.allowedPages.length > 0 ? '#6366F1' : borderCol,
+                                borderRadius: 1.5,
+                                p: 0.75,
+                                '&:hover': { bgcolor: 'rgba(99,102,241,0.08)' },
+                              }}
+                            >
+                              <FileLock2 size={15} />
+                            </IconButton>
                           </Tooltip>
-                        )}
+                          {emp.saving ? (
+                            <CircularProgress size={22} thickness={4} />
+                          ) : (
+                            <Tooltip title={!isDirty ? 'هیچ گۆڕانکارییەک نییە' : 'پاشەکەوتکردن'} arrow>
+                              <span>
+                                <Button
+                                  size="small"
+                                  variant={isDirty ? 'contained' : 'outlined'}
+                                  disabled={!isDirty || isSelf}
+                                  onClick={() => handleSave(emp)}
+                                  startIcon={<Save size={14} />}
+                                  sx={{
+                                    borderRadius: 2,
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    px: 2,
+                                    minWidth: 100,
+                                    ...(isDirty && {
+                                      bgcolor: '#6366F1',
+                                      '&:hover': { bgcolor: '#4F46E5' },
+                                    }),
+                                  }}
+                                >
+                                  پاشەکەوتکردن
+                                </Button>
+                              </span>
+                            </Tooltip>
+                          )}
+                        </Box>
                       </TableCell>
                     </TableRow>
                   );
@@ -562,6 +627,102 @@ export default function Permissions() {
           </Button>
         </Box>
       )}
+
+      {/* ── Page Access Modal ────────────────────────────────────────────── */}
+      <Dialog
+        open={pageModal.open}
+        onClose={() => !pageModal.saving && setPageModal(prev => ({ ...prev, open: false }))}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3, bgcolor: isDark ? '#1E1E2E' : '#fff' } }}
+      >
+        <DialogTitle sx={{
+          display: 'flex', alignItems: 'center', gap: 1.5,
+          background: 'linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)',
+          color: '#fff', borderRadius: '12px 12px 0 0',
+        }}>
+          <FileLock2 size={20} />
+          <Box>
+            <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
+              دەسەڵاتی پەڕەکان
+            </Typography>
+            {pageModal.emp && (
+              <Typography variant="caption" sx={{ opacity: 0.85 }}>
+                {pageModal.emp.firstName} {pageModal.emp.lastName} — {ROLE_KU[pageModal.emp.role] ?? pageModal.emp.role}
+              </Typography>
+            )}
+          </Box>
+        </DialogTitle>
+
+        <DialogContent sx={{ pt: 2, pb: 1 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ mb: 2, display: 'block' }}>
+            ئەگەر هیچ پەڕەیەک هەڵنەبژێردرێت، بەکارهێنەر پەڕەکانی پێشوەختەی رۆڵەکەی دەبینێت.
+          </Typography>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+            {PAGE_REGISTRY.map(page => {
+              const checked = pageModal.pendingPages.includes(page.key);
+              return (
+                <Box
+                  key={page.key}
+                  onClick={() => togglePage(page.key)}
+                  sx={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    px: 2, py: 1.25, borderRadius: 2, cursor: 'pointer',
+                    border: '1px solid',
+                    borderColor: checked ? '#6366F1' : (isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB'),
+                    bgcolor: checked ? 'rgba(99,102,241,0.06)' : 'transparent',
+                    transition: 'all 0.15s',
+                    '&:hover': { bgcolor: checked ? 'rgba(99,102,241,0.1)' : (isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB') },
+                  }}
+                >
+                  <Box>
+                    <Typography variant="body2" fontWeight={checked ? 600 : 400} color={checked ? '#6366F1' : 'text.primary'}>
+                      {page.labelKu}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {page.paths[0]}
+                    </Typography>
+                  </Box>
+                  <Switch
+                    checked={checked}
+                    size="small"
+                    onClick={e => e.stopPropagation()}
+                    onChange={() => togglePage(page.key)}
+                    sx={{
+                      '& .MuiSwitch-switchBase.Mui-checked': { color: '#6366F1' },
+                      '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: '#6366F1' },
+                    }}
+                  />
+                </Box>
+              );
+            })}
+          </Box>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+          <Button
+            onClick={() => setPageModal(prev => ({ ...prev, open: false }))}
+            disabled={pageModal.saving}
+            variant="outlined"
+            sx={{ borderRadius: 2, flex: 1 }}
+          >
+            پاشگەزبوونەوە
+          </Button>
+          <Button
+            onClick={savePageAccess}
+            disabled={pageModal.saving}
+            variant="contained"
+            startIcon={pageModal.saving ? <CircularProgress size={14} color="inherit" /> : <Save size={14} />}
+            sx={{
+              borderRadius: 2, flex: 2, fontWeight: 700,
+              background: 'linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)',
+              '&:hover': { background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)' },
+            }}
+          >
+            پاشەکەوتکردن
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* ── Feedback snackbar ────────────────────────────────────────────── */}
       <Snackbar

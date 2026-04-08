@@ -59,6 +59,8 @@ export const employeesApi = {
   restore: (id: string) => request<any>(`/employees/${id}/restore`, { method: 'PATCH' }),
   updateRole: (id: string, role: string) =>
     request<any>(`/employees/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+  updatePageAccess: (id: string, allowedPages: string[]) =>
+    request<any>(`/employees/${id}/page-access`, { method: 'PATCH', body: JSON.stringify({ allowedPages }) }),
 };
 
 // ─────────────────────────────────────────────────

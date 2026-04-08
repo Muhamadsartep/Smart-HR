@@ -43,6 +43,7 @@ router.post('/login', async (req: Request, res: Response) => {
       avatar: employee.avatar,
       annualLeaveBalance: employee.annualLeaveBalance,
       sickLeaveBalance: employee.sickLeaveBalance,
+      allowedPages: employee.allowedPages ?? [],
     };
 
     const token = jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
@@ -58,6 +59,7 @@ router.post('/login', async (req: Request, res: Response) => {
         avatar: employee.avatar,
         annualLeaveBalance: employee.annualLeaveBalance,
         sickLeaveBalance: employee.sickLeaveBalance,
+        allowedPages: employee.allowedPages ?? [],
       }
     });
   } catch (error) {
@@ -86,6 +88,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
       avatar: employee.avatar,
       annualLeaveBalance: employee.annualLeaveBalance,
       sickLeaveBalance: employee.sickLeaveBalance,
+      allowedPages: employee.allowedPages ?? [],
     }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 
     res.json({ token: newToken });

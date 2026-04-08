@@ -99,6 +99,7 @@ model Employee {
   experience          Int                  @default(0)
   annualLeaveBalance  Int                  @default(14)
   sickLeaveBalance    Int                  @default(7)
+  allowedPages        String[]             @default([])
   isActive            Boolean              @default(true)
   passwordHash        String?
   attendances         Attendance[]

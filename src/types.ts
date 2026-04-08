@@ -11,10 +11,11 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
-  departmentId?: string; // For DEPT_HEAD and STAFF
+  departmentId?: string;
   avatar?: string;
   annualLeaveBalance?: number;
   sickLeaveBalance?: number;
+  allowedPages?: string[];
 }
 
 export interface Permission {

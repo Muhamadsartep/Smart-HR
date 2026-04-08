@@ -61,6 +61,7 @@ router.get('/', async (req: Request, res: Response) => {
         departmentId: true, joiningDate: true, baseSalary: true,
         employeeId: true, experience: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
+        allowedPages: true,
         licenseNumber: true, issuingAuthority: true, licenseExpiryDate: true,
         department: { select: { id: true, name: true } },
       },
@@ -293,6 +294,38 @@ router.patch('/:id/role', async (req: Request, res: Response) => {
   } catch (error: any) {
     if (error?.code === 'P2025') return res.status(404).json({ error: 'Employee not found' });
     res.status(500).json({ error: 'Failed to update role' });
+  }
+});
+
+// PATCH /api/employees/:id/page-access — SUPER_ADMIN only
+router.patch('/:id/page-access', async (req: Request, res: Response) => {
+  try {
+    const auth = req.headers.authorization;
+    if (!auth || !auth.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    let caller: any;
+    try {
+      caller = jwt.verify(auth.slice(7), JWT_SECRET);
+    } catch {
+      return res.status(401).json({ error: 'Invalid token' });
+    }
+    if ((caller as any).role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'Forbidden: only SUPER_ADMIN may update page access' });
+    }
+    const { allowedPages } = req.body as { allowedPages: string[] };
+    if (!Array.isArray(allowedPages)) {
+      return res.status(400).json({ error: 'allowedPages must be an array of strings' });
+    }
+    const employee = await prisma.employee.update({
+      where: { id: req.params.id },
+      data: { allowedPages },
+      select: { id: true, firstName: true, lastName: true, email: true, role: true, allowedPages: true },
+    });
+    res.json({ success: true, employee });
+  } catch (error: any) {
+    if (error?.code === 'P2025') return res.status(404).json({ error: 'Employee not found' });
+    res.status(500).json({ error: 'Failed to update page access' });
   }
 });
 

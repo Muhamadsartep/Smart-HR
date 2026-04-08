@@ -103,118 +103,126 @@ function AppRoutes() {
         } />
         
         <Route path="staff" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="staff">
             <Suspense fallback={<PageLoader />}><StaffDirectory /></Suspense>
           </ProtectedRoute>
         } />
         
         <Route path="staff/add" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="staff">
             <Suspense fallback={<PageLoader />}><AddEmployee /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="departments" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]} pageKey="departments">
             <Suspense fallback={<PageLoader />}><Departments /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="settings" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]} pageKey="settings">
             <Suspense fallback={<PageLoader />}><Settings /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="access-control" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]} pageKey="access-control">
             <Suspense fallback={<PageLoader />}><AccessControl /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="shifts" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="shifts">
             <Suspense fallback={<PageLoader />}><ShiftManagement /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="roster" element={
-          <Suspense fallback={<PageLoader />}><ScheduleRouter /></Suspense>
+          <ProtectedRoute pageKey="shifts">
+            <Suspense fallback={<PageLoader />}><ScheduleRouter /></Suspense>
+          </ProtectedRoute>
         } />
         <Route path="attendance" element={
-          <Suspense fallback={<PageLoader />}><AttendanceRouter /></Suspense>
+          <ProtectedRoute pageKey="attendance">
+            <Suspense fallback={<PageLoader />}><AttendanceRouter /></Suspense>
+          </ProtectedRoute>
         } />
         <Route path="attendance/automation" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="attendance">
             <Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="payroll" element={
-          <Suspense fallback={<PageLoader />}><PayrollRouter /></Suspense>
+          <ProtectedRoute pageKey="payroll">
+            <Suspense fallback={<PageLoader />}><PayrollRouter /></Suspense>
+          </ProtectedRoute>
         } />
         <Route path="payroll/adjustments" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="payroll">
             <Suspense fallback={<PageLoader />}><PayrollAdjustments /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="compliance" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="compliance">
             <Suspense fallback={<PageLoader />}><Compliance /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="recruitment" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="recruitment">
             <Suspense fallback={<PageLoader />}><Recruitment /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="leave" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]} pageKey="leave">
             <Suspense fallback={<PageLoader />}><LeaveManagement /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="leave-dashboard" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF]} pageKey="leave">
             <Suspense fallback={<PageLoader />}><LeaveDashboard /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="leave-analytics" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="leave">
             <Suspense fallback={<PageLoader />}><LeaveAnalytics /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="profile" element={
-          <Suspense fallback={<PageLoader />}><StaffProfile /></Suspense>
+          <ProtectedRoute pageKey="profile">
+            <Suspense fallback={<PageLoader />}><StaffProfile /></Suspense>
+          </ProtectedRoute>
         } />
 
         <Route path="reports" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="reports">
             <Suspense fallback={<PageLoader />}><Reports /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="org-chart" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD]} pageKey="orgchart">
             <Suspense fallback={<PageLoader />}><OrganizationChart /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="performance" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER]} pageKey="performance">
             <Suspense fallback={<PageLoader />}><Performance /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="announcements" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF, UserRole.ACCOUNTING]} pageKey="announcements">
             <Suspense fallback={<PageLoader />}><Announcements /></Suspense>
           </ProtectedRoute>
         } />
         <Route path="accounting-messages" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.ACCOUNTING]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.ACCOUNTING]} pageKey="accounting">
             <Suspense fallback={<PageLoader />}><AccountingMessages /></Suspense>
           </ProtectedRoute>
         } />
 
         <Route path="permissions" element={
-          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]}>
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]} pageKey="permissions">
             <Suspense fallback={<PageLoader />}><Permissions /></Suspense>
           </ProtectedRoute>
         } />

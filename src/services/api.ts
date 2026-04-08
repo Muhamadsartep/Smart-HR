@@ -117,9 +117,16 @@ export const payrollApi = {
 // Leaves
 // ─────────────────────────────────────────────────
 export const leavesApi = {
-  getAll: (params?: { employeeId?: string; status?: string; type?: string }) => {
+  getAll: (params?: {
+    employeeId?: string;
+    status?: string;
+    type?: string;
+    startDate?: string;
+    endDate?: string;
+    departmentId?: string;
+  }) => {
     const qs = new URLSearchParams(
-      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== ''))
     ).toString();
     return request<any[]>(`/leaves${qs ? `?${qs}` : ''}`);
   },

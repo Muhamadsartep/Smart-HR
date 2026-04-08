@@ -1,17 +1,61 @@
 import { Router, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
 import prisma from '../prisma';
 
 const router = Router();
+const JWT_SECRET = process.env.JWT_SECRET || 'hospital-hr-dev-secret-2024';
 
-// GET leave requests
+function extractCaller(req: Request): { sub: string; role: string; departmentId?: string } | null {
+  try {
+    const auth = req.headers.authorization;
+    if (!auth?.startsWith('Bearer ')) return null;
+    return jwt.verify(auth.slice(7), JWT_SECRET) as any;
+  } catch {
+    return null;
+  }
+}
+
+// GET leave requests — with RBAC + date-range + department filtering
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { employeeId, status, type } = req.query;
+    const { employeeId, status, type, startDate, endDate, departmentId } = req.query;
+    const caller = extractCaller(req);
 
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
-    if (status) where.status = status as string;
-    if (type) where.type = type as string;
+    if (status)     where.status     = status as string;
+    if (type)       where.type       = type as string;
+
+    // ── Date-range filter (on leave.startDate) ──────────────────────────
+    if (startDate || endDate) {
+      where.startDate = {};
+      if (startDate) {
+        where.startDate.gte = new Date(startDate as string);
+      }
+      if (endDate) {
+        const endDt = new Date(endDate as string);
+        endDt.setHours(23, 59, 59, 999);
+        where.startDate.lte = endDt;
+      }
+    }
+
+    // ── RBAC: department scoping ─────────────────────────────────────────
+    if (caller?.role === 'DEPT_HEAD') {
+      // DEPT_HEAD: ALWAYS restricted to their own department — ignore any requested departmentId
+      where.employee = { departmentId: caller.departmentId };
+    } else if (
+      caller?.role === 'HR_MANAGER' ||
+      caller?.role === 'SUPER_ADMIN' ||
+      caller?.role === 'ACCOUNTING'
+    ) {
+      // Admins: optional department filter
+      if (departmentId) {
+        where.employee = { departmentId: departmentId as string };
+      }
+    } else if (caller) {
+      // STAFF: only their own leaves
+      where.employeeId = caller.sub;
+    }
 
     const leaves = await prisma.leave.findMany({
       where,
@@ -20,7 +64,7 @@ router.get('/', async (req: Request, res: Response) => {
           select: {
             id: true, firstName: true, lastName: true, employeeId: true,
             jobTitle: true, avatar: true,
-            department: { select: { name: true } }
+            department: { select: { id: true, name: true } }
           }
         }
       },

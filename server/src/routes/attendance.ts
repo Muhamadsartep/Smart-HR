@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
+import prisma from '../prisma';
 import { calculateAttendance, GRACE_PERIOD_MINUTES } from '../businessLogic';
+import { haversineDistance } from '../utils/geo';
 
 const router = Router();
 
@@ -95,12 +97,57 @@ router.get('/stats/today', async (req: Request, res: Response) => {
   }
 });
 
+// ── GET geofence settings for the authenticated tenant ────────────────────────
+router.get('/geofence', async (req: Request, res: Response) => {
+  try {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: req.user.tenantId },
+      select: { latitude: true, longitude: true, attendanceRadius: true },
+    });
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    res.json(tenant);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to fetch geofence settings' });
+  }
+});
+
 // ── POST clock in ─────────────────────────────────────────────────────────────
 router.post('/clock-in', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const { employeeId, shiftType = 'DAY', notes } = req.body;
+    const { shiftType = 'DAY', notes, userLatitude, userLongitude } = req.body;
+    let { employeeId } = req.body;
+
+    if (!req.user.isTenantAdmin) {
+      employeeId = req.user.id;
+    }
     if (!employeeId) return res.status(400).json({ error: 'employeeId required' });
+
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: req.user.tenantId },
+      select: { latitude: true, longitude: true, attendanceRadius: true },
+    });
+
+    if (tenant?.latitude != null && tenant?.longitude != null && tenant?.attendanceRadius != null) {
+      if (userLatitude == null || userLongitude == null) {
+        return res.status(400).json({ error: 'Location coordinates are required for check-in' });
+      }
+      const lat = Number(userLatitude);
+      const lon = Number(userLongitude);
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+          !Number.isFinite(lon) || lon < -180 || lon > 180) {
+        return res.status(400).json({ error: 'Invalid coordinates' });
+      }
+      const distance = haversineDistance(lat, lon, tenant.latitude, tenant.longitude);
+      if (distance > tenant.attendanceRadius) {
+        return res.status(403).json({
+          error: 'You are outside the allowed work area.',
+          distance: Math.round(distance),
+          radius: tenant.attendanceRadius,
+        });
+      }
+    }
 
     const now = new Date();
     const today = new Date(now);
@@ -165,7 +212,11 @@ router.post('/clock-in', async (req: Request, res: Response) => {
 router.post('/clock-out', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const { employeeId } = req.body;
+    let { employeeId } = req.body;
+
+    if (!req.user.isTenantAdmin) {
+      employeeId = req.user.id;
+    }
     if (!employeeId) return res.status(400).json({ error: 'employeeId required' });
 
     const now = new Date();

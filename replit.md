@@ -88,6 +88,28 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 - `InstallAppButton.tsx`, `Compliance.tsx`, `vite.config.ts`, `metadata.json` all use generic text
 - i18n translations updated in both `en` and `ku` sections
 
+## Location-Based Attendance (Geofencing)
+
+### Schema
+- `Tenant` model has `latitude` (Float?), `longitude` (Float?), `attendanceRadius` (Int?, default 100m)
+- When all three fields are set, geofencing is enforced; when null, clock-in works without location
+
+### Backend Enforcement
+- `POST /api/attendance/clock-in` accepts `userLatitude`, `userLongitude` in body
+- If tenant has geofence configured: coordinates are **required**, distance is calculated via Haversine formula (`server/src/utils/geo.ts`), rejects with 403 if outside radius
+- If tenant has no geofence: coordinates are optional, clock-in proceeds normally
+- `GET /api/attendance/geofence` — returns tenant's geofence settings (authenticated)
+- `GET /api/tenant/geofence` — tenant admin reads geofence config
+- `PUT /api/tenant/geofence` — tenant admin updates lat/lng/radius (validated: lat -90..90, lng -180..180, radius 10-10000m)
+
+### Frontend
+- `StaffAttendance.tsx` fetches geofence settings on mount via `attendanceApi.getGeofence()`
+- If geofence enabled: uses `navigator.geolocation` → Haversine distance check → blocks UI if outside radius
+- If geofence not configured: location check skipped, clock-in allowed
+- Coordinates sent with every clock-in request for server-side validation
+- `Attendance.tsx` (admin page) also requests geolocation before clock-in and sends coordinates
+- Distance/radius messages in UI use dynamic tenant values (no hardcoded constants)
+
 ## UI Design System (Latest — Flat Minimalist SaaS)
 - **Background**: Solid `#F9FAFB` — strictly NO gradients, no radial effects
 - **Primary buttons**: Dark navy `#111827` with white text; NO gradient, NO colored accent buttons

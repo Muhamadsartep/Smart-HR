@@ -83,4 +83,51 @@ router.put('/branding', requireAuth, requireTenantAdmin, async (req: Request, re
   }
 });
 
+// ── GET /api/tenant/geofence — requires auth + tenant admin ──────────────────
+router.get('/geofence', requireAuth, requireTenantAdmin, async (req: Request, res: Response) => {
+  try {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: req.user.tenantId },
+      select: { latitude: true, longitude: true, attendanceRadius: true },
+    });
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    res.json(tenant);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to fetch geofence settings' });
+  }
+});
+
+// ── PUT /api/tenant/geofence — requires auth + tenant admin ──────────────────
+router.put('/geofence', requireAuth, requireTenantAdmin, async (req: Request, res: Response) => {
+  try {
+    const { latitude, longitude, attendanceRadius } = req.body;
+
+    if (latitude != null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+      return res.status(400).json({ error: 'Invalid latitude (must be -90 to 90)' });
+    }
+    if (longitude != null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+      return res.status(400).json({ error: 'Invalid longitude (must be -180 to 180)' });
+    }
+    if (attendanceRadius != null && (!Number.isFinite(attendanceRadius) || attendanceRadius < 10 || attendanceRadius > 10000)) {
+      return res.status(400).json({ error: 'Invalid radius (must be 10-10000 meters)' });
+    }
+
+    const tenant = await prisma.tenant.update({
+      where: { id: req.user.tenantId },
+      data: {
+        ...(latitude         !== undefined && { latitude }),
+        ...(longitude        !== undefined && { longitude }),
+        ...(attendanceRadius !== undefined && { attendanceRadius: Math.round(attendanceRadius) }),
+      },
+      select: { latitude: true, longitude: true, attendanceRadius: true },
+    });
+
+    res.json(tenant);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to update geofence settings' });
+  }
+});
+
 export default router;

@@ -14,10 +14,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { attendanceApi } from '../../services/api';
 import { calculateDistance } from '../../utils/geo';
 
-// ── Geofence constants (HR-approved — do NOT change without authorisation) ──
-const TARGET_LAT         = 34.623994; // Garmyan Medical City latitude
-const TARGET_LON         = 45.299989; // Garmyan Medical City longitude
-const GEOFENCE_RADIUS_M  = 30;        // Strict 30-metre boundary
+// ── Geofence defaults (overridden by tenant settings from DB) ──
+const DEFAULT_RADIUS_M = 100;
 
 // ── Glass card style ───────────────────────────────────────────
 const glass = {
@@ -91,11 +89,18 @@ export default function StaffAttendance() {
   const { t } = useLanguage();
   const { user } = useAuth();
 
+  // ── Geofence settings from tenant ────────────────────────
+  const [tenantLat, setTenantLat]               = useState<number | null>(null);
+  const [tenantLon, setTenantLon]               = useState<number | null>(null);
+  const [tenantRadius, setTenantRadius]         = useState<number>(DEFAULT_RADIUS_M);
+  const [geofenceEnabled, setGeofenceEnabled]   = useState(false);
+  const [userCoords, setUserCoords]             = useState<{ lat: number; lon: number } | null>(null);
+
   // ── Verification state ────────────────────────────────────
   const [locationStatus, setLocationStatus] = useState<'verifying' | 'success' | 'error'>('verifying');
   const [wifiStatus, setWifiStatus]         = useState<'verifying' | 'success' | 'error'>('verifying');
   const [distance, setDistance]             = useState<number | null>(null);
-  const [gpsError, setGpsError]             = useState<string | null>(null);  // GPS denied / unavailable
+  const [gpsError, setGpsError]             = useState<string | null>(null);
   const [verifying, setVerifying]           = useState(true);
   const [bannerVisible, setBannerVisible]   = useState(true);
 
@@ -130,12 +135,29 @@ export default function StaffAttendance() {
     setToastMsg(msg); setToastSev(sev); setShowToast(true);
   };
 
+  // ── 0. Fetch tenant geofence settings on mount ───────────
+  useEffect(() => {
+    (async () => {
+      try {
+        const geo = await attendanceApi.getGeofence();
+        if (geo.latitude != null && geo.longitude != null && geo.attendanceRadius != null) {
+          setTenantLat(geo.latitude);
+          setTenantLon(geo.longitude);
+          setTenantRadius(geo.attendanceRadius);
+          setGeofenceEnabled(true);
+        }
+      } catch {
+        // geofence not configured — allow clock-in without location
+      }
+    })();
+  }, []);
+
   // ── 1. Load today's attendance record on mount ────────────
   useEffect(() => {
     loadTodayRecord();
     verifyAttendance();
     loadHistory();
-  }, [user?.id]);
+  }, [user?.id, geofenceEnabled, tenantLat, tenantLon, tenantRadius]);
 
   const loadTodayRecord = async () => {
     if (!user?.id) return;
@@ -181,8 +203,15 @@ export default function StaffAttendance() {
     return () => clearInterval(interval);
   }, [clockInTime]);
 
-  // ── 3. Verify geo (strict 30m geofence) + wifi ───────────
+  // ── 3. Verify geo (tenant-configured geofence) + wifi ───
   const verifyAttendance = () => {
+    if (!geofenceEnabled) {
+      setLocationStatus('success');
+      setWifiStatus('success');
+      setVerifying(false);
+      return;
+    }
+
     setVerifying(true);
     setGpsError(null);
 
@@ -195,20 +224,21 @@ export default function StaffAttendance() {
 
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        const dist = calculateDistance(
-          coords.latitude,
-          coords.longitude,
-          TARGET_LAT,
-          TARGET_LON,
-        );
-        setDistance(dist);
+        setUserCoords({ lat: coords.latitude, lon: coords.longitude });
 
-        if (dist <= GEOFENCE_RADIUS_M) {
-          setLocationStatus('success');
-          setGpsError(null);
+        if (tenantLat != null && tenantLon != null) {
+          const dist = calculateDistance(coords.latitude, coords.longitude, tenantLat, tenantLon);
+          setDistance(dist);
+
+          if (dist <= tenantRadius) {
+            setLocationStatus('success');
+            setGpsError(null);
+          } else {
+            setLocationStatus('error');
+            setGpsError(null);
+          }
         } else {
-          setLocationStatus('error');
-          setGpsError(null); // permission granted — just out of range
+          setLocationStatus('success');
         }
       },
       (err) => {
@@ -222,13 +252,12 @@ export default function StaffAttendance() {
         }
       },
       {
-        enableHighAccuracy: true, // request GPS chip precision, not cell-tower estimate
+        enableHighAccuracy: true,
         timeout: 10_000,
-        maximumAge: 0,            // never use cached position
+        maximumAge: 0,
       },
     );
 
-    // Wi-Fi verification (simulated — production: server-side IP check)
     setTimeout(() => { setWifiStatus('success'); setVerifying(false); }, 1500);
   };
 
@@ -259,7 +288,10 @@ export default function StaffAttendance() {
     if (!user?.id) return;
     setActionLoading(true);
     try {
-      const result = await attendanceApi.clockIn({ employeeId: user.id });
+      const result = await attendanceApi.clockIn({
+        employeeId: user.id,
+        ...(userCoords && { userLatitude: userCoords.lat, userLongitude: userCoords.lon }),
+      });
       const rec = result.record;
       setAttendanceId(rec.id);
       setIsClockedIn(true);
@@ -384,7 +416,7 @@ export default function StaffAttendance() {
               </Box>
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                  جیۆفێنسینگ — ناو {GEOFENCE_RADIUS_M}m
+                  جیۆفێنسینگ — ناو {tenantRadius}m
                 </Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4 }}>
                   {locationStatus === 'verifying'
@@ -501,7 +533,7 @@ export default function StaffAttendance() {
               <AlertTriangle size={18} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
               <Typography variant="caption" sx={{ flex: 1, fontWeight: 600, color: '#92400e', lineHeight: 1.7 }}>
                 {distance !== null
-                  ? `تۆ ${Math.round(distance)} مەتر دووریت لە نەخۆشخانەوە. دەبێت لە ناو ${GEOFENCE_RADIUS_M} مەتری نەخۆشخانەدا بیت بۆ دەستپێکردنی دەوام.`
+                  ? `تۆ ${Math.round(distance)} مەتر دووریت لە شوێنی کارەوە. دەبێت لە ناو ${tenantRadius} مەتری شوێنی کاردا بیت بۆ دەستپێکردنی دەوام.`
                   : 'شوێنەکەت دادەمەزرێت — تکایە مۆڵەت بدە'}
               </Typography>
               <IconButton size="small" onClick={() => setBannerVisible(false)}

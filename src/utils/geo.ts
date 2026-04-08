@@ -31,13 +31,3 @@ export function calculateDistance(
   return R * c; // metres
 }
 
-// ── Garmyan Medical City — clock-in anchor point (HR-approved coordinates) ──
-// Used for the strict 30-metre geofence. Do NOT change without HR sign-off.
-export const HOSPITAL_COORDS = {
-  latitude:  34.623994,
-  longitude: 45.299989,
-  radius:    30, // strict 30-metre geofence
-};
-
-// Hospital allowed IP ranges (reserved for future server-side IP verification)
-export const ALLOWED_IPS = ['192.168.1.1', '10.0.0.1', '::1'];

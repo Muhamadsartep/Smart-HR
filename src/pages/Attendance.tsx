@@ -133,9 +133,28 @@ export default function Attendance() {
     if (!user) return;
     setClockingIn(true);
     try {
+      let userLatitude: number | undefined;
+      let userLongitude: number | undefined;
+
+      if ('geolocation' in navigator) {
+        try {
+          const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: true, timeout: 10_000, maximumAge: 0,
+            })
+          );
+          userLatitude = pos.coords.latitude;
+          userLongitude = pos.coords.longitude;
+        } catch {
+          // location denied/unavailable — backend decides if it's required
+        }
+      }
+
       const result = await attendanceApi.clockIn({
         employeeId: user.id,
         shiftType: shiftType === 'day' ? 'DAY' : 'NIGHT',
+        userLatitude,
+        userLongitude,
       });
       setSnackbar({ open: true, message: result.message, severity: result.record.status === 'ON_TIME' ? 'success' : 'info' });
       setClockInOpen(false);

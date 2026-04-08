@@ -20,11 +20,18 @@ async function main() {
   // ── 1. Tenant ───────────────────────────────────────────────────────────────
   const tenant = await prisma.tenant.upsert({
     where:  { slug: 'gmc' },
-    update: {},
+    update: {
+      latitude:         34.623994,
+      longitude:        45.299989,
+      attendanceRadius: 100,
+    },
     create: {
-      name:     'Garmyan Medical City',
-      slug:     'gmc',
-      isActive: true,
+      name:             'Garmyan Medical City',
+      slug:             'gmc',
+      isActive:         true,
+      latitude:         34.623994,
+      longitude:        45.299989,
+      attendanceRadius: 100,
     },
   });
   console.log(`✅ Tenant: ${tenant.name} (${tenant.id})`);

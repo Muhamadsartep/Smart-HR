@@ -503,7 +503,7 @@ function RowActionMenu({ license, onDeleted }: {
       </IconButton>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}
         transformOrigin={{ horizontal: 'right', vertical: 'top' }}
-        anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}>
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         {license.documentUrl && (
           <MenuItem
             onClick={() => {

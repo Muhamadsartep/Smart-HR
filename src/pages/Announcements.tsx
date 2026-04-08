@@ -678,7 +678,7 @@ export default function Announcements() {
         open={snack.open}
         autoHideDuration={4000}
         onClose={() => setSnack(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
       >
         <Alert severity={snack.sev} sx={{ width: '100%' }}>{snack.msg}</Alert>
       </Snackbar>

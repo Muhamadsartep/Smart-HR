@@ -316,7 +316,7 @@ export default function AddEmployee() {
                     <input ref={avatarInputRef} type="file" accept="image/*" hidden onChange={handleAvatarChange} />
                     <Badge
                       overlap="circular"
-                      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
                       badgeContent={
                         <IconButton
                           size="small"

@@ -578,7 +578,7 @@ export default function StaffProfile() {
         open={snackbar.open}
         autoHideDuration={5000}
         onClose={() => setSnackbar(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
       >
         <Alert
           onClose={() => setSnackbar(s => ({ ...s, open: false }))}

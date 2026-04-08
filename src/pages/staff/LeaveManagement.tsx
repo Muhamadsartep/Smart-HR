@@ -271,7 +271,7 @@ export default function LeaveManagement() {
 
         <Snackbar open={snackbar.open} autoHideDuration={6000}
           onClose={() => setSnackbar(s => ({ ...s, open: false }))}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+          anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
           <Alert severity={snackbar.severity} sx={{ width: '100%' }}>{snackbar.message}</Alert>
         </Snackbar>
       </Box>
@@ -483,7 +483,7 @@ export default function LeaveManagement() {
 
       <Snackbar open={snackbar.open} autoHideDuration={6000}
         onClose={() => setSnackbar(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity={snackbar.severity} sx={{ width: '100%' }}>{snackbar.message}</Alert>
       </Snackbar>
     </Box>

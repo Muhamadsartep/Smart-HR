@@ -189,7 +189,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
           open={bellOpen}
           anchorEl={anchorEl}
           onClose={handleBellClose}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
           PaperProps={{ sx: { ...popoverPaperSx, width: 360, maxHeight: 500, mt: 1 } }}
         >
@@ -323,7 +323,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
           open={userOpen}
           anchorEl={userAnchorEl}
           onClose={handleUserClose}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
           PaperProps={{ sx: { ...popoverPaperSx, width: 260, mt: 1, overflow: 'hidden' } }}
         >

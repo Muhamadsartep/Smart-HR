@@ -460,7 +460,7 @@ export default function Performance() {
       {/* ── Snackbar ───────────────────────────────────────── */}
       <Snackbar open={snackbar.open} autoHideDuration={5000}
         onClose={() => setSnackbar(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity={snackbar.severity} onClose={() => setSnackbar(s => ({ ...s, open: false }))} sx={{ width: '100%' }}>
           {snackbar.message}
         </Alert>

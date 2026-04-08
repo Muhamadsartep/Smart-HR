@@ -34,6 +34,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useEffectiveUser } from '../contexts/ViewAsContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { TranslationKey } from '../i18n/translations';
 import { UserRole } from '../types';
@@ -43,6 +44,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
   const location = useLocation();
   const { t, isRTL } = useLanguage();
   const { user, logout } = useAuth();
+  const effectiveUser = useEffectiveUser();
   const { mode } = useThemeMode();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -256,7 +258,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       }}>
         {menuSections.map((section) => {
           const filteredItems = section.items.filter(
-            (item) => user && item.roles.includes(user.role)
+            (item) => effectiveUser && item.roles.includes(effectiveUser.role)
           );
           if (filteredItems.length === 0) return null;
 

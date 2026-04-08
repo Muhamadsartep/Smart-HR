@@ -9,6 +9,7 @@ import { CssBaseline, CircularProgress, Box } from '@mui/material';
 import { ThemeModeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { AuthProvider } from './contexts/AuthContext';
+import { ViewAsProvider } from './contexts/ViewAsContext';
 import { LeaveProvider } from './contexts/LeaveContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -228,13 +229,15 @@ export default function App() {
       <ThemeModeProvider>
         <CssBaseline />
         <AuthProvider>
-          <LeaveProvider>
-            <NotificationProvider>
+          <ViewAsProvider>
+            <LeaveProvider>
+              <NotificationProvider>
                 <BrowserRouter>
                   <AppRoutes />
                 </BrowserRouter>
-            </NotificationProvider>
-          </LeaveProvider>
+              </NotificationProvider>
+            </LeaveProvider>
+          </ViewAsProvider>
         </AuthProvider>
       </ThemeModeProvider>
     </LanguageProvider>

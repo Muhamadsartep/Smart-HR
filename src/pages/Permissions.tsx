@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Avatar, Chip, IconButton,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Select, MenuItem, Button, Snackbar, Alert, TextField, InputAdornment,
-  CircularProgress, Skeleton, Tooltip, Divider,
+  CircularProgress, Skeleton, Tooltip, Divider, FormControl, InputLabel,
 } from '@mui/material';
 import { Search, ShieldCheck, Users, RefreshCw, Save, KeyRound, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -61,6 +61,8 @@ export default function Permissions() {
   const [employees, setEmployees] = useState<EmpRow[]>([]);
   const [loading, setLoading]     = useState(true);
   const [search, setSearch]       = useState('');
+  const [deptFilter, setDeptFilter] = useState<string>('ALL');
+  const [savingAll, setSavingAll]   = useState(false);
   const [snack, setSnack]         = useState<SnackState>({ open: false, message: '', severity: 'success' });
 
   const borderCol = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';
@@ -126,10 +128,17 @@ export default function Permissions() {
     }
   };
 
+  // ── Unique departments list ────────────────────────────────────────────────
+  const uniqueDepts = useMemo(() => {
+    const names = new Set<string>();
+    employees.forEach(e => { if (e.department?.name) names.add(e.department.name); });
+    return Array.from(names).sort();
+  }, [employees]);
+
   // ── Filtered list ──────────────────────────────────────────────────────────
   const filtered = employees.filter(e => {
     const q = search.toLowerCase();
-    return (
+    const matchSearch = (
       !q ||
       `${e.firstName} ${e.lastName}`.toLowerCase().includes(q) ||
       e.email.toLowerCase().includes(q) ||
@@ -137,7 +146,42 @@ export default function Permissions() {
       e.department?.name?.toLowerCase().includes(q) ||
       ROLE_KU[e.role]?.toLowerCase().includes(q)
     );
+    const matchDept = deptFilter === 'ALL' || e.department?.name === deptFilter;
+    return matchSearch && matchDept;
   });
+
+  // ── Save ALL pending changes ───────────────────────────────────────────────
+  const handleSaveAll = async () => {
+    const dirty = employees.filter(e => e.pendingRole !== e.role && e.id !== user?.id);
+    if (dirty.length === 0) return;
+    setSavingAll(true);
+    let successCount = 0;
+    let failCount = 0;
+    await Promise.allSettled(
+      dirty.map(async emp => {
+        try {
+          const res = await employeesApi.updateRole(emp.id, emp.pendingRole);
+          const updated: string = res.employee?.role ?? emp.pendingRole;
+          setEmployees(prev =>
+            prev.map(e =>
+              e.id === emp.id
+                ? { ...e, role: updated, pendingRole: updated, saving: false }
+                : e
+            )
+          );
+          successCount++;
+        } catch {
+          failCount++;
+        }
+      })
+    );
+    setSavingAll(false);
+    if (failCount === 0) {
+      setSnack({ open: true, message: `✓ ${successCount} گۆڕانکاری بە سەرکەوتوویی پاشەکەوت کرا`, severity: 'success' });
+    } else {
+      setSnack({ open: true, message: `${successCount} سەرکەوتوو — ${failCount} شکستهێنا`, severity: 'error' });
+    }
+  };
 
   // ── Role distribution stats ────────────────────────────────────────────────
   const roleCounts = Object.keys(ROLE_KU).reduce((acc, r) => {
@@ -240,27 +284,50 @@ export default function Permissions() {
               />
             )}
           </Box>
-          <TextField
-            size="small"
-            placeholder="گەڕان بەدوای کارمەند..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            sx={{
-              minWidth: 240,
-              '& .MuiOutlinedInput-root': {
-                borderRadius: 2,
-                bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
-                '& fieldset': { borderColor: borderCol },
-              },
-            }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search size={15} color="#9CA3AF" />
-                </InputAdornment>
-              ),
-            }}
-          />
+          <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+            {/* Department Filter */}
+            <FormControl size="small" sx={{ minWidth: 170 }}>
+              <InputLabel sx={{ fontSize: 13 }}>فلتەری بەش</InputLabel>
+              <Select
+                value={deptFilter}
+                label="فلتەری بەش"
+                onChange={e => setDeptFilter(e.target.value)}
+                sx={{
+                  borderRadius: 2, fontSize: '0.8125rem',
+                  bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+                  '& .MuiOutlinedInput-notchedOutline': { borderColor: borderCol },
+                }}
+              >
+                <MenuItem value="ALL" sx={{ fontSize: '0.8125rem' }}>هەموو بەشەکان</MenuItem>
+                {uniqueDepts.map(d => (
+                  <MenuItem key={d} value={d} sx={{ fontSize: '0.8125rem' }}>{d}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            {/* Search */}
+            <TextField
+              size="small"
+              placeholder="گەڕان بەدوای کارمەند..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              sx={{
+                minWidth: 220,
+                '& .MuiOutlinedInput-root': {
+                  borderRadius: 2,
+                  bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+                  '& fieldset': { borderColor: borderCol },
+                },
+              }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search size={15} color="#9CA3AF" />
+                  </InputAdornment>
+                ),
+              }}
+            />
+          </Box>
         </Box>
 
         {/* Table */}
@@ -336,14 +403,16 @@ export default function Permissions() {
                             {!emp.avatar && `${emp.firstName[0]}${emp.lastName[0]}`}
                           </Avatar>
                           <Box>
-                            <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-                              {emp.firstName} {emp.lastName}
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                              <Typography variant="body2" component="span" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+                                {emp.firstName} {emp.lastName}
+                              </Typography>
                               {isSelf && (
                                 <Chip label="تۆ" size="small"
-                                  sx={{ ml: 0.75, fontSize: 9, fontWeight: 700, height: 18, borderRadius: 1,
+                                  sx={{ fontSize: 9, fontWeight: 700, height: 18, borderRadius: 1,
                                         bgcolor: '#EEF2FF', color: '#4F46E5' }} />
                               )}
-                            </Typography>
+                            </Box>
                             <Typography variant="caption" color="text.secondary">{emp.email}</Typography>
                           </Box>
                         </Box>
@@ -459,6 +528,40 @@ export default function Permissions() {
           </>
         )}
       </Card>
+
+      {/* ── Floating Save All button ─────────────────────────────────────── */}
+      {pendingChanges > 0 && (
+        <Box sx={{
+          position: 'fixed',
+          bottom: { xs: 80, md: 32 },
+          insetInlineEnd: 32,
+          zIndex: 1300,
+        }}>
+          <Button
+            variant="contained"
+            disabled={savingAll}
+            onClick={handleSaveAll}
+            startIcon={savingAll ? <CircularProgress size={16} sx={{ color: '#fff' }} /> : <Save size={16} />}
+            sx={{
+              borderRadius: 3,
+              px: 3,
+              py: 1.25,
+              fontWeight: 800,
+              fontSize: 13,
+              background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
+              boxShadow: '0 4px 20px rgba(99,102,241,0.45)',
+              '&:hover': {
+                background: 'linear-gradient(135deg, #4F46E5 0%, #3730A3 100%)',
+                boxShadow: '0 6px 28px rgba(99,102,241,0.55)',
+                transform: 'translateY(-2px)',
+              },
+              transition: 'all 0.2s ease',
+            }}
+          >
+            {savingAll ? 'پاشەکەوتکردن...' : `پاشەکەوتکردنی هەموو (${pendingChanges})`}
+          </Button>
+        </Box>
+      )}
 
       {/* ── Feedback snackbar ────────────────────────────────────────────── */}
       <Snackbar

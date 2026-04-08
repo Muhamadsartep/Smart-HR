@@ -7,13 +7,9 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum UserRole {
-  SUPER_ADMIN
-  HR_MANAGER
-  DEPT_HEAD
-  STAFF
-  ACCOUNTING
-}
+// ─────────────────────────────────────────────────────────────────────────────
+// Platform-level enums (generic — no hospital-specific values)
+// ─────────────────────────────────────────────────────────────────────────────
 
 enum EmploymentType {
   FULL_TIME
@@ -41,6 +37,8 @@ enum ShiftType {
   NIGHT
 }
 
+// LeaveType kept as enum for Phase 1. Phase 2 migrates this to a
+// per-tenant LeaveTypeConfig table.
 enum LeaveType {
   ANNUAL
   SICK
@@ -63,45 +61,133 @@ enum PayrollStatus {
   PROCESSED
 }
 
+enum CandidateStatus {
+  APPLIED
+  INTERVIEW
+  PROBATION
+  HIRED
+  REJECTED
+}
+
+enum ShiftApprovalStatus {
+  PENDING_HR
+  APPROVED
+  REJECTED
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tenant  (one row = one company / organization)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Tenant {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  roles               Role[]
+  departments         Department[]
+  employees           Employee[]
+  attendances         Attendance[]
+  leaves              Leave[]
+  payrolls            Payroll[]
+  bonuses             Bonus[]
+  recurringDeductions RecurringDeduction[]
+  salaryIncreases     SalaryIncrease[]
+  documents           Document[]
+  shifts              Shift[]
+  shiftSwaps          ShiftSwap[]
+  shiftTemplates      ShiftTemplate[]
+  performanceReviews  PerformanceReview[]
+  licenses            License[]
+  announcements       Announcement[]
+  candidates          Candidate[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Role  (replaces the deleted UserRole enum — now dynamic per tenant)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Role {
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name         String
+  permissions  String[] @default([])
+  isDefault    Boolean  @default(false)
+  isTenantAdmin Boolean @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employees Employee[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Department
+// ─────────────────────────────────────────────────────────────────────────────
+
 model Department {
-  id          String       @id @default(cuid())
-  name        String       @unique
-  code        String       @unique
-  headId      String?
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  code      String
+  headId    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   employees     Employee[]
   candidates    Candidate[]
   announcements Announcement[]
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, code])
+  @@index([tenantId])
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Employee
+// ─────────────────────────────────────────────────────────────────────────────
+
 model Employee {
-  id                  String               @id @default(cuid())
-  employeeId          String               @unique
-  firstName           String
-  lastName            String
-  email               String               @unique
-  phone               String?
-  gender              String?
-  address             String?
-  avatar              String?
-  role                UserRole             @default(STAFF)
-  jobTitle            String
-  employmentType      EmploymentType       @default(FULL_TIME)
-  status              EmployeeStatus       @default(ACTIVE)
-  departmentId        String
-  department          Department           @relation(fields: [departmentId], references: [id])
-  joiningDate         DateTime
-  baseSalary          Decimal              @db.Decimal(12, 2)
-  licenseNumber       String?
-  issuingAuthority    String?
-  licenseExpiryDate   DateTime?
-  experience          Int                  @default(0)
-  annualLeaveBalance  Int                  @default(14)
-  sickLeaveBalance    Int                  @default(7)
-  allowedPages        String[]             @default([])
-  isActive            Boolean              @default(true)
-  passwordHash        String?
+  id                 String         @id @default(cuid())
+  tenantId           String
+  tenant             Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId         String
+  firstName          String
+  lastName           String
+  email              String
+  phone              String?
+  gender             String?
+  address            String?
+  avatar             String?
+  roleId             String
+  role               Role           @relation(fields: [roleId], references: [id])
+  jobTitle           String
+  employmentType     EmploymentType @default(FULL_TIME)
+  status             EmployeeStatus @default(ACTIVE)
+  departmentId       String
+  department         Department     @relation(fields: [departmentId], references: [id])
+  joiningDate        DateTime
+  baseSalary         Decimal        @db.Decimal(12, 2)
+  licenseNumber      String?
+  issuingAuthority   String?
+  licenseExpiryDate  DateTime?
+  experience         Int            @default(0)
+  annualLeaveBalance Int            @default(14)
+  sickLeaveBalance   Int            @default(7)
+  allowedPages       String[]       @default([])
+  isActive           Boolean        @default(true)
+  isTenantAdmin      Boolean        @default(false)
+  passwordHash       String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
   attendances         Attendance[]
   payrolls            Payroll[]
   leaveRequests       Leave[]
@@ -113,14 +199,23 @@ model Employee {
   performanceReviews  PerformanceReview[]
   announcements       Announcement[]
   licenses            License[]
-  shiftSwapsRequested ShiftSwap[]          @relation("SwapRequester")
-  shiftSwapsTargeted  ShiftSwap[]          @relation("SwapTarget")
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  shiftSwapsRequested ShiftSwap[]    @relation("SwapRequester")
+  shiftSwapsTargeted  ShiftSwap[]    @relation("SwapTarget")
+
+  @@unique([tenantId, email])
+  @@unique([tenantId, employeeId])
+  @@index([tenantId])
+  @@index([tenantId, departmentId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Attendance
+// ─────────────────────────────────────────────────────────────────────────────
 
 model Attendance {
   id           String           @id @default(cuid())
+  tenantId     String
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId   String
   employee     Employee         @relation(fields: [employeeId], references: [id])
   date         DateTime         @db.Date
@@ -135,11 +230,19 @@ model Attendance {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
-  @@unique([employeeId, date])
+  @@unique([tenantId, employeeId, date])
+  @@index([tenantId])
+  @@index([tenantId, date])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Leave
+// ─────────────────────────────────────────────────────────────────────────────
 
 model Leave {
   id           String      @id @default(cuid())
+  tenantId     String
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId   String
   employee     Employee    @relation(fields: [employeeId], references: [id])
   type         LeaveType
@@ -151,10 +254,19 @@ model Leave {
   comments     String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, employeeId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Payroll
+// ─────────────────────────────────────────────────────────────────────────────
 
 model Payroll {
   id                  String        @id @default(cuid())
+  tenantId            String
+  tenant              Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId          String
   employee            Employee      @relation(fields: [employeeId], references: [id])
   periodMonth         Int
@@ -176,11 +288,18 @@ model Payroll {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  @@unique([employeeId, periodMonth, periodYear])
+  @@unique([tenantId, employeeId, periodMonth, periodYear])
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Bonus
+// ─────────────────────────────────────────────────────────────────────────────
 
 model Bonus {
   id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId String
   employee   Employee @relation(fields: [employeeId], references: [id])
   amount     Decimal  @db.Decimal(12, 2)
@@ -188,10 +307,18 @@ model Bonus {
   date       DateTime @db.Date
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RecurringDeduction
+// ─────────────────────────────────────────────────────────────────────────────
 
 model RecurringDeduction {
   id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId String
   employee   Employee @relation(fields: [employeeId], references: [id])
   name       String
@@ -199,10 +326,18 @@ model RecurringDeduction {
   active     Boolean  @default(true)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SalaryIncrease
+// ─────────────────────────────────────────────────────────────────────────────
 
 model SalaryIncrease {
   id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId    String
   employee      Employee @relation(fields: [employeeId], references: [id])
   oldSalary     Decimal  @db.Decimal(12, 2)
@@ -211,21 +346,21 @@ model SalaryIncrease {
   reason        String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  @@index([tenantId])
 }
 
-enum CandidateStatus {
-  APPLIED
-  INTERVIEW
-  PROBATION
-  HIRED
-  REJECTED
-}
+// ─────────────────────────────────────────────────────────────────────────────
+// Candidate  (recruitment)
+// ─────────────────────────────────────────────────────────────────────────────
 
 model Candidate {
   id                  String          @id @default(cuid())
+  tenantId            String
+  tenant              Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   firstName           String
   lastName            String
-  email               String          @unique
+  email               String
   phone               String?
   cvUrl               String          @db.Text
   cvFileName          String?
@@ -236,10 +371,19 @@ model Candidate {
   probationEndDate    DateTime?
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Document
+// ─────────────────────────────────────────────────────────────────────────────
 
 model Document {
   id           String    @id @default(cuid())
+  tenantId     String
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId   String
   employee     Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   documentType String
@@ -247,10 +391,18 @@ model Document {
   fileUrl      String    @db.Text
   expiryDate   DateTime?
   uploadedAt   DateTime  @default(now())
+
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Announcement
+// ─────────────────────────────────────────────────────────────────────────────
 
 model Announcement {
   id                 String      @id @default(cuid())
+  tenantId           String
+  tenant             Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   senderId           String
   sender             Employee    @relation(fields: [senderId], references: [id])
   title              String
@@ -259,16 +411,18 @@ model Announcement {
   targetDepartmentId String?
   targetDepartment   Department? @relation(fields: [targetDepartmentId], references: [id])
   createdAt          DateTime    @default(now())
+
+  @@index([tenantId])
 }
 
-enum ShiftApprovalStatus {
-  PENDING_HR
-  APPROVED
-  REJECTED
-}
+// ─────────────────────────────────────────────────────────────────────────────
+// Shift
+// ─────────────────────────────────────────────────────────────────────────────
 
 model Shift {
   id             String              @id @default(cuid())
+  tenantId       String
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId     String
   employee       Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   date           DateTime            @db.Date
@@ -278,11 +432,18 @@ model Shift {
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 
-  @@unique([employeeId, date])
+  @@unique([tenantId, employeeId, date])
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PerformanceReview
+// ─────────────────────────────────────────────────────────────────────────────
 
 model PerformanceReview {
   id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId String
   employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   score      Int
@@ -290,11 +451,19 @@ model PerformanceReview {
   date       DateTime @db.Date
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ShiftTemplate
+// ─────────────────────────────────────────────────────────────────────────────
 
 model ShiftTemplate {
   id        String   @id @default(cuid())
-  name      String   @unique
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
   label     String
   startTime String
   endTime   String
@@ -303,10 +472,19 @@ model ShiftTemplate {
   isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// License  (professional / compliance documents)
+// ─────────────────────────────────────────────────────────────────────────────
 
 model License {
   id               String   @id @default(cuid())
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   employeeId       String
   employee         Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   licenseType      String
@@ -318,10 +496,18 @@ model License {
   documentUrl      String?  @db.Text
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+
+  @@index([tenantId])
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ShiftSwap
+// ─────────────────────────────────────────────────────────────────────────────
 
 model ShiftSwap {
   id               String   @id @default(cuid())
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   requesterId      String
   requester        Employee @relation("SwapRequester", fields: [requesterId], references: [id], onDelete: Cascade)
   targetEmployeeId String
@@ -331,4 +517,6 @@ model ShiftSwap {
   status           String   @default("PENDING")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
+
+  @@index([tenantId])
 }

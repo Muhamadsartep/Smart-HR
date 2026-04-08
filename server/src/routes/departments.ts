@@ -1,24 +1,20 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../prisma';
+import { createTenantPrisma } from '../lib/prismaWithTenant';
 
 const router = Router();
 
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const departments = await prisma.department.findMany({
+    const db = createTenantPrisma(req.user.tenantId);
+    const departments = await db.department.findMany({
       include: {
         _count: { select: { employees: true } },
         employees: {
           where: { isActive: true },
           select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            jobTitle: true,
-            role: true,
-            avatar: true,
-            email: true,
-            status: true,
+            id: true, firstName: true, lastName: true,
+            jobTitle: true, avatar: true, email: true, status: true,
+            role: { select: { id: true, name: true } },
           },
           orderBy: { firstName: 'asc' },
         },
@@ -33,21 +29,17 @@ router.get('/', async (req: Request, res: Response) => {
 
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const dept = await prisma.department.findUnique({
+    const db = createTenantPrisma(req.user.tenantId);
+    const dept = await db.department.findFirst({
       where: { id: req.params.id },
       include: {
         _count: { select: { employees: true } },
         employees: {
           where: { isActive: true },
           select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            jobTitle: true,
-            role: true,
-            avatar: true,
-            email: true,
-            status: true,
+            id: true, firstName: true, lastName: true,
+            jobTitle: true, avatar: true, email: true, status: true,
+            role: { select: { id: true, name: true } },
           },
           orderBy: { firstName: 'asc' },
         },
@@ -62,22 +54,26 @@ router.get('/:id', async (req: Request, res: Response) => {
 
 router.post('/', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { name, code, headId } = req.body;
     if (!name || !code) return res.status(400).json({ error: 'Name and code required' });
-    const dept = await prisma.department.create({ data: { name, code, headId } });
+    const dept = await db.department.create({ data: { name, code, headId } });
     res.status(201).json(dept);
   } catch (error: any) {
-    if (error.code === 'P2002') return res.status(409).json({ error: 'Department name or code already exists' });
+    if (error.code === 'P2002') {
+      return res.status(409).json({ error: 'Department name or code already exists in this organisation' });
+    }
     res.status(500).json({ error: 'Failed to create department' });
   }
 });
 
 router.put('/:id', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { name, code, headId } = req.body;
-    const dept = await prisma.department.update({
+    const dept = await db.department.update({
       where: { id: req.params.id },
-      data: { name, code, headId }
+      data:  { name, code, headId },
     });
     res.json(dept);
   } catch (error) {
@@ -87,7 +83,8 @@ router.put('/:id', async (req: Request, res: Response) => {
 
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
-    await prisma.department.delete({ where: { id: req.params.id } });
+    const db = createTenantPrisma(req.user.tenantId);
+    await db.department.delete({ where: { id: req.params.id } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete department' });

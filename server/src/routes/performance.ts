@@ -1,15 +1,18 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { createTenantPrisma } from '../lib/prismaWithTenant';
 
 const router = Router();
-const prisma = new PrismaClient();
 
-router.get('/', async (_req: Request, res: Response) => {
+router.get('/', async (req: Request, res: Response) => {
   try {
-    const reviews = await prisma.performanceReview.findMany({
+    const db = createTenantPrisma(req.user.tenantId);
+    const reviews = await db.performanceReview.findMany({
       include: {
         employee: {
-          select: { id: true, firstName: true, lastName: true, jobTitle: true, avatar: true, department: { select: { name: true } } },
+          select: {
+            id: true, firstName: true, lastName: true, jobTitle: true, avatar: true,
+            department: { select: { name: true } },
+          },
         },
       },
       orderBy: { date: 'desc' },
@@ -23,7 +26,8 @@ router.get('/', async (_req: Request, res: Response) => {
 
 router.get('/employee/:employeeId', async (req: Request, res: Response) => {
   try {
-    const reviews = await prisma.performanceReview.findMany({
+    const db = createTenantPrisma(req.user.tenantId);
+    const reviews = await db.performanceReview.findMany({
       where: { employeeId: req.params.employeeId },
       orderBy: { date: 'desc' },
     });
@@ -35,14 +39,17 @@ router.get('/employee/:employeeId', async (req: Request, res: Response) => {
 
 router.post('/', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, score, notes, date } = req.body;
+
     if (!employeeId || score === undefined || !notes) {
       return res.status(400).json({ error: 'employeeId, score, and notes are required' });
     }
     if (score < 1 || score > 100) {
       return res.status(400).json({ error: 'Score must be between 1 and 100' });
     }
-    const review = await prisma.performanceReview.create({
+
+    const review = await db.performanceReview.create({
       data: {
         employeeId,
         score: parseInt(score),
@@ -62,10 +69,11 @@ router.post('/', async (req: Request, res: Response) => {
 
 router.put('/:id', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { score, notes, date } = req.body;
-    const review = await prisma.performanceReview.update({
+    const review = await db.performanceReview.update({
       where: { id: req.params.id },
-      data: { score: parseInt(score), notes, date: date ? new Date(date) : undefined },
+      data:  { score: parseInt(score), notes, date: date ? new Date(date) : undefined },
     });
     res.json(review);
   } catch (error) {
@@ -75,7 +83,8 @@ router.put('/:id', async (req: Request, res: Response) => {
 
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
-    await prisma.performanceReview.delete({ where: { id: req.params.id } });
+    const db = createTenantPrisma(req.user.tenantId);
+    await db.performanceReview.delete({ where: { id: req.params.id } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete review' });

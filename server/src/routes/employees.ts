@@ -1,30 +1,27 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import jwt from 'jsonwebtoken';
 import prisma from '../prisma';
+import { createTenantPrisma } from '../lib/prismaWithTenant';
 
 const router = Router();
-
-const JWT_SECRET    = process.env.JWT_SECRET   || 'hospital-hr-dev-secret-2024';
+const JWT_SECRET    = process.env.JWT_SECRET!;
 const JWT_EXPIRES_IN = '8h';
 
-// ── Avatar upload multer config ──────────────────────────────────────────────
+// ── Avatar upload ─────────────────────────────────────────────────────────────
 const avatarsDir = path.join(__dirname, '../../../uploads/avatars');
 if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true });
 
-const avatarStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, avatarsDir),
-  filename:    (_req,  file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `avatar_${Date.now()}${ext}`);
-  },
-});
-
 const uploadAvatar = multer({
-  storage: avatarStorage,
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, avatarsDir),
+    filename:    (_req,  file, cb) => {
+      cb(null, `avatar_${Date.now()}${path.extname(file.originalname)}`);
+    },
+  }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (file.mimetype.startsWith('image/')) cb(null, true);
@@ -32,10 +29,11 @@ const uploadAvatar = multer({
   },
 });
 
-// GET all employees — active by default; ?archived=true for deactivated
+// ── GET all employees ─────────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { search, department, status, role, archived } = req.query;
+    const db = createTenantPrisma(req.user.tenantId);
+    const { search, department, status, roleId, archived } = req.query;
 
     const where: any = {
       isActive: archived === 'true' ? false : true,
@@ -43,26 +41,27 @@ router.get('/', async (req: Request, res: Response) => {
     if (search) {
       where.OR = [
         { firstName: { contains: search as string, mode: 'insensitive' } },
-        { lastName: { contains: search as string, mode: 'insensitive' } },
-        { email: { contains: search as string, mode: 'insensitive' } },
-        { employeeId: { contains: search as string, mode: 'insensitive' } },
+        { lastName:  { contains: search as string, mode: 'insensitive' } },
+        { email:     { contains: search as string, mode: 'insensitive' } },
+        { employeeId:{ contains: search as string, mode: 'insensitive' } },
       ];
     }
     if (department) where.departmentId = department as string;
-    if (status) where.status = status as string;
-    if (role) where.role = role as string;
+    if (status)     where.status       = status as string;
+    if (roleId)     where.roleId       = roleId as string;
 
-    const employees = await prisma.employee.findMany({
+    const employees = await db.employee.findMany({
       where,
       select: {
         id: true, firstName: true, lastName: true, email: true,
-        phone: true, gender: true, role: true, jobTitle: true,
+        phone: true, gender: true, jobTitle: true,
         employmentType: true, status: true, isActive: true,
         departmentId: true, joiningDate: true, baseSalary: true,
         employeeId: true, experience: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
-        allowedPages: true,
+        allowedPages: true, isTenantAdmin: true,
         licenseNumber: true, issuingAuthority: true, licenseExpiryDate: true,
+        role:       { select: { id: true, name: true, permissions: true } },
         department: { select: { id: true, name: true } },
       },
       orderBy: { firstName: 'asc' },
@@ -74,12 +73,16 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
-// GET single employee
+// ── GET single employee ───────────────────────────────────────────────────────
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const employee = await prisma.employee.findUnique({
+    const db = createTenantPrisma(req.user.tenantId);
+    const employee = await db.employee.findFirst({
       where: { id: req.params.id },
-      include: { department: true }
+      include: {
+        role:       { select: { id: true, name: true, permissions: true } },
+        department: true,
+      },
     });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
     res.json(employee);
@@ -88,77 +91,88 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST create employee
+// ── POST create employee ──────────────────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const {
       firstName, lastName, email, phone, gender, address,
-      role, jobTitle, employmentType, status,
+      roleId, jobTitle, employmentType, status,
       departmentId, joiningDate, baseSalary,
       licenseNumber, issuingAuthority, licenseExpiryDate,
       employeeId, experience,
-      annualLeaveBalance, sickLeaveBalance
+      annualLeaveBalance, sickLeaveBalance,
     } = req.body;
 
-    if (!firstName || !lastName || !email || !departmentId || !joiningDate || !baseSalary || !jobTitle) {
+    if (!firstName || !lastName || !email || !departmentId || !joiningDate || !baseSalary || !jobTitle || !roleId) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
-    // Auto-generate employeeId if not provided
     const empId = employeeId || `EMP-${Date.now().toString().slice(-6)}`;
-
-    // Hash password if provided
     const passwordHash = req.body.password
       ? await bcrypt.hash(req.body.password, 12)
       : undefined;
 
-    const employee = await prisma.employee.create({
+    const employee = await db.employee.create({
       data: {
-        firstName, lastName, email, phone, gender, address,
-        role: role || 'STAFF',
+        firstName, lastName,
+        email: email.toLowerCase().trim(),
+        phone, gender, address,
+        roleId,
         jobTitle,
         employmentType: employmentType || 'FULL_TIME',
-        status: status || 'ACTIVE',
+        status:         status         || 'ACTIVE',
         departmentId,
-        joiningDate: new Date(joiningDate),
-        baseSalary: parseFloat(baseSalary),
+        joiningDate:    new Date(joiningDate),
+        baseSalary:     parseFloat(baseSalary),
         licenseNumber, issuingAuthority,
         licenseExpiryDate: licenseExpiryDate ? new Date(licenseExpiryDate) : null,
-        employeeId: empId,
-        experience: experience || 0,
+        employeeId:    empId,
+        experience:    experience ?? 0,
         annualLeaveBalance: annualLeaveBalance !== undefined ? parseInt(annualLeaveBalance) : 14,
-        sickLeaveBalance: sickLeaveBalance !== undefined ? parseInt(sickLeaveBalance) : 7,
+        sickLeaveBalance:   sickLeaveBalance   !== undefined ? parseInt(sickLeaveBalance)   : 7,
         passwordHash,
       },
-      include: { department: true }
+      include: {
+        role:       { select: { id: true, name: true, permissions: true } },
+        department: true,
+      },
     });
 
     res.status(201).json(employee);
   } catch (error: any) {
-    if (error.code === 'P2002') return res.status(409).json({ error: 'Employee with this email or ID already exists' });
+    if (error.code === 'P2002') {
+      return res.status(409).json({ error: 'Employee with this email or ID already exists in this organisation' });
+    }
     console.error(error);
     res.status(500).json({ error: 'Failed to create employee' });
   }
 });
 
-// PUT update employee
+// ── PUT update employee ───────────────────────────────────────────────────────
 router.put('/:id', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const {
       firstName, lastName, email, phone, gender, address,
-      role, jobTitle, employmentType, status,
-      departmentId, baseSalary, experience
+      roleId, jobTitle, employmentType, status,
+      departmentId, baseSalary, experience,
     } = req.body;
 
-    const employee = await prisma.employee.update({
+    const employee = await db.employee.update({
       where: { id: req.params.id },
       data: {
-        firstName, lastName, email, phone, gender, address,
-        role, jobTitle, employmentType, status, departmentId,
+        firstName, lastName,
+        email: email ? email.toLowerCase().trim() : undefined,
+        phone, gender, address,
+        roleId, jobTitle, employmentType, status, departmentId,
         baseSalary: baseSalary ? parseFloat(baseSalary) : undefined,
-        experience
+        experience,
       },
-      include: { department: true }
+      include: {
+        role:       { select: { id: true, name: true, permissions: true } },
+        department: true,
+      },
     });
 
     res.json(employee);
@@ -167,12 +181,13 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// PATCH archive (deactivate) employee — keeps all payroll/leave history
+// ── PATCH archive employee ────────────────────────────────────────────────────
 router.patch('/:id/archive', async (req: Request, res: Response) => {
   try {
-    const employee = await prisma.employee.update({
+    const db = createTenantPrisma(req.user.tenantId);
+    const employee = await db.employee.update({
       where: { id: req.params.id },
-      data: { isActive: false },
+      data:  { isActive: false },
       include: { department: { select: { id: true, name: true } } },
     });
     res.json({ success: true, employee });
@@ -181,12 +196,13 @@ router.patch('/:id/archive', async (req: Request, res: Response) => {
   }
 });
 
-// PATCH restore (re-activate) archived employee
+// ── PATCH restore employee ────────────────────────────────────────────────────
 router.patch('/:id/restore', async (req: Request, res: Response) => {
   try {
-    const employee = await prisma.employee.update({
+    const db = createTenantPrisma(req.user.tenantId);
+    const employee = await db.employee.update({
       where: { id: req.params.id },
-      data: { isActive: true },
+      data:  { isActive: true },
       include: { department: { select: { id: true, name: true } } },
     });
     res.json({ success: true, employee });
@@ -195,26 +211,14 @@ router.patch('/:id/restore', async (req: Request, res: Response) => {
   }
 });
 
-// PATCH update avatar — re-issues JWT with updated avatar so session persists across refreshes
+// ── PATCH avatar — re-issues JWT so avatar persists in session ────────────────
 router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, res: Response) => {
   try {
-    const auth = req.headers.authorization;
-    if (!auth?.startsWith('Bearer ')) {
-      if (req.file) fs.unlink(req.file.path, () => {});
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
-    let caller: any;
-    try {
-      caller = jwt.verify(auth.slice(7), JWT_SECRET);
-    } catch {
-      if (req.file) fs.unlink(req.file.path, () => {});
-      return res.status(401).json({ error: 'Invalid token' });
-    }
-
+    const db = createTenantPrisma(req.user.tenantId);
     const { id } = req.params;
-    const isOwner = (caller as any).sub === id;
-    const isAdmin = ['SUPER_ADMIN', 'HR_MANAGER'].includes((caller as any).role);
+
+    const isOwner = req.user.id === id;
+    const isAdmin = req.user.isTenantAdmin;
     if (!isOwner && !isAdmin) {
       if (req.file) fs.unlink(req.file.path, () => {});
       return res.status(403).json({ error: 'Forbidden' });
@@ -226,22 +230,27 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
 
     const avatarUrl = `/uploads/avatars/${req.file.filename}`;
 
-    const employee = await prisma.employee.update({
+    const employee = await db.employee.update({
       where: { id },
-      data: { avatar: avatarUrl },
+      data:  { avatar: avatarUrl },
+      include: { role: { select: { id: true, name: true, permissions: true, isTenantAdmin: true } } },
     });
 
-    const payload = {
+    const token = jwt.sign({
       sub:               employee.id,
+      tenantId:          employee.tenantId,
       email:             employee.email,
-      role:              employee.role,
       name:              `${employee.firstName} ${employee.lastName}`,
+      roleName:          (employee.role as any)?.name    ?? '',
+      roleId:            (employee.role as any)?.id      ?? '',
+      isTenantAdmin:     employee.isTenantAdmin,
       departmentId:      employee.departmentId,
       avatar:            avatarUrl,
       annualLeaveBalance: employee.annualLeaveBalance,
       sickLeaveBalance:  employee.sickLeaveBalance,
-    };
-    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+      allowedPages:      employee.allowedPages ?? [],
+      permissions:       (employee.role as any)?.permissions ?? [],
+    }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 
     res.json({ avatarUrl, token });
   } catch (error) {
@@ -250,44 +259,36 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
   }
 });
 
-// PATCH /:id/role — SUPER_ADMIN only: change an employee's system role
+// ── PATCH role — tenant admin only ────────────────────────────────────────────
 router.patch('/:id/role', async (req: Request, res: Response) => {
   try {
-    // ── Authenticate ────────────────────────────────────────────────────
-    const auth = req.headers.authorization;
-    if (!auth?.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-    let caller: any;
-    try {
-      caller = jwt.verify(auth.slice(7), JWT_SECRET);
-    } catch {
-      return res.status(401).json({ error: 'Invalid token' });
+    if (!req.user.isTenantAdmin) {
+      return res.status(403).json({ error: 'Forbidden: only tenant administrators may change roles' });
     }
 
-    // ── Authorise: SUPER_ADMIN only ─────────────────────────────────────
-    if ((caller as any).role !== 'SUPER_ADMIN') {
-      return res.status(403).json({ error: 'Forbidden: only SUPER_ADMIN may change roles' });
+    const { roleId } = req.body as { roleId: string };
+    if (!roleId) {
+      return res.status(400).json({ error: 'roleId is required' });
     }
 
-    // ── Validate payload ────────────────────────────────────────────────
-    const VALID_ROLES = ['SUPER_ADMIN', 'HR_MANAGER', 'DEPT_HEAD', 'STAFF', 'ACCOUNTING'];
-    const { role } = req.body as { role: string };
-    if (!role || !VALID_ROLES.includes(role)) {
-      return res.status(400).json({ error: `role must be one of: ${VALID_ROLES.join(', ')}` });
+    if (req.user.id === req.params.id) {
+      return res.status(400).json({ error: 'You cannot change your own role' });
     }
 
-    // ── Prevent self-demotion ───────────────────────────────────────────
-    if ((caller as any).sub === req.params.id && role !== 'SUPER_ADMIN') {
-      return res.status(400).json({ error: 'Cannot change your own role away from SUPER_ADMIN' });
-    }
+    const db = createTenantPrisma(req.user.tenantId);
 
-    // ── Update ──────────────────────────────────────────────────────────
-    const employee = await prisma.employee.update({
+    // Validate the role belongs to this tenant
+    const role = await prisma.role.findFirst({ where: { id: roleId, tenantId: req.user.tenantId } });
+    if (!role) return res.status(404).json({ error: 'Role not found in this organisation' });
+
+    const employee = await db.employee.update({
       where: { id: req.params.id },
-      data:  { role: role as any },
-      select: { id: true, firstName: true, lastName: true, email: true, role: true, jobTitle: true,
-                department: { select: { name: true } } },
+      data:  { roleId },
+      select: {
+        id: true, firstName: true, lastName: true, email: true, jobTitle: true,
+        role: { select: { id: true, name: true } },
+        department: { select: { name: true } },
+      },
     });
 
     res.json({ success: true, employee });
@@ -297,31 +298,29 @@ router.patch('/:id/role', async (req: Request, res: Response) => {
   }
 });
 
-// PATCH /api/employees/:id/page-access — SUPER_ADMIN only
+// ── PATCH page-access — tenant admin only ─────────────────────────────────────
 router.patch('/:id/page-access', async (req: Request, res: Response) => {
   try {
-    const auth = req.headers.authorization;
-    if (!auth || !auth.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'Unauthorized' });
+    if (!req.user.isTenantAdmin) {
+      return res.status(403).json({ error: 'Forbidden: only tenant administrators may update page access' });
     }
-    let caller: any;
-    try {
-      caller = jwt.verify(auth.slice(7), JWT_SECRET);
-    } catch {
-      return res.status(401).json({ error: 'Invalid token' });
-    }
-    if ((caller as any).role !== 'SUPER_ADMIN') {
-      return res.status(403).json({ error: 'Forbidden: only SUPER_ADMIN may update page access' });
-    }
+
     const { allowedPages } = req.body as { allowedPages: string[] };
     if (!Array.isArray(allowedPages)) {
       return res.status(400).json({ error: 'allowedPages must be an array of strings' });
     }
-    const employee = await prisma.employee.update({
+
+    const db = createTenantPrisma(req.user.tenantId);
+    const employee = await db.employee.update({
       where: { id: req.params.id },
-      data: { allowedPages },
-      select: { id: true, firstName: true, lastName: true, email: true, role: true, allowedPages: true },
+      data:  { allowedPages },
+      select: {
+        id: true, firstName: true, lastName: true, email: true,
+        allowedPages: true,
+        role: { select: { id: true, name: true } },
+      },
     });
+
     res.json({ success: true, employee });
   } catch (error: any) {
     if (error?.code === 'P2025') return res.status(404).json({ error: 'Employee not found' });
@@ -329,10 +328,11 @@ router.patch('/:id/page-access', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE employee
+// ── DELETE employee ───────────────────────────────────────────────────────────
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
-    await prisma.employee.delete({ where: { id: req.params.id } });
+    const db = createTenantPrisma(req.user.tenantId);
+    await db.employee.delete({ where: { id: req.params.id } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete employee' });

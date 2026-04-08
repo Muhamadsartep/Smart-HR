@@ -1,7 +1,38 @@
-# Hospital HR & Payroll ERP System
+# Garmyan Medical City HRIS — Multi-Tenant B2B SaaS
 
 ## Overview
-Full-stack Hospital HR & Payroll ERP built with React + Vite + TypeScript (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
+Full-stack Hospital HR & Payroll ERP being transformed into a **Multi-Tenant B2B SaaS** (Garmyan Medical City HRIS). Built with React 19 + Vite + TypeScript + MUI v7 + Tailwind CSS v4 (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
+
+## Multi-Tenant Architecture (Phase 1 — COMPLETE)
+
+### Key Design Decisions
+- **`Tenant` model**: Every company is a row in `Tenant`; identified by `slug` (e.g. `gmc`)
+- **`Role` model**: Replaces the deleted `UserRole` enum — roles are dynamic per-tenant with a `permissions: String[]` array and `isTenantAdmin: Boolean`
+- **`tenantId` on all 16 data models**: composite `@@unique` and `@@index([tenantId])` on every model
+- **Central auth middleware**: `server/src/middleware/auth.ts` — `requireAuth` decodes JWT and attaches `req.user` (includes `tenantId`, `permissions[]`, `isTenantAdmin`); `requireTenantAdmin` and `requirePermission(key)` helpers
+- **Prisma tenant wrapper**: `server/src/lib/prismaWithTenant.ts` — `createTenantPrisma(tenantId)` auto-injects `tenantId` into all reads, creates, and mutations via `$extends`; `upsert` auto-injects into `create` only (callers must include `tenantId` in `where` for the composite unique)
+- **All 17 route files rewritten**: No more copy-pasted JWT verification; all routes use `createTenantPrisma(req.user.tenantId)` and `req.user` properties
+- **Database migrated**: `prisma db push --force-reset` applied; seed creates 1 tenant, 5 roles, 8 departments, 4 shift templates, 8 employees
+
+### Login Credentials (Phase 1)
+- **Email**: `admin@gmc.com` | **Password**: `password123` | **Tenant slug**: `gmc`
+
+### Composite Unique Keys (important for upsert where clauses)
+- Attendance: `tenantId_employeeId_date`
+- Payroll: `tenantId_employeeId_periodMonth_periodYear`
+- Shift: `tenantId_employeeId_date`
+- Department: `tenantId_name`, `tenantId_code`
+- Role: `tenantId_name`
+- ShiftTemplate: `tenantId_name`
+- Employee: `tenantId_email`, `tenantId_employeeId`
+
+### JWT Payload
+`sub, tenantId, email, name, roleName, roleId, isTenantAdmin, departmentId, avatar, annualLeaveBalance, sickLeaveBalance, allowedPages, permissions[]`
+
+### Re-seeding
+```bash
+cd server && npm run seed
+```
 
 ## UI Design System (Latest — Flat Minimalist SaaS)
 - **Background**: Solid `#F9FAFB` — strictly NO gradients, no radial effects

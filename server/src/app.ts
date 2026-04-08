@@ -4,6 +4,8 @@ import helmet from 'helmet';
 import 'dotenv/config';
 import path from 'path';
 
+import { requireAuth } from './middleware/auth';
+
 import departmentRoutes from './routes/departments';
 import employeeRoutes from './routes/employees';
 import attendanceRoutes from './routes/attendance';
@@ -35,7 +37,12 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+// ── Public routes (no JWT required) ──────────────────────────────────────────
 app.use('/api/auth', authRoutes);
+
+// ── All routes below require a valid JWT with tenantId ────────────────────────
+app.use('/api', requireAuth);
+
 app.use('/api/departments', departmentRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/attendance', attendanceRoutes);

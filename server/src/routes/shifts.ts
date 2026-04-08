@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../prisma';
+import { createTenantPrisma } from '../lib/prismaWithTenant';
 
 const router = Router();
 
@@ -11,31 +11,31 @@ const EMPLOYEE_SELECT = {
   department: { select: { id: true, name: true } },
 };
 
-// GET /api/shifts
+// ── GET /api/shifts ───────────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { weekStart, employeeId, departmentId, approvalStatus } = req.query;
     const where: any = {};
 
     if (weekStart) {
       const start = new Date(weekStart as string);
-      const end = new Date(start);
+      const end   = new Date(start);
       end.setDate(end.getDate() + 6);
       where.date = { gte: start, lte: end };
     }
-    if (employeeId) where.employeeId = employeeId;
-    if (departmentId) where.employee = { departmentId };
+    if (employeeId)     where.employeeId     = employeeId;
+    if (departmentId)   where.employee       = { departmentId };
     if (approvalStatus) where.approvalStatus = approvalStatus;
 
-    const shifts = await prisma.shift.findMany({
+    const shifts = await db.shift.findMany({
       where,
       include: { employee: { select: EMPLOYEE_SELECT } },
       orderBy: { date: 'asc' },
     });
 
-    // Enrich each shift with its ShiftTemplate (for real label, startTime, endTime, color)
     const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
-    const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
+    const templates = await db.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
     const templateMap: Record<string, any> = {};
     for (const tpl of templates) templateMap[tpl.name] = tpl;
     const enriched = shifts.map((s: any) => ({ ...s, template: templateMap[s.type] ?? null }));
@@ -47,23 +47,22 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/shifts/colleagues?departmentId=xxx&excludeEmployeeId=xxx
-// Returns upcoming shifts for all employees in a department, excluding the caller
+// ── GET /api/shifts/colleagues ────────────────────────────────────────────────
 router.get('/colleagues', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { departmentId, excludeEmployeeId } = req.query;
     if (!departmentId) return res.status(400).json({ error: 'departmentId is required' });
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const sevenDaysLater = new Date(today);
-    sevenDaysLater.setDate(sevenDaysLater.getDate() + 14); // 2-week window
+    sevenDaysLater.setDate(sevenDaysLater.getDate() + 14);
 
-    // Find all employees in the department (excluding self)
     const empWhere: any = { departmentId: departmentId as string, isActive: true };
     if (excludeEmployeeId) empWhere.id = { not: excludeEmployeeId as string };
 
-    const employees = await prisma.employee.findMany({
+    const employees = await db.employee.findMany({
       where: empWhere,
       select: { id: true, firstName: true, lastName: true, jobTitle: true },
     });
@@ -71,11 +70,12 @@ router.get('/colleagues', async (req: Request, res: Response) => {
     const employeeIds = employees.map((e: any) => e.id);
     if (employeeIds.length === 0) return res.json([]);
 
-    const shifts = await prisma.shift.findMany({
+    const shifts = await db.shift.findMany({
       where: {
         employeeId: { in: employeeIds },
         date: { gte: today, lt: sevenDaysLater },
         approvalStatus: 'APPROVED',
+        NOT: { type: 'OFF' },
       },
       include: {
         employee: { select: { firstName: true, lastName: true, jobTitle: true } },
@@ -83,24 +83,22 @@ router.get('/colleagues', async (req: Request, res: Response) => {
       orderBy: [{ date: 'asc' }, { employeeId: 'asc' }],
     });
 
-    // Enrich with template data for times/colors
     const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
-    const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
+    const templates = await db.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
     const templateMap: Record<string, any> = {};
     for (const t of templates) templateMap[t.name] = t;
 
-    const enriched = shifts.map((s: any) => ({ ...s, template: templateMap[s.type] ?? null }));
-    res.json(enriched);
+    res.json(shifts.map((s: any) => ({ ...s, template: templateMap[s.type] ?? null })));
   } catch (error) {
-    console.error('Colleagues shifts error:', error);
+    console.error(error);
     res.status(500).json({ error: 'Failed to fetch colleagues shifts' });
   }
 });
 
-// GET /api/shifts/upcoming?employeeId=xxx
-// Returns the next approved non-OFF shift for a staff member, enriched with ShiftTemplate data
+// ── GET /api/shifts/upcoming?employeeId=xxx ────────────────────────────────────
 router.get('/upcoming', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId } = req.query;
     if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
 
@@ -109,7 +107,7 @@ router.get('/upcoming', async (req: Request, res: Response) => {
     const sevenDaysLater = new Date(today);
     sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
 
-    const shift = await prisma.shift.findFirst({
+    const shift = await db.shift.findFirst({
       where: {
         employeeId: employeeId as string,
         date: { gte: today, lt: sevenDaysLater },
@@ -130,34 +128,37 @@ router.get('/upcoming', async (req: Request, res: Response) => {
 
     if (!shift) return res.json(null);
 
-    // Enrich with ShiftTemplate for start/end times and color
-    const template = await prisma.shiftTemplate.findUnique({
-      where: { name: shift.type },
-    });
-
+    const template = await db.shiftTemplate.findFirst({ where: { name: shift.type } });
     res.json({ shift, template });
   } catch (error) {
-    console.error('Upcoming shift error:', error);
+    console.error(error);
     res.status(500).json({ error: 'Failed to fetch upcoming shift' });
   }
 });
 
-// POST /api/shifts  (upsert)
+// ── POST /api/shifts (upsert) ─────────────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, date, type, status, approvalStatus } = req.body;
     if (!employeeId || !date || !type) {
       return res.status(400).json({ error: 'employeeId, date, and type are required' });
     }
 
     const resolvedApproval = approvalStatus ?? 'APPROVED';
+    const resolvedDate     = new Date(date);
 
-    const shift = await prisma.shift.upsert({
-      where: { employeeId_date: { employeeId, date: new Date(date) } },
+    const shift = await db.shift.upsert({
+      where: {
+        tenantId_employeeId_date: {
+          tenantId: req.user.tenantId, employeeId, date: resolvedDate,
+        },
+      },
       update: { type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval },
-      create: { employeeId, date: new Date(date), type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval },
+      create: { employeeId, date: resolvedDate, type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval },
       include: { employee: { select: EMPLOYEE_SELECT } },
     });
+
     res.status(201).json(shift);
   } catch (error) {
     console.error(error);
@@ -165,12 +166,13 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/shifts/:id/approve
+// ── PUT /api/shifts/:id/approve ───────────────────────────────────────────────
 router.put('/:id/approve', async (req: Request, res: Response) => {
   try {
-    const shift = await prisma.shift.update({
+    const db = createTenantPrisma(req.user.tenantId);
+    const shift = await db.shift.update({
       where: { id: req.params.id },
-      data: { approvalStatus: 'APPROVED' },
+      data:  { approvalStatus: 'APPROVED' },
       include: { employee: { select: EMPLOYEE_SELECT } },
     });
     res.json(shift);
@@ -180,12 +182,13 @@ router.put('/:id/approve', async (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/shifts/:id/reject
+// ── PUT /api/shifts/:id/reject ────────────────────────────────────────────────
 router.put('/:id/reject', async (req: Request, res: Response) => {
   try {
-    const shift = await prisma.shift.update({
+    const db = createTenantPrisma(req.user.tenantId);
+    const shift = await db.shift.update({
       where: { id: req.params.id },
-      data: { approvalStatus: 'REJECTED' },
+      data:  { approvalStatus: 'REJECTED' },
       include: { employee: { select: EMPLOYEE_SELECT } },
     });
     res.json(shift);
@@ -195,14 +198,14 @@ router.put('/:id/reject', async (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/shifts/:id
+// ── PUT /api/shifts/:id ───────────────────────────────────────────────────────
 router.put('/:id', async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
+    const db = createTenantPrisma(req.user.tenantId);
     const { type, status, approvalStatus } = req.body;
-    const shift = await prisma.shift.update({
-      where: { id },
-      data: { type, status, approvalStatus },
+    const shift = await db.shift.update({
+      where: { id: req.params.id },
+      data:  { type, status, approvalStatus },
     });
     res.json(shift);
   } catch (error) {
@@ -210,10 +213,11 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/shifts/:id
+// ── DELETE /api/shifts/:id ────────────────────────────────────────────────────
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
-    await prisma.shift.delete({ where: { id: req.params.id } });
+    const db = createTenantPrisma(req.user.tenantId);
+    await db.shift.delete({ where: { id: req.params.id } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete shift' });

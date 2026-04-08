@@ -109,7 +109,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
         boxShadow: 'none',
       }}>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, maxWidth: { xs: 'none', md: 360 } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, minWidth: 0, maxWidth: { xs: 'none', md: 360 } }}>
         <IconButton
           onClick={onMenuClick}
           sx={{ display: { xs: 'flex', md: 'none' }, ...iconBtnSx }}
@@ -163,8 +163,11 @@ export default function Header({ onMenuClick }: HeaderProps) {
         </Typography>
       </Box>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-        <InstallAppButton />
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.25, sm: 0.5 }, flexShrink: 0 }}>
+        {/* Install button: hidden on xs so it doesn't blow out the header */}
+        <Box sx={{ display: { xs: 'none', sm: 'flex' } }}>
+          <InstallAppButton />
+        </Box>
 
         <Tooltip title={isDark ? 'Light mode' : 'Dark mode'} arrow>
           <IconButton size="small" onClick={toggleTheme} sx={iconBtnSx}>

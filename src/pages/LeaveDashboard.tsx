@@ -15,6 +15,7 @@ import { UserRole } from '../types';
 import {
   Calendar, Clock, CheckCircle, XCircle, Plus, Download, MoreVertical,
   User, PieChart, Activity, Info, Filter, Lock, RotateCcw, Building2,
+  ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, ResponsiveContainer,
@@ -105,6 +106,12 @@ export default function LeaveDashboard() {
   const [teamLeaves, setTeamLeaves] = useState<any[]>([]);
   const [teamLoading, setTeamLoading] = useState(false);
 
+  // ── Pagination ───────────────────────────────────────────────────────────
+  const MY_PAGE_SIZE   = 8;
+  const TEAM_PAGE_SIZE = 8;
+  const [myPage,   setMyPage]   = useState(1);
+  const [teamPage, setTeamPage] = useState(1);
+
   // ── RBAC helpers ────────────────────────────────────────────────────────
   const isAdmin = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER || user?.role === UserRole.ACCOUNTING;
   const isDeptHead = user?.role === UserRole.DEPT_HEAD;
@@ -158,6 +165,12 @@ export default function LeaveDashboard() {
   const teamFiltered = isDeptHead
     ? teamLeaves
     : teamLeaves.filter(r => r.status === 'PENDING_HR' || r.status === 'APPROVED' || r.status === 'REJECTED' || r.status === 'PENDING_HEAD');
+
+  // ── Reset pages when filtered data changes ───────────────────────────────
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setMyPage(1);   }, [myRequests.length]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setTeamPage(1); }, [teamFiltered.length]);
 
   // ── Actions ──────────────────────────────────────────────────────────────
   const handleApprove = async (id: string, currentStatus: LeaveStatus) => {
@@ -505,11 +518,11 @@ export default function LeaveDashboard() {
           ) : myRequests.length === 0 ? (
             <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={160} title={t('noLeaveRequests')} py={6} />
           ) : (
-            <Card>
-              <TableContainer sx={{ overflowX: 'auto' }}>
-                <Table>
+            <Card sx={{ overflow: 'hidden' }}>
+              <TableContainer sx={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                <Table sx={{ minWidth: 520 }}>
                   <TableHead>
-                    <TableRow sx={{ '& th': { fontWeight: 700, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'text.secondary', bgcolor: 'action.hover' } }}>
+                    <TableRow sx={{ '& th': { fontWeight: 700, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'text.secondary', bgcolor: 'action.hover', whiteSpace: 'nowrap' } }}>
                       <TableCell>{t('typeCol')}</TableCell>
                       <TableCell>{t('datesCol')}</TableCell>
                       <TableCell>ئەنجام</TableCell>
@@ -518,13 +531,13 @@ export default function LeaveDashboard() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {myRequests.map(leave => {
+                    {myRequests.slice((myPage - 1) * MY_PAGE_SIZE, myPage * MY_PAGE_SIZE).map(leave => {
                       const sc = statusColor(leave.status);
                       const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
                       return (
                         <TableRow key={leave.id} hover>
-                          <TableCell sx={{ fontWeight: 600 }}>{TYPE_LABEL[leave.type] || leave.type}</TableCell>
-                          <TableCell>
+                          <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{TYPE_LABEL[leave.type] || leave.type}</TableCell>
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave.startDate.slice(0, 10)}</Typography>
                             <Typography variant="caption" color="text.secondary">تا {leave.endDate.slice(0, 10)}</Typography>
                           </TableCell>
@@ -543,6 +556,40 @@ export default function LeaveDashboard() {
                   </TableBody>
                 </Table>
               </TableContainer>
+
+              {/* Pagination bar */}
+              {myRequests.length > MY_PAGE_SIZE && (
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider', flexWrap: 'wrap', gap: 1 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {(myPage - 1) * MY_PAGE_SIZE + 1}–{Math.min(myPage * MY_PAGE_SIZE, myRequests.length)} لە {myRequests.length}
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}>
+                    <Button
+                      size="small" variant="outlined"
+                      disabled={myPage === 1}
+                      onClick={() => setMyPage(p => p - 1)}
+                      startIcon={<ChevronRight size={14} />}
+                      sx={{ borderRadius: 2, fontSize: 11, fontWeight: 700, px: 1.5, minWidth: 80 }}
+                    >
+                      پێشتر
+                    </Button>
+                    <Chip
+                      label={`${myPage} / ${Math.ceil(myRequests.length / MY_PAGE_SIZE)}`}
+                      size="small"
+                      sx={{ fontWeight: 700, fontSize: 11, borderRadius: 2 }}
+                    />
+                    <Button
+                      size="small" variant="outlined"
+                      disabled={myPage >= Math.ceil(myRequests.length / MY_PAGE_SIZE)}
+                      onClick={() => setMyPage(p => p + 1)}
+                      endIcon={<ChevronLeft size={14} />}
+                      sx={{ borderRadius: 2, fontSize: 11, fontWeight: 700, px: 1.5, minWidth: 80 }}
+                    >
+                      دواتر
+                    </Button>
+                  </Box>
+                </Box>
+              )}
             </Card>
           )}
         </Box>
@@ -581,11 +628,11 @@ export default function LeaveDashboard() {
           ) : teamFiltered.length === 0 ? (
             <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={160} title="هیچ داواکارییەک نەدۆزرایەوە" description={hasFilters ? 'فلتەرەکانت بگۆڕە یان پاک بکەرەوە.' : 'تیمەکەت هیچ داواکارییەکی مۆڵەتی نەناردووە.'} py={6} />
           ) : (
-            <Card>
-              <TableContainer sx={{ overflowX: 'auto' }}>
-                <Table>
+            <Card sx={{ overflow: 'hidden' }}>
+              <TableContainer sx={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                <Table sx={{ minWidth: 700 }}>
                   <TableHead>
-                    <TableRow sx={{ '& th': { fontWeight: 700, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'text.secondary', bgcolor: 'action.hover' } }}>
+                    <TableRow sx={{ '& th': { fontWeight: 700, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'text.secondary', bgcolor: 'action.hover', whiteSpace: 'nowrap' } }}>
                       <TableCell>{t('employeeCol')}</TableCell>
                       <TableCell>بەش</TableCell>
                       <TableCell>{t('typeCol')}</TableCell>
@@ -596,7 +643,7 @@ export default function LeaveDashboard() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {teamFiltered.map(leave => {
+                    {teamFiltered.slice((teamPage - 1) * TEAM_PAGE_SIZE, teamPage * TEAM_PAGE_SIZE).map(leave => {
                       const sc = statusColor(leave.status);
                       const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
                       const canApprove =
@@ -605,7 +652,7 @@ export default function LeaveDashboard() {
                       const isActing = actionLoading === leave.id;
                       return (
                         <TableRow key={leave.id} hover>
-                          <TableCell>
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
                               <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 700, fontSize: 12 }}>
                                 {leave.employee.firstName[0]}{leave.employee.lastName[0]}
@@ -618,7 +665,7 @@ export default function LeaveDashboard() {
                               </Box>
                             </Box>
                           </TableCell>
-                          <TableCell>
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
                               {leave.employee.department?.name || '—'}
                             </Typography>
@@ -626,7 +673,7 @@ export default function LeaveDashboard() {
                           <TableCell>
                             <Chip label={TYPE_LABEL[leave.type] || leave.type} size="small" variant="outlined" sx={{ fontWeight: 600, fontSize: 10 }} />
                           </TableCell>
-                          <TableCell>
+                          <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave.startDate.slice(0,10)}</Typography>
                             <Typography variant="caption" color="text.secondary">
                               تا {leave.endDate.slice(0,10)} · {days} ڕۆژ
@@ -666,6 +713,40 @@ export default function LeaveDashboard() {
                   </TableBody>
                 </Table>
               </TableContainer>
+
+              {/* Pagination bar */}
+              {teamFiltered.length > TEAM_PAGE_SIZE && (
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider', flexWrap: 'wrap', gap: 1 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    {(teamPage - 1) * TEAM_PAGE_SIZE + 1}–{Math.min(teamPage * TEAM_PAGE_SIZE, teamFiltered.length)} لە {teamFiltered.length}
+                  </Typography>
+                  <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}>
+                    <Button
+                      size="small" variant="outlined"
+                      disabled={teamPage === 1}
+                      onClick={() => setTeamPage(p => p - 1)}
+                      startIcon={<ChevronRight size={14} />}
+                      sx={{ borderRadius: 2, fontSize: 11, fontWeight: 700, px: 1.5, minWidth: 80 }}
+                    >
+                      پێشتر
+                    </Button>
+                    <Chip
+                      label={`${teamPage} / ${Math.ceil(teamFiltered.length / TEAM_PAGE_SIZE)}`}
+                      size="small"
+                      sx={{ fontWeight: 700, fontSize: 11, borderRadius: 2 }}
+                    />
+                    <Button
+                      size="small" variant="outlined"
+                      disabled={teamPage >= Math.ceil(teamFiltered.length / TEAM_PAGE_SIZE)}
+                      onClick={() => setTeamPage(p => p + 1)}
+                      endIcon={<ChevronLeft size={14} />}
+                      sx={{ borderRadius: 2, fontSize: 11, fontWeight: 700, px: 1.5, minWidth: 80 }}
+                    >
+                      دواتر
+                    </Button>
+                  </Box>
+                </Box>
+              )}
             </Card>
           )}
         </Box>

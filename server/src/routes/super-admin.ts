@@ -1,0 +1,273 @@
+import { Router, Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
+import prisma from '../prisma';
+import { requireSuperAdmin } from '../middleware/superAdmin';
+import { invalidateTenantCache } from '../middleware/auth';
+
+const router = Router();
+
+router.use(requireSuperAdmin);
+
+const DEFAULT_ROLES: { name: string; permissions: string[]; isTenantAdmin: boolean; isDefault: boolean }[] = [
+  {
+    name: 'ADMIN',
+    permissions: [
+      'employee:view', 'employee:create', 'employee:edit', 'employee:delete',
+      'attendance:view', 'attendance:manage',
+      'leave:view_all', 'leave:view_department', 'leave:approve',
+      'payroll:view', 'payroll:manage',
+      'announcement:view_all', 'announcement:create', 'announcement:delete',
+      'report:view',
+      'performance:view', 'performance:manage',
+      'license:view', 'license:manage',
+    ],
+    isTenantAdmin: true,
+    isDefault: false,
+  },
+  {
+    name: 'HR_MANAGER',
+    permissions: [
+      'employee:view', 'employee:create', 'employee:edit',
+      'attendance:view', 'attendance:manage',
+      'leave:view_all', 'leave:approve',
+      'payroll:view', 'payroll:manage',
+      'announcement:view_all', 'announcement:create',
+      'report:view',
+      'performance:view', 'performance:manage',
+      'license:view', 'license:manage',
+    ],
+    isTenantAdmin: false,
+    isDefault: false,
+  },
+  {
+    name: 'DEPT_HEAD',
+    permissions: [
+      'employee:view',
+      'attendance:view',
+      'leave:view_department', 'leave:approve',
+      'announcement:view_all',
+      'performance:view',
+    ],
+    isTenantAdmin: false,
+    isDefault: false,
+  },
+  {
+    name: 'STAFF',
+    permissions: ['employee:view', 'attendance:view', 'announcement:view_all'],
+    isTenantAdmin: false,
+    isDefault: true,
+  },
+];
+
+// ── POST /api/super-admin/tenants — register a new tenant ─────────────────────
+router.post('/tenants', async (req: Request, res: Response) => {
+  try {
+    const {
+      name,
+      slug,
+      industry,
+      primaryColor,
+      accentColor,
+      adminEmail,
+      adminPassword,
+      adminFirstName,
+      adminLastName,
+    } = req.body;
+
+    if (!name || !slug || !adminEmail || !adminPassword || !adminFirstName || !adminLastName) {
+      return res.status(400).json({
+        error: 'Required: name, slug, adminEmail, adminPassword, adminFirstName, adminLastName',
+      });
+    }
+
+    const safeSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (!safeSlug || safeSlug.length < 2) {
+      return res.status(400).json({ error: 'Slug must be at least 2 lowercase alphanumeric characters' });
+    }
+
+    const existingTenant = await prisma.tenant.findUnique({ where: { slug: safeSlug } });
+    if (existingTenant) {
+      return res.status(409).json({ error: `Tenant with slug "${safeSlug}" already exists` });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.create({
+        data: {
+          name,
+          slug: safeSlug,
+          industry: industry || null,
+          primaryColor: primaryColor || '#111827',
+          accentColor: accentColor || '#3B82F6',
+        },
+      });
+
+      const createdRoles: Record<string, string> = {};
+      for (const r of DEFAULT_ROLES) {
+        const role = await tx.role.create({
+          data: { tenantId: tenant.id, ...r },
+        });
+        createdRoles[r.name] = role.id;
+      }
+
+      const adminDept = await tx.department.create({
+        data: {
+          tenantId: tenant.id,
+          name: 'Administration',
+          code: 'ADMIN',
+        },
+      });
+
+      const passwordHash = await bcrypt.hash(adminPassword, 10);
+      const admin = await tx.employee.create({
+        data: {
+          tenantId: tenant.id,
+          employeeId: 'EMP-0001',
+          firstName: adminFirstName,
+          lastName: adminLastName,
+          email: adminEmail.toLowerCase(),
+          jobTitle: 'Administrator',
+          roleId: createdRoles['ADMIN'],
+          departmentId: adminDept.id,
+          joiningDate: new Date(),
+          baseSalary: 0,
+          isTenantAdmin: true,
+          passwordHash,
+          allowedPages: [],
+        },
+      });
+
+      return { tenant, admin, rolesCreated: Object.keys(createdRoles).length };
+    });
+
+    res.status(201).json({
+      message: `Tenant "${result.tenant.name}" created with ${result.rolesCreated} default roles`,
+      tenant: {
+        id: result.tenant.id,
+        name: result.tenant.name,
+        slug: result.tenant.slug,
+        industry: result.tenant.industry,
+      },
+      admin: {
+        id: result.admin.id,
+        email: result.admin.email,
+        name: `${result.admin.firstName} ${result.admin.lastName}`,
+      },
+    });
+  } catch (error: any) {
+    console.error('Create tenant error:', error);
+    if (error.code === 'P2002') {
+      return res.status(409).json({ error: 'A unique constraint was violated (duplicate slug or email)' });
+    }
+    res.status(500).json({ error: 'Failed to create tenant' });
+  }
+});
+
+// ── GET /api/super-admin/tenants — list all tenants ───────────────────────────
+router.get('/tenants', async (_req: Request, res: Response) => {
+  try {
+    const tenants = await prisma.tenant.findMany({
+      include: {
+        _count: { select: { employees: true, departments: true, roles: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    res.json(tenants.map(t => ({
+      id: t.id,
+      name: t.name,
+      slug: t.slug,
+      isActive: t.isActive,
+      industry: t.industry,
+      primaryColor: t.primaryColor,
+      accentColor: t.accentColor,
+      logoUrl: t.logoUrl,
+      createdAt: t.createdAt,
+      counts: t._count,
+    })));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to fetch tenants' });
+  }
+});
+
+// ── GET /api/super-admin/tenants/:id — single tenant detail ───────────────────
+router.get('/tenants/:id', async (req: Request, res: Response) => {
+  try {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: req.params.id },
+      include: {
+        _count: { select: { employees: true, departments: true, roles: true } },
+        roles: { select: { id: true, name: true, isTenantAdmin: true, isDefault: true } },
+        departments: { select: { id: true, name: true, code: true } },
+      },
+    });
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    res.json(tenant);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch tenant' });
+  }
+});
+
+// ── PUT /api/super-admin/tenants/:id — update tenant metadata ─────────────────
+router.put('/tenants/:id', async (req: Request, res: Response) => {
+  try {
+    const existing = await prisma.tenant.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: 'Tenant not found' });
+
+    const { name, industry, primaryColor, accentColor, logoUrl } = req.body;
+    const tenant = await prisma.tenant.update({
+      where: { id: req.params.id },
+      data: {
+        ...(name         !== undefined && { name }),
+        ...(industry     !== undefined && { industry }),
+        ...(primaryColor !== undefined && { primaryColor }),
+        ...(accentColor  !== undefined && { accentColor }),
+        ...(logoUrl      !== undefined && { logoUrl }),
+      },
+    });
+    res.json(tenant);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update tenant' });
+  }
+});
+
+// ── PATCH /api/super-admin/tenants/:id/suspend — toggle isActive ──────────────
+router.patch('/tenants/:id/suspend', async (req: Request, res: Response) => {
+  try {
+    const existing = await prisma.tenant.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: 'Tenant not found' });
+
+    const tenant = await prisma.tenant.update({
+      where: { id: req.params.id },
+      data: { isActive: !existing.isActive },
+    });
+
+    invalidateTenantCache(tenant.id);
+
+    res.json({
+      message: tenant.isActive
+        ? `Tenant "${tenant.name}" has been reactivated`
+        : `Tenant "${tenant.name}" has been suspended`,
+      tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, isActive: tenant.isActive },
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to toggle tenant status' });
+  }
+});
+
+// ── GET /api/super-admin/stats — platform-wide summary ────────────────────────
+router.get('/stats', async (_req: Request, res: Response) => {
+  try {
+    const [tenantCount, activeCount, employeeCount] = await Promise.all([
+      prisma.tenant.count(),
+      prisma.tenant.count({ where: { isActive: true } }),
+      prisma.employee.count({ where: { isActive: true } }),
+    ]);
+
+    res.json({ tenantCount, activeCount, suspendedCount: tenantCount - activeCount, employeeCount });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch platform stats' });
+  }
+});
+
+export default router;

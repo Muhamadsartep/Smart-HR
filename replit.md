@@ -34,6 +34,27 @@ Full-stack Hospital HR & Payroll ERP being transformed into a **Multi-Tenant B2B
 cd server && npm run seed
 ```
 
+## Phase 2: SaaS Configuration & Super Admin APIs (COMPLETE)
+
+### New Middleware
+- **`server/src/middleware/superAdmin.ts`** — `requireSuperAdmin` reads `PLATFORM_ADMIN_EMAILS` env var (comma-separated). Only users whose JWT email matches a platform-admin email can access super-admin routes.
+
+### New Route Files
+| File | Mount Point | Auth | Purpose |
+|------|-------------|------|---------|
+| `super-admin.ts` | `/api/super-admin` | JWT + `requireSuperAdmin` | CRUD for Tenants — register, list, update, suspend/unsuspend, platform stats |
+| `tenant-settings.ts` | `/api/tenant` | Public (GET branding) / JWT + tenant admin (PUT branding) | Tenant branding: `logoUrl`, `primaryColor`, `accentColor`, `industry` |
+| `roles.ts` | `/api/roles` | JWT (reads) / JWT + `requireTenantAdmin` (writes) | Full CRUD for the `Role` model; permission catalogue at `/api/roles/permissions` |
+
+### Tenant Model (updated)
+Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentColor` (default `#3B82F6`), `industry`
+
+### Env Vars
+- `PLATFORM_ADMIN_EMAILS` — comma-separated list of emails that can access `/api/super-admin/*`
+
+### Super Admin Tenant Registration Flow
+`POST /api/super-admin/tenants` — accepts `{ name, slug, industry, adminEmail, adminPassword, adminFirstName, adminLastName }`. Creates tenant + 4 default roles (ADMIN, HR_MANAGER, DEPT_HEAD, STAFF) + an Administration department + the first admin employee, all in a single transaction.
+
 ## UI Design System (Latest — Flat Minimalist SaaS)
 - **Background**: Solid `#F9FAFB` — strictly NO gradients, no radial effects
 - **Primary buttons**: Dark navy `#111827` with white text; NO gradient, NO colored accent buttons

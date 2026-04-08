@@ -73,3 +73,4 @@ publicDir = "dist"
 
 [userenv.shared]
 JWT_SECRET = "5f6a2cf68baadc611ef5d7c12027efdac3637a186ba18b0ffcd3b4f3f400535939ff0135001d311989ae0ee79a4aedb50ba2610e194128b1f2f3d39bbb273479"
+PLATFORM_ADMIN_EMAILS = "admin@gmc.com"

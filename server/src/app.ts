@@ -23,6 +23,9 @@ import dashboardRoutes from './routes/dashboard';
 import licensesRoutes from './routes/licenses';
 import shiftTypesRoutes from './routes/shiftTypes';
 import shiftSwapsRoutes from './routes/shiftSwaps';
+import superAdminRoutes from './routes/super-admin';
+import tenantSettingsRoutes from './routes/tenant-settings';
+import rolesRoutes from './routes/roles';
 
 const app = express();
 
@@ -39,10 +42,16 @@ app.get('/api/health', (_req, res) => {
 
 // ── Public routes (no JWT required) ──────────────────────────────────────────
 app.use('/api/auth', authRoutes);
+app.use('/api/tenant', tenantSettingsRoutes);
 
 // ── All routes below require a valid JWT with tenantId ────────────────────────
 app.use('/api', requireAuth);
 
+// ── Platform super-admin (requires JWT + PLATFORM_ADMIN_EMAILS match) ────────
+app.use('/api/super-admin', superAdminRoutes);
+
+// ── Tenant-scoped routes ─────────────────────────────────────────────────────
+app.use('/api/roles', rolesRoutes);
 app.use('/api/departments', departmentRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/attendance', attendanceRoutes);

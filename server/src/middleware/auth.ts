@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import prisma from '../prisma';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -32,8 +33,32 @@ declare global {
   }
 }
 
-// ── Core auth middleware — verify JWT, attach req.user ────────────────────────
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
+// ── Lightweight tenant-active cache (avoids DB hit on every request) ──────────
+const tenantActiveCache = new Map<string, { isActive: boolean; expiresAt: number }>();
+const CACHE_TTL_MS = 60_000;
+
+async function isTenantActive(tenantId: string): Promise<boolean> {
+  const cached = tenantActiveCache.get(tenantId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.isActive;
+  }
+
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { isActive: true },
+  });
+
+  const isActive = tenant?.isActive ?? false;
+  tenantActiveCache.set(tenantId, { isActive, expiresAt: Date.now() + CACHE_TTL_MS });
+  return isActive;
+}
+
+export function invalidateTenantCache(tenantId: string) {
+  tenantActiveCache.delete(tenantId);
+}
+
+// ── Core auth middleware — verify JWT, attach req.user, enforce tenant active ─
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const auth = req.headers.authorization;
 
   if (!auth?.startsWith('Bearer ')) {
@@ -48,6 +73,13 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     if (!payload.tenantId) {
       return res.status(401).json({
         error: 'Token is missing tenant context. Please log in again.',
+      });
+    }
+
+    const active = await isTenantActive(payload.tenantId);
+    if (!active) {
+      return res.status(403).json({
+        error: 'Your organisation has been suspended. Contact support.',
       });
     }
 

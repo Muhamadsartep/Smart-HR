@@ -236,12 +236,6 @@ export default function Announcements() {
     [...new Set(announcements.filter(a => a.targetDepartment).map(a => a.targetDepartment!.name))],
     [announcements]);
 
-  // ── Design tokens — glass surfaces, NOT solid overrides ────────────
-  const surface     = isDark ? 'rgba(22,28,45,0.85)' : 'rgba(255,255,255,0.80)';
-  const border      = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.07)';
-  const textSec     = isDark ? '#94A3B8' : '#64748B';
-  const shadow      = isDark ? '0 4px 24px rgba(0,0,0,0.4)' : '0 4px 24px rgba(15,23,42,0.06)';
-  const hoverShadow = isDark ? '0 12px 40px rgba(0,0,0,0.5)' : '0 12px 40px rgba(15,23,42,0.10)';
 
   return (
     <Box sx={{ p: { xs: 0, md: 0 }, maxWidth: 860, mx: 'auto' }}>
@@ -252,7 +246,7 @@ export default function Announcements() {
           <Typography sx={{ fontWeight: 800, fontSize: '1.35rem', letterSpacing: '-0.03em', color: isDark ? '#F8FAFC' : '#0F172A', mb: 0.25 }}>
             {t('announcements')}
           </Typography>
-          <Typography sx={{ fontSize: '0.82rem', color: textSec, fontWeight: 500 }}>
+          <Typography sx={{ fontSize: '0.82rem', color: 'text.secondary', fontWeight: 500 }}>
             {!loading && (
               <>
                 {filtered.length} {filtered.length === 1 ? 'announcement' : 'announcements'}
@@ -305,12 +299,7 @@ export default function Announcements() {
       </Box>
 
       {/* ── Filter bar ──────────────────────────────────────────────── */}
-      <Paper elevation={0} sx={{
-        mb: 3.5, p: 1.75, borderRadius: '16px',
-        border: `1px solid ${border}`,
-        background: surface,
-        boxShadow: shadow,
-      }}>
+      <Paper elevation={1} sx={{ mb: 3.5, p: 1.75 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} alignItems="center">
           <TextField
             size="small"
@@ -319,10 +308,10 @@ export default function Announcements() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             InputProps={{
-              startAdornment: <InputAdornment position="start"><Search size={15} color={textSec} /></InputAdornment>,
+              startAdornment: <InputAdornment position="start"><Search size={15} color="#64748B" /></InputAdornment>,
               endAdornment: search ? (
                 <InputAdornment position="end">
-                  <IconButton size="small" onClick={() => setSearch('')} sx={{ color: textSec, '&:hover': { color: '#0F172A' } }}>
+                  <IconButton size="small" onClick={() => setSearch('')} sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}>
                     <X size={13} />
                   </IconButton>
                 </InputAdornment>
@@ -398,12 +387,7 @@ export default function Announcements() {
           ))}
         </Box>
       ) : filtered.length === 0 ? (
-        <Paper elevation={0} sx={{
-          borderRadius: '20px',
-          border: `1px solid ${border}`,
-          background: surface,
-          boxShadow: shadow,
-        }}>
+        <Paper elevation={1}>
           <EmptyState hasFilters={hasFilters} canPost={canPost} onClear={clearFilters} />
         </Paper>
       ) : (
@@ -415,7 +399,7 @@ export default function Announcements() {
                 <Typography sx={{
                   fontSize: '0.68rem',
                   fontWeight: 800,
-                  color: textSec,
+                  color: 'text.secondary',
                   textTransform: 'uppercase',
                   letterSpacing: '0.1em',
                   whiteSpace: 'nowrap',
@@ -423,7 +407,7 @@ export default function Announcements() {
                 }}>
                   {group.label}
                 </Typography>
-                <Box sx={{ flex: 1, height: '1px', bgcolor: border }} />
+                <Box sx={{ flex: 1, height: '1px', bgcolor: 'divider' }} />
               </Box>
 
               {/* Cards */}
@@ -438,17 +422,13 @@ export default function Announcements() {
                   return (
                     <Paper
                       key={ann.id}
-                      elevation={0}
+                      elevation={1}
                       sx={{
-                        borderRadius: '18px',
-                        border: `1px solid ${border}`,
-                        background: surface,
-                        boxShadow: shadow,
                         overflow: 'hidden',
                         display: 'flex',
-                        transition: 'box-shadow 0.3s ease, transform 0.3s ease',
+                        transition: 'box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease',
                         '&:hover': {
-                          boxShadow: hoverShadow,
+                          boxShadow: 'var(--ds-shadow-md)',
                           transform: 'translateY(-2px)',
                         },
                       }}
@@ -493,9 +473,9 @@ export default function Announcements() {
                                   }}
                                 />
                               </Box>
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: textSec }}>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
                                 <User size={10} />
-                                <Typography sx={{ fontSize: '0.72rem', color: textSec }}>
+                                <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>
                                   {ann.sender.jobTitle}
                                 </Typography>
                               </Box>
@@ -545,7 +525,7 @@ export default function Announcements() {
                         </Typography>
                         <Typography sx={{
                           fontSize: '0.85rem',
-                          color: textSec,
+                          color: 'text.secondary',
                           lineHeight: 1.8,
                           whiteSpace: 'pre-wrap',
                         }}>
@@ -564,7 +544,7 @@ export default function Announcements() {
                               maxHeight: 280,
                               objectFit: 'cover',
                               borderRadius: '12px',
-                              border: `1px solid ${border}`,
+                              border: '1px solid', borderColor: 'divider',
                               display: 'block',
                             }}
                           />
@@ -574,14 +554,14 @@ export default function Announcements() {
                         <Box sx={{
                           mt: 1.75,
                           pt: 1.5,
-                          borderTop: `1px solid ${border}`,
+                          borderTop: '1px solid', borderColor: 'divider',
                           display: 'flex',
                           alignItems: 'center',
                           gap: 0.5,
-                          color: textSec,
+                          color: 'text.secondary',
                         }}>
                           <Clock size={11} />
-                          <Typography sx={{ fontSize: '0.72rem', color: textSec }}>
+                          <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>
                             {ago}&nbsp;·&nbsp;{format(new Date(ann.createdAt), 'dd MMM yyyy, HH:mm')}
                           </Typography>
                         </Box>
@@ -605,7 +585,7 @@ export default function Announcements() {
           sx: {
             borderRadius: '24px',
             background: isDark ? '#1E293B' : '#FFFFFF',
-            border: `1px solid ${border}`,
+            border: '1px solid', borderColor: 'divider',
             boxShadow: isDark
               ? '0 24px 64px rgba(0,0,0,0.5)'
               : '0 24px 64px rgba(15,23,42,0.14)',
@@ -625,7 +605,7 @@ export default function Announcements() {
             <Typography sx={{ fontWeight: 800, fontSize: '1rem', color: isDark ? '#F8FAFC' : '#0F172A', letterSpacing: '-0.02em' }}>
               {t('newAnnouncement')}
             </Typography>
-            <Typography sx={{ fontSize: '0.73rem', color: textSec, fontWeight: 500 }}>
+            <Typography sx={{ fontSize: '0.73rem', color: 'text.secondary', fontWeight: 500 }}>
               This will be permanently recorded
             </Typography>
           </Box>
@@ -725,10 +705,10 @@ export default function Announcements() {
                 ) : (
                   <Box>
                     <Typography sx={{ fontSize: '1.6rem', mb: 0.5 }}>🖼️</Typography>
-                    <Typography variant="body2" sx={{ color: textSec, fontWeight: 600, fontSize: '0.78rem' }}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.78rem' }}>
                       کلیک بکە بۆ هەڵبژاردنی وێنە
                     </Typography>
-                    <Typography variant="caption" sx={{ color: textSec, opacity: 0.7 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', opacity: 0.7 }}>
                       PNG، JPG، WEBP · زیاتر نەبێت لە ٨ MB
                     </Typography>
                   </Box>
@@ -741,7 +721,7 @@ export default function Announcements() {
         <DialogActions sx={{ px: 3, pb: 3, gap: 1 }}>
           <Button
             onClick={() => { setModalOpen(false); resetModal(); }}
-            sx={{ borderRadius: '10px', fontWeight: 600, color: textSec }}
+            sx={{ borderRadius: '10px', fontWeight: 600, color: 'text.secondary' }}
           >
             پاشگەزبوونەوە
           </Button>

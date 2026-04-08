@@ -116,7 +116,7 @@ export default function Attendance() {
             setQrScanning(false);
             handleClockIn();
           } else {
-            setSnackbar({ open: true, message: 'Invalid QR Code. Please scan the official hospital QR code.', severity: 'error' });
+            setSnackbar({ open: true, message: 'Invalid QR Code. Please scan the official organisation QR code.', severity: 'error' });
           }
         },
         () => {}

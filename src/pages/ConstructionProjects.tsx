@@ -22,11 +22,11 @@ import { Plus, MoreVertical, Building2, HardHat, TrendingUp } from 'lucide-react
 import { motion } from 'motion/react';
 
 const projectsData = [
-  { id: 1, name: 'New Wing Expansion', client: 'HCPA Administration', budget: 5000000, spent: 3200000, progress: 64, status: 'On Track' },
-  { id: 2, name: 'Emergency Room Renovation', client: 'Public Health Dept', budget: 1200000, spent: 1150000, progress: 95, status: 'Near Completion' },
+  { id: 1, name: 'New Wing Expansion', client: 'Admin Department', budget: 5000000, spent: 3200000, progress: 64, status: 'On Track' },
+  { id: 2, name: 'Office Renovation', client: 'Facilities Dept', budget: 1200000, spent: 1150000, progress: 95, status: 'Near Completion' },
   { id: 3, name: 'Solar Panel Installation', client: 'Green Energy Initiative', budget: 800000, spent: 200000, progress: 25, status: 'Early Stage' },
-  { id: 4, name: 'Parking Lot Paving', client: 'HCPA Facilities', budget: 350000, spent: 350000, progress: 100, status: 'Completed' },
-  { id: 5, name: 'Laboratory Upgrade', client: 'Medical Research Foundation', budget: 2500000, spent: 1800000, progress: 72, status: 'On Track' },
+  { id: 4, name: 'Parking Lot Paving', client: 'Facilities Team', budget: 350000, spent: 350000, progress: 100, status: 'Completed' },
+  { id: 5, name: 'Lab Upgrade', client: 'R&D Department', budget: 2500000, spent: 1800000, progress: 72, status: 'On Track' },
 ];
 
 const formatCurrency = (value: number) => {
@@ -42,7 +42,7 @@ export default function ConstructionProjects() {
     <Box sx={{ p: { xs: 2, md: 4 } }}>
       <Box sx={{ mb: 4 }}>
         <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>Construction Projects</Typography>
-        <Typography variant="body1" color="text.secondary">Track ongoing building and infrastructure projects at HCPA.</Typography>
+        <Typography variant="body1" color="text.secondary">Track ongoing building and infrastructure projects.</Typography>
       </Box>
 
       <Grid container spacing={3} sx={{ mb: 4 }}>

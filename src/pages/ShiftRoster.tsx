@@ -9,12 +9,12 @@ const dates = Array.from({ length: 28 }, (_, i) => i + 1);
 
 const shifts = [
   { date: 1, type: 'Morning', name: 'S. Miller', color: '#0ea5e9' },
-  { date: 2, type: 'Afternoon', name: 'Dr. Ray', color: '#f59e0b' },
+  { date: 2, type: 'Afternoon', name: 'R. Taylor', color: '#f59e0b' },
   { date: 3, type: 'Night', name: 'A. Davis', color: '#2b7cee' },
-  { date: 12, type: 'Morning', name: 'Dr. Sarah', color: '#0ea5e9', active: true },
-  { date: 12, type: 'Afternoon', name: 'Nurse John', color: '#f59e0b', active: true },
-  { date: 13, type: 'Night', name: 'Dr. Emily', color: '#2b7cee' },
-  { date: 13, type: 'Morning', name: 'Tech Mike', color: '#0ea5e9' },
+  { date: 12, type: 'Morning', name: 'S. Johnson', color: '#0ea5e9', active: true },
+  { date: 12, type: 'Afternoon', name: 'John Smith', color: '#f59e0b', active: true },
+  { date: 13, type: 'Night', name: 'E. Carter', color: '#2b7cee' },
+  { date: 13, type: 'Morning', name: 'M. Wilson', color: '#0ea5e9' },
 ];
 
 export default function ShiftRoster() {

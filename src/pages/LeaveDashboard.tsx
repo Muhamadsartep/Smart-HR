@@ -14,7 +14,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { UserRole } from '../types';
 import {
   Calendar, Clock, CheckCircle, XCircle, Plus, Download, MoreVertical,
-  User, PieChart, Activity, Info, Filter, Lock, RotateCcw, Building2,
+  User, PieChart, Users, Info, Filter, KeyRound, RotateCcw, Building2,
   ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import {
@@ -380,7 +380,7 @@ export default function LeaveDashboard() {
           <StatCard title={t('pendingApproval')} value={stats.pending} icon={Clock} color="#d97706" loading={statsLoading} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title={t('onLeaveToday2')} value={stats.onLeaveToday} icon={Activity} color="#7c3aed" loading={statsLoading} />
+          <StatCard title={t('onLeaveToday2')} value={stats.onLeaveToday} icon={Users} color="#7c3aed" loading={statsLoading} />
         </Grid>
       </Grid>
 

@@ -6,7 +6,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useTenant } from '../contexts/TenantContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { Eye, EyeOff, KeyRound, Mail, Activity, ArrowLeft, Building2 } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Mail, Building2, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { getTenantSlugFromUrl } from '../utils/tenant';
 
@@ -323,7 +323,7 @@ export default function Login() {
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}>
-                      <Activity size={22} color="#fff" strokeWidth={2.2} />
+                      <Building2 size={22} color="#fff" strokeWidth={2.2} />
                     </Box>
                   )}
                 </Box>

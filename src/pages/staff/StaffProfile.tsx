@@ -4,7 +4,7 @@ import {
   Avatar, Divider, IconButton, Chip, Tooltip, Dialog, DialogTitle,
   DialogContent, DialogActions, Snackbar, Alert, CircularProgress, Skeleton
 } from '@mui/material';
-import { Camera, Save, Phone, User as UserIcon, Heart, MapPin, ShieldCheck, Eye, Download, Upload, X, Trash2, FileText } from 'lucide-react';
+import { Camera, Save, Phone, User as UserIcon, Star, MapPin, ShieldCheck, Eye, Download, Upload, X, Trash2, FileText } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -377,7 +377,7 @@ export default function StaffProfile() {
               <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, mb: 4 }}>
                 <CardContent sx={{ p: 4 }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
-                    <Heart size={20} color="#ef4444" />
+                    <Star size={20} color="#ef4444" />
                     <Typography variant="h6" fontWeight={700}>{t('emergencyContact')}</Typography>
                   </Box>
                   <Grid container spacing={3}>

@@ -191,7 +191,7 @@ export default function OrganizationChart() {
           {admins.length > 0 && (
             <Box sx={{ mb: 4 }}>
               <Typography variant="overline" color="text.secondary" sx={{ mb: 2, display: 'block', letterSpacing: 2 }}>
-                HOSPITAL LEADERSHIP
+                ORGANISATION LEADERSHIP
               </Typography>
               <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 {admins.map(a => <OrgCard key={a.id} emp={a} color="#2b7cee" />)}

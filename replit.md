@@ -97,6 +97,15 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 - `InstallAppButton.tsx`, `Compliance.tsx`, `vite.config.ts`, `metadata.json` all use generic text
 - i18n translations updated in both `en` and `ku` sections
 
+### Final Generalization Polish (COMPLETE)
+- **Icons**: All medical icons (Stethoscope, Heart, Brain, Baby, HeartPulse, BriefcaseMedical, Activity) replaced with generic business icons (Briefcase, Users, Building2, BarChart3, Layers, Cog, ClipboardCheck, TrendingUp, Star, ShieldCheck)
+- **Terminology**: All user-facing medical terms replaced — "Hospital Wi-Fi" → "Office Wi-Fi", "Ward/Unit" → "Department", "Medical License" → "Professional License", "Hospital Allowances" → "Company Allowances", "HCPA Staff" → "Organisation Staff", department names (Cardiology→Finance, Neurology→Engineering, Surgery→Operations, etc.)
+- **Job titles**: Generic business titles (Manager, Team Lead, Analyst, etc.) instead of medical roles (Doctor, Nurse, Surgeon)
+- **Mock data**: All sample names use generic format (S. Johnson, R. Taylor) instead of "Dr. Sarah", "Nurse John"
+- **Landing Page**: `src/pages/LandingPage.tsx` — neutral marketing page at root when no tenant slug detected; pitches "All-in-One HR & Attendance Solution for Businesses"; features grid, industry pills, CTA; forced LTR layout
+- **Industry-Specific Role Seeding**: `INDUSTRY_ROLES` map in `server/src/routes/super-admin.ts` — 6 industries (healthcare, education, technology, retail, manufacturing, hospitality) with 3 extra roles each; `GET /api/super-admin/industries` lists available industries; `POST /api/super-admin/tenants` selects role set based on `industry` field
+- **Internal code keys** (e.g. `hospital_hr_token`, `hospitalWifi`, `HCPA-CLOCK`) are NOT renamed — they are never user-visible and changing them would break existing sessions/data
+
 ## Location-Based Attendance (Geofencing)
 
 ### Schema

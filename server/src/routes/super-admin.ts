@@ -87,7 +87,61 @@ const DEFAULT_ROLES: { name: string; permissions: string[]; isTenantAdmin: boole
   },
 ];
 
+type RoleDef = typeof DEFAULT_ROLES[number];
+
+const STAFF_ROLE: RoleDef = DEFAULT_ROLES.find(r => r.name === 'STAFF')!;
+
+const INDUSTRY_ROLES: Record<string, RoleDef[]> = {
+  healthcare: [
+    ...DEFAULT_ROLES,
+    { name: 'DOCTOR', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'NURSE', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'PHARMACIST', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+  ],
+  education: [
+    ...DEFAULT_ROLES,
+    { name: 'PRINCIPAL', permissions: DEFAULT_ROLES.find(r => r.name === 'DEPT_HEAD')!.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'TEACHER', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'COUNSELOR', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+  ],
+  technology: [
+    ...DEFAULT_ROLES,
+    { name: 'ENGINEERING_LEAD', permissions: DEFAULT_ROLES.find(r => r.name === 'DEPT_HEAD')!.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'DEVELOPER', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'QA_ENGINEER', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+  ],
+  retail: [
+    ...DEFAULT_ROLES,
+    { name: 'STORE_MANAGER', permissions: DEFAULT_ROLES.find(r => r.name === 'DEPT_HEAD')!.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'CASHIER', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'WAREHOUSE_STAFF', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+  ],
+  manufacturing: [
+    ...DEFAULT_ROLES,
+    { name: 'PLANT_MANAGER', permissions: DEFAULT_ROLES.find(r => r.name === 'DEPT_HEAD')!.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'TECHNICIAN', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'QUALITY_INSPECTOR', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+  ],
+  hospitality: [
+    ...DEFAULT_ROLES,
+    { name: 'FRONT_DESK', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'HOUSEKEEPING', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+    { name: 'CHEF', permissions: STAFF_ROLE.permissions, isTenantAdmin: false, isDefault: false },
+  ],
+};
+
 // ── POST /api/super-admin/tenants — register a new tenant ─────────────────────
+router.get('/industries', (_req: Request, res: Response) => {
+  const industries = Object.keys(INDUSTRY_ROLES).map(key => ({
+    value: key,
+    label: key.charAt(0).toUpperCase() + key.slice(1),
+    extraRoles: INDUSTRY_ROLES[key]
+      .filter(r => !DEFAULT_ROLES.some(dr => dr.name === r.name))
+      .map(r => r.name),
+  }));
+  res.json(industries);
+});
+
 router.post('/tenants', async (req: Request, res: Response) => {
   try {
     const {
@@ -129,8 +183,11 @@ router.post('/tenants', async (req: Request, res: Response) => {
         },
       });
 
+      const industryKey = (industry || '').toLowerCase();
+      const rolesToSeed = INDUSTRY_ROLES[industryKey] || DEFAULT_ROLES;
+
       const createdRoles: Record<string, string> = {};
-      for (const r of DEFAULT_ROLES) {
+      for (const r of rolesToSeed) {
         const role = await tx.role.create({
           data: { tenantId: tenant.id, ...r },
         });

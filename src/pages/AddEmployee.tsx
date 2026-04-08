@@ -9,10 +9,10 @@ import { useThemeMode } from '../contexts/ThemeContext';
 import { employeesApi, departmentsApi, documentsApi } from '../services/api';
 
 const JOB_TITLE_SUGGESTIONS = [
-  'Doctor', 'Nurse', 'Surgeon', 'Specialist', 'Consultant',
-  'Technician', 'Lab Technician', 'Radiologist', 'Pharmacist',
+  'Manager', 'Team Lead', 'Senior Engineer', 'Analyst', 'Consultant',
+  'Coordinator', 'Specialist', 'Developer', 'Designer',
   'Administrator', 'Receptionist', 'HR Officer', 'Accountant',
-  'Security Officer', 'Cleaner', 'Paramedic', 'Physiotherapist',
+  'Security Officer', 'Operations Lead', 'Project Manager',
 ];
 
 export default function AddEmployee() {
@@ -156,7 +156,7 @@ export default function AddEmployee() {
   };
 
   const DOC_TYPES = [
-    'Medical License', 'National ID', 'Academic Degree / Diploma',
+    'Professional License', 'National ID', 'Academic Degree / Diploma',
     'Background Check', 'Professional Certificate',
     'Passport / Travel Document', 'Work Permit', 'Insurance Card',
     'Vaccination Record', 'Other',
@@ -278,7 +278,7 @@ export default function AddEmployee() {
         </motion.div>
         <Typography variant="h3" sx={{ fontWeight: 800, mb: 2 }}>Onboarding Complete!</Typography>
         <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 500, mb: 4 }}>
-          The new employee has been successfully registered in the hospital system. Redirecting to staff directory...
+          The new employee has been successfully registered in the system. Redirecting to staff directory...
         </Typography>
         <Button variant="contained" onClick={() => navigate('/staff')} sx={{ borderRadius: 2, px: 4 }}>Go to Staff Directory</Button>
       </Box>

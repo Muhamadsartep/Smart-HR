@@ -25,7 +25,7 @@ import {
   Star,
   Megaphone,
   Calculator,
-  Activity,
+  ClipboardCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -112,7 +112,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       titleKey: 'menuOperations',
       items: [
         { text: 'Shifts', key: 'shiftManagement', pageKey: 'shifts', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
-        { text: 'Attendance', key: 'attendance', pageKey: 'attendance', permission: 'attendance:view', icon: <Activity size={18} />, path: '/attendance', iconColor: '#10B981' },
+        { text: 'Attendance', key: 'attendance', pageKey: 'attendance', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance', iconColor: '#10B981' },
         { text: 'Automation', key: 'attendanceAutomation', pageKey: 'attendance-automation', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
         { text: 'Schedules', key: 'schedules', pageKey: 'roster', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
         { text: 'Leave Dashboard', key: 'leaveDashboard', pageKey: 'leave-dashboard', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
@@ -226,7 +226,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
               alignItems: 'center',
               justifyContent: 'center',
             }}>
-              <Activity size={17} color="#fff" strokeWidth={2.2} />
+              <Building2 size={17} color="#fff" strokeWidth={2.2} />
             </Box>
           )}
 
@@ -239,7 +239,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 color: isDark ? '#F1F5F9' : '#111827',
                 whiteSpace: 'nowrap',
               }}>
-                {tenant?.name ?? t('hospitalName')}
+                {tenant?.name ?? t('appName')}
               </Typography>
               <Typography sx={{
                 fontSize: '0.68rem',

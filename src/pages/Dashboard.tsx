@@ -723,7 +723,7 @@ export default function Dashboard() {
                       letterSpacing: "0.05em",
                     }}
                   >
-                    {t("wardUnit").toUpperCase()}
+                    {t("department").toUpperCase()}
                   </Typography>
                   <Typography
                     variant="caption"

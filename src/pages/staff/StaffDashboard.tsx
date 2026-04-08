@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Box, Typography, Chip, Skeleton } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
-  Clock, Umbrella, CalendarClock, Users, Stethoscope,
+  Clock, Umbrella, CalendarClock, Users, Briefcase,
   CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowLeft,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -216,7 +216,7 @@ export default function StaffDashboard() {
 
                 {/* Dept & day */}
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                  <Stethoscope size={13} style={{ color: alpha('#000', 0.4), flexShrink: 0 }} />
+                  <Briefcase size={13} style={{ color: alpha('#000', 0.4), flexShrink: 0 }} />
                   <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: 13 }}>
                     {deptName && <>{deptName}&nbsp;·&nbsp;</>}{dayLabel}
                   </Typography>

@@ -10,7 +10,7 @@ import loadingImg from '@assets/loading.png';
 import emptyImg   from '@assets/empty.png';
 import { DataGrid, GridColDef, GridToolbar } from '@mui/x-data-grid';
 import {
-  Search, Plus, LayoutGrid, List as ListIcon, Stethoscope, Clock,
+  Search, Plus, LayoutGrid, List as ListIcon, Briefcase, Clock,
   Archive, RotateCcw, AlertTriangle, Users, UserX
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -252,7 +252,7 @@ export default function StaffDirectory() {
 
           <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2, mb: 3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
-              <Stethoscope size={13} />
+              <Briefcase size={13} />
               <Typography variant="caption" fontWeight={600}>{person.dept}</Typography>
             </Box>
             <Box sx={{ width: 3, height: 3, bgcolor: 'grey.300', borderRadius: '50%', alignSelf: 'center' }} />

@@ -10,7 +10,7 @@ import {
 import { useLanguage } from '../contexts/LanguageContext';
 import { payrollApi } from '../services/api';
 
-const DEPARTMENTS = ['All', 'Surgery', 'Emergency', 'Pediatrics', 'ICU', 'Cardiology', 'Neurology'];
+const DEPARTMENTS = ['All', 'Administration', 'HR', 'Finance', 'Operations', 'Engineering', 'Sales'];
 
 const PayslipSlideOver = ({
   isOpen,

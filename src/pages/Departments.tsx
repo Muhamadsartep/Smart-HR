@@ -4,7 +4,7 @@ import {
   IconButton, Dialog, DialogTitle, DialogContent, DialogActions, TextField,
   Snackbar, Alert, Skeleton, Tooltip, MenuItem, Avatar, Divider
 } from '@mui/material';
-import { Building2, Users, Plus, Stethoscope, Heart, Brain, Baby, Activity, X, Trash2, RefreshCw, Crown, Mail } from 'lucide-react';
+import { Building2, Users, Plus, Briefcase, BarChart3, Layers, Cog, X, Trash2, RefreshCw, Crown, Mail } from 'lucide-react';
 import { motion } from 'motion/react';
 import { departmentsApi, employeesApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -31,20 +31,14 @@ interface Department {
 }
 
 const DEPT_STYLES: Record<string, { color: string; icon: React.ReactNode }> = {
-  Cardiology:     { color: '#ef4444', icon: <Heart size={24} /> },
-  Neurology:      { color: '#8b5cf6', icon: <Brain size={24} /> },
-  NEURO:          { color: '#8b5cf6', icon: <Brain size={24} /> },
-  Pediatrics:     { color: '#f59e0b', icon: <Baby size={24} /> },
-  PEDS:           { color: '#f59e0b', icon: <Baby size={24} /> },
-  Emergency:      { color: '#ef4444', icon: <Activity size={24} /> },
-  ER:             { color: '#ef4444', icon: <Activity size={24} /> },
-  ICU:            { color: '#06b6d4', icon: <Activity size={24} /> },
-  Surgery:        { color: '#10b981', icon: <Stethoscope size={24} /> },
-  SURG:           { color: '#10b981', icon: <Stethoscope size={24} /> },
   Administration: { color: '#64748b', icon: <Building2 size={24} /> },
   ADMIN:          { color: '#64748b', icon: <Building2 size={24} /> },
-  Pathology:      { color: '#a16207', icon: <Stethoscope size={24} /> },
-  PATH:           { color: '#a16207', icon: <Stethoscope size={24} /> },
+  HR:             { color: '#8b5cf6', icon: <Users size={24} /> },
+  Finance:        { color: '#10b981', icon: <BarChart3 size={24} /> },
+  Operations:     { color: '#f59e0b', icon: <Cog size={24} /> },
+  Engineering:    { color: '#06b6d4', icon: <Layers size={24} /> },
+  Sales:          { color: '#ef4444', icon: <Briefcase size={24} /> },
+  Marketing:      { color: '#ec4899', icon: <Briefcase size={24} /> },
 };
 
 function getDeptStyle(name: string, code: string) {

@@ -44,6 +44,7 @@ const OrganizationChart = lazy(() => import('./pages/OrganizationChart'));
 const Performance = lazy(() => import('./pages/Performance'));
 const Announcements = lazy(() => import('./pages/Announcements'));
 const AccountingMessages = lazy(() => import('./pages/AccountingMessages'));
+const Permissions = lazy(() => import('./pages/Permissions'));
 
 function PageLoader() {
   return (
@@ -208,6 +209,12 @@ function AppRoutes() {
         <Route path="accounting-messages" element={
           <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.ACCOUNTING]}>
             <Suspense fallback={<PageLoader />}><AccountingMessages /></Suspense>
+          </ProtectedRoute>
+        } />
+
+        <Route path="permissions" element={
+          <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN]}>
+            <Suspense fallback={<PageLoader />}><Permissions /></Suspense>
           </ProtectedRoute>
         } />
       </Route>

@@ -249,6 +249,53 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
   }
 });
 
+// PATCH /:id/role — SUPER_ADMIN only: change an employee's system role
+router.patch('/:id/role', async (req: Request, res: Response) => {
+  try {
+    // ── Authenticate ────────────────────────────────────────────────────
+    const auth = req.headers.authorization;
+    if (!auth?.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    let caller: any;
+    try {
+      caller = jwt.verify(auth.slice(7), JWT_SECRET);
+    } catch {
+      return res.status(401).json({ error: 'Invalid token' });
+    }
+
+    // ── Authorise: SUPER_ADMIN only ─────────────────────────────────────
+    if ((caller as any).role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'Forbidden: only SUPER_ADMIN may change roles' });
+    }
+
+    // ── Validate payload ────────────────────────────────────────────────
+    const VALID_ROLES = ['SUPER_ADMIN', 'HR_MANAGER', 'DEPT_HEAD', 'STAFF', 'ACCOUNTING'];
+    const { role } = req.body as { role: string };
+    if (!role || !VALID_ROLES.includes(role)) {
+      return res.status(400).json({ error: `role must be one of: ${VALID_ROLES.join(', ')}` });
+    }
+
+    // ── Prevent self-demotion ───────────────────────────────────────────
+    if ((caller as any).sub === req.params.id && role !== 'SUPER_ADMIN') {
+      return res.status(400).json({ error: 'Cannot change your own role away from SUPER_ADMIN' });
+    }
+
+    // ── Update ──────────────────────────────────────────────────────────
+    const employee = await prisma.employee.update({
+      where: { id: req.params.id },
+      data:  { role: role as any },
+      select: { id: true, firstName: true, lastName: true, email: true, role: true, jobTitle: true,
+                department: { select: { name: true } } },
+    });
+
+    res.json({ success: true, employee });
+  } catch (error: any) {
+    if (error?.code === 'P2025') return res.status(404).json({ error: 'Employee not found' });
+    res.status(500).json({ error: 'Failed to update role' });
+  }
+});
+
 // DELETE employee
 router.delete('/:id', async (req: Request, res: Response) => {
   try {

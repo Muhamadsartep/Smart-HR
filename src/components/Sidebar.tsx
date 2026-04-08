@@ -29,6 +29,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  KeyRound,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -100,6 +101,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         { text: 'Profile', key: 'personalDetails', icon: <User size={18} />, path: '/profile', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#6B7280' },
         { text: 'Settings', key: 'settings', icon: <Settings size={18} />, path: '/settings', roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF], iconColor: '#6B7280' },
         { text: 'Access Control', key: 'accessControl', icon: <ShieldCheck size={18} />, path: '/access-control', roles: [UserRole.SUPER_ADMIN], iconColor: '#EF4444' },
+        { text: 'Permissions',   key: 'permissions',   icon: <KeyRound size={18} />,   path: '/permissions',    roles: [UserRole.SUPER_ADMIN], iconColor: '#6366F1' },
       ],
     },
   ];

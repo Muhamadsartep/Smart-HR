@@ -57,6 +57,8 @@ export const employeesApi = {
   delete: (id: string) => request<any>(`/employees/${id}`, { method: 'DELETE' }),
   archive: (id: string) => request<any>(`/employees/${id}/archive`, { method: 'PATCH' }),
   restore: (id: string) => request<any>(`/employees/${id}/restore`, { method: 'PATCH' }),
+  updateRole: (id: string, role: string) =>
+    request<any>(`/employees/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
 };
 
 // ─────────────────────────────────────────────────

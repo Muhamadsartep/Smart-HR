@@ -30,6 +30,7 @@ import {
   ChevronLeft,
   ChevronRight,
   KeyRound,
+  Shield,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -423,6 +424,35 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           );
         })}
       </List>
+
+      {user?.isPlatformAdmin && (
+        <Box sx={{ px: isCollapsed ? 1 : 1.5, mb: 1 }}>
+          <Box
+            component="a"
+            href="/super-admin"
+            onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/super-admin'); }}
+            sx={{
+              display: 'flex', alignItems: 'center', gap: 1.25,
+              p: isCollapsed ? 1 : '10px 14px',
+              borderRadius: '10px',
+              background: '#FEE2E2',
+              border: '2px solid #EF4444',
+              cursor: 'pointer',
+              textDecoration: 'none',
+              justifyContent: isCollapsed ? 'center' : 'flex-start',
+              transition: 'all 0.15s',
+              '&:hover': { background: '#FECACA', borderColor: '#DC2626' },
+            }}
+          >
+            <Shield size={18} color="#DC2626" />
+            {!isCollapsed && (
+              <Typography sx={{ fontSize: '0.78rem', fontWeight: 800, color: '#DC2626', letterSpacing: '-0.01em' }}>
+                ⚠️ SUPER ADMIN CONTROL
+              </Typography>
+            )}
+          </Box>
+        </Box>
+      )}
 
       <Box sx={{
         px: isCollapsed ? 1 : 1.5,

@@ -14,6 +14,7 @@ export interface User {
   role: UserRole;
   roleName: string;
   isTenantAdmin: boolean;
+  isPlatformAdmin: boolean;
   departmentId?: string;
   avatar?: string;
   annualLeaveBalance?: number;

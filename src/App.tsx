@@ -43,6 +43,7 @@ const Performance = lazy(() => import('./pages/Performance'));
 const Announcements = lazy(() => import('./pages/Announcements'));
 const AccountingMessages = lazy(() => import('./pages/AccountingMessages'));
 const Permissions = lazy(() => import('./pages/Permissions'));
+const SuperAdminDashboard = lazy(() => import('./pages/SuperAdminDashboard'));
 
 function PageLoader() {
   return (
@@ -224,6 +225,10 @@ function AppRoutes() {
           <ProtectedRoute permission="roles:manage" pageKey="permissions">
             <Suspense fallback={<PageLoader />}><Permissions /></Suspense>
           </ProtectedRoute>
+        } />
+
+        <Route path="super-admin" element={
+          <Suspense fallback={<PageLoader />}><SuperAdminDashboard /></Suspense>
         } />
       </Route>
     </Routes>

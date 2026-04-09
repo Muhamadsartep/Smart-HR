@@ -1,5 +1,5 @@
-import React, { useState, useCallback, memo } from 'react';
-import { Box, Drawer, Typography, IconButton, Avatar, Button } from '@mui/material';
+import React, { useState, useCallback, useRef, memo } from 'react';
+import { Box, Drawer, Typography, IconButton, Avatar, Button, CircularProgress } from '@mui/material';
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
 import BottomNav from '../components/BottomNav';
@@ -12,11 +12,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Sun, Moon } from 'lucide-react';
+import { employeesApi } from '../services/api';
 
 const MemoizedSidebar = memo(Sidebar);
 
 export default function MainLayout() {
-  const { user } = useAuth();
+  const { user, updateSession } = useAuth();
 
   const effectiveUser = useEffectiveUser();
   const navigate = useNavigate();
@@ -25,6 +26,8 @@ export default function MainLayout() {
   const { t, isRTL } = useLanguage();
   const isStaff = effectiveUser?.role === UserRole.STAFF;
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const mobileAvatarInputRef = useRef<HTMLInputElement>(null);
 
   const isDark = mode === 'dark';
   const borderCol = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';
@@ -37,9 +40,17 @@ export default function MainLayout() {
     setMobileOpen(false);
   }, []);
 
-  const handleNavigateProfile = useCallback(() => {
-    navigate('/profile');
-  }, [navigate]);
+  const handleMobileAvatarChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user?.id) return;
+    e.target.value = '';
+    setAvatarUploading(true);
+    try {
+      const { token: newToken } = await employeesApi.uploadAvatar(user.id, file);
+      if (newToken) updateSession(newToken);
+    } catch {}
+    finally { setAvatarUploading(false); }
+  }, [user?.id, updateSession]);
 
   return (
     <Box
@@ -119,8 +130,23 @@ export default function MainLayout() {
             <Typography variant="subtitle1" sx={{ fontWeight: 600, color: isDark ? '#F1F5F9' : '#111827' }}>
               {t('hcpaStaff')}
             </Typography>
-            <IconButton size="small" onClick={handleNavigateProfile}>
-              <Avatar src={user?.avatar} sx={{ width: 30, height: 30 }} />
+            <input
+              type="file"
+              accept="image/*"
+              ref={mobileAvatarInputRef}
+              style={{ display: 'none' }}
+              onChange={handleMobileAvatarChange}
+            />
+            <IconButton
+              size="small"
+              disabled={avatarUploading}
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); mobileAvatarInputRef.current?.click(); }}
+              sx={{ position: 'relative' }}
+            >
+              <Avatar src={user?.avatar} sx={{ width: 30, height: 30, opacity: avatarUploading ? 0.5 : 1 }} />
+              {avatarUploading && (
+                <CircularProgress size={20} sx={{ position: 'absolute', color: 'primary.main' }} />
+              )}
             </IconButton>
           </Box>
         )}

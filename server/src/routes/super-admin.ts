@@ -247,9 +247,9 @@ router.post('/tenants', async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error('Create tenant error:', error);
     if (error.code === 'P2002') {
-      return res.status(409).json({ error: 'A unique constraint was violated (duplicate slug or email)' });
+      return res.status(400).json({ error: 'The slug or admin email is already in use. Please choose a different slug or email.' });
     }
-    res.status(500).json({ error: 'Failed to create tenant' });
+    res.status(500).json({ error: error.message || 'Failed to create tenant' });
   }
 });
 

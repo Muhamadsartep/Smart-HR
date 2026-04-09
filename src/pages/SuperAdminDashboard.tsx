@@ -48,6 +48,7 @@ export default function SuperAdminDashboard() {
   const [loading, setLoading] = useState(true);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({ ...EMPTY_FORM });
 
@@ -86,18 +87,20 @@ export default function SuperAdminDashboard() {
 
   const handleCreate = async () => {
     if (!form.name || !form.slug || !form.adminEmail || !form.adminPassword || !form.adminFirstName || !form.adminLastName) {
-      showSnack('All required fields must be filled', 'error');
+      setCreateError('All required fields must be filled (Name, Slug, Admin First Name, Last Name, Email and Password).');
       return;
     }
     setSubmitting(true);
+    setCreateError(null);
     try {
       await request(`${API}/tenants`, { method: 'POST', body: JSON.stringify(form) });
       showSnack('Tenant created successfully!');
       setCreateOpen(false);
+      setCreateError(null);
       setForm({ ...EMPTY_FORM });
       loadData();
     } catch (e: any) {
-      showSnack(e.message, 'error');
+      setCreateError(e.message || 'An unexpected error occurred. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -324,9 +327,14 @@ export default function SuperAdminDashboard() {
       </Box>
 
       {/* ── Create Tenant Modal ──────────────────────────────────────────────── */}
-      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+      <Dialog open={createOpen} onClose={() => { setCreateOpen(false); setCreateError(null); }} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>Register New Tenant</DialogTitle>
         <DialogContent>
+          {createError && (
+            <Alert severity="error" onClose={() => setCreateError(null)} sx={{ mb: 2, mt: 1, borderRadius: 2 }}>
+              {createError}
+            </Alert>
+          )}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 1 }}>
             <Divider textAlign="left"><Typography variant="caption" fontWeight={700} color="text.secondary">ORGANISATION</Typography></Divider>
             <TextField label="Organisation Name *" fullWidth value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} size="small" />
@@ -356,7 +364,7 @@ export default function SuperAdminDashboard() {
           </Box>
         </DialogContent>
         <DialogActions sx={{ p: 3, pt: 1 }}>
-          <Button onClick={() => setCreateOpen(false)} sx={{ borderRadius: 2, color: '#6B7280' }}>Cancel</Button>
+          <Button onClick={() => { setCreateOpen(false); setCreateError(null); }} sx={{ borderRadius: 2, color: '#6B7280' }}>Cancel</Button>
           <Button variant="contained" onClick={handleCreate} disabled={submitting}
             sx={{ borderRadius: 2, bgcolor: '#111827', '&:hover': { bgcolor: '#1F2937' } }}>
             {submitting ? 'Creating...' : 'Create Tenant'}

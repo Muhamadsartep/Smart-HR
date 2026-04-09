@@ -38,6 +38,7 @@ type EditForm = {
   name: string; slug: string; industry: string;
   primaryColor: string; accentColor: string;
   latitude: string; longitude: string; attendanceRadius: string;
+  adminEmail: string; adminPassword: string;
 };
 
 export default function SuperAdminDashboard() {
@@ -55,9 +56,11 @@ export default function SuperAdminDashboard() {
   const [editOpen, setEditOpen] = useState(false);
   const [editTenant, setEditTenant] = useState<any>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<EditForm>({
     name: '', slug: '', industry: '', primaryColor: '#111827', accentColor: '#3B82F6',
     latitude: '', longitude: '', attendanceRadius: '100',
+    adminEmail: '', adminPassword: '',
   });
 
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
@@ -108,6 +111,7 @@ export default function SuperAdminDashboard() {
 
   const openEdit = (tenant: any) => {
     setEditTenant(tenant);
+    setEditError(null);
     setEditForm({
       name:             tenant.name ?? '',
       slug:             tenant.slug ?? '',
@@ -117,6 +121,8 @@ export default function SuperAdminDashboard() {
       latitude:         tenant.latitude  != null ? String(tenant.latitude)  : '',
       longitude:        tenant.longitude != null ? String(tenant.longitude) : '',
       attendanceRadius: tenant.attendanceRadius != null ? String(tenant.attendanceRadius) : '100',
+      adminEmail:       tenant.adminEmail ?? '',
+      adminPassword:    '',
     });
     setEditOpen(true);
   };
@@ -124,17 +130,22 @@ export default function SuperAdminDashboard() {
   const handleEdit = async () => {
     if (!editTenant) return;
     setEditSubmitting(true);
+    setEditError(null);
     try {
+      const payload: any = { ...editForm };
+      // Only send adminPassword if the Super Admin typed a new one
+      if (!payload.adminPassword) delete payload.adminPassword;
       await request(`${API}/tenants/${editTenant.id}`, {
         method: 'PUT',
-        body: JSON.stringify(editForm),
+        body: JSON.stringify(payload),
       });
       showSnack('Tenant updated successfully!');
       setEditOpen(false);
+      setEditError(null);
       setEditTenant(null);
       loadData();
     } catch (e: any) {
-      showSnack(e.message, 'error');
+      setEditError(e.message || 'An unexpected error occurred. Please try again.');
     } finally {
       setEditSubmitting(false);
     }
@@ -373,12 +384,17 @@ export default function SuperAdminDashboard() {
       </Dialog>
 
       {/* ── Edit Tenant Modal ────────────────────────────────────────────────── */}
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+      <Dialog open={editOpen} onClose={() => { setEditOpen(false); setEditError(null); }} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontWeight: 700, pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
           <Pencil size={18} color="#3B82F6" />
           Edit Tenant — {editTenant?.name}
         </DialogTitle>
         <DialogContent>
+          {editError && (
+            <Alert severity="error" onClose={() => setEditError(null)} sx={{ mb: 2, mt: 1, borderRadius: 2 }}>
+              {editError}
+            </Alert>
+          )}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 1 }}>
             <Divider textAlign="left"><Typography variant="caption" fontWeight={700} color="text.secondary">ORGANISATION</Typography></Divider>
             <TextField
@@ -429,10 +445,30 @@ export default function SuperAdminDashboard() {
             </Box>
 
             {geoFields(editForm, (k, v) => setEditForm(f => ({ ...f, [k]: v })))}
+
+            <Divider textAlign="left"><Typography variant="caption" fontWeight={700} color="text.secondary">ADMIN ACCOUNT</Typography></Divider>
+            <TextField
+              label="Admin Email"
+              fullWidth
+              value={editForm.adminEmail}
+              onChange={e => setEditForm(f => ({ ...f, adminEmail: e.target.value }))}
+              size="small"
+              type="email"
+              helperText="Current login email for this tenant's administrator"
+            />
+            <TextField
+              label="New Password"
+              fullWidth
+              value={editForm.adminPassword}
+              onChange={e => setEditForm(f => ({ ...f, adminPassword: e.target.value }))}
+              size="small"
+              type="password"
+              helperText="Leave blank to keep the current password unchanged"
+            />
           </Box>
         </DialogContent>
         <DialogActions sx={{ p: 3, pt: 1 }}>
-          <Button onClick={() => setEditOpen(false)} sx={{ borderRadius: 2, color: '#6B7280' }}>Cancel</Button>
+          <Button onClick={() => { setEditOpen(false); setEditError(null); }} sx={{ borderRadius: 2, color: '#6B7280' }}>Cancel</Button>
           <Button
             variant="contained"
             onClick={handleEdit}

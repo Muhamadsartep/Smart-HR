@@ -259,6 +259,11 @@ router.get('/tenants', async (_req: Request, res: Response) => {
     const tenants = await prisma.tenant.findMany({
       include: {
         _count: { select: { employees: true, departments: true, roles: true } },
+        employees: {
+          where: { isTenantAdmin: true },
+          select: { id: true, email: true, firstName: true, lastName: true },
+          take: 1,
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -277,6 +282,8 @@ router.get('/tenants', async (_req: Request, res: Response) => {
       attendanceRadius: t.attendanceRadius,
       createdAt: t.createdAt,
       counts: t._count,
+      adminEmail: t.employees[0]?.email ?? null,
+      adminId: t.employees[0]?.id ?? null,
     })));
   } catch (error) {
     console.error(error);
@@ -302,13 +309,17 @@ router.get('/tenants/:id', async (req: Request, res: Response) => {
   }
 });
 
-// ── PUT /api/super-admin/tenants/:id — update tenant metadata ─────────────────
+// ── PUT /api/super-admin/tenants/:id — update tenant metadata + admin creds ────
 router.put('/tenants/:id', async (req: Request, res: Response) => {
   try {
     const existing = await prisma.tenant.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Tenant not found' });
 
-    const { name, slug, industry, primaryColor, accentColor, logoUrl, latitude, longitude, attendanceRadius } = req.body;
+    const {
+      name, slug, industry, primaryColor, accentColor, logoUrl,
+      latitude, longitude, attendanceRadius,
+      adminEmail, adminPassword,
+    } = req.body;
 
     if (slug !== undefined && slug !== existing.slug) {
       const safeSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, '');
@@ -320,27 +331,60 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
       req.body.slug = safeSlug;
     }
 
-    const tenant = await prisma.tenant.update({
-      where: { id: req.params.id },
-      data: {
-        ...(name             !== undefined && { name }),
-        ...(req.body.slug    !== undefined && { slug: req.body.slug }),
-        ...(industry         !== undefined && { industry }),
-        ...(primaryColor     !== undefined && { primaryColor }),
-        ...(accentColor      !== undefined && { accentColor }),
-        ...(logoUrl          !== undefined && { logoUrl }),
-        ...(latitude         !== undefined && latitude  !== '' && { latitude:         parseFloat(latitude) }),
-        ...(longitude        !== undefined && longitude !== '' && { longitude:        parseFloat(longitude) }),
-        ...(attendanceRadius !== undefined && attendanceRadius !== '' && { attendanceRadius: parseInt(attendanceRadius, 10) }),
-        ...(latitude  === '' && { latitude:  null }),
-        ...(longitude === '' && { longitude: null }),
-      },
+    // Validate new admin email uniqueness (across all tenants) if changing it
+    if (adminEmail) {
+      const emailConflict = await prisma.employee.findFirst({
+        where: { email: adminEmail.toLowerCase(), tenantId: { not: req.params.id } },
+      });
+      if (emailConflict) {
+        return res.status(400).json({ error: 'That email address is already in use by another tenant.' });
+      }
+    }
+
+    const [tenant] = await prisma.$transaction(async (tx) => {
+      const updatedTenant = await tx.tenant.update({
+        where: { id: req.params.id },
+        data: {
+          ...(name             !== undefined && { name }),
+          ...(req.body.slug    !== undefined && { slug: req.body.slug }),
+          ...(industry         !== undefined && { industry }),
+          ...(primaryColor     !== undefined && { primaryColor }),
+          ...(accentColor      !== undefined && { accentColor }),
+          ...(logoUrl          !== undefined && { logoUrl }),
+          ...(latitude         !== undefined && latitude  !== '' && { latitude:         parseFloat(latitude) }),
+          ...(longitude        !== undefined && longitude !== '' && { longitude:        parseFloat(longitude) }),
+          ...(attendanceRadius !== undefined && attendanceRadius !== '' && { attendanceRadius: parseInt(attendanceRadius, 10) }),
+          ...(latitude  === '' && { latitude:  null }),
+          ...(longitude === '' && { longitude: null }),
+        },
+      });
+
+      // Update admin credentials if provided
+      if (adminEmail || adminPassword) {
+        const adminUser = await tx.employee.findFirst({
+          where: { tenantId: req.params.id, isTenantAdmin: true },
+        });
+        if (adminUser) {
+          const credUpdate: any = {};
+          if (adminEmail) credUpdate.email = adminEmail.toLowerCase();
+          if (adminPassword) {
+            credUpdate.passwordHash = await bcrypt.hash(adminPassword, 10);
+          }
+          await tx.employee.update({ where: { id: adminUser.id }, data: credUpdate });
+        }
+      }
+
+      return [updatedTenant];
     });
 
     invalidateTenantCache(tenant.id);
     res.json(tenant);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to update tenant' });
+  } catch (error: any) {
+    console.error('Update tenant error:', error);
+    if (error.code === 'P2002') {
+      return res.status(400).json({ error: 'That email or slug is already in use.' });
+    }
+    res.status(500).json({ error: error.message || 'Failed to update tenant' });
   }
 });
 

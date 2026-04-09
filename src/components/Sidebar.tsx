@@ -299,12 +299,21 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         {menuSections.map((section) => {
           const filteredItems = section.items.filter((item) => {
             if (!effectiveUser) return false;
-            // Feature-level gate: hide items whose module is disabled for this tenant
-            // Platform admins bypass feature restrictions
-            if (item.featureKey && !user?.isPlatformAdmin) {
-              const enabled = tenant?.enabledFeatures?.includes(item.featureKey) ?? false;
-              if (!enabled) return false;
+
+            // ── Feature/module gate ─────────────────────────────────────────
+            // Items with a featureKey are only visible when:
+            //   a) The logged-in user is a platform admin (bypasses all feature checks), OR
+            //   b) The item has no featureKey (always-visible system items), OR
+            //   c) The tenant's enabledFeatures list contains this item's featureKey
+            if (item.featureKey) {
+              const isPlatformAdmin = user?.isPlatformAdmin === true;
+              if (!isPlatformAdmin) {
+                const enabledFeatures: string[] = tenant?.enabledFeatures ?? [];
+                if (!enabledFeatures.includes(item.featureKey)) return false;
+              }
             }
+
+            // ── Permission / page-access gate ───────────────────────────────
             return userHasAccess(effectiveUser, item);
           });
           if (filteredItems.length === 0) return null;

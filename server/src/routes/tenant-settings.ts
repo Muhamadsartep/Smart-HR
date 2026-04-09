@@ -39,13 +39,14 @@ router.get('/branding', async (req: Request, res: Response) => {
     }
 
     res.json({
+      id: tenant.id,
       name: tenant.name,
       slug: tenant.slug,
       logoUrl: tenant.logoUrl,
       primaryColor: tenant.primaryColor,
       accentColor: tenant.accentColor,
       industry: tenant.industry,
-      enabledFeatures: tenant.enabledFeatures,
+      enabledFeatures: tenant.enabledFeatures ?? [],
     });
   } catch (error) {
     console.error(error);

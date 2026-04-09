@@ -10,6 +10,7 @@ interface TenantContextType {
   loading: boolean;
   error: string | null;
   resolveTenant: (slug: string) => Promise<TenantBranding | null>;
+  refreshTenant: () => Promise<void>;
   clearTenant: () => void;
 }
 
@@ -25,6 +26,16 @@ function injectTenantCSSVars(branding: TenantBranding | null) {
     root.style.setProperty('--tenant-primary', '#111827');
     root.style.setProperty('--tenant-accent', '#3B82F6');
     root.style.setProperty('--tenant-name', '""');
+  }
+}
+
+async function fetchBranding(slug: string): Promise<TenantBranding | null> {
+  try {
+    const res = await fetch(`/api/tenant/branding?slug=${encodeURIComponent(slug)}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
   }
 }
 
@@ -65,6 +76,21 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /**
+   * Silently re-fetch the current tenant's branding (including enabledFeatures)
+   * without resetting state. Called on window focus and periodically so that
+   * changes made in the Super Admin panel are reflected without a full page reload.
+   */
+  const refreshTenant = useCallback(async (): Promise<void> => {
+    const slug = localStorage.getItem(TENANT_SLUG_KEY);
+    if (!slug) return;
+    const branding = await fetchBranding(slug);
+    if (branding) {
+      setTenant(branding);
+      injectTenantCSSVars(branding);
+    }
+  }, []);
+
   const clearTenant = useCallback(() => {
     setTenant(null);
     setTenantSlug(null);
@@ -73,6 +99,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     injectTenantCSSVars(null);
   }, []);
 
+  // Initial load
   useEffect(() => {
     const subdomainSlug = getTenantSlugFromUrl();
     if (subdomainSlug) {
@@ -84,12 +111,19 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Re-fetch branding silently on window focus so Super Admin changes propagate
+  useEffect(() => {
+    const handleFocus = () => { refreshTenant(); };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [refreshTenant]);
+
   useEffect(() => {
     injectTenantCSSVars(tenant);
   }, [tenant]);
 
   return (
-    <TenantContext.Provider value={{ tenant, tenantSlug, loading, error, resolveTenant, clearTenant }}>
+    <TenantContext.Provider value={{ tenant, tenantSlug, loading, error, resolveTenant, refreshTenant, clearTenant }}>
       {children}
     </TenantContext.Provider>
   );

@@ -46,7 +46,7 @@ function tokenToUser(token: string): User | null {
     role: mapRoleNameToEnum(roleName),
     roleName: roleName,
     isTenantAdmin: payload.isTenantAdmin ?? false,
-    isPlatformAdmin: true,
+    isPlatformAdmin: payload.isPlatformAdmin ?? false,
     departmentId: payload.departmentId,
     avatar: payload.avatar,
     annualLeaveBalance: payload.annualLeaveBalance,
@@ -107,6 +107,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const roleName = userData.roleName ?? userData.role ?? '';
 
+    // Decode isPlatformAdmin from the JWT (the login response userData doesn't include it,
+    // so decode it directly from the token which now carries this field)
+    const decodedToken = decodeJwt(jwt);
     setUser({
       id: userData.id,
       tenantId: userData.tenantId ?? '',
@@ -115,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: mapRoleNameToEnum(roleName),
       roleName: roleName,
       isTenantAdmin: userData.isTenantAdmin ?? false,
-      isPlatformAdmin: true,
+      isPlatformAdmin: decodedToken?.isPlatformAdmin ?? false,
       departmentId: userData.departmentId,
       avatar: userData.avatar,
       annualLeaveBalance: userData.annualLeaveBalance,

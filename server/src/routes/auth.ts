@@ -9,8 +9,17 @@ const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error('FATAL: JWT_SECRET is not set');
 const JWT_EXPIRES_IN = '8h';
 
+// ── Platform admin detection ───────────────────────────────────────────────────
+const PLATFORM_ADMIN_EMAILS = (process.env.PLATFORM_ADMIN_EMAILS || '')
+  .split(',')
+  .map(e => e.trim().toLowerCase())
+  .filter(Boolean);
+
 // ── Helper: build a consistent JWT payload from an employee record ─────────────
 function buildPayload(employee: any) {
+  const isPlatformAdmin = PLATFORM_ADMIN_EMAILS.includes(
+    (employee.email ?? '').toLowerCase()
+  );
   return {
     sub:               employee.id,
     tenantId:          employee.tenantId,
@@ -19,6 +28,7 @@ function buildPayload(employee: any) {
     roleName:          employee.role?.name    ?? '',
     roleId:            employee.role?.id      ?? '',
     isTenantAdmin:     employee.isTenantAdmin ?? false,
+    isPlatformAdmin,
     departmentId:      employee.departmentId,
     avatar:            employee.avatar,
     annualLeaveBalance: employee.annualLeaveBalance,

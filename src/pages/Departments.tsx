@@ -14,10 +14,16 @@ interface DeptEmployee {
   firstName: string;
   lastName: string;
   jobTitle: string;
-  role: string;
+  role: string | { id: string; name: string };
   avatar: string | null;
   email: string;
   status: string;
+}
+
+function getRoleName(role: DeptEmployee['role']): string {
+  if (!role) return '';
+  if (typeof role === 'string') return role;
+  return role.name ?? '';
 }
 
 interface Department {
@@ -554,14 +560,14 @@ export default function Departments() {
                             </Typography>
                           </Box>
                           <Chip
-                            label={ROLE_LABELS[emp.role] || emp.role}
+                            label={ROLE_LABELS[getRoleName(emp.role)] || getRoleName(emp.role)}
                             size="small"
                             sx={{
                               fontWeight: 600,
                               fontSize: '0.6rem',
                               height: 22,
-                              bgcolor: emp.role === 'DEPT_HEAD' ? '#ede9fe' : '#f1f5f9',
-                              color: emp.role === 'DEPT_HEAD' ? '#6d28d9' : '#475569',
+                              bgcolor: getRoleName(emp.role) === 'DEPT_HEAD' ? '#ede9fe' : '#f1f5f9',
+                              color: getRoleName(emp.role) === 'DEPT_HEAD' ? '#6d28d9' : '#475569',
                             }}
                           />
                         </Box>

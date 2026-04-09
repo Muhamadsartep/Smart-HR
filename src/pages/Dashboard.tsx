@@ -30,6 +30,7 @@ import { motion, useMotionValue, useSpring } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
+import { useTenant } from "../contexts/TenantContext";
 import { dashboardApi, employeesApi } from "../services/api";
 import AnimatedState from '../components/AnimatedState';
 import loadingImg from '@assets/loading.png';
@@ -245,7 +246,14 @@ const RosterRow = React.memo(({ row, mode, t }: any) => {
 export default function Dashboard() {
   const { t } = useLanguage();
   const { mode } = useThemeMode();
+  const { tenant } = useTenant();
   const navigate = useNavigate();
+
+  // ── Feature flags derived from tenant subscription ─────────────────────────
+  const enabledFeatures: string[] = tenant?.enabledFeatures ?? [];
+  const hasAttendance = enabledFeatures.includes('attendance');
+  const hasCompliance = enabledFeatures.includes('compliance');
+  const hasLeave      = enabledFeatures.includes('leave');
 
   // Real Data States
   const [loading, setLoading] = useState(true);
@@ -294,6 +302,8 @@ export default function Dashboard() {
       trend: "up",
       icon: Users,
       color: "#6366f1",
+      progress: 75,
+      featureKey: null,
     },
     {
       title: t("openShifts"),
@@ -302,6 +312,8 @@ export default function Dashboard() {
       trend: "neutral",
       icon: CalendarClock,
       color: "#f59e0b",
+      progress: 25,
+      featureKey: 'attendance',
     },
     {
       title: t("expiringLicenses"),
@@ -310,6 +322,8 @@ export default function Dashboard() {
       trend: "down",
       icon: AlertTriangle,
       color: "#ef4444",
+      progress: 50,
+      featureKey: 'compliance',
     },
     {
       title: t("pendingLeave"),
@@ -318,8 +332,10 @@ export default function Dashboard() {
       trend: "up",
       icon: UserPlus,
       color: "#10b981",
+      progress: 65,
+      featureKey: 'leave',
     },
-  ], [dashboardData, t]);
+  ].filter(s => s.featureKey === null || enabledFeatures.includes(s.featureKey)), [dashboardData, t, enabledFeatures]);
 
   // Derive unique departments and statuses from the roster data
   const rosterDepts = useMemo(() => {
@@ -431,22 +447,25 @@ export default function Dashboard() {
                   color="text.secondary"
                   sx={{ fontSize: "1.1rem", maxWidth: 600, lineHeight: 1.6 }}
                 >
-                  {t("youHave")}{" "}
-                  <Box
-                    component="span"
-                    sx={{ fontWeight: 600, color: "#f59e0b" }}
-                  >
-                    {dashboardData.expiringLicensesCount}{" "}
-                    {t("complianceAlerts")}
-                  </Box>{" "}
-                  {t("and")}{" "}
-                  <Box
-                    component="span"
-                    sx={{ fontWeight: 600, color: "#6366f1" }}
-                  >
-                    {dashboardData.openShiftsCount} {t("openShiftsMsg")}
-                  </Box>{" "}
-                  {t("today")}.
+                  {hasCompliance || hasAttendance ? (
+                    <>
+                      {t("youHave")}{" "}
+                      {hasCompliance && (
+                        <Box component="span" sx={{ fontWeight: 600, color: "#f59e0b" }}>
+                          {dashboardData.expiringLicensesCount}{" "}{t("complianceAlerts")}
+                        </Box>
+                      )}
+                      {hasCompliance && hasAttendance && <>{" "}{t("and")}{" "}</>}
+                      {hasAttendance && (
+                        <Box component="span" sx={{ fontWeight: 600, color: "#6366f1" }}>
+                          {dashboardData.openShiftsCount} {t("openShiftsMsg")}
+                        </Box>
+                      )}
+                      {" "}{t("today")}.
+                    </>
+                  ) : (
+                    t("welcome")
+                  )}
                 </Typography>
               </Grid>
               <Grid
@@ -566,15 +585,7 @@ export default function Dashboard() {
                     <Box sx={{ mt: 3 }}>
                       <LinearProgress
                         variant="determinate"
-                        value={
-                          index === 0
-                            ? 75
-                            : index === 1
-                              ? 25
-                              : index === 2
-                                ? 50
-                                : 65
-                        }
+                        value={stat.progress}
                         sx={{
                           height: 6,
                           borderRadius: 3,
@@ -600,8 +611,10 @@ export default function Dashboard() {
         </Grid>
       </motion.div>
 
+      {(hasAttendance || hasCompliance) && (
       <Grid container spacing={4}>
-        <Grid size={{ xs: 12, xl: 8 }}>
+        {hasAttendance && (
+        <Grid size={{ xs: 12, xl: hasCompliance ? 8 : 12 }}>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -741,8 +754,10 @@ export default function Dashboard() {
             </motion.div>
           </motion.div>
         </Grid>
+        )}
 
-        <Grid size={{ xs: 12, xl: 4 }}>
+        {hasCompliance && (
+        <Grid size={{ xs: 12, xl: hasAttendance ? 4 : 12 }}>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -901,7 +916,9 @@ export default function Dashboard() {
             </motion.div>
           </motion.div>
         </Grid>
+        )}
       </Grid>
+      )}
 
       <style>{`
         @keyframes shimmer {

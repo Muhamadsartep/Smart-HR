@@ -104,8 +104,17 @@ router.post('/', async (req: Request, res: Response) => {
       annualLeaveBalance, sickLeaveBalance,
     } = req.body;
 
-    if (!firstName || !lastName || !email || !departmentId || !joiningDate || !baseSalary || !jobTitle || !roleId) {
-      return res.status(400).json({ error: 'Missing required fields' });
+    const missing: string[] = [];
+    if (!firstName)    missing.push('firstName');
+    if (!lastName)     missing.push('lastName');
+    if (!email)        missing.push('email');
+    if (!departmentId) missing.push('departmentId');
+    if (!joiningDate)  missing.push('joiningDate');
+    if (!baseSalary)   missing.push('baseSalary');
+    if (!jobTitle)     missing.push('jobTitle');
+    if (!roleId)       missing.push('roleId');
+    if (missing.length > 0) {
+      return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
     }
 
     const empId = employeeId || `EMP-${Date.now().toString().slice(-6)}`;

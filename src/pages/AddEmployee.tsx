@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { Checkbox, FormControlLabel } from '@mui/material';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { employeesApi, departmentsApi, documentsApi } from '../services/api';
+import { employeesApi, departmentsApi, documentsApi, rolesApi } from '../services/api';
 
 const JOB_TITLE_SUGGESTIONS = [
   'Manager', 'Team Lead', 'Senior Engineer', 'Analyst', 'Consultant',
@@ -22,6 +22,7 @@ export default function AddEmployee() {
   const [activeStep, setActiveStep] = useState(0);
   const [declaration, setDeclaration] = useState(false);
   const [departments, setDepartments] = useState<any[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -40,7 +41,7 @@ export default function AddEmployee() {
     licenseNumber: '',
     issuingAuthority: '',
     licenseExpiryDate: '',
-    role: 'STAFF',
+    roleId: '',
     password: '',
     confirmPassword: '',
     annualLeaveBalance: '14',
@@ -101,6 +102,12 @@ export default function AddEmployee() {
       setDepartments(data);
       if (data.length > 0) setFormData(f => ({ ...f, departmentId: data[0].id }));
     }).catch(console.error);
+
+    rolesApi.getAll().then(data => {
+      setRoles(data);
+      const defaultRole = data.find((r: any) => r.isDefault) || data.find((r: any) => r.name === 'STAFF') || data[0];
+      if (defaultRole) setFormData(f => ({ ...f, roleId: defaultRole.id }));
+    }).catch(console.error);
   }, []);
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -128,6 +135,7 @@ export default function AddEmployee() {
     const errs: Record<string, string> = {};
     if (!formData.departmentId) errs.departmentId = 'Please select a department';
     if (!formData.jobRole.trim()) errs.jobRole = 'Job title is required';
+    if (!formData.roleId) errs.roleId = 'Please select a role';
     if (!formData.baseSalary) errs.baseSalary = 'Base salary is required';
     else if (parseFloat(formData.baseSalary) <= 0) errs.baseSalary = 'Enter a valid salary amount';
     return errs;
@@ -211,6 +219,10 @@ export default function AddEmployee() {
       setSubmitError('Job title is required. Please go back to Step 2.');
       return;
     }
+    if (!formData.roleId) {
+      setSubmitError('Please select a role. Please go back to Step 2.');
+      return;
+    }
     if (!formData.password || formData.password.length < 6) {
       setSubmitError('Password must be at least 6 characters. Please go back to Step 1.');
       return;
@@ -238,7 +250,7 @@ export default function AddEmployee() {
         licenseNumber: formData.licenseNumber || undefined,
         issuingAuthority: formData.issuingAuthority || undefined,
         licenseExpiryDate: formData.licenseExpiryDate || undefined,
-        role: formData.role,
+        roleId: formData.roleId,
         password: formData.password,
         avatar: avatarPreview || undefined,
         annualLeaveBalance: parseInt(formData.annualLeaveBalance) || 14,
@@ -601,11 +613,17 @@ export default function AddEmployee() {
                     />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField fullWidth select label={t('roleLabel')} value={formData.role} onChange={handleInputChange('role')}>
-                      <MenuItem value="STAFF">{t('roleLabel_STAFF')}</MenuItem>
-                      <MenuItem value="DEPT_HEAD">{t('roleLabel_DEPT_HEAD')}</MenuItem>
-                      <MenuItem value="HR_MANAGER">{t('roleLabel_HR_MANAGER')}</MenuItem>
-                      <MenuItem value="SUPER_ADMIN">{t('roleLabel_SUPER_ADMIN')}</MenuItem>
+                    <TextField
+                      fullWidth required select
+                      label={t('roleLabel')}
+                      value={formData.roleId}
+                      onChange={handleInputChange('roleId')}
+                      error={!!stepErrors.roleId}
+                      helperText={stepErrors.roleId || (roles.length === 0 ? 'Loading roles…' : '')}
+                    >
+                      {roles.map(r => (
+                        <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>
+                      ))}
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
@@ -754,6 +772,7 @@ export default function AddEmployee() {
                     <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('baseSalary')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>IQD {parseFloat(formData.baseSalary || '0').toLocaleString()}</Typography></Grid>
                     <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('employmentType')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{formData.employmentType.replace('_', ' ')}</Typography></Grid>
                     <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('joiningDate')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{formData.joiningDate}</Typography></Grid>
+                    <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('roleLabel')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{roles.find(r => r.id === formData.roleId)?.name || '—'}</Typography></Grid>
                   </Grid>
                 </Box>
 

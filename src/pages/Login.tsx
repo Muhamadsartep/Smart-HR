@@ -122,10 +122,10 @@ export default function Login() {
           <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <Box>
               <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, color: '#374151', mb: 0.75 }}>
-                Organisation Code *
+                دەستە یان کۆمپانیا *
               </Typography>
               <TextField
-                placeholder="e.g. gmc, shyaw"
+                placeholder="e.g. shyaw or gmc"
                 type="text"
                 value={slug}
                 onChange={e => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}

@@ -31,7 +31,9 @@ function injectTenantCSSVars(branding: TenantBranding | null) {
 
 async function fetchBranding(slug: string): Promise<TenantBranding | null> {
   try {
-    const res = await fetch(`/api/tenant/branding?slug=${encodeURIComponent(slug)}`);
+    const res = await fetch(`/api/tenant/branding?slug=${encodeURIComponent(slug)}`, {
+      cache: 'no-store',
+    });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -116,6 +118,12 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     const handleFocus = () => { refreshTenant(); };
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
+  }, [refreshTenant]);
+
+  // Also poll every 30 seconds so changes propagate even without a focus event
+  useEffect(() => {
+    const id = setInterval(() => { refreshTenant(); }, 30_000);
+    return () => clearInterval(id);
   }, [refreshTenant]);
 
   useEffect(() => {

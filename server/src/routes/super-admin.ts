@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '../prisma';
 import { requireSuperAdmin } from '../middleware/superAdmin';
 import { invalidateTenantCache } from '../middleware/auth';
+import cache from '../lib/cache';
 
 const router = Router();
 
@@ -381,6 +382,8 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
     });
 
     invalidateTenantCache(tenant.id);
+    cache.invalidate(`branding:${tenant.id}`);
+    cache.invalidate(`tenant:${tenant.id}`);
     res.json(tenant);
   } catch (error: any) {
     console.error('Update tenant error:', error);
@@ -403,6 +406,9 @@ router.patch('/tenants/:id/suspend', async (req: Request, res: Response) => {
     });
 
     invalidateTenantCache(tenant.id);
+    cache.invalidate(`branding:${tenant.id}`);
+    cache.invalidate(`branding:${tenant.slug}`);
+    cache.invalidate(`tenant:${tenant.id}`);
 
     res.json({
       message: tenant.isActive

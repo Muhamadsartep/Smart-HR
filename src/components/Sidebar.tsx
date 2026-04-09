@@ -308,7 +308,11 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
             if (item.featureKey) {
               const isPlatformAdmin = user?.isPlatformAdmin === true;
               if (!isPlatformAdmin) {
-                const enabledFeatures: string[] = tenant?.enabledFeatures ?? [];
+                const rawFeatures = tenant?.enabledFeatures;
+                const enabledFeatures: string[] =
+                  rawFeatures && rawFeatures.length > 0
+                    ? rawFeatures
+                    : ['dashboard', 'staff', 'attendance'];
                 if (!enabledFeatures.includes(item.featureKey)) return false;
               }
             }

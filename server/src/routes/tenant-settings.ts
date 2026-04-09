@@ -1,6 +1,9 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
 import { requireAuth, requireTenantAdmin } from '../middleware/auth';
+import cache from '../lib/cache';
+
+const BRANDING_TTL = 60 * 1000;
 
 const router = Router();
 
@@ -13,6 +16,11 @@ router.get('/branding', async (req: Request, res: Response) => {
 
     if (!slug) {
       return res.status(400).json({ error: 'Tenant slug is required (query param or x-tenant-slug header)' });
+    }
+
+    const cached = cache.get<object>(`branding:${slug.toLowerCase()}`);
+    if (cached) {
+      return res.json(cached);
     }
 
     const tenant = await prisma.tenant.findUnique({
@@ -38,7 +46,7 @@ router.get('/branding', async (req: Request, res: Response) => {
       return res.status(403).json({ error: 'This organisation has been suspended. Contact support.' });
     }
 
-    res.json({
+    const payload = {
       id: tenant.id,
       name: tenant.name,
       slug: tenant.slug,
@@ -47,7 +55,12 @@ router.get('/branding', async (req: Request, res: Response) => {
       accentColor: tenant.accentColor,
       industry: tenant.industry,
       enabledFeatures: tenant.enabledFeatures ?? [],
-    });
+    };
+
+    cache.set(`branding:${tenant.slug}`, payload, BRANDING_TTL);
+    cache.set(`branding:${tenant.id}`, payload, BRANDING_TTL);
+
+    res.json(payload);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to fetch tenant branding' });
@@ -78,6 +91,9 @@ router.put('/branding', requireAuth, requireTenantAdmin, async (req: Request, re
         industry: true,
       },
     });
+
+    cache.invalidate(`branding:${tenant.id}`);
+    cache.invalidate(`branding:${tenant.slug}`);
 
     res.json(tenant);
   } catch (error) {

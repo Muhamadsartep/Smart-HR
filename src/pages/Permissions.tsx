@@ -115,6 +115,18 @@ export default function Permissions() {
 
   useEffect(() => { load(); }, [load]);
 
+  // When the tenant's enabledFeatures change (e.g. Super Admin toggled a module),
+  // immediately strip any pages belonging to newly-disabled modules from the open modal.
+  useEffect(() => {
+    setPageModal(prev => {
+      if (!prev.open) return prev;
+      const safePages = prev.pendingPages.filter(p => !disabledPageKeys.has(p));
+      if (safePages.length === prev.pendingPages.length) return prev;
+      return { ...prev, pendingPages: safePages };
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenant?.enabledFeatures]);
+
   // ── Update pending selection ───────────────────────────────────────────────
   const setPendingRole = (id: string, role: string) => {
     setEmployees(prev => prev.map(e => e.id === id ? { ...e, pendingRole: role } : e));

@@ -549,6 +549,11 @@ export default function AddEmployee() {
 
             {activeStep === 1 && (
               <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
+                {departments.length === 0 && (
+                  <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+                    You must create at least one Department in the settings before adding employees.
+                  </Alert>
+                )}
                 <Grid container spacing={3}>
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField
@@ -802,14 +807,20 @@ export default function AddEmployee() {
           {t('back')}
         </Button>
         {activeStep < steps.length - 1 ? (
-          <Button onClick={handleNext} endIcon={<ChevronRight size={18} />} variant="contained" sx={{ px: 3, py: 1.2 }}>
+          <Button
+            onClick={handleNext}
+            endIcon={<ChevronRight size={18} />}
+            variant="contained"
+            disabled={activeStep === 1 && departments.length === 0}
+            sx={{ px: 3, py: 1.2 }}
+          >
             {t('next')}
           </Button>
         ) : (
           <Button
             onClick={handleComplete}
             variant="contained"
-            disabled={submitting}
+            disabled={submitting || departments.length === 0}
             startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : <Save size={18} />}
             sx={{ px: 4, py: 1.2 }}
           >

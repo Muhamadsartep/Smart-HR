@@ -203,7 +203,7 @@ router.post('/tenants', async (req: Request, res: Response) => {
       const adminDept = await tx.department.create({
         data: {
           tenantId: tenant.id,
-          name: 'Administration',
+          name: 'General Administration',
           code: 'ADMIN',
         },
       });

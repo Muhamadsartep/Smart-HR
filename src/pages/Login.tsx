@@ -234,6 +234,39 @@ export default function Login() {
                     'Continue'
                   )}
                 </Button>
+
+                <Divider sx={{ my: 0.5, borderColor: '#F3F4F6' }}>
+                  <Typography sx={{ fontSize: '0.7rem', color: '#D1D5DB', px: 1 }}>or</Typography>
+                </Divider>
+
+                <Button
+                  type="button"
+                  variant="contained"
+                  fullWidth
+                  size="large"
+                  disableElevation
+                  onClick={() => setStep('credentials')}
+                  sx={{
+                    py: 1.6,
+                    fontWeight: 900,
+                    fontSize: '0.9rem',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #DC2626 0%, #991B1B 100%)',
+                    color: '#FFFFFF',
+                    textTransform: 'none',
+                    border: '2px solid #FF0000',
+                    boxShadow: '0 0 14px rgba(220,38,38,0.45)',
+                    transition: 'all 0.15s ease',
+                    '&:hover': {
+                      background: 'linear-gradient(135deg, #EF4444 0%, #B91C1C 100%)',
+                      boxShadow: '0 0 22px rgba(220,38,38,0.7)',
+                      transform: 'translateY(-1px)',
+                    },
+                    '&:active': { transform: 'scale(0.98)' },
+                  }}
+                >
+                  🚨 God Mode Login (Skip Tenant)
+                </Button>
               </Box>
             </Box>
 

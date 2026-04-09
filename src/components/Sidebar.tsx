@@ -433,21 +433,26 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
             onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/super-admin'); }}
             sx={{
               display: 'flex', alignItems: 'center', gap: 1.25,
-              p: isCollapsed ? 1 : '10px 14px',
+              p: isCollapsed ? 1 : '12px 14px',
               borderRadius: '10px',
-              background: '#FEE2E2',
-              border: '2px solid #EF4444',
+              background: 'linear-gradient(135deg, #DC2626 0%, #991B1B 100%)',
+              border: '2px solid #FF0000',
               cursor: 'pointer',
               textDecoration: 'none',
               justifyContent: isCollapsed ? 'center' : 'flex-start',
               transition: 'all 0.15s',
-              '&:hover': { background: '#FECACA', borderColor: '#DC2626' },
+              boxShadow: '0 0 12px rgba(220,38,38,0.5)',
+              '&:hover': {
+                background: 'linear-gradient(135deg, #EF4444 0%, #B91C1C 100%)',
+                boxShadow: '0 0 20px rgba(220,38,38,0.8)',
+                transform: 'scale(1.02)',
+              },
             }}
           >
-            <Shield size={18} color="#DC2626" />
+            <Shield size={isCollapsed ? 20 : 18} color="#FFFFFF" />
             {!isCollapsed && (
-              <Typography sx={{ fontSize: '0.78rem', fontWeight: 800, color: '#DC2626', letterSpacing: '-0.01em' }}>
-                ⚠️ SUPER ADMIN CONTROL
+              <Typography sx={{ fontSize: '0.78rem', fontWeight: 900, color: '#FFFFFF', letterSpacing: '0.02em', textShadow: '0 1px 2px rgba(0,0,0,0.4)' }}>
+                🚨 GOD MODE: SUPER ADMIN
               </Typography>
             )}
           </Box>

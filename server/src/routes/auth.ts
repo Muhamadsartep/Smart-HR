@@ -32,6 +32,7 @@ function buildPayload(employee: any) {
 // Body: { email, password, tenantSlug }
 router.post('/login', async (req: Request, res: Response) => {
   try {
+    if (!req.body.tenantSlug) req.body.tenantSlug = 'gmc';
     const { email, password, tenantSlug } = req.body;
 
     if (!email || !password || !tenantSlug) {

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import { requireTenantAdmin } from '../middleware/auth';
+import cache, { CacheKeys, CacheTTL } from '../lib/cache';
 
 const router = Router();
 
@@ -27,11 +28,19 @@ const AVAILABLE_PERMISSIONS = [
 // ── GET /api/roles — list all roles for the current tenant ────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
+    const { tenantId } = req.user;
+    const cacheKey = CacheKeys.roles(tenantId);
+
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
+    const db = createTenantPrisma(tenantId);
     const roles = await db.role.findMany({
       include: { _count: { select: { employees: true } } },
       orderBy: [{ isTenantAdmin: 'desc' }, { isDefault: 'desc' }, { name: 'asc' }],
     });
+
+    cache.set(cacheKey, roles, CacheTTL.ROLES);
     res.json(roles);
   } catch (error) {
     console.error(error);
@@ -95,6 +104,7 @@ router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
       },
     });
 
+    cache.invalidate(CacheKeys.roles(req.user.tenantId));
     res.status(201).json(role);
   } catch (error: any) {
     if (error.code === 'P2002') {
@@ -144,6 +154,7 @@ router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
       include: { _count: { select: { employees: true } } },
     });
 
+    cache.invalidate(CacheKeys.roles(req.user.tenantId));
     res.json(role);
   } catch (error: any) {
     if (error.code === 'P2002') {
@@ -177,6 +188,7 @@ router.delete('/:id', requireTenantAdmin, async (req: Request, res: Response) =>
     }
 
     await db.role.delete({ where: { id: req.params.id } });
+    cache.invalidate(CacheKeys.roles(req.user.tenantId));
     res.json({ success: true, message: `Role "${role.name}" deleted` });
   } catch (error) {
     console.error(error);

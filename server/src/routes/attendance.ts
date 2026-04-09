@@ -3,6 +3,7 @@ import { createTenantPrisma } from '../lib/prismaWithTenant';
 import prisma from '../prisma';
 import { calculateAttendance, GRACE_PERIOD_MINUTES } from '../businessLogic';
 import { haversineDistance } from '../utils/geo';
+import cache, { CacheKeys, CacheTTL } from '../lib/cache';
 
 const router = Router();
 
@@ -100,11 +101,17 @@ router.get('/stats/today', async (req: Request, res: Response) => {
 // ── GET geofence settings for the authenticated tenant ────────────────────────
 router.get('/geofence', async (req: Request, res: Response) => {
   try {
+    const cacheKey = CacheKeys.geofence(req.user.tenantId);
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
     const tenant = await prisma.tenant.findUnique({
       where: { id: req.user.tenantId },
       select: { latitude: true, longitude: true, attendanceRadius: true },
     });
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+
+    cache.set(cacheKey, tenant, CacheTTL.GEOFENCE);
     res.json(tenant);
   } catch (error) {
     console.error(error);
@@ -124,10 +131,26 @@ router.post('/clock-in', async (req: Request, res: Response) => {
     }
     if (!employeeId) return res.status(400).json({ error: 'employeeId required' });
 
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: req.user.tenantId },
-      select: { latitude: true, longitude: true, attendanceRadius: true },
-    });
+    const now = new Date();
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+
+    // Fetch geofence settings (cached) and today's record in parallel
+    const geofenceCacheKey = CacheKeys.geofence(req.user.tenantId);
+    const cachedGeofence = cache.get<{ latitude: number | null; longitude: number | null; attendanceRadius: number | null }>(geofenceCacheKey);
+
+    const [tenant, existing] = await Promise.all([
+      cachedGeofence
+        ? Promise.resolve(cachedGeofence)
+        : prisma.tenant.findUnique({
+            where: { id: req.user.tenantId },
+            select: { latitude: true, longitude: true, attendanceRadius: true },
+          }).then(t => {
+            if (t) cache.set(geofenceCacheKey, t, CacheTTL.GEOFENCE);
+            return t;
+          }),
+      db.attendance.findFirst({ where: { employeeId, date: today } }),
+    ]);
 
     if (tenant?.latitude != null && tenant?.longitude != null && tenant?.attendanceRadius != null) {
       if (userLatitude == null || userLongitude == null) {
@@ -148,15 +171,6 @@ router.post('/clock-in', async (req: Request, res: Response) => {
         });
       }
     }
-
-    const now = new Date();
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
-
-    // Check already clocked in (use findFirst — tenantId injected by wrapper)
-    const existing = await db.attendance.findFirst({
-      where: { employeeId, date: today },
-    });
 
     if (existing?.checkIn) {
       return res.status(409).json({ error: 'Already clocked in today', record: existing });

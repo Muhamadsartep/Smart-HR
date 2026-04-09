@@ -1,11 +1,18 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
+import cache, { CacheKeys, CacheTTL } from '../lib/cache';
 
 const router = Router();
 
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
+    const { tenantId } = req.user;
+    const cacheKey = CacheKeys.departments(tenantId);
+
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
+    const db = createTenantPrisma(tenantId);
     const departments = await db.department.findMany({
       include: {
         _count: { select: { employees: true } },
@@ -21,6 +28,8 @@ router.get('/', async (req: Request, res: Response) => {
       },
       orderBy: { name: 'asc' },
     });
+
+    cache.set(cacheKey, departments, CacheTTL.DEPARTMENTS);
     res.json(departments);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch departments' });
@@ -58,6 +67,7 @@ router.post('/', async (req: Request, res: Response) => {
     const { name, code, headId } = req.body;
     if (!name || !code) return res.status(400).json({ error: 'Name and code required' });
     const dept = await db.department.create({ data: { name, code, headId } });
+    cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.status(201).json(dept);
   } catch (error: any) {
     if (error.code === 'P2002') {
@@ -75,6 +85,7 @@ router.put('/:id', async (req: Request, res: Response) => {
       where: { id: req.params.id },
       data:  { name, code, headId },
     });
+    cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.json(dept);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update department' });
@@ -85,6 +96,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.department.delete({ where: { id: req.params.id } });
+    cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete department' });

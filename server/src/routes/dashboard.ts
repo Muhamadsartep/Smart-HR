@@ -12,6 +12,7 @@ router.get('/stats', async (req: Request, res: Response) => {
     tomorrow.setDate(tomorrow.getDate() + 1);
     const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
 
+    // All 7 independent queries run in parallel — no sequential awaits
     const [
       totalActiveEmployees,
       todayShiftsCount,
@@ -19,16 +20,21 @@ router.get('/stats', async (req: Request, res: Response) => {
       expiringLicensesCount,
       todayAttendance,
       recentLeaves,
+      expiringEmployees,
     ] = await Promise.all([
       db.employee.count({ where: { isActive: true, status: 'ACTIVE' } }),
+
       db.shift.count({ where: { date: { gte: today, lt: tomorrow }, status: 'SCHEDULED' } }),
+
       db.leave.count({ where: { status: { in: ['PENDING_HEAD', 'PENDING_HR'] } } }),
+
       db.employee.count({
         where: {
           isActive: true,
           licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow },
         },
       }),
+
       db.attendance.findMany({
         where: { date: { gte: today, lt: tomorrow } },
         select: {
@@ -43,6 +49,7 @@ router.get('/stats', async (req: Request, res: Response) => {
         orderBy: { checkIn: 'desc' },
         take: 10,
       }),
+
       db.leave.findMany({
         where: { status: { in: ['PENDING_HEAD', 'PENDING_HR'] } },
         include: {
@@ -56,35 +63,35 @@ router.get('/stats', async (req: Request, res: Response) => {
         orderBy: { createdAt: 'desc' },
         take: 5,
       }),
-    ]);
 
-    const expiringEmployees = await db.employee.findMany({
-      where: {
-        isActive: true,
-        licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow },
-      },
-      select: {
-        firstName: true, lastName: true, avatar: true, jobTitle: true,
-        licenseExpiryDate: true,
-        department: { select: { name: true } },
-      },
-      orderBy: { licenseExpiryDate: 'asc' },
-      take: 5,
-    });
+      db.employee.findMany({
+        where: {
+          isActive: true,
+          licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow },
+        },
+        select: {
+          firstName: true, lastName: true, avatar: true, jobTitle: true,
+          licenseExpiryDate: true,
+          department: { select: { name: true } },
+        },
+        orderBy: { licenseExpiryDate: 'asc' },
+        take: 5,
+      }),
+    ]);
 
     const alerts = expiringEmployees.map(e => {
       const daysLeft = Math.ceil(
         ((e.licenseExpiryDate as Date).getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
       );
       return {
-        name:      `${e.firstName} ${e.lastName}`,
-        jobTitle:  e.jobTitle,
+        name:       `${e.firstName} ${e.lastName}`,
+        jobTitle:   e.jobTitle,
         department: (e.department as any)?.name || '',
-        type:      daysLeft <= 7 ? 'URGENT' : 'WARNING',
-        typeCode:  daysLeft <= 7 ? 'error'  : 'warning',
-        message:   `مۆڵەت بەسەردەچێت لە ${daysLeft} ڕۆژدا`,
+        type:       daysLeft <= 7 ? 'URGENT'  : 'WARNING',
+        typeCode:   daysLeft <= 7 ? 'error'   : 'warning',
+        message:    `مۆڵەت بەسەردەچێت لە ${daysLeft} ڕۆژدا`,
         daysLeft,
-        avatar:    e.avatar || '',
+        avatar:     e.avatar || '',
       };
     });
 
@@ -93,7 +100,7 @@ router.get('/stats', async (req: Request, res: Response) => {
       todayShiftsCount,
       pendingLeavesCount,
       expiringLicensesCount,
-      roster:       todayAttendance,
+      roster:      todayAttendance,
       alerts,
       recentLeaves,
     });

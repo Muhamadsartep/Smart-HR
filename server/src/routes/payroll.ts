@@ -137,37 +137,39 @@ router.post('/process-all', async (req: Request, res: Response) => {
     const startDate = new Date(periodYear, periodMonth - 1, 1);
     const endDate   = new Date(periodYear, periodMonth, 0);
 
-    const results = [];
-    for (const employee of employees) {
-      const baseSalary       = Number(employee.baseSalary);
-      const includeHazardPay = departmentGetsHazardPay((employee.department as any).name);
+    // Process all employees concurrently — each independently fetches its
+    // attendance and upserts its payroll row without blocking the others.
+    const results = await Promise.all(
+      employees.map(async (employee) => {
+        const baseSalary       = Number(employee.baseSalary);
+        const includeHazardPay = departmentGetsHazardPay((employee.department as any).name);
 
-      const attendances = await db.attendance.findMany({
-        where: { employeeId: employee.id, date: { gte: startDate, lte: endDate } },
-      });
+        const attendances = await db.attendance.findMany({
+          where: { employeeId: employee.id, date: { gte: startDate, lte: endDate } },
+        });
 
-      const totalHoursWorked   = attendances.reduce((s, a) => s + Number(a.hoursWorked || 0), 0);
-      const overtimeHours      = Math.max(0, totalHoursWorked - 160);
-      const nightShiftDays     = attendances.filter(a => a.shiftType === 'NIGHT').length;
+        const totalHoursWorked = attendances.reduce((s, a) => s + Number(a.hoursWorked || 0), 0);
+        const overtimeHours    = Math.max(0, totalHoursWorked - 160);
+        const nightShiftDays   = attendances.filter(a => a.shiftType === 'NIGHT').length;
 
-      const calc = calculatePayroll({ baseSalary, overtimeHours, nightShiftDays, includeHazardPay });
+        const calc = calculatePayroll({ baseSalary, overtimeHours, nightShiftDays, includeHazardPay });
 
-      const payroll = await db.payroll.upsert({
-        where: {
-          tenantId_employeeId_periodMonth_periodYear: {
-            tenantId: req.user.tenantId, employeeId: employee.id, periodMonth, periodYear,
+        return db.payroll.upsert({
+          where: {
+            tenantId_employeeId_periodMonth_periodYear: {
+              tenantId: req.user.tenantId, employeeId: employee.id, periodMonth, periodYear,
+            },
           },
-        },
-        create: {
-          employeeId: employee.id, periodMonth, periodYear,
-          baseSalary, overtimeHours, ...calc, status: 'READY',
-        },
-        update: {
-          baseSalary, overtimeHours, ...calc, status: 'READY', processedAt: null,
-        },
-      });
-      results.push(payroll);
-    }
+          create: {
+            employeeId: employee.id, periodMonth, periodYear,
+            baseSalary, overtimeHours, ...calc, status: 'READY',
+          },
+          update: {
+            baseSalary, overtimeHours, ...calc, status: 'READY', processedAt: null,
+          },
+        });
+      })
+    );
 
     res.json({
       message:  `Payroll processed for ${results.length} employees`,

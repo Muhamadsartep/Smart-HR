@@ -154,6 +154,9 @@ router.post('/tenants', async (req: Request, res: Response) => {
       adminPassword,
       adminFirstName,
       adminLastName,
+      latitude,
+      longitude,
+      attendanceRadius,
     } = req.body;
 
     if (!name || !slug || !adminEmail || !adminPassword || !adminFirstName || !adminLastName) {
@@ -180,6 +183,9 @@ router.post('/tenants', async (req: Request, res: Response) => {
           industry: industry || null,
           primaryColor: primaryColor || '#111827',
           accentColor: accentColor || '#3B82F6',
+          ...(latitude   !== undefined && latitude   !== '' && { latitude:   parseFloat(latitude)   }),
+          ...(longitude  !== undefined && longitude  !== '' && { longitude:  parseFloat(longitude)  }),
+          ...(attendanceRadius !== undefined && attendanceRadius !== '' && { attendanceRadius: parseInt(attendanceRadius, 10) }),
         },
       });
 
@@ -266,6 +272,9 @@ router.get('/tenants', async (_req: Request, res: Response) => {
       primaryColor: t.primaryColor,
       accentColor: t.accentColor,
       logoUrl: t.logoUrl,
+      latitude: t.latitude,
+      longitude: t.longitude,
+      attendanceRadius: t.attendanceRadius,
       createdAt: t.createdAt,
       counts: t._count,
     })));
@@ -299,17 +308,36 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
     const existing = await prisma.tenant.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Tenant not found' });
 
-    const { name, industry, primaryColor, accentColor, logoUrl } = req.body;
+    const { name, slug, industry, primaryColor, accentColor, logoUrl, latitude, longitude, attendanceRadius } = req.body;
+
+    if (slug !== undefined && slug !== existing.slug) {
+      const safeSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, '');
+      if (!safeSlug || safeSlug.length < 2) {
+        return res.status(400).json({ error: 'Slug must be at least 2 lowercase alphanumeric characters' });
+      }
+      const conflict = await prisma.tenant.findUnique({ where: { slug: safeSlug } });
+      if (conflict) return res.status(409).json({ error: `Slug "${safeSlug}" is already taken` });
+      req.body.slug = safeSlug;
+    }
+
     const tenant = await prisma.tenant.update({
       where: { id: req.params.id },
       data: {
-        ...(name         !== undefined && { name }),
-        ...(industry     !== undefined && { industry }),
-        ...(primaryColor !== undefined && { primaryColor }),
-        ...(accentColor  !== undefined && { accentColor }),
-        ...(logoUrl      !== undefined && { logoUrl }),
+        ...(name             !== undefined && { name }),
+        ...(req.body.slug    !== undefined && { slug: req.body.slug }),
+        ...(industry         !== undefined && { industry }),
+        ...(primaryColor     !== undefined && { primaryColor }),
+        ...(accentColor      !== undefined && { accentColor }),
+        ...(logoUrl          !== undefined && { logoUrl }),
+        ...(latitude         !== undefined && latitude  !== '' && { latitude:         parseFloat(latitude) }),
+        ...(longitude        !== undefined && longitude !== '' && { longitude:        parseFloat(longitude) }),
+        ...(attendanceRadius !== undefined && attendanceRadius !== '' && { attendanceRadius: parseInt(attendanceRadius, 10) }),
+        ...(latitude  === '' && { latitude:  null }),
+        ...(longitude === '' && { longitude: null }),
       },
     });
+
+    invalidateTenantCache(tenant.id);
     res.json(tenant);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update tenant' });

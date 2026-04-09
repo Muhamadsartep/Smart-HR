@@ -2,11 +2,11 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, Button, Chip, TextField,
   Dialog, DialogTitle, DialogContent, DialogActions, Snackbar, Alert,
-  Skeleton, IconButton, Tooltip, MenuItem, Divider
+  Skeleton, IconButton, Tooltip, MenuItem, Divider, InputAdornment
 } from '@mui/material';
 import {
   Building2, Users, Plus, Shield, PauseCircle, PlayCircle,
-  RefreshCw, Globe, ChevronRight, BarChart3
+  RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -28,19 +28,41 @@ function request(path: string, opts: RequestInit = {}) {
   });
 }
 
+const EMPTY_FORM = {
+  name: '', slug: '', industry: '', primaryColor: '#111827', accentColor: '#3B82F6',
+  adminEmail: '', adminPassword: '', adminFirstName: '', adminLastName: '',
+  latitude: '', longitude: '', attendanceRadius: '100',
+};
+
+type EditForm = {
+  name: string; slug: string; industry: string;
+  primaryColor: string; accentColor: string;
+  latitude: string; longitude: string; attendanceRadius: string;
+};
+
 export default function SuperAdminDashboard() {
   const { user } = useAuth();
   const [stats, setStats] = useState<any>(null);
   const [tenants, setTenants] = useState<any[]>([]);
   const [industries, setIndustries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [createOpen, setCreateOpen] = useState(false);
-  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState({ ...EMPTY_FORM });
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTenant, setEditTenant] = useState<any>(null);
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editForm, setEditForm] = useState<EditForm>({
     name: '', slug: '', industry: '', primaryColor: '#111827', accentColor: '#3B82F6',
-    adminEmail: '', adminPassword: '', adminFirstName: '', adminLastName: '',
+    latitude: '', longitude: '', attendanceRadius: '100',
   });
+
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
+
+  const showSnack = (message: string, severity: 'success' | 'error' = 'success') =>
+    setSnackbar({ open: true, message, severity });
 
   const loadData = async () => {
     setLoading(true);
@@ -54,7 +76,7 @@ export default function SuperAdminDashboard() {
       setTenants(t);
       setIndustries(i);
     } catch (e: any) {
-      setSnackbar({ open: true, message: e.message, severity: 'error' });
+      showSnack(e.message, 'error');
     } finally {
       setLoading(false);
     }
@@ -64,32 +86,117 @@ export default function SuperAdminDashboard() {
 
   const handleCreate = async () => {
     if (!form.name || !form.slug || !form.adminEmail || !form.adminPassword || !form.adminFirstName || !form.adminLastName) {
-      setSnackbar({ open: true, message: 'All required fields must be filled', severity: 'error' });
+      showSnack('All required fields must be filled', 'error');
       return;
     }
     setSubmitting(true);
     try {
       await request(`${API}/tenants`, { method: 'POST', body: JSON.stringify(form) });
-      setSnackbar({ open: true, message: 'Tenant created successfully!', severity: 'success' });
+      showSnack('Tenant created successfully!');
       setCreateOpen(false);
-      setForm({ name: '', slug: '', industry: '', primaryColor: '#111827', accentColor: '#3B82F6', adminEmail: '', adminPassword: '', adminFirstName: '', adminLastName: '' });
+      setForm({ ...EMPTY_FORM });
       loadData();
     } catch (e: any) {
-      setSnackbar({ open: true, message: e.message, severity: 'error' });
+      showSnack(e.message, 'error');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openEdit = (tenant: any) => {
+    setEditTenant(tenant);
+    setEditForm({
+      name:             tenant.name ?? '',
+      slug:             tenant.slug ?? '',
+      industry:         tenant.industry ?? '',
+      primaryColor:     tenant.primaryColor ?? '#111827',
+      accentColor:      tenant.accentColor  ?? '#3B82F6',
+      latitude:         tenant.latitude  != null ? String(tenant.latitude)  : '',
+      longitude:        tenant.longitude != null ? String(tenant.longitude) : '',
+      attendanceRadius: tenant.attendanceRadius != null ? String(tenant.attendanceRadius) : '100',
+    });
+    setEditOpen(true);
+  };
+
+  const handleEdit = async () => {
+    if (!editTenant) return;
+    setEditSubmitting(true);
+    try {
+      await request(`${API}/tenants/${editTenant.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(editForm),
+      });
+      showSnack('Tenant updated successfully!');
+      setEditOpen(false);
+      setEditTenant(null);
+      loadData();
+    } catch (e: any) {
+      showSnack(e.message, 'error');
+    } finally {
+      setEditSubmitting(false);
     }
   };
 
   const toggleSuspend = async (id: string) => {
     try {
       const result = await request(`${API}/tenants/${id}/suspend`, { method: 'PATCH' });
-      setSnackbar({ open: true, message: result.message, severity: 'success' });
+      showSnack(result.message);
       loadData();
     } catch (e: any) {
-      setSnackbar({ open: true, message: e.message, severity: 'error' });
+      showSnack(e.message, 'error');
     }
   };
+
+  const geoFields = (
+    values: { latitude: string; longitude: string; attendanceRadius: string },
+    onChange: (k: string, v: string) => void
+  ) => (
+    <>
+      <Divider textAlign="left" sx={{ mt: 0.5 }}>
+        <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <MapPin size={12} /> LOCATION-BASED ATTENDANCE (GEOFENCING)
+        </Typography>
+      </Divider>
+      <Typography variant="caption" color="text.secondary" sx={{ mt: -1 }}>
+        Set the GPS coordinates and radius used for employee check-in validation.
+      </Typography>
+      <Box sx={{ display: 'flex', gap: 2 }}>
+        <TextField
+          label="Latitude"
+          fullWidth
+          value={values.latitude}
+          onChange={e => onChange('latitude', e.target.value)}
+          size="small"
+          placeholder="e.g. 35.5466"
+          type="number"
+          inputProps={{ step: 'any' }}
+          InputProps={{ startAdornment: <InputAdornment position="start"><Navigation size={14} color="#9CA3AF" /></InputAdornment> }}
+        />
+        <TextField
+          label="Longitude"
+          fullWidth
+          value={values.longitude}
+          onChange={e => onChange('longitude', e.target.value)}
+          size="small"
+          placeholder="e.g. 45.9821"
+          type="number"
+          inputProps={{ step: 'any' }}
+          InputProps={{ startAdornment: <InputAdornment position="start"><Navigation size={14} color="#9CA3AF" /></InputAdornment> }}
+        />
+      </Box>
+      <TextField
+        label="Attendance Radius (meters)"
+        fullWidth
+        value={values.attendanceRadius}
+        onChange={e => onChange('attendanceRadius', e.target.value)}
+        size="small"
+        type="number"
+        inputProps={{ min: 10 }}
+        helperText="Employees must be within this radius to clock in. Default: 100 m"
+        InputProps={{ startAdornment: <InputAdornment position="start"><MapPin size={14} color="#9CA3AF" /></InputAdornment> }}
+      />
+    </>
+  );
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1200, mx: 'auto' }}>
@@ -153,16 +260,16 @@ export default function SuperAdminDashboard() {
           tenants.map(t => (
             <Card key={t.id} sx={{ borderRadius: 3, border: '1px solid #E5E7EB', '&:hover': { boxShadow: '0 2px 8px rgba(0,0,0,0.06)' } }}>
               <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flex: 1, minWidth: 0 }}>
                   <Box sx={{
-                    width: 44, height: 44, borderRadius: 3,
+                    width: 44, height: 44, borderRadius: 3, flexShrink: 0,
                     bgcolor: t.primaryColor || '#111827',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                   }}>
                     <Building2 size={20} color="#fff" />
                   </Box>
-                  <Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                       <Typography sx={{ fontWeight: 700, fontSize: 15, color: '#111827' }}>{t.name}</Typography>
                       <Chip
                         label={t.isActive ? 'Active' : 'Suspended'}
@@ -173,13 +280,30 @@ export default function SuperAdminDashboard() {
                           color: t.isActive ? '#166534' : '#991B1B',
                         }}
                       />
+                      {t.latitude != null && t.longitude != null && (
+                        <Chip
+                          icon={<MapPin size={10} />}
+                          label={`${Number(t.latitude).toFixed(4)}, ${Number(t.longitude).toFixed(4)} · ${t.attendanceRadius ?? 100}m`}
+                          size="small"
+                          sx={{ height: 22, fontSize: 10, fontWeight: 600, bgcolor: '#EFF6FF', color: '#1D4ED8' }}
+                        />
+                      )}
                     </Box>
                     <Typography variant="caption" color="text.secondary">
-                      {t.slug} {t.industry ? `· ${t.industry}` : ''} · {t.counts?.employees ?? 0} employees · {t.counts?.departments ?? 0} depts · {t.counts?.roles ?? 0} roles
+                      {t.slug}{t.industry ? ` · ${t.industry}` : ''} · {t.counts?.employees ?? 0} employees · {t.counts?.departments ?? 0} depts · {t.counts?.roles ?? 0} roles
                     </Typography>
                   </Box>
                 </Box>
-                <Box sx={{ display: 'flex', gap: 1 }}>
+                <Box sx={{ display: 'flex', gap: 0.5, flexShrink: 0 }}>
+                  <Tooltip title="Edit tenant">
+                    <IconButton
+                      size="small"
+                      onClick={() => openEdit(t)}
+                      sx={{ color: '#3B82F6', '&:hover': { bgcolor: '#EFF6FF' } }}
+                    >
+                      <Pencil size={16} />
+                    </IconButton>
+                  </Tooltip>
                   <Tooltip title={t.isActive ? 'Suspend tenant' : 'Reactivate tenant'}>
                     <IconButton
                       size="small"
@@ -199,6 +323,7 @@ export default function SuperAdminDashboard() {
         )}
       </Box>
 
+      {/* ── Create Tenant Modal ──────────────────────────────────────────────── */}
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
         <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>Register New Tenant</DialogTitle>
         <DialogContent>
@@ -218,6 +343,9 @@ export default function SuperAdminDashboard() {
               <TextField label="Primary Color" fullWidth value={form.primaryColor} onChange={e => setForm(f => ({ ...f, primaryColor: e.target.value }))} size="small" type="color" />
               <TextField label="Accent Color" fullWidth value={form.accentColor} onChange={e => setForm(f => ({ ...f, accentColor: e.target.value }))} size="small" type="color" />
             </Box>
+
+            {geoFields(form, (k, v) => setForm(f => ({ ...f, [k]: v })))}
+
             <Divider textAlign="left"><Typography variant="caption" fontWeight={700} color="text.secondary">ADMIN ACCOUNT</Typography></Divider>
             <Box sx={{ display: 'flex', gap: 2 }}>
               <TextField label="First Name *" fullWidth value={form.adminFirstName} onChange={e => setForm(f => ({ ...f, adminFirstName: e.target.value }))} size="small" />
@@ -232,6 +360,79 @@ export default function SuperAdminDashboard() {
           <Button variant="contained" onClick={handleCreate} disabled={submitting}
             sx={{ borderRadius: 2, bgcolor: '#111827', '&:hover': { bgcolor: '#1F2937' } }}>
             {submitting ? 'Creating...' : 'Create Tenant'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ── Edit Tenant Modal ────────────────────────────────────────────────── */}
+      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
+        <DialogTitle sx={{ fontWeight: 700, pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Pencil size={18} color="#3B82F6" />
+          Edit Tenant — {editTenant?.name}
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 1 }}>
+            <Divider textAlign="left"><Typography variant="caption" fontWeight={700} color="text.secondary">ORGANISATION</Typography></Divider>
+            <TextField
+              label="Organisation Name *"
+              fullWidth
+              value={editForm.name}
+              onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
+              size="small"
+            />
+            <TextField
+              label="Slug (subdomain)"
+              fullWidth
+              value={editForm.slug}
+              onChange={e => setEditForm(f => ({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }))}
+              size="small"
+              helperText="Changing this will affect the tenant's login URL"
+            />
+            <TextField
+              label="Industry"
+              select
+              fullWidth
+              value={editForm.industry}
+              onChange={e => setEditForm(f => ({ ...f, industry: e.target.value }))}
+              size="small"
+            >
+              <MenuItem value="">General</MenuItem>
+              {industries.map(ind => (
+                <MenuItem key={ind.value} value={ind.value}>{ind.label}</MenuItem>
+              ))}
+            </TextField>
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <TextField
+                label="Primary Color"
+                fullWidth
+                value={editForm.primaryColor}
+                onChange={e => setEditForm(f => ({ ...f, primaryColor: e.target.value }))}
+                size="small"
+                type="color"
+              />
+              <TextField
+                label="Accent Color"
+                fullWidth
+                value={editForm.accentColor}
+                onChange={e => setEditForm(f => ({ ...f, accentColor: e.target.value }))}
+                size="small"
+                type="color"
+              />
+            </Box>
+
+            {geoFields(editForm, (k, v) => setEditForm(f => ({ ...f, [k]: v })))}
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ p: 3, pt: 1 }}>
+          <Button onClick={() => setEditOpen(false)} sx={{ borderRadius: 2, color: '#6B7280' }}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={handleEdit}
+            disabled={editSubmitting || !editForm.name}
+            startIcon={<Pencil size={14} />}
+            sx={{ borderRadius: 2, bgcolor: '#3B82F6', '&:hover': { bgcolor: '#2563EB' } }}
+          >
+            {editSubmitting ? 'Saving...' : 'Save Changes'}
           </Button>
         </DialogActions>
       </Dialog>

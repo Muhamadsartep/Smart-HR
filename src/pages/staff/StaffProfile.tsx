@@ -308,7 +308,7 @@ export default function StaffProfile() {
                       <IconButton
                         size="small"
                         disabled={avatarUploading}
-                        onClick={() => profileImgRef.current?.click()}
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); profileImgRef.current?.click(); }}
                         sx={{
                           position: 'absolute', bottom: 4, right: 4,
                           bgcolor: 'primary.main', color: 'white',

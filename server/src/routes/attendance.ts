@@ -17,7 +17,8 @@ router.get('/', async (req: Request, res: Response) => {
     if (employeeId) where.employeeId = employeeId as string;
     if (status)     where.status     = status as string;
     if (date) {
-      where.date = new Date(date as string);
+      const parsedDate = new Date(date as string);
+      if (!isNaN(parsedDate.getTime())) where.date = parsedDate;
     } else if (startDate || endDate) {
       where.date = {};
       if (startDate) where.date.gte = new Date(startDate as string);

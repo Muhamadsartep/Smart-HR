@@ -1,25 +1,33 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip, TextField, InputAdornment, IconButton, Dialog, DialogTitle, DialogContent, DialogActions, ToggleButton, ToggleButtonGroup, MenuItem, Select, FormControl, Alert, Snackbar, CircularProgress } from '@mui/material';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import {
+  Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip,
+  TextField, InputAdornment, IconButton, Dialog, DialogContent,
+  ToggleButton, ToggleButtonGroup, MenuItem, Select, FormControl,
+  Alert, Snackbar, CircularProgress, Autocomplete, Tooltip,
+} from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
 import loadingImg from '@assets/loading.png';
 import emptyImg   from '@assets/empty.png';
-import { Clock, Search, Filter, Download, Calendar, CheckCircle2, XCircle, AlertCircle, MoreHorizontal, X, Sun, Moon, MapPin, Upload, FileText, ChevronRight, QrCode } from 'lucide-react';
+import {
+  Clock, Search, Download, Calendar, CheckCircle2, XCircle,
+  AlertCircle, X, Sun, Moon, Upload, QrCode, RotateCcw, Users, Building2,
+} from 'lucide-react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
-import { parse, isSameDay, format } from 'date-fns';
+import { format } from 'date-fns';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
-import { attendanceApi } from '../services/api';
+import { attendanceApi, departmentsApi, employeesApi } from '../services/api';
 
 const containerVariants: any = {
   hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.1 } }
+  show: { opacity: 1, transition: { staggerChildren: 0.1 } },
 };
 
 const itemVariants: any = {
   hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } }
+  show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } },
 };
 
 const MagneticButton = ({ children, onClick, variant = 'contained', startIcon, sx, fullWidth }: any) => {
@@ -38,10 +46,16 @@ const MagneticButton = ({ children, onClick, variant = 'contained', startIcon, s
   };
 
   return (
-    <motion.div ref={ref} onMouseMove={handleMouseMove} onMouseLeave={() => { x.set(0); y.set(0); }}
+    <motion.div
+      ref={ref}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={() => { x.set(0); y.set(0); }}
       style={{ x: springX, y: springY, display: fullWidth ? 'block' : 'inline-block', width: fullWidth ? '100%' : 'auto' }}
-      whileTap={{ scale: 0.95 }}>
-      <Button variant={variant} startIcon={startIcon} onClick={onClick} fullWidth={fullWidth} sx={sx}>{children}</Button>
+      whileTap={{ scale: 0.95 }}
+    >
+      <Button variant={variant} startIcon={startIcon} onClick={onClick} fullWidth={fullWidth} sx={sx}>
+        {children}
+      </Button>
     </motion.div>
   );
 };
@@ -49,10 +63,15 @@ const MagneticButton = ({ children, onClick, variant = 'contained', startIcon, s
 const PulsingChip = ({ label, status, mode }: any) => {
   const isSuccess = status === 'ON_TIME';
   const isWarning = status === 'LATE';
-  const isAbsent = status === 'ABSENT';
-  const hexColor = isSuccess ? '#10b981' : isWarning ? '#f59e0b' : isAbsent ? '#ef4444' : '#6366f1';
-  const bgColor = mode === 'light' ? `${hexColor}20` : `${hexColor}30`;
-  const displayLabel = status === 'ON_TIME' ? 'On Time' : status === 'LATE' ? 'Late' : status === 'ABSENT' ? 'Absent' : status === 'DAY_OFF' ? 'Day Off' : status;
+  const isAbsent  = status === 'ABSENT';
+  const hexColor  = isSuccess ? '#10b981' : isWarning ? '#f59e0b' : isAbsent ? '#ef4444' : '#6366f1';
+  const bgColor   = mode === 'light' ? `${hexColor}20` : `${hexColor}30`;
+  const displayLabel =
+    status === 'ON_TIME' ? 'On Time'
+    : status === 'LATE'  ? 'Late'
+    : status === 'ABSENT' ? 'Absent'
+    : status === 'DAY_OFF' ? 'Day Off'
+    : status;
 
   return (
     <motion.div
@@ -60,7 +79,14 @@ const PulsingChip = ({ label, status, mode }: any) => {
       transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
       style={{ borderRadius: 8 }}
     >
-      <Chip label={displayLabel} size="small" sx={{ fontSize: '0.75rem', fontWeight: 600, bgcolor: bgColor, color: hexColor, border: '1px solid', borderColor: `${hexColor}40` }} />
+      <Chip
+        label={displayLabel}
+        size="small"
+        sx={{
+          fontSize: '0.75rem', fontWeight: 600, bgcolor: bgColor,
+          color: hexColor, border: '1px solid', borderColor: `${hexColor}40`,
+        }}
+      />
     </motion.div>
   );
 };
@@ -69,35 +95,62 @@ export default function Attendance() {
   const { mode } = useThemeMode();
   const { t } = useLanguage();
   const { user } = useAuth();
+
+  // Clock-in modal
   const [clockInOpen, setClockInOpen] = useState(false);
   const [shiftType, setShiftType] = useState<'day' | 'night'>('day');
-  const [department, setDepartment] = useState('Emergency Room');
   const [qrScanning, setQrScanning] = useState(false);
   const qrScannerRef = useRef<Html5QrcodeScanner | null>(null);
-
-  const [attendanceData, setAttendanceData] = useState<any[]>([]);
-  const [todayStats, setTodayStats] = useState({ present: 0, late: 0, absent: 0, onLeave: 0 });
-  const [loading, setLoading] = useState(true);
   const [clockingIn, setClockingIn] = useState(false);
-  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({ open: false, message: '', severity: 'success' });
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedDate, setSelectedDate] = useState('');
+  // Data
+  const [attendanceData, setAttendanceData] = useState<any[]>([]);
+  const [departments, setDepartments]       = useState<any[]>([]);
+  const [employees, setEmployees]           = useState<any[]>([]);
+  const [loading, setLoading]               = useState(true);
+
+  // Filters
+  const [startDate,    setStartDate]    = useState('');
+  const [endDate,      setEndDate]      = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [employeeFilter, setEmployeeFilter] = useState<any | null>(null);
   const [statusFilter, setStatusFilter] = useState('All');
-  const [actionAnchorEl, setActionAnchorEl] = useState<null | HTMLElement>(null);
-  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const [searchTerm,   setSearchTerm]   = useState('');
+
+  // Table
   const [attPage, setAttPage] = useState(1);
   const attPageSize = 15;
 
+  const [snackbar, setSnackbar] = useState<{
+    open: boolean; message: string; severity: 'success' | 'error' | 'info';
+  }>({ open: false, message: '', severity: 'success' });
+
+  // ── Fetch filter options once ──────────────────────────────────────────────
+  useEffect(() => {
+    Promise.all([
+      departmentsApi.getAll(),
+      employeesApi.getAll({ status: 'active' }),
+    ]).then(([depts, emps]) => {
+      setDepartments(depts);
+      setEmployees(emps);
+    }).catch(() => {});
+  }, []);
+
+  // ── Load attendance records whenever server-side filters change ────────────
   const loadData = async () => {
     try {
       setLoading(true);
-      const [records, stats] = await Promise.all([
-        attendanceApi.getAll({ date: selectedDate || undefined }),
-        attendanceApi.getTodayStats(),
-      ]);
+      setAttPage(1);
+
+      const params: Record<string, string> = {};
+      if (startDate)             params.startDate   = startDate;
+      if (endDate)               params.endDate     = endDate;
+      if (departmentId)          params.department  = departmentId;
+      if (employeeFilter?.id)    params.employeeId  = employeeFilter.id;
+      if (statusFilter !== 'All') params.status     = statusFilter;
+
+      const records = await attendanceApi.getAll(params as any);
       setAttendanceData(records);
-      setTodayStats(stats);
     } catch (err: any) {
       setSnackbar({ open: true, message: err.message || 'Failed to load attendance', severity: 'error' });
     } finally {
@@ -105,58 +158,58 @@ export default function Attendance() {
     }
   };
 
-  useEffect(() => { loadData(); }, [selectedDate]);
+  useEffect(() => { loadData(); }, [startDate, endDate, departmentId, employeeFilter, statusFilter]);
 
+  // ── QR scanner lifecycle ───────────────────────────────────────────────────
   useEffect(() => {
     if (qrScanning && clockInOpen) {
-      qrScannerRef.current = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: { width: 250, height: 250 } }, false);
+      qrScannerRef.current = new Html5QrcodeScanner(
+        'qr-reader', { fps: 10, qrbox: { width: 250, height: 250 } }, false,
+      );
       qrScannerRef.current.render(
         (decodedText) => {
           if (decodedText.includes('HCPA-CLOCK')) {
             setQrScanning(false);
             handleClockIn();
           } else {
-            setSnackbar({ open: true, message: 'Invalid QR Code. Please scan the official organisation QR code.', severity: 'error' });
+            setSnackbar({ open: true, message: 'Invalid QR Code.', severity: 'error' });
           }
         },
-        () => {}
+        () => {},
       );
     }
-    return () => {
-      if (qrScannerRef.current) {
-        qrScannerRef.current.clear().catch(() => {});
-      }
-    };
+    return () => { qrScannerRef.current?.clear().catch(() => {}); };
   }, [qrScanning, clockInOpen]);
 
+  // ── Clock-in handler ───────────────────────────────────────────────────────
   const handleClockIn = async () => {
     if (!user) return;
     setClockingIn(true);
     try {
       let userLatitude: number | undefined;
       let userLongitude: number | undefined;
-
       if ('geolocation' in navigator) {
         try {
           const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
             navigator.geolocation.getCurrentPosition(resolve, reject, {
               enableHighAccuracy: true, timeout: 10_000, maximumAge: 0,
-            })
+            }),
           );
-          userLatitude = pos.coords.latitude;
+          userLatitude  = pos.coords.latitude;
           userLongitude = pos.coords.longitude;
-        } catch {
-          // location denied/unavailable — backend decides if it's required
-        }
+        } catch {}
       }
-
       const result = await attendanceApi.clockIn({
         employeeId: user.id,
         shiftType: shiftType === 'day' ? 'DAY' : 'NIGHT',
         userLatitude,
         userLongitude,
       });
-      setSnackbar({ open: true, message: result.message, severity: result.record.status === 'ON_TIME' ? 'success' : 'info' });
+      setSnackbar({
+        open: true,
+        message: result.message,
+        severity: result.record.status === 'ON_TIME' ? 'success' : 'info',
+      });
       setClockInOpen(false);
       loadData();
     } catch (err: any) {
@@ -166,43 +219,88 @@ export default function Attendance() {
     }
   };
 
-  const stats = [
-    { label: t('presentToday'), value: String(todayStats.present), icon: CheckCircle2, color: '#10b981' },
-    { label: t('lateArrival'), value: String(todayStats.late), icon: AlertCircle, color: '#f59e0b' },
-    { label: t('absent'), value: String(todayStats.absent), icon: XCircle, color: '#ef4444' },
-    { label: t('onLeave'), value: String(todayStats.onLeave), icon: Calendar, color: '#6366f1' },
+  // ── Compute summary stats from fetched (filtered) records ──────────────────
+  const computedStats = useMemo(() => {
+    const late    = attendanceData.filter(r => r.status === 'LATE').length;
+    const present = attendanceData.filter(r => r.status === 'ON_TIME').length + late;
+    const absent  = attendanceData.filter(r => r.status === 'ABSENT').length;
+    const onLeave = attendanceData.filter(r => r.status === 'DAY_OFF').length;
+    return { present, late, absent, onLeave };
+  }, [attendanceData]);
+
+  const statCards = [
+    { label: t('presentToday'),  value: computedStats.present,  icon: CheckCircle2, color: '#10b981' },
+    { label: t('lateArrival'),   value: computedStats.late,      icon: AlertCircle,  color: '#f59e0b' },
+    { label: t('absent'),        value: computedStats.absent,    icon: XCircle,      color: '#ef4444' },
+    { label: t('onLeave'),       value: computedStats.onLeave,   icon: Calendar,     color: '#6366f1' },
   ];
 
-  const filteredData = attendanceData.filter(row => {
-    const name = `${row.employee?.firstName} ${row.employee?.lastName}`.toLowerCase();
-    const matchesSearch = name.includes(searchTerm.toLowerCase()) || (row.employee?.jobTitle || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'All' || row.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  // ── Client-side search filter ──────────────────────────────────────────────
+  const filteredData = useMemo(() => {
+    if (!searchTerm) return attendanceData;
+    const q = searchTerm.toLowerCase();
+    return attendanceData.filter(row => {
+      const name = `${row.employee?.firstName} ${row.employee?.lastName}`.toLowerCase();
+      return name.includes(q) || (row.employee?.jobTitle || '').toLowerCase().includes(q);
+    });
+  }, [attendanceData, searchTerm]);
 
+  // ── Reset all filters ──────────────────────────────────────────────────────
+  const handleReset = () => {
+    setStartDate('');
+    setEndDate('');
+    setDepartmentId('');
+    setEmployeeFilter(null);
+    setStatusFilter('All');
+    setSearchTerm('');
+  };
+
+  const hasActiveFilters = startDate || endDate || departmentId || employeeFilter || statusFilter !== 'All' || searchTerm;
+
+  // ── PDF export ─────────────────────────────────────────────────────────────
   const handleDownloadPDF = async () => {
-    const { default: jsPDF } = await import('jspdf');
+    const { default: jsPDF }     = await import('jspdf');
     const { default: autoTable } = await import('jspdf-autotable');
     const doc = new jsPDF();
     doc.setFontSize(18);
     doc.text('Attendance Report', 14, 22);
-    doc.setFontSize(12);
-    doc.text(`Date: ${selectedDate || format(new Date(), 'yyyy-MM-dd')}`, 14, 32);
+    doc.setFontSize(10);
+    const rangeLabel =
+      startDate && endDate ? `${startDate} → ${endDate}`
+      : startDate ? `From ${startDate}`
+      : endDate   ? `Until ${endDate}`
+      : format(new Date(), 'yyyy-MM-dd');
+    doc.text(`Period: ${rangeLabel}`, 14, 30);
+    if (departmentId) {
+      const dept = departments.find(d => d.id === departmentId);
+      if (dept) doc.text(`Department: ${dept.name}`, 14, 37);
+    }
     autoTable(doc, {
-      startY: 42,
-      head: [['Employee', 'Role', 'Check In', 'Check Out', 'Hours', 'Status']],
+      startY: departmentId ? 44 : 38,
+      head: [['Employee', 'Department', 'Date', 'Check In', 'Check Out', 'Hours', 'Status']],
       body: filteredData.map(row => [
         `${row.employee?.firstName} ${row.employee?.lastName}`,
-        row.employee?.jobTitle || '',
-        row.checkIn ? format(new Date(row.checkIn), 'hh:mm a') : '—',
+        row.employee?.department?.name || '—',
+        format(new Date(row.date), 'MMM d, yyyy'),
+        row.checkIn  ? format(new Date(row.checkIn),  'hh:mm a') : '—',
         row.checkOut ? format(new Date(row.checkOut), 'hh:mm a') : '—',
         row.hoursWorked ? `${row.hoursWorked}h` : '—',
-        row.status?.replace('_', ' ')
+        row.status?.replace('_', ' '),
       ]),
       theme: 'grid',
       headStyles: { fillColor: [66, 66, 66] },
     });
-    doc.save(`Attendance_Report_${selectedDate || 'Today'}.pdf`);
+    doc.save(`Attendance_Report_${rangeLabel.replace(' → ', '_')}.pdf`);
+  };
+
+  // ── Input styling helper ───────────────────────────────────────────────────
+  const isDark = mode === 'dark';
+  const filterInputSx = {
+    '& .MuiOutlinedInput-root': {
+      borderRadius: 2,
+      fontSize: '0.85rem',
+      bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+    },
   };
 
   return (
@@ -211,20 +309,27 @@ export default function Attendance() {
         <Alert severity={snackbar.severity} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>{snackbar.message}</Alert>
       </Snackbar>
 
+      {/* ── Page Header ──────────────────────────────────────────────────── */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
           <Box>
-            <Typography variant="h1" sx={{ mb: 1, fontSize: { xs: '2rem', md: '2.5rem' } }}>{t('timeAttendance')}</Typography>
+            <Typography variant="h1" sx={{ mb: 1, fontSize: { xs: '2rem', md: '2.5rem' } }}>
+              {t('timeAttendance')}
+            </Typography>
             <Typography variant="body1" color="text.secondary">{t('trackAttendance')}</Typography>
           </Box>
           <Box sx={{ display: 'flex', gap: 2 }}>
-            <MagneticButton variant="outlined" startIcon={<Download size={18} />} onClick={handleDownloadPDF}>{t('exportReport')}</MagneticButton>
-            <MagneticButton variant="contained" startIcon={<Clock size={18} />} onClick={() => setClockInOpen(true)}>{t('clockIn')}</MagneticButton>
+            <MagneticButton variant="outlined" startIcon={<Download size={18} />} onClick={handleDownloadPDF}>
+              {t('exportReport')}
+            </MagneticButton>
+            <MagneticButton variant="contained" startIcon={<Clock size={18} />} onClick={() => setClockInOpen(true)}>
+              {t('clockIn')}
+            </MagneticButton>
           </Box>
         </Box>
       </motion.div>
 
-      {/* Clock In Modal */}
+      {/* ── Clock-In Modal ────────────────────────────────────────────────── */}
       <Dialog open={clockInOpen} onClose={() => setClockInOpen(false)} maxWidth="xs" fullWidth>
         <Box sx={{ position: 'absolute', right: 16, top: 16 }}>
           <IconButton onClick={() => setClockInOpen(false)} size="small"><X size={20} /></IconButton>
@@ -245,7 +350,7 @@ export default function Attendance() {
                 bgcolor: shiftType === 'day' ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)',
                 borderRadius: 4, border: '1px solid',
                 borderColor: shiftType === 'day' ? 'warning.main' : 'primary.main',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, mb: 2
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, mb: 2,
               }}>
                 {shiftType === 'day' ? <Sun size={32} color="#f59e0b" /> : <Moon size={32} color="#6366f1" />}
                 <Box sx={{ textAlign: 'start' }}>
@@ -284,7 +389,9 @@ export default function Attendance() {
                   onClick={clockingIn ? undefined : handleClockIn}
                   sx={{
                     width: 140, height: 140, borderRadius: '50%',
-                    background: mode === 'light' ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)' : 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
+                    background: mode === 'light'
+                      ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)'
+                      : 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
                     color: mode === 'light' ? 'white' : '#0f172a',
                     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                     cursor: clockingIn ? 'not-allowed' : 'pointer',
@@ -293,7 +400,15 @@ export default function Attendance() {
                     opacity: clockingIn ? 0.7 : 1,
                   }}
                 >
-                  {clockingIn ? <CircularProgress size={24} sx={{ color: 'inherit' }} /> : <><Box sx={{ mb: 1 }}><Upload size={24} /></Box><Typography variant="button" sx={{ fontWeight: 700, letterSpacing: 1 }}>{t('clockInUpper')}</Typography></>}
+                  {clockingIn
+                    ? <CircularProgress size={24} sx={{ color: 'inherit' }} />
+                    : (
+                      <>
+                        <Box sx={{ mb: 1 }}><Upload size={24} /></Box>
+                        <Typography variant="button" sx={{ fontWeight: 700, letterSpacing: 1 }}>{t('clockInUpper')}</Typography>
+                      </>
+                    )
+                  }
                 </Box>
               </motion.div>
               <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>OR</Typography>
@@ -304,19 +419,20 @@ export default function Attendance() {
           )}
 
           <Alert severity="info" sx={{ mb: 2, textAlign: 'left' }}>
-            <Typography variant="caption"><strong>Grace Period:</strong> 10 minutes. Arrivals after 8:10 AM are marked Late. No financial penalties applied.</Typography>
+            <Typography variant="caption">
+              <strong>Grace Period:</strong> 10 minutes. Arrivals after 8:10 AM are marked Late. No financial penalties applied.
+            </Typography>
           </Alert>
-
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button onClick={() => setClockInOpen(false)} sx={{ color: 'text.secondary' }}>{t('cancel')}</Button>
           </Box>
         </DialogContent>
       </Dialog>
 
-      {/* Stats */}
+      {/* ── Summary Cards ────────────────────────────────────────────────── */}
       <motion.div variants={containerVariants} initial="hidden" animate="show">
         <Grid container spacing={3}>
-          {stats.map((stat) => (
+          {statCards.map((stat) => (
             <Grid size={{ xs: 12, sm: 6, lg: 3 }} key={stat.label}>
               <motion.div variants={itemVariants} style={{ height: '100%' }}>
                 <Card sx={{ height: '100%', transition: 'all 0.3s', '&:hover': { transform: 'translateY(-4px)' } }}>
@@ -326,7 +442,9 @@ export default function Attendance() {
                         <stat.icon size={24} />
                       </Box>
                     </Box>
-                    <Typography variant="h3" sx={{ fontWeight: 800, fontSize: '2.5rem', color: stat.color }}>{stat.value}</Typography>
+                    <Typography variant="h3" sx={{ fontWeight: 800, fontSize: '2.5rem', color: stat.color }}>
+                      {stat.value}
+                    </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{stat.label}</Typography>
                   </CardContent>
                 </Card>
@@ -336,72 +454,251 @@ export default function Attendance() {
         </Grid>
       </motion.div>
 
-      {/* Filters & Table */}
+      {/* ── Filter + Table Card ───────────────────────────────────────────── */}
       <Card>
         <CardContent sx={{ p: { xs: 2, md: 3 } }}>
-          <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+
+          {/* Table title row */}
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2.5, flexWrap: 'wrap', gap: 1 }}>
             <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('attendance')}</Typography>
-            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-              <TextField
-                size="small" placeholder={t('searchStaff')} value={searchTerm}
-                onChange={(e) => { setSearchTerm(e.target.value); setAttPage(1); }}
-                InputProps={{ startAdornment: <Search size={16} style={{ marginRight: 8, color: '#94a3b8' }} /> }}
-                sx={{ width: 200 }}
-              />
-              <TextField type="date" size="small" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} sx={{ width: 180 }} />
-              <FormControl size="small" sx={{ minWidth: 140 }}>
-                <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setAttPage(1); }}>
-                  <MenuItem value="All">All Statuses</MenuItem>
-                  <MenuItem value="ON_TIME">On Time</MenuItem>
-                  <MenuItem value="LATE">Late</MenuItem>
-                  <MenuItem value="ABSENT">Absent</MenuItem>
-                  <MenuItem value="DAY_OFF">Day Off</MenuItem>
-                </Select>
-              </FormControl>
-            </Box>
+            <Typography variant="caption" color="text.secondary">
+              {loading ? 'Loading…' : `${filteredData.length} record${filteredData.length !== 1 ? 's' : ''}`}
+            </Typography>
           </Box>
 
+          {/* ── Filter Bar ─────────────────────────────────────────────── */}
+          <Box sx={{
+            display: 'flex', gap: 1.5, mb: 3, flexWrap: 'wrap', alignItems: 'center',
+            p: 2, borderRadius: 3,
+            bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC',
+            border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#E2E8F0'}`,
+          }}>
+
+            {/* Search by name */}
+            <TextField
+              size="small"
+              placeholder="Search employee…"
+              value={searchTerm}
+              onChange={e => { setSearchTerm(e.target.value); setAttPage(1); }}
+              InputProps={{ startAdornment: <Search size={15} style={{ marginRight: 6, color: '#94a3b8' }} /> }}
+              sx={{ width: 180, ...filterInputSx }}
+            />
+
+            {/* Start Date */}
+            <TextField
+              size="small"
+              type="date"
+              label="Start Date"
+              value={startDate}
+              onChange={e => setStartDate(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              inputProps={{ max: endDate || undefined }}
+              sx={{ width: 150, ...filterInputSx }}
+            />
+
+            {/* End Date */}
+            <TextField
+              size="small"
+              type="date"
+              label="End Date"
+              value={endDate}
+              onChange={e => setEndDate(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              inputProps={{ min: startDate || undefined }}
+              sx={{ width: 150, ...filterInputSx }}
+            />
+
+            {/* Department */}
+            <FormControl size="small" sx={{ minWidth: 160, ...filterInputSx }}>
+              <Select
+                value={departmentId}
+                onChange={e => { setDepartmentId(e.target.value); setAttPage(1); }}
+                displayEmpty
+                startAdornment={<Building2 size={14} style={{ marginRight: 6, color: '#94a3b8' }} />}
+                sx={{ fontSize: '0.85rem' }}
+              >
+                <MenuItem value=""><em>All Departments</em></MenuItem>
+                {departments.map(d => (
+                  <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            {/* Employee */}
+            <Autocomplete
+              size="small"
+              options={employees}
+              value={employeeFilter}
+              onChange={(_, val) => { setEmployeeFilter(val); setAttPage(1); }}
+              getOptionLabel={(opt: any) => `${opt.firstName} ${opt.lastName}`}
+              isOptionEqualToValue={(opt: any, val: any) => opt.id === val.id}
+              sx={{ width: 200 }}
+              renderInput={params => (
+                <TextField
+                  {...params}
+                  placeholder="All Employees"
+                  sx={filterInputSx}
+                  InputProps={{
+                    ...params.InputProps,
+                    startAdornment: (
+                      <>
+                        <Users size={14} style={{ marginRight: 4, color: '#94a3b8', flexShrink: 0 }} />
+                        {params.InputProps.startAdornment}
+                      </>
+                    ),
+                  }}
+                />
+              )}
+              renderOption={(props, opt: any) => (
+                <Box component="li" {...props} sx={{ gap: 1.5 }}>
+                  <Avatar src={opt.avatar} sx={{ width: 28, height: 28, fontSize: '0.7rem' }}>
+                    {opt.firstName?.[0]}
+                  </Avatar>
+                  <Box>
+                    <Typography variant="body2" fontWeight={600} lineHeight={1.2}>
+                      {opt.firstName} {opt.lastName}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" lineHeight={1.1}>
+                      {opt.jobTitle || opt.department?.name || ''}
+                    </Typography>
+                  </Box>
+                </Box>
+              )}
+            />
+
+            {/* Status */}
+            <FormControl size="small" sx={{ minWidth: 140, ...filterInputSx }}>
+              <Select
+                value={statusFilter}
+                onChange={e => { setStatusFilter(e.target.value); setAttPage(1); }}
+                sx={{ fontSize: '0.85rem' }}
+              >
+                <MenuItem value="All">All Statuses</MenuItem>
+                <MenuItem value="ON_TIME">On Time</MenuItem>
+                <MenuItem value="LATE">Late</MenuItem>
+                <MenuItem value="ABSENT">Absent</MenuItem>
+                <MenuItem value="DAY_OFF">Day Off</MenuItem>
+              </Select>
+            </FormControl>
+
+            {/* Reset */}
+            <AnimatePresence>
+              {hasActiveFilters && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.85 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.85 }}
+                >
+                  <Tooltip title="Reset all filters">
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<RotateCcw size={14} />}
+                      onClick={handleReset}
+                      sx={{
+                        borderRadius: 2, textTransform: 'none', fontSize: '0.82rem',
+                        fontWeight: 600, whiteSpace: 'nowrap',
+                        borderColor: isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1',
+                        color: isDark ? '#94A3B8' : '#475569',
+                        '&:hover': {
+                          borderColor: '#EF4444', color: '#EF4444',
+                          bgcolor: 'rgba(239,68,68,0.05)',
+                        },
+                      }}
+                    >
+                      Reset Filters
+                    </Button>
+                  </Tooltip>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </Box>
+
+          {/* ── Table ───────────────────────────────────────────────────── */}
           {loading ? (
             <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={160} title="Loading attendance…" py={6} />
           ) : filteredData.length === 0 ? (
-            <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={160} title="No records found" description="No attendance records found for this date." py={6} />
+            <AnimatedState
+              imageSrc={emptyImg}
+              animationType="float"
+              imageSize={160}
+              title="No records found"
+              description={
+                hasActiveFilters
+                  ? 'No attendance records match the selected filters.'
+                  : 'No attendance records found for this period.'
+              }
+              py={6}
+            />
           ) : (
             <>
               <Box sx={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 700 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
                   <thead>
-                    <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
-                      {['Employee', 'Role', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (
-                        <th key={h} style={{ padding: '12px 16px', textAlign: 'start', fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>{h}</th>
+                    <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'}` }}>
+                      {['Employee', 'Department', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (
+                        <th key={h} style={{
+                          padding: '12px 16px', textAlign: 'start', fontSize: '11px',
+                          fontWeight: 700, textTransform: 'uppercase',
+                          color: isDark ? '#64748B' : '#64748b', letterSpacing: '0.06em',
+                        }}>
+                          {h}
+                        </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredData.slice((attPage - 1) * attPageSize, attPage * attPageSize).map((row) => (
-                      <tr key={row.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                    {filteredData.slice((attPage - 1) * attPageSize, attPage * attPageSize).map(row => (
+                      <tr
+                        key={row.id}
+                        style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.04)' : '#F1F5F9'}` }}
+                      >
                         <td style={{ padding: '14px 16px' }}>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                            <Avatar src={row.employee?.avatar} sx={{ width: 36, height: 36 }}>
+                            <Avatar src={row.employee?.avatar} sx={{ width: 36, height: 36, fontSize: '0.8rem' }}>
                               {row.employee?.firstName?.[0]}
                             </Avatar>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.employee?.firstName} {row.employee?.lastName}</Typography>
+                            <Box>
+                              <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
+                                {row.employee?.firstName} {row.employee?.lastName}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {row.employee?.jobTitle || '—'}
+                              </Typography>
+                            </Box>
                           </Box>
                         </td>
-                        <td style={{ padding: '14px 16px' }}><Typography variant="body2" color="text.secondary">{row.employee?.jobTitle || '—'}</Typography></td>
-                        <td style={{ padding: '14px 16px' }}><Typography variant="body2">{format(new Date(row.date), 'MMM d, yyyy')}</Typography></td>
                         <td style={{ padding: '14px 16px' }}>
-                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {row.checkIn ? format(new Date(row.checkIn), 'hh:mm a') : '—'}
-                            {row.lateMinutes > 10 && <Typography component="span" variant="caption" sx={{ color: 'warning.main', ml: 1 }}>(+{row.lateMinutes}m late)</Typography>}
+                          <Typography variant="body2" color="text.secondary">
+                            {row.employee?.department?.name || '—'}
                           </Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
-                          <Typography variant="body2">{row.checkOut ? format(new Date(row.checkOut), 'hh:mm a') : '—'}</Typography>
+                          <Typography variant="body2">{format(new Date(row.date), 'MMM d, yyyy')}</Typography>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                            {row.checkIn ? format(new Date(row.checkIn), 'hh:mm a') : '—'}
+                            {row.lateMinutes > 10 && (
+                              <Typography component="span" variant="caption" sx={{ color: 'warning.main', ml: 1 }}>
+                                (+{row.lateMinutes}m)
+                              </Typography>
+                            )}
+                          </Typography>
+                        </td>
+                        <td style={{ padding: '14px 16px' }}>
+                          <Typography variant="body2">
+                            {row.checkOut ? format(new Date(row.checkOut), 'hh:mm a') : '—'}
+                          </Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {row.hoursWorked ? `${row.hoursWorked}h` : '—'}
-                            {row.breakMinutes > 0 && <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>(−{row.breakMinutes}m break)</Typography>}
+                            {row.breakMinutes > 0 && (
+                              <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
+                                (−{row.breakMinutes}m)
+                              </Typography>
+                            )}
                           </Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
@@ -412,8 +709,13 @@ export default function Attendance() {
                   </tbody>
                 </table>
               </Box>
+
+              {/* Pagination */}
               {filteredData.length > attPageSize && (
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid #e2e8f0' }}>
+                <Box sx={{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  px: 2, py: 1.5, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}`,
+                }}>
                   <Typography variant="caption" color="text.secondary">
                     {(attPage - 1) * attPageSize + 1}–{Math.min(attPage * attPageSize, filteredData.length)} of {filteredData.length}
                   </Typography>

@@ -27,6 +27,7 @@ export default function Login() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isGodMode, setIsGodMode] = useState(false);
 
   useEffect(() => {
     if (isSubdomainMode) {
@@ -65,7 +66,7 @@ export default function Login() {
     setLoading(true);
     setError('');
     try {
-      await login(email.trim(), password, tenantSlug ?? undefined);
+      await login(email.trim(), password, isGodMode ? 'gmc' : (tenantSlug ?? undefined));
     } catch (err: any) {
       setError(err.message || 'چوونەژوورەوە سەرنەکەوت. تکایە دووبارە هەوڵبدەرەوە.');
     } finally {
@@ -245,7 +246,7 @@ export default function Login() {
                   fullWidth
                   size="large"
                   disableElevation
-                  onClick={() => setStep('credentials')}
+                  onClick={() => { setIsGodMode(true); setStep('credentials'); }}
                   sx={{
                     py: 1.6,
                     fontWeight: 900,

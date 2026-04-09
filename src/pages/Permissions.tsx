@@ -8,8 +8,10 @@ import {
 } from '@mui/material';
 import { Search, ShieldCheck, Users, RefreshCw, Save, KeyRound, AlertTriangle, FileLock2 } from 'lucide-react';
 import { PAGE_REGISTRY, PAGE_GROUPS } from '../config/pages';
+import { PAGE_FEATURE_MAP } from '../config/featurePermissions';
 import { useAuth } from '../contexts/AuthContext';
 import { useThemeMode } from '../contexts/ThemeContext';
+import { useTenant } from '../contexts/TenantContext';
 import { employeesApi } from '../services/api';
 import { UserRole } from '../types';
 
@@ -67,6 +69,15 @@ export default function Permissions() {
   const { user } = useAuth();
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
+  const { tenant } = useTenant();
+
+  // ── Compute which page keys are disabled for this tenant ───────────────────
+  const enabledFeatures: string[] = tenant?.enabledFeatures ?? [];
+  const disabledPageKeys = new Set<string>(
+    Object.entries(PAGE_FEATURE_MAP)
+      .filter(([, feature]) => feature !== null && !enabledFeatures.includes(feature as string))
+      .map(([pageKey]) => pageKey)
+  );
 
   const [employees, setEmployees] = useState<EmpRow[]>([]);
   const [loading, setLoading]     = useState(true);
@@ -201,7 +212,9 @@ export default function Permissions() {
 
   // ── Page Access Modal ──────────────────────────────────────────────────────
   const openPageModal = (emp: EmpRow) => {
-    setPageModal({ open: true, emp, pendingPages: [...emp.allowedPages], saving: false });
+    // Strip any existing page grants that belong to disabled modules
+    const safePendingPages = emp.allowedPages.filter(p => !disabledPageKeys.has(p));
+    setPageModal({ open: true, emp, pendingPages: safePendingPages, saving: false });
   };
 
   const togglePage = (pageKey: string) => {
@@ -659,42 +672,68 @@ export default function Permissions() {
         </DialogTitle>
 
         <DialogContent sx={{ pt: 1.5, pb: 1, px: 2.5 }}>
-          {/* Select All / Deselect All */}
-          <Box sx={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            mb: 1.5, pb: 1.5,
-            borderBottom: '1px solid',
-            borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#F3F4F6',
-          }}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
-              {pageModal.pendingPages.length} / {PAGE_REGISTRY.length} هەڵبژێردراوە
-            </Typography>
-            <Box sx={{ display: 'flex', gap: 1 }}>
-              <Button
-                size="small"
-                variant="outlined"
-                onClick={() => setPageModal(prev => ({ ...prev, pendingPages: [] }))}
-                sx={{ fontSize: 10, py: 0.25, px: 1.25, borderRadius: 1.5, minWidth: 0, borderColor: borderCol }}
-              >
-                لابردنی هەمووی
-              </Button>
-              <Button
-                size="small"
-                variant="contained"
-                onClick={() => setPageModal(prev => ({ ...prev, pendingPages: PAGE_REGISTRY.map(p => p.key) }))}
-                sx={{
-                  fontSize: 10, py: 0.25, px: 1.25, borderRadius: 1.5, minWidth: 0,
-                  bgcolor: '#6366F1', '&:hover': { bgcolor: '#4F46E5' },
-                }}
-              >
-                دیاریکردنی هەمووی
-              </Button>
+          {/* ── Disabled-module notice ──────────────────────────────────── */}
+          {disabledPageKeys.size > 0 && (
+            <Box sx={{
+              mb: 1.5, px: 1.5, py: 1, borderRadius: 1.5,
+              bgcolor: isDark ? 'rgba(239,68,68,0.07)' : '#FEF2F2',
+              border: `1px solid ${isDark ? 'rgba(239,68,68,0.25)' : '#FECACA'}`,
+              display: 'flex', alignItems: 'flex-start', gap: 1,
+            }}>
+              <AlertTriangle size={14} color="#DC2626" style={{ marginTop: 2, flexShrink: 0 }} />
+              <Typography variant="caption" sx={{ color: isDark ? '#FCA5A5' : '#991B1B', lineHeight: 1.4 }}>
+                هەندێک پەڕەکان شاردراوەتەوە چونکە ماجووڵە پەیوەندیدارەکانیان لەلایەن بەرپرسەوە چالاک نەکراون.
+              </Typography>
             </Box>
-          </Box>
+          )}
 
-          {/* Grouped pages in 2-column grid */}
+          {/* Select All / Deselect All */}
+          {(() => {
+            const visiblePages = PAGE_REGISTRY.filter(p => !disabledPageKeys.has(p.key));
+            return (
+              <Box sx={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                mb: 1.5, pb: 1.5,
+                borderBottom: '1px solid',
+                borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#F3F4F6',
+              }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
+                  {pageModal.pendingPages.length} / {visiblePages.length} هەڵبژێردراوە
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => setPageModal(prev => ({ ...prev, pendingPages: [] }))}
+                    sx={{ fontSize: 10, py: 0.25, px: 1.25, borderRadius: 1.5, minWidth: 0, borderColor: borderCol }}
+                  >
+                    لابردنی هەمووی
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={() => setPageModal(prev => ({
+                      ...prev,
+                      pendingPages: visiblePages.map(p => p.key),
+                    }))}
+                    sx={{
+                      fontSize: 10, py: 0.25, px: 1.25, borderRadius: 1.5, minWidth: 0,
+                      bgcolor: '#6366F1', '&:hover': { bgcolor: '#4F46E5' },
+                    }}
+                  >
+                    دیاریکردنی هەمووی
+                  </Button>
+                </Box>
+              </Box>
+            );
+          })()}
+
+          {/* Grouped pages in 2-column grid — only shows pages for enabled modules */}
           {PAGE_GROUPS.map(group => {
-            const groupPages = PAGE_REGISTRY.filter(p => p.group === group);
+            const visibleGroupPages = PAGE_REGISTRY.filter(
+              p => p.group === group && !disabledPageKeys.has(p.key)
+            );
+            if (visibleGroupPages.length === 0) return null;
             return (
               <Box key={group} sx={{ mb: 2 }}>
                 <Typography variant="caption" sx={{
@@ -709,7 +748,7 @@ export default function Permissions() {
                   gridTemplateColumns: '1fr 1fr',
                   gap: 0.75,
                 }}>
-                  {groupPages.map(page => {
+                  {visibleGroupPages.map(page => {
                     const checked = pageModal.pendingPages.includes(page.key);
                     return (
                       <Box

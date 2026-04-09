@@ -6,6 +6,7 @@ import fs from 'fs';
 import jwt from 'jsonwebtoken';
 import prisma from '../prisma';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { filterAllowedPages } from '../config/featurePermissions';
 
 const router = Router();
 const JWT_SECRET    = process.env.JWT_SECRET!;
@@ -330,10 +331,26 @@ router.patch('/:id/page-access', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'allowedPages must be an array of strings' });
     }
 
+    // ── Feature-gate: strip page keys for disabled modules ────────────────────
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: req.user.tenantId },
+      select: { enabledFeatures: true },
+    });
+    const enabledFeatures = tenant?.enabledFeatures ?? [];
+    const safePages = filterAllowedPages(allowedPages, enabledFeatures);
+
+    const disallowedPages = allowedPages.filter(p => !safePages.includes(p));
+    if (disallowedPages.length > 0) {
+      return res.status(403).json({
+        error: 'Cannot grant access to pages for modules that are not subscribed by your organisation.',
+        disallowedPages,
+      });
+    }
+
     const db = createTenantPrisma(req.user.tenantId);
     const employee = await db.employee.update({
       where: { id: req.params.id },
-      data:  { allowedPages },
+      data:  { allowedPages: safePages },
       select: {
         id: true, firstName: true, lastName: true, email: true,
         allowedPages: true,

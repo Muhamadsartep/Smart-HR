@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import { requireTenantAdmin } from '../middleware/auth';
 import cache, { CacheKeys, CacheTTL } from '../lib/cache';
+import prisma from '../prisma';
+import { filterAllowedPermissions } from '../config/featurePermissions';
 
 const router = Router();
 
@@ -74,6 +76,15 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
+// ── Helper: fetch tenant's enabledFeatures from DB ───────────────────────────
+async function getTenantEnabledFeatures(tenantId: string): Promise<string[]> {
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { enabledFeatures: true },
+  });
+  return tenant?.enabledFeatures ?? [];
+}
+
 // ── POST /api/roles — create a new role (tenant admin only) ───────────────────
 router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
   try {
@@ -93,12 +104,25 @@ router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'permissions must be an array of strings' });
     }
 
-    const validPerms = (permissions || []).filter((p: string) => typeof p === 'string' && AVAILABLE_PERMISSIONS.includes(p));
+    // ── Feature-gate: strip permissions for disabled modules ─────────────────
+    const enabledFeatures = await getTenantEnabledFeatures(req.user.tenantId);
+    const requestedPerms = (permissions || []).filter(
+      (p: any) => typeof p === 'string' && AVAILABLE_PERMISSIONS.includes(p)
+    );
+    const allowedPerms = filterAllowedPermissions(requestedPerms, enabledFeatures);
+    const blockedPerms = requestedPerms.filter((p: string) => !allowedPerms.includes(p));
+
+    if (blockedPerms.length > 0) {
+      return res.status(403).json({
+        error: 'Cannot assign permissions for modules that are not subscribed by your organisation.',
+        blockedPermissions: blockedPerms,
+      });
+    }
 
     const role = await db.role.create({
       data: {
         name: safeName,
-        permissions: validPerms,
+        permissions: allowedPerms,
         isTenantAdmin: isTenantAdmin === true,
         isDefault: false,
       },
@@ -141,7 +165,23 @@ router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
       if (!Array.isArray(permissions)) {
         return res.status(400).json({ error: 'permissions must be an array of strings' });
       }
-      data.permissions = permissions.filter((p: any) => typeof p === 'string' && AVAILABLE_PERMISSIONS.includes(p));
+
+      // ── Feature-gate: reject any permission for a disabled module ──────────
+      const enabledFeatures = await getTenantEnabledFeatures(req.user.tenantId);
+      const requestedPerms = permissions.filter(
+        (p: any) => typeof p === 'string' && AVAILABLE_PERMISSIONS.includes(p)
+      );
+      const allowedPerms = filterAllowedPermissions(requestedPerms, enabledFeatures);
+      const blockedPerms = requestedPerms.filter((p: string) => !allowedPerms.includes(p));
+
+      if (blockedPerms.length > 0) {
+        return res.status(403).json({
+          error: 'Cannot assign permissions for modules that are not subscribed by your organisation.',
+          blockedPermissions: blockedPerms,
+        });
+      }
+
+      data.permissions = allowedPerms;
     }
 
     if (isTenantAdmin !== undefined) {

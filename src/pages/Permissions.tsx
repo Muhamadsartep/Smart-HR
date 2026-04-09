@@ -84,12 +84,16 @@ export default function Permissions() {
     try {
       const data = await employeesApi.getAll();
       setEmployees(
-        data.map((e: any) => ({
-          ...e,
-          allowedPages: e.allowedPages ?? [],
-          pendingRole: e.role,
-          saving:      false,
-        }))
+        data.map((e: any) => {
+          const roleName = (e.role as any)?.name ?? e.role;
+          return {
+            ...e,
+            role:         roleName,
+            allowedPages: e.allowedPages ?? [],
+            pendingRole:  roleName,
+            saving:       false,
+          };
+        })
       );
     } catch {
       setSnack({ open: true, message: 'هەڵە: نەتوانرا کارمەندەکان بار بکرێن', severity: 'error' });

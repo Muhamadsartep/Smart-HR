@@ -17,8 +17,13 @@ const roleOrder: Record<string, number> = {
   SUPER_ADMIN: 0, HR_MANAGER: 1, DEPT_HEAD: 2, STAFF: 3,
 };
 
-function roleLabel(role: string) {
-  return role.replace(/_/g, ' ');
+function roleLabel(role: any) {
+  const name = typeof role === 'string' ? role : (role?.name ?? '');
+  return name.replace(/_/g, ' ');
+}
+
+function roleNameOf(role: any): string {
+  return typeof role === 'string' ? role : (role?.name ?? '');
 }
 
 function OrgCard({ emp, color }: { emp: any; color: string }) {
@@ -68,7 +73,7 @@ function DeptSection({ dept, employees, color, idx }: { dept: any; employees: an
   const [open, setOpen] = useState(true);
   const head = employees.find(e => e.id === dept.headId);
   const deptEmps = employees.filter(e => e.departmentId === dept.id);
-  const sorted = [...deptEmps].sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
+  const sorted = [...deptEmps].sort((a, b) => (roleOrder[roleNameOf(a.role)] ?? 9) - (roleOrder[roleNameOf(b.role)] ?? 9));
 
   return (
     <motion.div
@@ -150,8 +155,8 @@ export default function OrganizationChart() {
 
   /* ── Org admins (no dept) ── */
   const admins = employees
-    .filter(e => e.role === 'SUPER_ADMIN' || e.role === 'HR_MANAGER')
-    .sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
+    .filter(e => roleNameOf(e.role) === 'SUPER_ADMIN' || roleNameOf(e.role) === 'HR_MANAGER')
+    .sort((a, b) => (roleOrder[roleNameOf(a.role)] ?? 9) - (roleOrder[roleNameOf(b.role)] ?? 9));
 
   /* ── Filter by search ── */
   const q = search.toLowerCase();

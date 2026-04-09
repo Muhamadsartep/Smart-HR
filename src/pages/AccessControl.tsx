@@ -76,7 +76,7 @@ export default function AccessControl() {
         lastName: e.lastName,
         name: `${e.firstName} ${e.lastName}`,
         email: e.email,
-        role: e.role as UserRole,
+        role: ((e.role as any)?.name ?? e.role) as UserRole,
         departmentId: e.departmentId || '',
         avatar: e.avatar || `https://picsum.photos/seed/${e.firstName.toLowerCase()}/100/100`,
       })));

@@ -118,15 +118,15 @@ model Tenant {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model Role {
-  id           String   @id @default(cuid())
-  tenantId     String
-  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name         String
-  permissions  String[] @default([])
-  isDefault    Boolean  @default(false)
-  isTenantAdmin Boolean @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name          String
+  permissions   String[] @default([])
+  isDefault     Boolean  @default(false)
+  isTenantAdmin Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   employees Employee[]
 
@@ -213,6 +213,8 @@ model Employee {
   @@unique([tenantId, employeeId])
   @@index([tenantId])
   @@index([tenantId, departmentId])
+  @@index([tenantId, roleId])
+  @@index([tenantId, status])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -240,6 +242,7 @@ model Attendance {
   @@unique([tenantId, employeeId, date])
   @@index([tenantId])
   @@index([tenantId, date])
+  @@index([tenantId, employeeId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -264,6 +267,7 @@ model Leave {
 
   @@index([tenantId])
   @@index([tenantId, employeeId])
+  @@index([tenantId, status])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -297,6 +301,8 @@ model Payroll {
 
   @@unique([tenantId, employeeId, periodMonth, periodYear])
   @@index([tenantId])
+  @@index([tenantId, employeeId])
+  @@index([tenantId, periodYear, periodMonth])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -316,6 +322,7 @@ model Bonus {
   updatedAt  DateTime @updatedAt
 
   @@index([tenantId])
+  @@index([tenantId, employeeId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -335,6 +342,7 @@ model RecurringDeduction {
   updatedAt  DateTime @updatedAt
 
   @@index([tenantId])
+  @@index([tenantId, employeeId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -355,6 +363,7 @@ model SalaryIncrease {
   updatedAt     DateTime @updatedAt
 
   @@index([tenantId])
+  @@index([tenantId, employeeId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -381,6 +390,7 @@ model Candidate {
 
   @@unique([tenantId, email])
   @@index([tenantId])
+  @@index([tenantId, appliedDepartmentId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -400,6 +410,7 @@ model Document {
   uploadedAt   DateTime  @default(now())
 
   @@index([tenantId])
+  @@index([tenantId, employeeId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -420,6 +431,8 @@ model Announcement {
   createdAt          DateTime    @default(now())
 
   @@index([tenantId])
+  @@index([tenantId, senderId])
+  @@index([tenantId, targetDepartmentId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -441,6 +454,8 @@ model Shift {
 
   @@unique([tenantId, employeeId, date])
   @@index([tenantId])
+  @@index([tenantId, employeeId])
+  @@index([tenantId, date])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -460,6 +475,7 @@ model PerformanceReview {
   updatedAt  DateTime @updatedAt
 
   @@index([tenantId])
+  @@index([tenantId, employeeId])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -505,6 +521,8 @@ model License {
   updatedAt        DateTime @updatedAt
 
   @@index([tenantId])
+  @@index([tenantId, employeeId])
+  @@index([tenantId, expiryDate])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -526,4 +544,6 @@ model ShiftSwap {
   updatedAt        DateTime @updatedAt
 
   @@index([tenantId])
+  @@index([tenantId, requesterId])
+  @@index([tenantId, targetEmployeeId])
 }

@@ -35,6 +35,9 @@ router.get('/', async (req: Request, res: Response) => {
     const db = createTenantPrisma(req.user.tenantId);
     const { search, department, status, roleId, archived } = req.query;
 
+    const limit  = Math.min(parseInt(req.query.limit  as string) || 50, 200);
+    const offset = Math.max(parseInt(req.query.offset as string) || 0,  0);
+
     const where: any = {
       isActive: archived === 'true' ? false : true,
     };
@@ -50,23 +53,31 @@ router.get('/', async (req: Request, res: Response) => {
     if (status)     where.status       = status as string;
     if (roleId)     where.roleId       = roleId as string;
 
-    const employees = await db.employee.findMany({
-      where,
-      select: {
-        id: true, firstName: true, lastName: true, email: true,
-        phone: true, gender: true, jobTitle: true,
-        employmentType: true, status: true, isActive: true,
-        departmentId: true, joiningDate: true, baseSalary: true,
-        employeeId: true, experience: true, avatar: true,
-        annualLeaveBalance: true, sickLeaveBalance: true,
-        allowedPages: true, isTenantAdmin: true,
-        licenseNumber: true, issuingAuthority: true, licenseExpiryDate: true,
-        role:       { select: { id: true, name: true, permissions: true } },
-        department: { select: { id: true, name: true } },
-      },
-      orderBy: { firstName: 'asc' },
-    });
+    const [employees, total] = await Promise.all([
+      db.employee.findMany({
+        where,
+        select: {
+          id: true, firstName: true, lastName: true, email: true,
+          phone: true, gender: true, jobTitle: true,
+          employmentType: true, status: true, isActive: true,
+          departmentId: true, joiningDate: true, baseSalary: true,
+          employeeId: true, experience: true, avatar: true,
+          annualLeaveBalance: true, sickLeaveBalance: true,
+          allowedPages: true, isTenantAdmin: true,
+          licenseNumber: true, issuingAuthority: true, licenseExpiryDate: true,
+          role:       { select: { id: true, name: true, permissions: true } },
+          department: { select: { id: true, name: true } },
+        },
+        orderBy: { firstName: 'asc' },
+        take: limit,
+        skip: offset,
+      }),
+      db.employee.count({ where }),
+    ]);
 
+    res.setHeader('X-Total-Count', String(total));
+    res.setHeader('X-Limit',       String(limit));
+    res.setHeader('X-Offset',      String(offset));
     res.json(employees);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch employees' });

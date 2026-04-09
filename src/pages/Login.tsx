@@ -419,7 +419,7 @@ export default function Login() {
                   </Typography>
                   <TextField
                     placeholder={t('usernameOrEmailLabel')}
-                    type="email"
+                    type="text"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
                     fullWidth

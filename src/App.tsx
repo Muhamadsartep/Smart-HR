@@ -9,6 +9,7 @@ import { ViewAsProvider } from './contexts/ViewAsContext';
 import { LeaveProvider } from './contexts/LeaveContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import FeatureGuard from './components/FeatureGuard';
 import MainLayout from './layouts/MainLayout';
 import { useAuth } from './contexts/AuthContext';
 import { useTenant } from './contexts/TenantContext';
@@ -44,6 +45,7 @@ const Announcements = lazy(() => import('./pages/Announcements'));
 const AccountingMessages = lazy(() => import('./pages/AccountingMessages'));
 const Permissions = lazy(() => import('./pages/Permissions'));
 const SuperAdminDashboard = lazy(() => import('./pages/SuperAdminDashboard'));
+const NotSubscribed = lazy(() => import('./pages/NotSubscribed'));
 
 function PageLoader() {
   return (
@@ -102,22 +104,32 @@ function AppRoutes() {
           <Suspense fallback={<PageLoader />}><DashboardRouter /></Suspense>
         } />
         
+        <Route path="not-subscribed" element={
+          <Suspense fallback={<PageLoader />}><NotSubscribed /></Suspense>
+        } />
+
         <Route path="staff" element={
-          <ProtectedRoute permission="staff:view" pageKey="staff">
-            <Suspense fallback={<PageLoader />}><StaffDirectory /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="staff">
+            <ProtectedRoute permission="staff:view" pageKey="staff">
+              <Suspense fallback={<PageLoader />}><StaffDirectory /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         
         <Route path="staff/add" element={
-          <ProtectedRoute permission="staff:create" pageKey="staff">
-            <Suspense fallback={<PageLoader />}><AddEmployee /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="staff">
+            <ProtectedRoute permission="staff:create" pageKey="staff">
+              <Suspense fallback={<PageLoader />}><AddEmployee /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
 
         <Route path="departments" element={
-          <ProtectedRoute permission="departments:view" pageKey="departments">
-            <Suspense fallback={<PageLoader />}><Departments /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="departments">
+            <ProtectedRoute permission="departments:view" pageKey="departments">
+              <Suspense fallback={<PageLoader />}><Departments /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
 
         <Route path="settings" element={
@@ -133,61 +145,83 @@ function AppRoutes() {
         } />
 
         <Route path="shifts" element={
-          <ProtectedRoute permission="shifts:view" pageKey="shifts">
-            <Suspense fallback={<PageLoader />}><ShiftManagement /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="attendance">
+            <ProtectedRoute permission="shifts:view" pageKey="shifts">
+              <Suspense fallback={<PageLoader />}><ShiftManagement /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="roster" element={
-          <ProtectedRoute permission="roster:view" pageKey="roster">
-            <Suspense fallback={<PageLoader />}><ScheduleRouter /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="attendance">
+            <ProtectedRoute permission="roster:view" pageKey="roster">
+              <Suspense fallback={<PageLoader />}><ScheduleRouter /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="attendance" element={
-          <ProtectedRoute permission="attendance:view" pageKey="attendance">
-            <Suspense fallback={<PageLoader />}><AttendanceRouter /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="attendance">
+            <ProtectedRoute permission="attendance:view" pageKey="attendance">
+              <Suspense fallback={<PageLoader />}><AttendanceRouter /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="attendance/automation" element={
-          <ProtectedRoute permission="attendance:manage" pageKey="attendance-automation">
-            <Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="attendance">
+            <ProtectedRoute permission="attendance:manage" pageKey="attendance-automation">
+              <Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="payroll" element={
-          <ProtectedRoute permission="payroll:view" pageKey="payroll">
-            <Suspense fallback={<PageLoader />}><PayrollRouter /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="payroll">
+            <ProtectedRoute permission="payroll:view" pageKey="payroll">
+              <Suspense fallback={<PageLoader />}><PayrollRouter /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="payroll/adjustments" element={
-          <ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments">
-            <Suspense fallback={<PageLoader />}><PayrollAdjustments /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="payroll">
+            <ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments">
+              <Suspense fallback={<PageLoader />}><PayrollAdjustments /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="compliance" element={
-          <ProtectedRoute permission="compliance:view" pageKey="compliance">
-            <Suspense fallback={<PageLoader />}><Compliance /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="compliance">
+            <ProtectedRoute permission="compliance:view" pageKey="compliance">
+              <Suspense fallback={<PageLoader />}><Compliance /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
 
         <Route path="recruitment" element={
-          <ProtectedRoute permission="recruitment:view" pageKey="recruitment">
-            <Suspense fallback={<PageLoader />}><Recruitment /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="recruitment">
+            <ProtectedRoute permission="recruitment:view" pageKey="recruitment">
+              <Suspense fallback={<PageLoader />}><Recruitment /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
 
         <Route path="leave" element={
-          <ProtectedRoute permission="leave:request" pageKey="leave">
-            <Suspense fallback={<PageLoader />}><LeaveManagement /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="leave">
+            <ProtectedRoute permission="leave:request" pageKey="leave">
+              <Suspense fallback={<PageLoader />}><LeaveManagement /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="leave-dashboard" element={
-          <ProtectedRoute permission="leave:view" pageKey="leave-dashboard">
-            <Suspense fallback={<PageLoader />}><LeaveDashboard /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="leave">
+            <ProtectedRoute permission="leave:view" pageKey="leave-dashboard">
+              <Suspense fallback={<PageLoader />}><LeaveDashboard /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="leave-analytics" element={
-          <ProtectedRoute permission="leave:view" pageKey="leave-analytics">
-            <Suspense fallback={<PageLoader />}><LeaveAnalytics /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="leave">
+            <ProtectedRoute permission="leave:view" pageKey="leave-analytics">
+              <Suspense fallback={<PageLoader />}><LeaveAnalytics /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="profile" element={
           <ProtectedRoute pageKey="profile">
@@ -196,29 +230,39 @@ function AppRoutes() {
         } />
 
         <Route path="reports" element={
-          <ProtectedRoute permission="reports:view" pageKey="reports">
-            <Suspense fallback={<PageLoader />}><Reports /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="reports">
+            <ProtectedRoute permission="reports:view" pageKey="reports">
+              <Suspense fallback={<PageLoader />}><Reports /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="org-chart" element={
-          <ProtectedRoute permission="orgchart:view" pageKey="orgchart">
-            <Suspense fallback={<PageLoader />}><OrganizationChart /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="orgchart">
+            <ProtectedRoute permission="orgchart:view" pageKey="orgchart">
+              <Suspense fallback={<PageLoader />}><OrganizationChart /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="performance" element={
-          <ProtectedRoute permission="performance:view" pageKey="performance">
-            <Suspense fallback={<PageLoader />}><Performance /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="performance">
+            <ProtectedRoute permission="performance:view" pageKey="performance">
+              <Suspense fallback={<PageLoader />}><Performance /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="announcements" element={
-          <ProtectedRoute permission="announcements:view" pageKey="announcements">
-            <Suspense fallback={<PageLoader />}><Announcements /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="announcements">
+            <ProtectedRoute permission="announcements:view" pageKey="announcements">
+              <Suspense fallback={<PageLoader />}><Announcements /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
         <Route path="accounting-messages" element={
-          <ProtectedRoute permission="accounting:view" pageKey="accounting">
-            <Suspense fallback={<PageLoader />}><AccountingMessages /></Suspense>
-          </ProtectedRoute>
+          <FeatureGuard feature="accounting">
+            <ProtectedRoute permission="accounting:view" pageKey="accounting">
+              <Suspense fallback={<PageLoader />}><AccountingMessages /></Suspense>
+            </ProtectedRoute>
+          </FeatureGuard>
         } />
 
         <Route path="permissions" element={

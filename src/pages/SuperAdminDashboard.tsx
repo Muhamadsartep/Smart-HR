@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, Button, Chip, TextField,
   Dialog, DialogTitle, DialogContent, DialogActions, Snackbar, Alert,
-  Skeleton, IconButton, Tooltip, MenuItem, Divider, InputAdornment
+  Skeleton, IconButton, Tooltip, MenuItem, Divider, InputAdornment,
+  FormGroup, FormControlLabel, Checkbox
 } from '@mui/material';
 import {
   Building2, Users, Plus, Shield, PauseCircle, PlayCircle,
-  RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation
+  RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation, LayoutGrid
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -39,7 +40,24 @@ type EditForm = {
   primaryColor: string; accentColor: string;
   latitude: string; longitude: string; attendanceRadius: string;
   adminEmail: string; adminPassword: string;
+  enabledFeatures: string[];
 };
+
+const ALL_MODULES = [
+  { key: 'dashboard',     label: 'Dashboard',              description: 'Main overview & statistics' },
+  { key: 'staff',         label: 'Staff Management',       description: 'Employee directory & profiles' },
+  { key: 'departments',   label: 'Departments',            description: 'Department structure' },
+  { key: 'attendance',    label: 'Attendance & Shifts',    description: 'Time tracking, shifts, rosters' },
+  { key: 'payroll',       label: 'Payroll',                description: 'Salary processing & adjustments' },
+  { key: 'leave',         label: 'Leave Management',       description: 'Leave requests & approvals' },
+  { key: 'recruitment',   label: 'Recruitment',            description: 'Hiring pipeline & candidates' },
+  { key: 'compliance',    label: 'Compliance & Licenses',  description: 'License tracking & documents' },
+  { key: 'reports',       label: 'Reports',                description: 'HR & payroll analytics' },
+  { key: 'performance',   label: 'Performance',            description: 'Employee reviews & scoring' },
+  { key: 'announcements', label: 'Announcements',          description: 'Company-wide broadcasts' },
+  { key: 'accounting',    label: 'Accounting Center',      description: 'Financial messages & records' },
+  { key: 'orgchart',      label: 'Org Chart',              description: 'Visual company structure' },
+];
 
 export default function SuperAdminDashboard() {
   const { user } = useAuth();
@@ -61,6 +79,7 @@ export default function SuperAdminDashboard() {
     name: '', slug: '', industry: '', primaryColor: '#111827', accentColor: '#3B82F6',
     latitude: '', longitude: '', attendanceRadius: '100',
     adminEmail: '', adminPassword: '',
+    enabledFeatures: ['dashboard', 'staff', 'attendance'],
   });
 
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
@@ -123,6 +142,9 @@ export default function SuperAdminDashboard() {
       attendanceRadius: tenant.attendanceRadius != null ? String(tenant.attendanceRadius) : '100',
       adminEmail:       tenant.adminEmail ?? '',
       adminPassword:    '',
+      enabledFeatures:  Array.isArray(tenant.enabledFeatures)
+        ? tenant.enabledFeatures
+        : ['dashboard', 'staff', 'attendance'],
     });
     setEditOpen(true);
   };
@@ -445,6 +467,60 @@ export default function SuperAdminDashboard() {
             </Box>
 
             {geoFields(editForm, (k, v) => setEditForm(f => ({ ...f, [k]: v })))}
+
+            <Divider textAlign="left" sx={{ mt: 0.5 }}>
+              <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <LayoutGrid size={12} /> MODULE ACCESS
+              </Typography>
+            </Divider>
+            <Typography variant="caption" color="text.secondary" sx={{ mt: -1 }}>
+              Select which modules this tenant's users can access. Dashboard cannot be disabled.
+            </Typography>
+            <FormGroup>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.5 }}>
+                {ALL_MODULES.map(mod => {
+                  const isCore = mod.key === 'dashboard';
+                  const checked = editForm.enabledFeatures.includes(mod.key);
+                  return (
+                    <FormControlLabel
+                      key={mod.key}
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={checked}
+                          disabled={isCore}
+                          onChange={e => {
+                            setEditForm(f => ({
+                              ...f,
+                              enabledFeatures: e.target.checked
+                                ? [...f.enabledFeatures, mod.key]
+                                : f.enabledFeatures.filter(k => k !== mod.key),
+                            }));
+                          }}
+                          sx={{
+                            color: '#9CA3AF',
+                            '&.Mui-checked': { color: '#3B82F6' },
+                            '&.Mui-disabled': { color: '#D1D5DB' },
+                            py: 0.3,
+                          }}
+                        />
+                      }
+                      label={
+                        <Box>
+                          <Typography variant="caption" fontWeight={600} sx={{ display: 'block', lineHeight: 1.3, color: isCore ? '#9CA3AF' : '#374151' }}>
+                            {mod.label}{isCore ? ' (required)' : ''}
+                          </Typography>
+                          <Typography variant="caption" sx={{ fontSize: '0.68rem', color: '#9CA3AF', lineHeight: 1.2 }}>
+                            {mod.description}
+                          </Typography>
+                        </Box>
+                      }
+                      sx={{ alignItems: 'flex-start', m: 0, p: 0.5, borderRadius: 1, '&:hover': { bgcolor: '#F9FAFB' } }}
+                    />
+                  );
+                })}
+              </Box>
+            </FormGroup>
 
             <Divider textAlign="left"><Typography variant="caption" fontWeight={700} color="text.secondary">ADMIN ACCOUNT</Typography></Divider>
             <TextField

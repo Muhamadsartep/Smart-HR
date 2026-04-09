@@ -31,6 +31,7 @@ export interface TenantBranding {
   primaryColor: string;
   accentColor: string;
   industry: string | null;
+  enabledFeatures: string[];
 }
 
 export interface Permission {

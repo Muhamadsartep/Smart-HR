@@ -26,6 +26,7 @@ router.get('/branding', async (req: Request, res: Response) => {
         accentColor: true,
         industry: true,
         isActive: true,
+        enabledFeatures: true,
       },
     });
 
@@ -44,6 +45,7 @@ router.get('/branding', async (req: Request, res: Response) => {
       primaryColor: tenant.primaryColor,
       accentColor: tenant.accentColor,
       industry: tenant.industry,
+      enabledFeatures: tenant.enabledFeatures,
     });
   } catch (error) {
     console.error(error);

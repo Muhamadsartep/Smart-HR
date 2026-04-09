@@ -280,6 +280,7 @@ router.get('/tenants', async (_req: Request, res: Response) => {
       latitude: t.latitude,
       longitude: t.longitude,
       attendanceRadius: t.attendanceRadius,
+      enabledFeatures: t.enabledFeatures,
       createdAt: t.createdAt,
       counts: t._count,
       adminEmail: t.employees[0]?.email ?? null,
@@ -318,6 +319,7 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
     const {
       name, slug, industry, primaryColor, accentColor, logoUrl,
       latitude, longitude, attendanceRadius,
+      enabledFeatures,
       adminEmail, adminPassword,
     } = req.body;
 
@@ -356,6 +358,7 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
           ...(attendanceRadius !== undefined && attendanceRadius !== '' && { attendanceRadius: parseInt(attendanceRadius, 10) }),
           ...(latitude  === '' && { latitude:  null }),
           ...(longitude === '' && { longitude: null }),
+          ...(Array.isArray(enabledFeatures) && { enabledFeatures }),
         },
       });
 

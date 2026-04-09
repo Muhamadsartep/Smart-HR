@@ -91,6 +91,7 @@ model Tenant {
   latitude         Float?
   longitude        Float?
   attendanceRadius Int?     @default(100)
+  enabledFeatures  String[] @default(["dashboard", "staff", "attendance"])
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

@@ -46,6 +46,7 @@ interface MenuItem {
   key: TranslationKey;
   pageKey?: string;
   permission?: string;
+  featureKey?: string;
   icon: React.ReactNode;
   path: string;
   iconColor: string;
@@ -91,39 +92,39 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     {
       titleKey: 'menuOverview',
       items: [
-        { text: 'Dashboard', key: 'dashboard', pageKey: 'dashboard', permission: 'dashboard:view', icon: <LayoutDashboard size={18} />, path: '/', iconColor: '#3B82F6' },
+        { text: 'Dashboard', key: 'dashboard', pageKey: 'dashboard', featureKey: 'dashboard', permission: 'dashboard:view', icon: <LayoutDashboard size={18} />, path: '/', iconColor: '#3B82F6' },
       ],
     },
     {
       titleKey: 'menuHR',
       items: [
-        { text: 'Add Employee', key: 'addEmployee', pageKey: 'staff', permission: 'staff:create', icon: <PlusCircle size={18} />, path: '/staff/add', iconColor: '#10B981' },
-        { text: 'Employee List', key: 'employeeList', pageKey: 'staff', permission: 'staff:view', icon: <Users size={18} />, path: '/staff', iconColor: '#3B82F6' },
-        { text: 'Recruitment', key: 'recruitment', pageKey: 'recruitment', permission: 'recruitment:view', icon: <Briefcase size={18} />, path: '/recruitment', iconColor: '#8B5CF6' },
-        { text: 'Compliance & Licenses', key: 'compliance', pageKey: 'compliance', permission: 'compliance:view', icon: <ClipboardList size={18} />, path: '/compliance', iconColor: '#EF4444' },
-        { text: 'Departments', key: 'departments', pageKey: 'departments', permission: 'departments:view', icon: <Building2 size={18} />, path: '/departments', iconColor: '#8B5CF6' },
-        { text: 'Reports', key: 'reports', pageKey: 'reports', permission: 'reports:view', icon: <BarChart3 size={18} />, path: '/reports', iconColor: '#06B6D4' },
-        { text: 'Org Chart', key: 'orgChart', pageKey: 'orgchart', permission: 'orgchart:view', icon: <Network size={18} />, path: '/org-chart', iconColor: '#6366F1' },
-        { text: 'Performance', key: 'performance', pageKey: 'performance', permission: 'performance:view', icon: <Star size={18} />, path: '/performance', iconColor: '#F59E0B' },
-        { text: 'Announcements', key: 'announcements', pageKey: 'announcements', permission: 'announcements:view', icon: <Megaphone size={18} />, path: '/announcements', iconColor: '#EC4899' },
-        { text: 'Accounting Center', key: 'accountingCenter', pageKey: 'accounting', permission: 'accounting:view', icon: <Calculator size={18} />, path: '/accounting-messages', iconColor: '#10B981' },
+        { text: 'Add Employee', key: 'addEmployee', pageKey: 'staff', featureKey: 'staff', permission: 'staff:create', icon: <PlusCircle size={18} />, path: '/staff/add', iconColor: '#10B981' },
+        { text: 'Employee List', key: 'employeeList', pageKey: 'staff', featureKey: 'staff', permission: 'staff:view', icon: <Users size={18} />, path: '/staff', iconColor: '#3B82F6' },
+        { text: 'Recruitment', key: 'recruitment', pageKey: 'recruitment', featureKey: 'recruitment', permission: 'recruitment:view', icon: <Briefcase size={18} />, path: '/recruitment', iconColor: '#8B5CF6' },
+        { text: 'Compliance & Licenses', key: 'compliance', pageKey: 'compliance', featureKey: 'compliance', permission: 'compliance:view', icon: <ClipboardList size={18} />, path: '/compliance', iconColor: '#EF4444' },
+        { text: 'Departments', key: 'departments', pageKey: 'departments', featureKey: 'departments', permission: 'departments:view', icon: <Building2 size={18} />, path: '/departments', iconColor: '#8B5CF6' },
+        { text: 'Reports', key: 'reports', pageKey: 'reports', featureKey: 'reports', permission: 'reports:view', icon: <BarChart3 size={18} />, path: '/reports', iconColor: '#06B6D4' },
+        { text: 'Org Chart', key: 'orgChart', pageKey: 'orgchart', featureKey: 'orgchart', permission: 'orgchart:view', icon: <Network size={18} />, path: '/org-chart', iconColor: '#6366F1' },
+        { text: 'Performance', key: 'performance', pageKey: 'performance', featureKey: 'performance', permission: 'performance:view', icon: <Star size={18} />, path: '/performance', iconColor: '#F59E0B' },
+        { text: 'Announcements', key: 'announcements', pageKey: 'announcements', featureKey: 'announcements', permission: 'announcements:view', icon: <Megaphone size={18} />, path: '/announcements', iconColor: '#EC4899' },
+        { text: 'Accounting Center', key: 'accountingCenter', pageKey: 'accounting', featureKey: 'accounting', permission: 'accounting:view', icon: <Calculator size={18} />, path: '/accounting-messages', iconColor: '#10B981' },
       ],
     },
     {
       titleKey: 'menuOperations',
       items: [
-        { text: 'Shifts', key: 'shiftManagement', pageKey: 'shifts', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
-        { text: 'Attendance', key: 'attendance', pageKey: 'attendance', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance', iconColor: '#10B981' },
-        { text: 'Automation', key: 'attendanceAutomation', pageKey: 'attendance-automation', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
-        { text: 'Schedules', key: 'schedules', pageKey: 'roster', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
-        { text: 'Leave Dashboard', key: 'leaveDashboard', pageKey: 'leave-dashboard', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
-        { text: 'Leave', key: 'applyLeave', pageKey: 'leave', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
+        { text: 'Shifts', key: 'shiftManagement', pageKey: 'shifts', featureKey: 'attendance', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
+        { text: 'Attendance', key: 'attendance', pageKey: 'attendance', featureKey: 'attendance', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance', iconColor: '#10B981' },
+        { text: 'Automation', key: 'attendanceAutomation', pageKey: 'attendance-automation', featureKey: 'attendance', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
+        { text: 'Schedules', key: 'schedules', pageKey: 'roster', featureKey: 'attendance', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
+        { text: 'Leave Dashboard', key: 'leaveDashboard', pageKey: 'leave-dashboard', featureKey: 'leave', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
+        { text: 'Leave', key: 'applyLeave', pageKey: 'leave', featureKey: 'leave', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
       ],
     },
     {
       titleKey: 'menuFinance',
       items: [
-        { text: 'Payroll', key: 'payroll', pageKey: 'payroll', permission: 'payroll:view', icon: <CreditCard size={18} />, path: '/payroll', iconColor: '#10B981' },
+        { text: 'Payroll', key: 'payroll', pageKey: 'payroll', featureKey: 'payroll', permission: 'payroll:view', icon: <CreditCard size={18} />, path: '/payroll', iconColor: '#10B981' },
       ],
     },
     {
@@ -296,9 +297,16 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         '&::-webkit-scrollbar': { width: 0 },
       }}>
         {menuSections.map((section) => {
-          const filteredItems = section.items.filter(
-            (item) => effectiveUser && userHasAccess(effectiveUser, item)
-          );
+          const filteredItems = section.items.filter((item) => {
+            if (!effectiveUser) return false;
+            // Feature-level gate: hide items whose module is disabled for this tenant
+            // Platform admins bypass feature restrictions
+            if (item.featureKey && !user?.isPlatformAdmin) {
+              const enabled = tenant?.enabledFeatures?.includes(item.featureKey) ?? false;
+              if (!enabled) return false;
+            }
+            return userHasAccess(effectiveUser, item);
+          });
           if (filteredItems.length === 0) return null;
 
           const isExpanded = expandedSections[section.titleKey] ?? false;

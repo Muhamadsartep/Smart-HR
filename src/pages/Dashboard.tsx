@@ -31,8 +31,6 @@ import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
 import { dashboardApi, employeesApi } from "../services/api";
-import { useViewAs } from "../contexts/ViewAsContext";
-import { UserRole, User } from "../types";
 import AnimatedState from '../components/AnimatedState';
 import loadingImg from '@assets/loading.png';
 
@@ -248,33 +246,6 @@ export default function Dashboard() {
   const { t } = useLanguage();
   const { mode } = useThemeMode();
   const navigate = useNavigate();
-  const { setViewAs, isViewAsMode, clearViewAs } = useViewAs();
-
-  // View-As state
-  const [viewAsEmployees, setViewAsEmployees] = useState<any[]>([]);
-  const [selectedViewId, setSelectedViewId] = useState<string>('');
-
-  useEffect(() => {
-    employeesApi.getAll().then((data: any[]) => {
-      setViewAsEmployees(data.filter((e: any) => e.id));
-    }).catch(() => {});
-  }, []);
-
-  const handleStartViewAs = () => {
-    const emp = viewAsEmployees.find((e: any) => e.id === selectedViewId);
-    if (!emp) return;
-    const viewUser: User = {
-      id: emp.id,
-      name: `${emp.firstName} ${emp.lastName}`,
-      email: emp.email,
-      role: emp.role as UserRole,
-      departmentId: emp.departmentId,
-      avatar: emp.avatar,
-      annualLeaveBalance: emp.annualLeaveBalance,
-      sickLeaveBalance: emp.sickLeaveBalance,
-    };
-    setViewAs(viewUser);
-  };
 
   // Real Data States
   const [loading, setLoading] = useState(true);
@@ -931,141 +902,6 @@ export default function Dashboard() {
           </motion.div>
         </Grid>
       </Grid>
-      {/* ── Switch View Tool (SUPER_ADMIN only) ─────────────────────────── */}
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.25 }}
-      >
-        <Card sx={{
-          borderRadius: 4,
-          border: '1px solid',
-          borderColor: mode === 'light' ? 'rgba(99,102,241,0.18)' : 'rgba(99,102,241,0.22)',
-          background: mode === 'light'
-            ? 'linear-gradient(135deg, rgba(238,242,255,0.9) 0%, rgba(255,255,255,0.7) 100%)'
-            : 'linear-gradient(135deg, rgba(99,102,241,0.10) 0%, rgba(30,27,75,0.40) 100%)',
-          backdropFilter: 'blur(12px)',
-          boxShadow: mode === 'light'
-            ? '0 4px 24px rgba(99,102,241,0.10)'
-            : '0 4px 24px rgba(0,0,0,0.30)',
-          overflow: 'hidden',
-          position: 'relative',
-        }}>
-          {/* decorative glow */}
-          <Box sx={{
-            position: 'absolute', top: '-40%', left: '-10%',
-            width: '50%', height: '200%',
-            background: 'radial-gradient(ellipse at center, rgba(99,102,241,0.18) 0%, transparent 70%)',
-            filter: 'blur(30px)', pointerEvents: 'none',
-          }} />
-
-          <CardContent sx={{ p: { xs: 2.5, md: 3.5 }, position: 'relative', zIndex: 1 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mb: 2 }}>
-              <Box sx={{
-                width: 38, height: 38, borderRadius: 2.5,
-                bgcolor: mode === 'light' ? '#EEF2FF' : 'rgba(99,102,241,0.18)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: '0 2px 8px rgba(99,102,241,0.20)',
-              }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366F1" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                  <circle cx="12" cy="12" r="3"/>
-                </svg>
-              </Box>
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'text.primary', lineHeight: 1.2 }}>
-                  بینینی وەک کارمەند
-                </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
-                  سیستەمەکە ببینە لە دیدگای کارمەندێکی دیکە — تەنها تاقیکردنەوەی پێشەکیی
-                </Typography>
-              </Box>
-            </Box>
-
-            {isViewAsMode ? (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                <Chip
-                  label="حالەتی بینین چالاکە"
-                  sx={{
-                    bgcolor: 'rgba(99,102,241,0.15)', color: '#6366F1',
-                    fontWeight: 700, fontSize: 12, borderRadius: 2,
-                    border: '1px solid rgba(99,102,241,0.3)',
-                  }}
-                />
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => clearViewAs()}
-                  sx={{
-                    borderRadius: 2, fontWeight: 700, fontSize: 12,
-                    borderColor: '#EF4444', color: '#EF4444',
-                    '&:hover': { bgcolor: 'rgba(239,68,68,0.06)', borderColor: '#EF4444' },
-                  }}
-                >
-                  ڕووخستنی حالەتی بینین
-                </Button>
-              </Box>
-            ) : (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                <FormControl size="small" sx={{ minWidth: 260 }}>
-                  <InputLabel sx={{ fontSize: 13 }}>کارمەندێک هەڵبژێرە</InputLabel>
-                  <Select
-                    value={selectedViewId}
-                    label="کارمەندێک هەڵبژێرە"
-                    onChange={e => setSelectedViewId(e.target.value as string)}
-                    sx={{
-                      borderRadius: 2, fontSize: '0.8125rem',
-                      bgcolor: mode === 'light' ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.06)',
-                    }}
-                  >
-                    {viewAsEmployees.map((emp: any) => (
-                      <MenuItem key={emp.id} value={emp.id} sx={{ fontSize: '0.8125rem' }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <Avatar src={emp.avatar} sx={{ width: 24, height: 24, fontSize: 10 }}>
-                            {!emp.avatar && emp.firstName?.[0]}
-                          </Avatar>
-                          <Box>
-                            <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.2 }}>
-                              {emp.firstName} {emp.lastName}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {emp.department?.name || ''} · {emp.role}
-                            </Typography>
-                          </Box>
-                        </Box>
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-                <Button
-                  variant="contained"
-                  disabled={!selectedViewId}
-                  onClick={handleStartViewAs}
-                  sx={{
-                    borderRadius: 2.5,
-                    fontWeight: 700,
-                    fontSize: 13,
-                    px: 3,
-                    py: 1,
-                    background: selectedViewId
-                      ? 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)'
-                      : undefined,
-                    boxShadow: selectedViewId ? '0 4px 16px rgba(99,102,241,0.35)' : 'none',
-                    '&:hover': {
-                      background: 'linear-gradient(135deg, #4F46E5 0%, #3730A3 100%)',
-                      transform: 'translateY(-1px)',
-                      boxShadow: '0 6px 22px rgba(99,102,241,0.45)',
-                    },
-                    transition: 'all 0.2s ease',
-                  }}
-                >
-                  دەستپێکردنی بینین
-                </Button>
-              </Box>
-            )}
-          </CardContent>
-        </Card>
-      </motion.div>
 
       <style>{`
         @keyframes shimmer {

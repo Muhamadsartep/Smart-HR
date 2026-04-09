@@ -74,6 +74,24 @@ export const employeesApi = {
     request<any>(`/employees/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   updatePageAccess: (id: string, allowedPages: string[]) =>
     request<any>(`/employees/${id}/page-access`, { method: 'PATCH', body: JSON.stringify({ allowedPages }) }),
+  uploadAvatar: async (id: string, file: File): Promise<{ avatarUrl: string; token: string }> => {
+    const url = `${API_BASE}/employees/${id}/avatar`;
+    const token = localStorage.getItem('hospital_hr_token');
+    const slug = localStorage.getItem(TENANT_SLUG_KEY);
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const headers: Record<string, string> = {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(slug ? { 'X-Tenant-Slug': slug } : {}),
+    };
+    const res = await fetch(url, { method: 'PATCH', headers, body: formData });
+    if (!res.ok) {
+      let errorMsg = `HTTP ${res.status}`;
+      try { const err = await res.json(); errorMsg = err.error || errorMsg; } catch {}
+      throw new Error(errorMsg);
+    }
+    return res.json();
+  },
 };
 
 // ─────────────────────────────────────────────────

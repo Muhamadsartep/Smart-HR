@@ -23,11 +23,13 @@ function getDocStatus(expiryDate: string | null | undefined): { key: 'validStatu
 
 export default function StaffProfile() {
   const { t } = useLanguage();
-  const { user: loggedInUser } = useAuth();
+  const { user: loggedInUser, updateSession } = useAuth();
   const location = useLocation();
   const fileInputRef     = useRef<HTMLInputElement>(null);
   const updateFileRef    = useRef<HTMLInputElement>(null);
-  const [updatingDocId, setUpdatingDocId] = useState<string | null>(null);
+  const profileImgRef    = useRef<HTMLInputElement>(null);
+  const [updatingDocId,    setUpdatingDocId]    = useState<string | null>(null);
+  const [avatarUploading,  setAvatarUploading]  = useState(false);
 
   /* ── Who are we viewing? ── */
   const state = location.state as { staffMember?: any } | null;
@@ -132,6 +134,32 @@ export default function StaffProfile() {
       setSnackbar({ open: true, message: 'Save failed. Please try again.', severity: 'error' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  /* ── Upload profile image ── */
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !targetUser?.id) return;
+    event.target.value = '';
+    if (!file.type.startsWith('image/')) {
+      setSnackbar({ open: true, message: 'تەنها فایلی وێنە مەشروعە', severity: 'error' });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setSnackbar({ open: true, message: 'قەبارەی فایل دەبێت کەمتر لە ٥ مێگابایت بێت', severity: 'error' });
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      const { avatarUrl, token: newToken } = await employeesApi.uploadAvatar(targetUser.id, file);
+      setEmpData((prev: any) => prev ? { ...prev, avatar: avatarUrl } : prev);
+      if (newToken) updateSession(newToken);
+      setSnackbar({ open: true, message: 'وێنەی پرۆفایل نوێ کرایەوە', severity: 'success' });
+    } catch (err: any) {
+      setSnackbar({ open: true, message: err.message || 'بارکردنی وێنە شکست هێنا', severity: 'error' });
+    } finally {
+      setAvatarUploading(false);
     }
   };
 
@@ -253,22 +281,44 @@ export default function StaffProfile() {
           <Grid size={{ xs: 12, md: 4 }}>
             <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, textAlign: 'center' }}>
               <CardContent sx={{ p: 4 }}>
+                {/* Hidden avatar file input */}
+                <input
+                  type="file"
+                  accept="image/*"
+                  ref={profileImgRef}
+                  style={{ display: 'none' }}
+                  onChange={handleAvatarChange}
+                />
                 <Box sx={{ position: 'relative', display: 'inline-block', mb: 2 }}>
                   <Avatar
                     src={empData?.avatar ?? targetUser?.avatar}
                     sx={{ width: 120, height: 120, border: '4px solid', borderColor: 'divider' }}
                   />
+                  {avatarUploading && (
+                    <Box sx={{
+                      position: 'absolute', inset: 0, borderRadius: '50%',
+                      bgcolor: 'rgba(0,0,0,0.45)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
+                      <CircularProgress size={32} sx={{ color: '#fff' }} />
+                    </Box>
+                  )}
                   {canEditCore && (
-                    <IconButton
-                      size="small"
-                      sx={{
-                        position: 'absolute', bottom: 4, right: 4,
-                        bgcolor: 'primary.main', color: 'white',
-                        '&:hover': { bgcolor: 'primary.dark' },
-                      }}
-                    >
-                      <Camera size={18} />
-                    </IconButton>
+                    <Tooltip title="وێنەی پرۆفایل گۆڕبکە">
+                      <IconButton
+                        size="small"
+                        disabled={avatarUploading}
+                        onClick={() => profileImgRef.current?.click()}
+                        sx={{
+                          position: 'absolute', bottom: 4, right: 4,
+                          bgcolor: 'primary.main', color: 'white',
+                          '&:hover': { bgcolor: 'primary.dark' },
+                          '&.Mui-disabled': { bgcolor: 'action.disabledBackground' },
+                        }}
+                      >
+                        <Camera size={18} />
+                      </IconButton>
+                    </Tooltip>
                   )}
                 </Box>
                 <Typography variant="h6" fontWeight={700}>{displayName}</Typography>

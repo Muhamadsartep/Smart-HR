@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Box, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions,
   TextField, MenuItem, Select, FormControl, InputLabel, Chip, Avatar,
-  IconButton, Tooltip, CircularProgress, Alert, Snackbar, Card, CardContent,
+  IconButton, Tooltip, CircularProgress, Alert, Card, CardContent,
   Divider, Badge, InputAdornment, FormHelperText, LinearProgress,
 } from '@mui/material';
 import {
@@ -13,6 +13,8 @@ import {
 import { candidatesApi, departmentsApi } from '../services/api';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useConfirm } from '../contexts/ConfirmContext';
+import { toast } from '../lib/toast';
 
 // ─────────────────────────────────────────────────
 // Types & Constants
@@ -219,18 +221,14 @@ export default function Recruitment() {
   const [cvPreviewOpen, setCvPreviewOpen] = useState(false);
   const [previewCandidate, setPreviewCandidate] = useState<Candidate | null>(null);
 
-  // Snackbar
-  const [snack, setSnack] = useState<{ open: boolean; msg: string; severity: 'success' | 'error' }>({ open: false, msg: '', severity: 'success' });
-
-  const showSnack = (msg: string, severity: 'success' | 'error' = 'success') =>
-    setSnack({ open: true, msg, severity });
+  const confirm = useConfirm();
 
   const load = async () => {
     try {
       const [c, d] = await Promise.all([candidatesApi.getAll(), departmentsApi.getAll()]);
       setCandidates(c);
       setDepartments(d);
-    } catch { showSnack('Failed to load data', 'error'); }
+    } catch { toast.error(); }
     finally { setLoading(false); }
   };
 
@@ -270,14 +268,14 @@ export default function Recruitment() {
         cvUrl: cvFile?.base64 || '',
         cvFileName: cvFile?.name || undefined,
       });
-      showSnack('Candidate added successfully');
+      toast.success();
       setAddOpen(false);
       setForm({ firstName: '', lastName: '', email: '', phone: '', departmentId: '', notes: '' });
       setCvFile(null);
       setAddErrors({});
       load();
     } catch (e: any) {
-      showSnack(e.message || 'Failed to add candidate', 'error');
+      toast.error(e.message || undefined);
     } finally { setAddLoading(false); }
   };
 
@@ -292,36 +290,35 @@ export default function Recruitment() {
     }
     try {
       await candidatesApi.updateStatus(id, status, extra);
-      const label = COLUMNS.find(c => c.status === status)?.label ?? status;
-      showSnack(`Moved to ${label}`);
       load();
-    } catch (e: any) { showSnack(e.message || 'Failed to update status', 'error'); }
+    } catch (e: any) { toast.error(e.message || undefined); }
   };
 
   // ── Hire ──────────────────────────────────────
   const handleHire = async () => {
     if (!hireCandidate) return;
-    if (!hireForm.jobTitle.trim()) { showSnack('Job title is required', 'error'); return; }
+    if (!hireForm.jobTitle.trim()) { toast.error(); return; }
     const salary = parseFloat(hireForm.baseSalary);
-    if (isNaN(salary) || salary <= 0) { showSnack('Enter a valid base salary', 'error'); return; }
+    if (isNaN(salary) || salary <= 0) { toast.error(); return; }
     setHireLoading(true);
     try {
-      const result = await candidatesApi.hire(hireCandidate.id, { jobTitle: hireForm.jobTitle, baseSalary: salary });
-      showSnack(result.message || `${hireCandidate.firstName} hired successfully!`);
+      await candidatesApi.hire(hireCandidate.id, { jobTitle: hireForm.jobTitle, baseSalary: salary });
+      toast.success();
       setHireOpen(false);
       load();
-    } catch (e: any) { showSnack(e.message || 'Hire failed', 'error'); }
+    } catch (e: any) { toast.error(e.message || undefined); }
     finally { setHireLoading(false); }
   };
 
   // ── Delete ────────────────────────────────────
   const handleDelete = async (id: string) => {
-    if (!confirm('Remove this candidate?')) return;
+    const ok = await confirm();
+    if (!ok) return;
     try {
       await candidatesApi.delete(id);
-      showSnack('Candidate removed');
+      toast.deleted();
       load();
-    } catch { showSnack('Failed to delete', 'error'); }
+    } catch { toast.error(); }
   };
 
   // ── Filter ────────────────────────────────────
@@ -633,13 +630,6 @@ export default function Recruitment() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Snackbar ─────────────────────────────── */}
-      <Snackbar open={snack.open} autoHideDuration={4000} onClose={() => setSnack(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
-        <Alert severity={snack.severity} onClose={() => setSnack(s => ({ ...s, open: false }))} sx={{ borderRadius: 2 }}>
-          {snack.msg}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, Button, Chip, TextField,
-  Dialog, DialogTitle, DialogContent, DialogActions, Snackbar, Alert,
+  Dialog, DialogTitle, DialogContent, DialogActions, Alert,
   Skeleton, IconButton, Tooltip, MenuItem, Divider, InputAdornment,
   FormGroup, FormControlLabel, Checkbox
 } from '@mui/material';
@@ -10,6 +10,7 @@ import {
   RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation, LayoutGrid, Trash2, AlertTriangle
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { toast } from '../lib/toast';
 
 const API = '/api/super-admin';
 
@@ -87,10 +88,8 @@ export default function SuperAdminDashboard() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
-
   const showSnack = (message: string, severity: 'success' | 'error' = 'success') =>
-    setSnackbar({ open: true, message, severity });
+    severity === 'error' ? toast.error(message) : toast.success(message);
 
   const loadData = async () => {
     setLoading(true);
@@ -666,11 +665,6 @@ export default function SuperAdminDashboard() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={snackbar.open} autoHideDuration={4000} onClose={() => setSnackbar(s => ({ ...s, open: false }))} anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
-        <Alert severity={snackbar.severity} onClose={() => setSnackbar(s => ({ ...s, open: false }))} sx={{ borderRadius: 2, fontWeight: 600 }}>
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 }

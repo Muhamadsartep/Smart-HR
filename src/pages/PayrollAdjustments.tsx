@@ -4,12 +4,14 @@ import {
   Box, Typography, Grid, Card, CardContent, Button, Avatar, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, Chip, IconButton, Dialog,
   DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select,
-  MenuItem, Snackbar, Alert, Divider, SelectChangeEvent, TextField, InputAdornment,
+  MenuItem, Divider, SelectChangeEvent, TextField, InputAdornment,
   CircularProgress, Skeleton, Switch, Tooltip
 } from '@mui/material';
 import { Plus, DollarSign, TrendingUp, TrendingDown, Edit, Trash2, X, Save, History, User, ArrowRight } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { employeesApi, adjustmentsApi, payrollApi } from '../services/api';
+import { useConfirm } from '../contexts/ConfirmContext';
+import { toast } from '../lib/toast';
 
 const fmt = (n: number) =>
   `IQD ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -47,10 +49,9 @@ export default function PayrollAdjustments() {
   const [slipDialogOpen, setSlipDialogOpen] = useState(false);
   const [selectedSlip, setSelectedSlip] = useState<any | null>(null);
   const [processingPayroll, setProcessingPayroll] = useState(false);
-  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
-
+  const confirm = useConfirm();
   const notify = (message: string, severity: 'success' | 'error' = 'success') =>
-    setSnackbar({ open: true, message, severity });
+    severity === 'error' ? toast.error(message) : toast.success(message);
 
   // ─── Boot: load employees ─────────────────────────────────
   useEffect(() => {
@@ -176,22 +177,26 @@ export default function PayrollAdjustments() {
   };
 
   const handleDeleteBonus = async (id: string) => {
+    const ok = await confirm();
+    if (!ok) return;
     try {
       await adjustmentsApi.deleteBonus(id);
       setBonuses(prev => prev.filter(b => b.id !== id));
-      notify(t('adjustmentDeleted'));
+      toast.deleted();
     } catch {
-      notify('Failed to delete bonus', 'error');
+      toast.error();
     }
   };
 
   const handleDeleteDeduction = async (id: string) => {
+    const ok = await confirm();
+    if (!ok) return;
     try {
       await adjustmentsApi.deleteDeduction(id);
       setDeductions(prev => prev.filter(d => d.id !== id));
-      notify(t('adjustmentDeleted'));
+      toast.deleted();
     } catch {
-      notify('Failed to delete deduction', 'error');
+      toast.error();
     }
   };
 
@@ -205,12 +210,14 @@ export default function PayrollAdjustments() {
   };
 
   const handleDeleteIncrease = async (id: string) => {
+    const ok = await confirm();
+    if (!ok) return;
     try {
       await adjustmentsApi.deleteSalaryIncrease(id);
       setIncreases(prev => prev.filter(i => i.id !== id));
-      notify(t('adjustmentDeleted'));
+      toast.deleted();
     } catch {
-      notify('Failed to delete salary increase', 'error');
+      toast.error();
     }
   };
 
@@ -759,16 +766,6 @@ export default function PayrollAdjustments() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={4000}
-        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      >
-        <Alert onClose={() => setSnackbar(s => ({ ...s, open: false }))} severity={snackbar.severity} sx={{ width: '100%' }}>
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 }

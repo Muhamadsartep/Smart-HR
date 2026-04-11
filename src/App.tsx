@@ -8,6 +8,8 @@ import { AuthProvider } from './contexts/AuthContext';
 import { ViewAsProvider } from './contexts/ViewAsContext';
 import { LeaveProvider } from './contexts/LeaveContext';
 import { NotificationProvider } from './contexts/NotificationContext';
+import { ConfirmProvider } from './contexts/ConfirmContext';
+import { Toaster } from 'sonner';
 import ProtectedRoute from './components/ProtectedRoute';
 import FeatureGuard from './components/FeatureGuard';
 import MainLayout from './layouts/MainLayout';
@@ -289,9 +291,23 @@ export default function App() {
             <ViewAsProvider>
               <LeaveProvider>
                 <NotificationProvider>
-                  <BrowserRouter>
-                    <AppRoutes />
-                  </BrowserRouter>
+                  <ConfirmProvider>
+                    <BrowserRouter>
+                      <AppRoutes />
+                    </BrowserRouter>
+                    <Toaster
+                      position="top-center"
+                      richColors={false}
+                      toastOptions={{
+                        style: {
+                          fontFamily: 'Vazirmatn, sans-serif',
+                          fontSize: 14,
+                          fontWeight: 600,
+                          borderRadius: 10,
+                        },
+                      }}
+                    />
+                  </ConfirmProvider>
                 </NotificationProvider>
               </LeaveProvider>
             </ViewAsProvider>

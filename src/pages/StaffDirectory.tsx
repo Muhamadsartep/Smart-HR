@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box, Typography, Grid, Card, CardContent, Avatar, Chip, Button,
   TextField, InputAdornment, Pagination, useMediaQuery, useTheme,
-  CircularProgress, Alert, Snackbar, Dialog, DialogTitle, DialogContent,
+  CircularProgress, Alert, Dialog, DialogTitle, DialogContent,
   DialogActions, IconButton, Tooltip, Tabs, Tab, Badge, Divider
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
@@ -19,6 +19,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { employeesApi } from '../services/api';
 import { UserRole } from '../types';
+import { toast } from '../lib/toast';
 
 // ── Tab panel helper ─────────────────────────────────────────────
 function TabPanel({ children, value, index }: { children: React.ReactNode; value: number; index: number }) {
@@ -59,9 +60,6 @@ export default function StaffDirectory() {
   const [page, setPage] = useState(1);
   const [archiveTarget, setArchiveTarget] = useState<any | null>(null);
   const [archiveLoading, setArchiveLoading] = useState(false);
-  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
-    open: false, message: '', severity: 'success',
-  });
   const pageSize = 6;
 
   const canManageArchive =
@@ -124,11 +122,11 @@ export default function StaffDirectory() {
     setArchiveLoading(true);
     try {
       await employeesApi.archive(archiveTarget.dbId);
-      setSnackbar({ open: true, message: `${archiveTarget.name} has been archived.`, severity: 'success' });
+      toast.deleted();
       setArchiveTarget(null);
       loadEmployees(search || undefined, false);
     } catch (err: any) {
-      setSnackbar({ open: true, message: err.message || 'Failed to archive employee.', severity: 'error' });
+      toast.error(err.message || undefined);
     } finally {
       setArchiveLoading(false);
     }
@@ -138,10 +136,10 @@ export default function StaffDirectory() {
   const handleReactivate = async (person: any) => {
     try {
       await employeesApi.restore(person.dbId);
-      setSnackbar({ open: true, message: `${person.name} has been reactivated.`, severity: 'success' });
+      toast.success();
       loadEmployees(search || undefined, true);
     } catch (err: any) {
-      setSnackbar({ open: true, message: err.message || 'Failed to reactivate employee.', severity: 'error' });
+      toast.error(err.message || undefined);
     }
   };
 
@@ -301,22 +299,6 @@ export default function StaffDirectory() {
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 } }}>
-      {/* ── Snackbar ──────────────────────────────────────────── */}
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={4500}
-        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      >
-        <Alert
-          severity={snackbar.severity}
-          onClose={() => setSnackbar(s => ({ ...s, open: false }))}
-          sx={{ fontWeight: 600, borderRadius: 3 }}
-        >
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
-
       {/* ── Page header ───────────────────────────────────────── */}
       <Box sx={{
         mb: 3,

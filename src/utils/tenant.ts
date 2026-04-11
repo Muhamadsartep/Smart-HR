@@ -1,10 +1,6 @@
-const BASE_DOMAINS = [
-  'localhost',
-  'replit.dev',
-  'replit.app',
-  'repl.co',
-  'kalar-hr.com',
-];
+const REPLIT_DOMAINS = ['replit.dev', 'replit.app', 'repl.co'];
+
+const TENANT_DOMAINS = ['kalar-hr.com'];
 
 export function getTenantSlugFromUrl(): string | null {
   const hostname = window.location.hostname;
@@ -15,7 +11,16 @@ export function getTenantSlugFromUrl(): string | null {
 
   if (parts.length < 2) return null;
 
-  for (const base of BASE_DOMAINS) {
+  for (const base of REPLIT_DOMAINS) {
+    const baseParts = base.split('.');
+    const baseLen = baseParts.length;
+    if (parts.length > baseLen) {
+      const tail = parts.slice(parts.length - baseLen).join('.');
+      if (tail === base) return null;
+    }
+  }
+
+  for (const base of TENANT_DOMAINS) {
     const baseParts = base.split('.');
     const baseLen = baseParts.length;
 

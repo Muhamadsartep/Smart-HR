@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { useAuth } from './AuthContext';
+import { documentsApi } from '../services/api';
 
 export type NotificationType = 'info' | 'warning' | 'success' | 'error';
 
@@ -34,6 +36,7 @@ interface NotificationProviderProps {
 }
 
 export const NotificationProvider: React.FC<NotificationProviderProps> = ({ children }) => {
+  const { isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([
     {
       id: 'sys-1',
@@ -57,19 +60,18 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
 
   const fetchedRef = useRef(false);
 
-  // On mount, fetch expiring licenses and inject as notifications
   useEffect(() => {
+    if (!isAuthenticated) {
+      fetchedRef.current = false;
+      setNotifications(prev => prev.filter(n => !n.id.startsWith('expiry-')));
+      return;
+    }
     if (fetchedRef.current) return;
     fetchedRef.current = true;
 
     const fetchExpiryNotifications = async () => {
       try {
-        const res = await fetch('/api/documents/expiring?days=30');
-        if (!res.ok) return;
-        const expiring: Array<{
-          id: string; firstName: string; lastName: string;
-          jobTitle: string; daysLeft: number; department: { name: string };
-        }> = await res.json();
+        const expiring = await documentsApi.getExpiring(30);
 
         if (expiring.length === 0) return;
 
@@ -89,12 +91,11 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
           return [...fresh, ...prev];
         });
       } catch {
-        // Silent fail — backend may not be ready yet
       }
     };
 
     fetchExpiryNotifications();
-  }, []);
+  }, [isAuthenticated]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 

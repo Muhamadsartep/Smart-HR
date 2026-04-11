@@ -167,6 +167,8 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 - **AnimatePresence Removed**: `MainLayout` no longer uses `AnimatePresence mode="wait"` (which blocked navigation by forcing sequential exit→load→enter); replaced with simple `motion.div` opacity fade (150ms)
 - **FeatureGuard Hardened**: Shows spinner while tenant is loading; redirects to `/login` on terminal tenant error instead of rendering blank
 - **LeaveContext Auth Guard**: `refresh()` skips API call when `!isAuthenticated` — eliminates 401 spam on login page
+- **NotificationContext Auth Guard**: Documents expiring fetch gated on `isAuthenticated`; uses `documentsApi.getExpiring()` (with auth header) instead of raw `fetch()`; clears tenant-specific expiry notifications on logout
+- **Tenant Slug URL Fix**: `getTenantSlugFromUrl()` now returns `null` for all Replit domains (`replit.dev`, `replit.app`, `repl.co`) — prevents extracting Replit cluster names (e.g. "worf") as tenant slugs; only extracts subdomains from `TENANT_DOMAINS` list (`kalar-hr.com`)
 - **Route Code Splitting**: All 28 page components use `React.lazy()` with `<Suspense>` boundaries — initial bundle loads only the active page
 - **Dynamic Import for Heavy Libs**: `jspdf`, `jspdf-autotable`, `xlsx` are dynamically imported only when export buttons are clicked (Reports.tsx, Attendance.tsx) — prevents chunk-load conflicts with React context tree and reduces initial page load
 - **Vite optimizeDeps**: `jspdf`, `jspdf-autotable`, `xlsx` added to `optimizeDeps.include` in vite.config.ts for stable dev-mode prebundling

@@ -74,8 +74,12 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 - Tenant branding colors applied dynamically
 
 ### Permission-Based Access Control (Frontend)
-- `Sidebar.tsx`: `userHasAccess()` checks `user.permissions[]`; tenant admins bypass all checks
-- `ProtectedRoute.tsx`: accepts `permission` prop; checks `user.permissions.includes(permission)`
+- **Centralized `isAdminUser()`** in `src/utils/auth.ts`: case-insensitive, handles `isPlatformAdmin`, `isTenantAdmin`, `role` (string or object), `roleName`; imported by Sidebar, ProtectedRoute, FeatureGuard
+- **Tenant feature ceiling**: Sidebar feature gate requires `tenant?.enabledFeatures` to be loaded before showing items; returns `false` (hides all) while tenant is loading — no flash of un-gated items
+- **Login stores tenant slug**: `AuthContext.login()` persists `tenant_slug` in localStorage so `TenantContext` can resolve tenant branding on subsequent renders; `logout()` clears it
+- `Sidebar.tsx`: `userHasAccess()` checks `user.permissions[]`; admin users (via `isAdminUser()`) bypass permission/page checks but NOT the tenant feature ceiling
+- `ProtectedRoute.tsx`: accepts `permission` prop; admin users bypass; others checked via `user.permissions.includes(permission)`
+- `FeatureGuard.tsx`: route-level guard; admin users still subject to tenant feature ceiling
 - Unified permission keys: `dashboard:view`, `staff:view/create/edit/delete`, `departments:view/manage`, `recruitment:view/manage`, `compliance:view/manage`, `orgchart:view`, `performance:view/manage`, `announcements:view/create/delete`, `accounting:view`, `reports:view`, `shifts:view/manage`, `attendance:view/manage`, `roster:view`, `leave:view/request/approve`, `payroll:view/manage`, `access-control:manage`, `roles:manage`
 
 ### Security: Login Endpoint

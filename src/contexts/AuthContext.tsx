@@ -131,10 +131,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(TOKEN_KEY, jwt);
     setToken(jwt);
 
+    if (tenantSlug) {
+      localStorage.setItem('tenant_slug', tenantSlug);
+    }
+
     const roleName = userData.roleName ?? userData.role ?? '';
 
-    // isPlatformAdmin is now returned explicitly in the response body so we
-    // never have to rely on a potentially stale JWT claim.
     setUser({
       id: userData.id,
       tenantId: userData.tenantId ?? '',
@@ -155,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem('tenant_slug');
     setToken(null);
     setUser(null);
   };

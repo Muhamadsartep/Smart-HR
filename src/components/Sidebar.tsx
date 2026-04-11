@@ -34,6 +34,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
+import { isAdminUser } from '../utils/auth';
 import { useEffectiveUser } from '../contexts/ViewAsContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useTenant } from '../contexts/TenantContext';
@@ -49,16 +50,6 @@ interface MenuItem {
   icon: React.ReactNode;
   path: string;
   iconColor: string;
-}
-
-function isAdminUser(user: any): boolean {
-  if (!user) return false;
-  if (user.isPlatformAdmin === true) return true;
-  if (user.isTenantAdmin === true) return true;
-  const role = (typeof user.role === 'string' ? user.role : user.role?.name ?? '').toUpperCase();
-  const roleName = (user.roleName ?? '').toUpperCase();
-  return role === 'ADMIN' || role === 'SUPER_ADMIN' ||
-         roleName === 'ADMIN' || roleName === 'SUPER_ADMIN';
 }
 
 function userHasAccess(user: any, item: MenuItem): boolean {
@@ -310,19 +301,11 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           const filteredItems = section.items.filter((item) => {
             if (!effectiveUser) return false;
 
-            // ── Feature/module gate (tenant ceiling) ───────────────────────
-            // The tenant's enabledFeatures are the absolute ceiling — no user,
-            // including platform admins, can see a module the tenant has not
-            // subscribed to. The role/permission bypass below (userHasAccess)
-            // only skips the per-user permissions array, never this gate.
             if (item.featureKey) {
-              const raw: string[] = tenant?.enabledFeatures ?? [];
-
-              // Normalise any Gen-1/Gen-2 keys to current underscore format
-              // so the final check is always a plain Set.has() exact match.
+              if (!tenant?.enabledFeatures) return false;
+              const raw: string[] = tenant.enabledFeatures;
               const enabled = new Set(raw);
 
-              // Gen-1 group key expansion
               if (enabled.has('staff') && !enabled.has('staff_add') && !enabled.has('staff_list')) {
                 enabled.add('staff_add'); enabled.add('staff_list');
               }
@@ -336,7 +319,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 enabled.add('leave_dashboard'); enabled.add('leave_requests');
               }
 
-              // Gen-2 hyphen → underscore rename
               const RENAME: Record<string, string> = {
                 'roster':                'schedules',
                 'leave-dashboard':       'leave_dashboard',
@@ -348,7 +330,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 if (enabled.has(old)) enabled.add(next);
               });
 
-              // Strict exact match — no fallback, no fail-open
               if (!enabled.has(item.featureKey)) return false;
             }
 

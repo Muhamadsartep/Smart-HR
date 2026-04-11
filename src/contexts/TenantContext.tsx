@@ -101,7 +101,6 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     injectTenantCSSVars(null);
   }, []);
 
-  // Initial load
   useEffect(() => {
     const subdomainSlug = getTenantSlugFromUrl();
     if (subdomainSlug) {
@@ -112,6 +111,15 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       resolveTenant(tenantSlug);
     }
   }, []);
+
+  useEffect(() => {
+    if (!tenant) {
+      const stored = localStorage.getItem(TENANT_SLUG_KEY);
+      if (stored) {
+        resolveTenant(stored);
+      }
+    }
+  }, [tenant]);
 
   // Re-fetch branding silently on window focus so Super Admin changes propagate
   useEffect(() => {

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { leavesApi } from '../services/api';
+import { useAuth } from './AuthContext';
 
 export type LeaveStatus = 'PENDING_HEAD' | 'PENDING_HR' | 'APPROVED' | 'REJECTED';
 export type LeaveType = 'ANNUAL' | 'SICK' | 'MATERNITY' | 'EMERGENCY' | 'UNPAID';
@@ -45,8 +46,13 @@ const LeaveContext = createContext<LeaveContextType | undefined>(undefined);
 export function LeaveProvider({ children }: { children: ReactNode }) {
   const [leaveRequests, setLeaveRequests] = useState<DbLeave[]>([]);
   const [loading, setLoading] = useState(true);
+  const { isAuthenticated } = useAuth();
 
   const refresh = useCallback(async () => {
+    if (!isAuthenticated) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await leavesApi.getAll();
@@ -56,7 +62,7 @@ export function LeaveProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     refresh();

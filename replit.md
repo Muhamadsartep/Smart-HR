@@ -162,6 +162,11 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 - **Shift `type` field**: stored as `String` (not enum) — allows any custom template name
 
 ## Performance Optimizations
+- **Chunk Retry + ErrorBoundary**: All 32 lazy pages use `lazyWithRetry()` (auto-retries 2x on chunk failures); `RouteErrorBoundary` catches unrecoverable errors, auto-resets on route change, shows "Reload" on chunk failures
+- **Single Outer Suspense**: Replaced 30+ per-route `<Suspense>` wrappers with one outer `<Suspense>` per auth branch — cleaner, no nested fallback conflicts
+- **AnimatePresence Removed**: `MainLayout` no longer uses `AnimatePresence mode="wait"` (which blocked navigation by forcing sequential exit→load→enter); replaced with simple `motion.div` opacity fade (150ms)
+- **FeatureGuard Hardened**: Shows spinner while tenant is loading; redirects to `/login` on terminal tenant error instead of rendering blank
+- **LeaveContext Auth Guard**: `refresh()` skips API call when `!isAuthenticated` — eliminates 401 spam on login page
 - **Route Code Splitting**: All 28 page components use `React.lazy()` with `<Suspense>` boundaries — initial bundle loads only the active page
 - **Dynamic Import for Heavy Libs**: `jspdf`, `jspdf-autotable`, `xlsx` are dynamically imported only when export buttons are clicked (Reports.tsx, Attendance.tsx) — prevents chunk-load conflicts with React context tree and reduces initial page load
 - **Vite optimizeDeps**: `jspdf`, `jspdf-autotable`, `xlsx` added to `optimizeDeps.include` in vite.config.ts for stable dev-mode prebundling

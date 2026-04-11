@@ -1,5 +1,6 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
+import { Box, CircularProgress } from '@mui/material';
 import { useTenant } from '../contexts/TenantContext';
 import { useAuth } from '../contexts/AuthContext';
 import { normaliseFeatureKeys } from '../config/featurePermissions';
@@ -18,15 +19,22 @@ function isFeatureEnabled(tenant: any, feature: string): boolean {
 }
 
 export default function FeatureGuard({ feature, children }: FeatureGuardProps) {
-  const { tenant } = useTenant();
+  const { tenant, loading, error } = useTenant();
   const { user } = useAuth();
 
-  if (!tenant) return null;
-
-  if (isAdminUser(user)) {
-    if (!isFeatureEnabled(tenant, feature)) return <Navigate to="/not-subscribed" replace />;
-    return <>{children}</>;
+  if (!tenant && loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '40vh' }}>
+        <CircularProgress size={28} sx={{ color: '#9CA3AF' }} />
+      </Box>
+    );
   }
+
+  if (!tenant && (error || !loading)) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!tenant) return null;
 
   if (!isFeatureEnabled(tenant, feature)) return <Navigate to="/not-subscribed" replace />;
 

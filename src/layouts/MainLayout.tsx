@@ -7,7 +7,7 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useEffectiveUser } from '../contexts/ViewAsContext';
 import { UserRole } from '../types';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -157,18 +157,15 @@ export default function MainLayout() {
           WebkitOverflowScrolling: 'touch',
           p: { xs: 2, md: 3 },
         }}>
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-              style={{ height: '100%' }}
-            >
-              <Outlet />
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            style={{ height: '100%' }}
+          >
+            <Outlet />
+          </motion.div>
         </Box>
 
         {/* Bottom nav: strictly STAFF only — never rendered for any admin role */}

@@ -170,6 +170,37 @@ export default function SuperAdminDashboard() {
     }
   };
 
+  /**
+   * Expand any legacy group keys that were saved before the per-page split.
+   * Ensures the modal always shows and saves granular individual keys, so the
+   * Sidebar can use strict exact-matching without false positives.
+   *
+   *   'attendance' (old)  →  shifts + attendance + attendance-automation + roster
+   *   'leave'     (old)  →  leave-dashboard + leave
+   *
+   * Keys that are already in the new granular format are passed through
+   * unchanged.
+   */
+  function expandLegacyFeatures(raw: string[]): string[] {
+    const set = new Set(raw);
+    // Expand old 'attendance' group key only if no individual sub-keys exist yet
+    const hasIndividualAttendance =
+      set.has('shifts') || set.has('roster') || set.has('attendance-automation');
+    if (set.has('attendance') && !hasIndividualAttendance) {
+      set.add('shifts');
+      set.add('attendance-automation');
+      set.add('roster');
+      // Keep 'attendance' itself — it is now the individual "Attendance" page key
+    }
+    // Expand old 'leave' group key only if no individual sub-keys exist yet
+    const hasIndividualLeave = set.has('leave-dashboard');
+    if (set.has('leave') && !hasIndividualLeave) {
+      set.add('leave-dashboard');
+      // Keep 'leave' itself — it is now the individual "Leave Request" page key
+    }
+    return Array.from(set);
+  }
+
   const openEdit = (tenant: any) => {
     setEditTenant(tenant);
     setEditError(null);
@@ -184,9 +215,11 @@ export default function SuperAdminDashboard() {
       attendanceRadius: tenant.attendanceRadius != null ? String(tenant.attendanceRadius) : '100',
       adminEmail:       tenant.adminEmail ?? '',
       adminPassword:    '',
-      enabledFeatures:  Array.isArray(tenant.enabledFeatures)
-        ? tenant.enabledFeatures
-        : ['dashboard', 'staff', 'attendance'],
+      // Always expand legacy group keys so the modal shows the correct
+      // granular state and saves individual keys to the DB from this point on.
+      enabledFeatures: Array.isArray(tenant.enabledFeatures)
+        ? expandLegacyFeatures(tenant.enabledFeatures)
+        : ALL_MODULE_KEYS,
     });
     setEditOpen(true);
   };

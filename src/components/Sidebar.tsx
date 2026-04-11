@@ -319,19 +319,36 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                     : ['dashboard', 'staff', 'attendance', 'shifts', 'roster',
                        'attendance-automation', 'leave', 'leave-dashboard'];
 
-                // Legacy group-key aliases for backward compatibility
-                const LEGACY_ALIASES: Record<string, string> = {
-                  'shifts':                'attendance',
-                  'roster':                'attendance',
-                  'attendance-automation': 'attendance',
-                  'leave-dashboard':       'leave',
+                // ── Strict exact match (new granular format) ────────────────
+                if (enabledFeatures.includes(item.featureKey)) return true;
+
+                // ── Legacy group-key aliases (old tenants only) ─────────────
+                // The old format stored 'attendance' to mean all 4 attendance
+                // pages and 'leave' to mean both leave pages.  After the super
+                // admin opens and saves the edit modal for that tenant, the DB
+                // will contain the individual keys and these aliases no longer
+                // fire (because we detect the presence of any new sub-key and
+                // disable the alias for that group).
+                const hasNewAttendanceKeys =
+                  enabledFeatures.includes('shifts') ||
+                  enabledFeatures.includes('roster') ||
+                  enabledFeatures.includes('attendance-automation');
+
+                const hasNewLeaveKeys = enabledFeatures.includes('leave-dashboard');
+
+                // Only use the legacy alias when the tenant is still on the
+                // old group key (no individual sub-keys present for that group)
+                const LEGACY_ALIASES: Record<string, string | null> = {
+                  'shifts':                hasNewAttendanceKeys ? null : 'attendance',
+                  'roster':                hasNewAttendanceKeys ? null : 'attendance',
+                  'attendance-automation': hasNewAttendanceKeys ? null : 'attendance',
+                  'leave-dashboard':       hasNewLeaveKeys      ? null : 'leave',
                 };
 
-                const exactMatch  = enabledFeatures.includes(item.featureKey);
                 const legacyAlias = LEGACY_ALIASES[item.featureKey];
                 const legacyMatch = legacyAlias ? enabledFeatures.includes(legacyAlias) : false;
 
-                if (!exactMatch && !legacyMatch) return false;
+                if (!legacyMatch) return false;
               }
             }
 

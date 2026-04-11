@@ -1,19 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Box, Typography, TextField, Button, CircularProgress, InputAdornment, IconButton } from '@mui/material';
-import { Eye, EyeOff, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 
 const MotionDiv = motion.div;
 
 export default function SuperAdminLogin() {
-  const { login } = useAuth();
+  const { login, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
 
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading]   = useState(false);
+  const [success, setSuccess]   = useState(false);
   const [error, setError]       = useState('');
+
+  // Once authenticated (login state propagates), redirect to super-admin
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/super-admin', { replace: true });
+    }
+  }, [isAuthenticated, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,12 +35,43 @@ export default function SuperAdminLogin() {
     setError('');
     try {
       await login(email.trim(), password, '');
+      setSuccess(true);
+      navigate('/super-admin', { replace: true });
     } catch (err: any) {
       setError(err.message || 'Authentication failed.');
-    } finally {
       setLoading(false);
     }
   };
+
+  // ── Success / redirect screen ──────────────────────────────────────────────
+  if (success) {
+    return (
+      <Box sx={{
+        minHeight: '100vh',
+        bgcolor: '#080C14',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 2,
+      }}>
+        <Box sx={{
+          width: 56, height: 56,
+          borderRadius: '16px',
+          background: 'linear-gradient(135deg, rgba(16,185,129,0.2), rgba(99,102,241,0.2))',
+          border: '1px solid rgba(16,185,129,0.4)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          mb: 1,
+        }}>
+          <ShieldCheck size={26} color="#34D399" strokeWidth={1.8} />
+        </Box>
+        <Typography sx={{ color: '#E2E8F0', fontWeight: 700, fontSize: '1rem', letterSpacing: '-0.01em' }}>
+          Entering System Admin Mode…
+        </Typography>
+        <CircularProgress size={20} sx={{ color: '#6366f1', mt: 0.5 }} />
+      </Box>
+    );
+  }
 
   const fieldSx = {
     '& .MuiOutlinedInput-root': {

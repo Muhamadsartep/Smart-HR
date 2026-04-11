@@ -97,6 +97,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="/system-admin-door" element={<Navigate to="/super-admin" replace />} />
 
       <Route path="/" element={<MainLayout />}>
         <Route index element={

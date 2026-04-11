@@ -12,10 +12,9 @@ import ProtectedRoute from './components/ProtectedRoute';
 import FeatureGuard from './components/FeatureGuard';
 import MainLayout from './layouts/MainLayout';
 import { useAuth } from './contexts/AuthContext';
-import { useTenant } from './contexts/TenantContext';
 
 const Login = lazy(() => import('./pages/Login'));
-const LandingPage = lazy(() => import('./pages/LandingPage'));
+const SuperAdminLogin = lazy(() => import('./pages/SuperAdminLogin'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const StaffDashboard = lazy(() => import('./pages/staff/StaffDashboard'));
 const StaffDirectory = lazy(() => import('./pages/StaffDirectory'));
@@ -81,15 +80,15 @@ function AttendanceRouter() {
 
 function AppRoutes() {
   const { isAuthenticated } = useAuth();
-  const { tenant } = useTenant();
-  const hasTenantSlug = !!tenant || !!localStorage.getItem('tenant_slug');
 
   if (!isAuthenticated) {
     return (
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          {!hasTenantSlug && <Route path="/" element={<LandingPage />} />}
-          <Route path="*" element={<Login />} />
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/system-admin-door" element={<SuperAdminLogin />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </Suspense>
     );

@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { Eye, EyeOff, KeyRound, Mail, Building2, ArrowRight, Zap } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Mail, Building2, ArrowRight } from 'lucide-react';
 import { motion } from 'motion/react';
 
 const MotionBox = motion.create(Box);
@@ -34,18 +34,6 @@ export default function Login() {
       await login(email.trim(), password, slug.trim().toLowerCase());
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your details and try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGodMode = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      await login('admin@gmc.com', 'password123', 'gmc');
-    } catch (err: any) {
-      setError(err.message || 'God Mode login failed.');
     } finally {
       setLoading(false);
     }
@@ -524,48 +512,6 @@ export default function Login() {
                   : t('logInBtn')}
               </Button>
 
-              {/* Divider */}
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, my: -0.5 }}>
-                <Box sx={{ flex: 1, height: '1px', bgcolor: { xs: 'rgba(255,255,255,0.1)', md: '#E2E8F0' } }} />
-                <Typography sx={{ fontSize: '0.7rem', color: { xs: 'rgba(255,255,255,0.3)', md: '#CBD5E1' }, fontWeight: 600, letterSpacing: '0.05em' }}>
-                  DEV
-                </Typography>
-                <Box sx={{ flex: 1, height: '1px', bgcolor: { xs: 'rgba(255,255,255,0.1)', md: '#E2E8F0' } }} />
-              </Box>
-
-              {/* God Mode button */}
-              <Button
-                type="button"
-                variant="contained"
-                fullWidth
-                size="large"
-                disableElevation
-                disabled={loading}
-                onClick={handleGodMode}
-                startIcon={<Zap size={17} />}
-                sx={{
-                  py: 1.5,
-                  fontWeight: 800,
-                  fontSize: '0.85rem',
-                  borderRadius: '14px',
-                  background: 'linear-gradient(135deg, #DC2626 0%, #B91C1C 100%)',
-                  color: '#FFFFFF',
-                  textTransform: 'none',
-                  letterSpacing: '0.01em',
-                  border: '1.5px solid rgba(220,38,38,0.5)',
-                  boxShadow: '0 0 20px rgba(220,38,38,0.3)',
-                  transition: 'all 0.25s ease',
-                  '&:hover': {
-                    background: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
-                    boxShadow: '0 0 30px rgba(220,38,38,0.55)',
-                    transform: 'translateY(-2px)',
-                  },
-                  '&:active': { transform: 'translateY(0) scale(0.98)' },
-                  '&:disabled': { opacity: 0.55, transform: 'none' },
-                }}
-              >
-                God Mode — Super Admin
-              </Button>
             </Box>
 
             {/* Footer inside card */}

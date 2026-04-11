@@ -24,7 +24,7 @@ export default function SuperAdminLogin() {
     setLoading(true);
     setError('');
     try {
-      await login(email.trim(), password, 'gmc');
+      await login(email.trim(), password, '');
     } catch (err: any) {
       setError(err.message || 'Authentication failed.');
     } finally {

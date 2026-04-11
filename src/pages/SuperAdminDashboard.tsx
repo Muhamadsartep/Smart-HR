@@ -93,8 +93,11 @@ export default function SuperAdminDashboard() {
   const showSnack = (message: string, severity: 'success' | 'error' = 'success') =>
     severity === 'error' ? toast.error(message) : toast.success(message);
 
-  const loadData = async () => {
-    setLoading(true);
+  // Initial load — shows full skeleton while fetching for the first time.
+  // Post-mutation calls use silent=true so the list updates in the background
+  // without flashing a loading skeleton after every Create / Update / Delete.
+  const loadData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [s, t, i] = await Promise.all([
         request(`${API}/stats`),
@@ -107,7 +110,7 @@ export default function SuperAdminDashboard() {
     } catch (e: any) {
       showSnack(e.message, 'error');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -126,7 +129,7 @@ export default function SuperAdminDashboard() {
       setCreateOpen(false);
       setCreateError(null);
       setForm({ ...EMPTY_FORM });
-      loadData();
+      loadData(true);
     } catch (e: any) {
       setCreateError(e.message || 'An unexpected error occurred. Please try again.');
     } finally {
@@ -171,7 +174,7 @@ export default function SuperAdminDashboard() {
       setEditOpen(false);
       setEditError(null);
       setEditTenant(null);
-      loadData();
+      loadData(true);
       // Immediately re-fetch branding so sidebar features update without waiting
       // for the 30-second polling cycle (also flushes any stale backend cache).
       refreshTenant();
@@ -186,7 +189,7 @@ export default function SuperAdminDashboard() {
     try {
       const result = await request(`${API}/tenants/${id}/suspend`, { method: 'PATCH' });
       showSnack(result.message);
-      loadData();
+      loadData(true);
     } catch (e: any) {
       showSnack(e.message, 'error');
     }
@@ -207,7 +210,7 @@ export default function SuperAdminDashboard() {
       setDeleteOpen(false);
       setDeleteTenant(null);
       setDeleteConfirmText('');
-      loadData();
+      loadData(true);
     } catch (e: any) {
       showSnack(e.message, 'error');
     } finally {

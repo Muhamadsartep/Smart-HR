@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Avatar, Chip, IconButton,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
-  Select, MenuItem, Button, Snackbar, Alert, TextField, InputAdornment,
+  Select, MenuItem, Button, TextField, InputAdornment,
   CircularProgress, Skeleton, Tooltip, Divider, FormControl, InputLabel,
   Dialog, DialogTitle, DialogContent, DialogActions, Switch,
 } from '@mui/material';
@@ -14,6 +14,7 @@ import { useThemeMode } from '../contexts/ThemeContext';
 import { useTenant } from '../contexts/TenantContext';
 import { employeesApi } from '../services/api';
 import { UserRole } from '../types';
+import { toast } from '../lib/toast';
 
 // ── Kurdish role labels ───────────────────────────────────────────────────────
 const ROLE_KU: Record<string, string> = {
@@ -41,7 +42,6 @@ const ROLE_DARK: Record<string, { bg: string; text: string }> = {
   ACCOUNTING:  { bg: 'rgba(234,88,12,0.12)',   text: '#FB923C' },
 };
 
-type SnackState = { open: boolean; message: string; severity: 'success' | 'error' };
 
 interface EmpRow {
   id: string;
@@ -69,7 +69,7 @@ export default function Permissions() {
   const { user } = useAuth();
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
-  const { tenant } = useTenant();
+  const { tenant, refreshTenant } = useTenant();
 
   // ── Compute which page keys are disabled for this tenant ───────────────────
   const enabledFeatures: string[] = tenant?.enabledFeatures ?? [];
@@ -84,14 +84,15 @@ export default function Permissions() {
   const [search, setSearch]       = useState('');
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
   const [savingAll, setSavingAll]   = useState(false);
-  const [snack, setSnack]         = useState<SnackState>({ open: false, message: '', severity: 'success' });
   const [pageModal, setPageModal] = useState<PageModalState>({ open: false, emp: null, pendingPages: [], saving: false });
 
   const borderCol = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';
 
   // ── Load employees ─────────────────────────────────────────────────────────
-  const load = useCallback(async () => {
-    setLoading(true);
+  // silent=true → background refetch (no skeleton flash); used after mutations.
+  // silent=false (default) → full loading state for the initial page load.
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await employeesApi.getAll();
       setEmployees(
@@ -107,9 +108,9 @@ export default function Permissions() {
         })
       );
     } catch {
-      setSnack({ open: true, message: 'هەڵە: نەتوانرا کارمەندەکان بار بکرێن', severity: 'error' });
+      toast.error('هەڵە: نەتوانرا کارمەندەکان بار بکرێن');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -138,7 +139,7 @@ export default function Permissions() {
 
     // Block self-demotion in UI too
     if (emp.id === user?.id && emp.pendingRole !== 'SUPER_ADMIN') {
-      setSnack({ open: true, message: 'ناتوانی رۆڵی خۆت بگۆڕی', severity: 'error' });
+      toast.error('ناتوانی رۆڵی خۆت بگۆڕی');
       return;
     }
 
@@ -146,6 +147,7 @@ export default function Permissions() {
     try {
       const res = await employeesApi.updateRole(emp.id, emp.pendingRole);
       const updated: string = res.employee?.role ?? emp.pendingRole;
+      // Optimistic update for instant feedback
       setEmployees(prev =>
         prev.map(e =>
           e.id === emp.id
@@ -153,17 +155,15 @@ export default function Permissions() {
             : e
         )
       );
-      setSnack({
-        open: true,
-        message: `✓ رۆڵی ${emp.firstName} ${emp.lastName} گۆڕدرا بۆ ${ROLE_KU[updated] ?? updated}`,
-        severity: 'success',
-      });
+      toast.success(`رۆڵی ${emp.firstName} ${emp.lastName} گۆڕدرا بۆ ${ROLE_KU[updated] ?? updated}`);
+      // Silent refetch to sync with server state
+      load(true);
     } catch (err: any) {
       const msg = err?.message?.includes('403')
         ? 'تۆ دەسەڵاتت نییە رۆڵ بگۆڕی'
         : 'هەڵەیەک ڕووی دا — دووبارە هەوڵ بدەرەوە';
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, saving: false } : e));
-      setSnack({ open: true, message: msg, severity: 'error' });
+      toast.error(msg);
     }
   };
 
@@ -216,10 +216,12 @@ export default function Permissions() {
     );
     setSavingAll(false);
     if (failCount === 0) {
-      setSnack({ open: true, message: `✓ ${successCount} گۆڕانکاری بە سەرکەوتوویی پاشەکەوت کرا`, severity: 'success' });
+      toast.success(`${successCount} گۆڕانکاری بە سەرکەوتوویی پاشەکەوت کرا`);
     } else {
-      setSnack({ open: true, message: `${successCount} سەرکەوتوو — ${failCount} شکستهێنا`, severity: 'error' });
+      toast.error(`${successCount} سەرکەوتوو — ${failCount} شکستهێنا`);
     }
+    // Silent refetch so the table reflects server truth after bulk update
+    load(true);
   };
 
   // ── Page Access Modal ──────────────────────────────────────────────────────
@@ -244,17 +246,22 @@ export default function Permissions() {
   const savePageAccess = async () => {
     if (!pageModal.emp) return;
     setPageModal(prev => ({ ...prev, saving: true }));
+    const empName = `${pageModal.emp!.firstName} ${pageModal.emp!.lastName}`;
     try {
       await employeesApi.updatePageAccess(pageModal.emp!.id, pageModal.pendingPages);
+      // Optimistic update so the row reflects new pages immediately
       setEmployees(prev =>
         prev.map(e =>
           e.id === pageModal.emp!.id ? { ...e, allowedPages: pageModal.pendingPages } : e
         )
       );
-      setSnack({ open: true, message: `✓ دەسەڵاتی پەڕەکانی ${pageModal.emp!.firstName} ${pageModal.emp!.lastName} نوێ کرایەوە`, severity: 'success' });
+      toast.success(`دەسەڵاتی پەڕەکانی ${empName} نوێ کرایەوە`);
       setPageModal({ open: false, emp: null, pendingPages: [], saving: false });
+      // Sync server state + flush any cached branding so sidebar reflects changes
+      load(true);
+      refreshTenant();
     } catch {
-      setSnack({ open: true, message: 'هەڵە: نەتوانرا دەسەڵاتی پەڕەکان پاشەکەوت بکرێت', severity: 'error' });
+      toast.error('هەڵە: نەتوانرا دەسەڵاتی پەڕەکان پاشەکەوت بکرێت');
       setPageModal(prev => ({ ...prev, saving: false }));
     }
   };
@@ -830,23 +837,6 @@ export default function Permissions() {
           </Button>
         </DialogActions>
       </Dialog>
-
-      {/* ── Feedback snackbar ────────────────────────────────────────────── */}
-      <Snackbar
-        open={snack.open}
-        autoHideDuration={4000}
-        onClose={() => setSnack(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      >
-        <Alert
-          severity={snack.severity}
-          variant="filled"
-          onClose={() => setSnack(s => ({ ...s, open: false }))}
-          sx={{ borderRadius: 2, fontWeight: 600 }}
-        >
-          {snack.message}
-        </Alert>
-      </Snackbar>
 
       {/* spin keyframe */}
       <style>{`@keyframes spin { 0%{transform:rotate(0deg)} 100%{transform:rotate(360deg)} }`}</style>

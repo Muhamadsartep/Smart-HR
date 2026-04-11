@@ -301,61 +301,62 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
             if (!effectiveUser) return false;
 
             // ── Feature/module gate ─────────────────────────────────────────
-            // Skip check for platform admins and items with no featureKey.
+            // Skip for platform admins and items without a featureKey.
+            // If enabledFeatures is empty (tenant not yet configured), bypass
+            // the gate entirely — show all items so nothing is accidentally
+            // hidden before a Super Admin sets the module list.
             if (item.featureKey && user?.isPlatformAdmin !== true) {
-              // Normalize raw DB keys into the current underscore-format set.
-              // This handles all three key generations transparently so the
-              // sidebar always reflects the exact state saved by the modal.
-              const raw: string[] = tenant?.enabledFeatures?.length
-                ? tenant.enabledFeatures
-                : [];
+              const raw: string[] = tenant?.enabledFeatures ?? [];
 
-              const enabled = new Set(raw);
+              if (raw.length > 0) {
+                // Normalise raw DB keys (any generation) into the current
+                // underscore-format Set so we can do a single strict match.
+                const enabled = new Set(raw);
 
-              // ── Gen-1 group key expansion ─────────────────────────────────
-              // Only expand when no individual sub-keys exist yet (old tenant).
-              const hasGranularStaff =
-                enabled.has('staff_add') || enabled.has('staff_list');
-              const hasGranularAttendance =
-                enabled.has('attendance_log') || enabled.has('shifts') ||
-                enabled.has('schedules')      || enabled.has('attendance_auto');
-              const hasGranularLeave =
-                enabled.has('leave_dashboard') || enabled.has('leave_requests');
-              const hasSystemKeys =
-                enabled.has('personal_details') || enabled.has('settings') ||
-                enabled.has('access_control')   || enabled.has('permissions');
+                // ── Gen-1: expand old group keys ───────────────────────────
+                const hasGranularStaff =
+                  enabled.has('staff_add') || enabled.has('staff_list');
+                const hasGranularAttendance =
+                  enabled.has('attendance_log') || enabled.has('shifts') ||
+                  enabled.has('schedules')      || enabled.has('attendance_auto');
+                const hasGranularLeave =
+                  enabled.has('leave_dashboard') || enabled.has('leave_requests');
+                const hasSystemKeys =
+                  enabled.has('personal_details') || enabled.has('settings') ||
+                  enabled.has('access_control')   || enabled.has('permissions');
 
-              if (enabled.has('staff') && !hasGranularStaff) {
-                enabled.add('staff_add'); enabled.add('staff_list');
+                if (enabled.has('staff') && !hasGranularStaff) {
+                  enabled.add('staff_add'); enabled.add('staff_list');
+                }
+                if (enabled.has('attendance') && !hasGranularAttendance) {
+                  enabled.add('shifts'); enabled.add('attendance_log');
+                  enabled.add('attendance_auto'); enabled.add('schedules');
+                }
+                if (enabled.has('leave') && !hasGranularLeave) {
+                  enabled.add('leave_dashboard'); enabled.add('leave_requests');
+                }
+                // System pages were always-visible before featureKeys — always
+                // inject so old tenants never lose access to them.
+                if (!hasSystemKeys) {
+                  enabled.add('personal_details'); enabled.add('settings');
+                  enabled.add('access_control');   enabled.add('permissions');
+                }
+
+                // ── Gen-2: rename hyphen keys → underscore keys ────────────
+                const RENAME: Record<string, string> = {
+                  'roster':                'schedules',
+                  'leave-dashboard':       'leave_dashboard',
+                  'attendance-automation': 'attendance_auto',
+                  'access-control':        'access_control',
+                  'profile':               'personal_details',
+                };
+                Object.entries(RENAME).forEach(([old, next]) => {
+                  if (enabled.has(old)) enabled.add(next);
+                });
+
+                // ── Strict exact match ─────────────────────────────────────
+                if (!enabled.has(item.featureKey)) return false;
               }
-              if (enabled.has('attendance') && !hasGranularAttendance) {
-                enabled.add('shifts'); enabled.add('attendance_log');
-                enabled.add('attendance_auto'); enabled.add('schedules');
-              }
-              if (enabled.has('leave') && !hasGranularLeave) {
-                enabled.add('leave_dashboard'); enabled.add('leave_requests');
-              }
-              // System pages were always-visible before featureKeys were added;
-              // always enable them for tenants that haven't been re-saved yet.
-              if (!hasSystemKeys) {
-                enabled.add('personal_details'); enabled.add('settings');
-                enabled.add('access_control');  enabled.add('permissions');
-              }
-
-              // ── Gen-2 hyphen → underscore renaming ────────────────────────
-              const RENAME: Record<string, string> = {
-                'roster':                'schedules',
-                'leave-dashboard':       'leave_dashboard',
-                'attendance-automation': 'attendance_auto',
-                'access-control':        'access_control',
-                'profile':               'personal_details',
-              };
-              Object.entries(RENAME).forEach(([old, next]) => {
-                if (enabled.has(old)) enabled.add(next);
-              });
-
-              // ── Strict exact match against normalized set ─────────────────
-              if (!enabled.has(item.featureKey)) return false;
             }
 
             // ── Permission / page-access gate ───────────────────────────────

@@ -54,7 +54,16 @@ interface MenuItem {
 
 function userHasAccess(user: any, item: MenuItem): boolean {
   if (!user) return false;
-  if (user.isTenantAdmin) return true;
+
+  // Tenant admins and users with an admin-level role bypass the permissions
+  // array entirely — they inherit access to every feature the tenant has
+  // subscribed to (controlled exclusively by the feature gate above).
+  if (
+    user.isTenantAdmin ||
+    user.roleName === 'ADMIN' ||
+    user.roleName === 'SUPER_ADMIN' ||
+    user.role === 'SUPER_ADMIN'
+  ) return true;
 
   if (item.permission) {
     if (!user.permissions?.includes(item.permission)) return false;

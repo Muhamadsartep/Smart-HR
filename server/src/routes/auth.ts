@@ -27,7 +27,7 @@ function buildPayload(employee: any) {
     name:              `${employee.firstName} ${employee.lastName}`,
     roleName:          employee.role?.name    ?? '',
     roleId:            employee.role?.id      ?? '',
-    isTenantAdmin:     employee.isTenantAdmin ?? false,
+    isTenantAdmin:     employee.isTenantAdmin || (employee.role?.isTenantAdmin ?? false),
     isPlatformAdmin,
     departmentId:      employee.departmentId,
     avatar:            employee.avatar,

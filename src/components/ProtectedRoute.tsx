@@ -18,7 +18,14 @@ export default function ProtectedRoute({ children, permission, pageKey }: Protec
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (user.isTenantAdmin) {
+  // Tenant admins and admin-role users bypass all permission/page-key gates —
+  // feature access is controlled exclusively at the tenant level by the Super Admin.
+  if (
+    user.isTenantAdmin ||
+    user.roleName === 'ADMIN' ||
+    user.roleName === 'SUPER_ADMIN' ||
+    user.role === 'SUPER_ADMIN'
+  ) {
     return <>{children}</>;
   }
 

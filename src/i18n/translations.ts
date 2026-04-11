@@ -744,7 +744,7 @@ export const translations = {
     pushNotifications: "ئاگادارکردنەوەی مۆبایل",
     twoFactorAuth: "سەلماندنی دوو قۆناغی",
     changePassword: "گۆڕینی وشەی تێپەڕ",
-    accessControl: "کۆنتڕۆڵی دەستپێگەیشتن",
+    accessControl: "کۆنترۆڵی دەستپێگەیشتن",
     createUser: "دروستکردنی بەکارهێنەر",
     role: "ڕۆڵ",
     selectRole: "ڕۆڵ هەڵبژێرە",

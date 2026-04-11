@@ -40,29 +40,52 @@ function buildPayload(employee: any) {
 
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
 // Body: { email, password, tenantSlug }
+// Platform admins may omit tenantSlug — they are located by email across all tenants.
 router.post('/login', async (req: Request, res: Response) => {
   try {
-    if (!req.body.tenantSlug) req.body.tenantSlug = 'gmc';
-    const { email, password, tenantSlug } = req.body;
+    const rawSlug  = (req.body.tenantSlug || '').toString().trim();
+    const email    = (req.body.email    || '').toString().trim().toLowerCase();
+    const password =  req.body.password || '';
 
-    if (!email || !password || !tenantSlug) {
-      return res.status(400).json({ error: 'Email, password, and organisation code are required' });
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    const tenant = await prisma.tenant.findUnique({ where: { slug: tenantSlug } });
-    if (!tenant) return res.status(404).json({ error: 'Organisation not found' });
-    if (!tenant.isActive) return res.status(403).json({ error: 'Organisation account is suspended' });
-    const tenantId = tenant.id;
+    const isPlatformAdminEmail = PLATFORM_ADMIN_EMAILS.includes(email);
 
-    const whereClause = { tenantId, email: email.toLowerCase().trim() };
+    // Attempt tenant-scoped lookup first when a slug is provided.
+    let tenant = rawSlug
+      ? await prisma.tenant.findUnique({ where: { slug: rawSlug } })
+      : null;
 
-    const employee = await prisma.employee.findFirst({
-      where: whereClause,
-      include: {
-        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
-        department: { select: { id: true, name: true } },
-      },
-    });
+    // Platform admin fallback: if no slug given (or slug not found), search all tenants.
+    let employee: any = null;
+
+    if (tenant) {
+      if (!tenant.isActive)
+        return res.status(403).json({ error: 'Organisation account is suspended' });
+      employee = await prisma.employee.findFirst({
+        where:   { tenantId: tenant.id, email },
+        include: {
+          role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+          department: { select: { id: true, name: true } },
+        },
+      });
+    } else if (isPlatformAdminEmail) {
+      // No valid tenant slug — locate the platform admin employee across all tenants.
+      employee = await prisma.employee.findFirst({
+        where:   { email },
+        include: {
+          role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+          department: { select: { id: true, name: true } },
+        },
+      });
+    } else {
+      // Regular user with an unrecognised or missing slug.
+      if (!rawSlug)
+        return res.status(400).json({ error: 'Organisation code is required' });
+      return res.status(404).json({ error: 'Organisation not found' });
+    }
 
     if (!employee) {
       return res.status(401).json({ error: 'Invalid email or password' });

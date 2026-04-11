@@ -317,5 +317,33 @@ src/
 - **Performance & Appraisals** (`/performance`) — Score 1-100 with slider; exceptional >90 triggers bonus popup; auto-creates bonus via /api/adjustments; full history table
 - Client packages added: `jspdf`, `jspdf-autotable`, `xlsx`
 
+## E2E Testing (Playwright)
+
+### Setup
+- `@playwright/test` v1.59 installed as a dev dependency
+- System Chromium used instead of Playwright's downloaded headless shell (Replit sandbox restriction)
+- `tests/global-setup.ts` auto-creates a symlink at the expected Playwright headless-shell path pointing to the Nix Chromium binary
+- `playwright.config.ts` in project root: baseURL=http://localhost:5000, retries=1, chromium project
+
+### Running Tests
+```bash
+npm run test:e2e         # run all E2E tests
+npm run test:e2e:report  # open HTML report
+```
+Both workflows (Backend API + Start application) must be running first.
+
+### RBAC Flow Test (`tests/rbac-flow.spec.ts`)
+Tests the full tenant feature-toggling lifecycle:
+1. **beforeAll (API)**: Creates a throwaway tenant (`e2erbac`) with ALL 22 features enabled
+2. **Super Admin UI**: Logs in at `/system-admin-door` → opens the tenant edit dialog → unchecks the `shifts` feature → saves
+3. **Tenant Admin UI**: Logs in to `e2erbac` → asserts `بەڕێوەبردنی شفتەکان` is NOT visible in the sidebar (even after expanding if collapsed)
+4. **afterAll (API)**: Deletes the test tenant
+
+### Auth Fix (platform admin login)
+`POST /api/auth/login` was updated to support tenant-slug-free login for platform admins: if no slug is provided and the email matches `PLATFORM_ADMIN_EMAILS`, the employee record is located across all tenants. Regular users still require a slug.
+
+### Platform Admin Employee
+A seeded employee `admin@gmc.com` / `password123` exists in the `shyaw` tenant and is in `PLATFORM_ADMIN_EMAILS`, giving it full super-admin access.
+
 ## Pages Still Using Mock Data
 - Dashboard.tsx — summary stats widgets and on-call roster

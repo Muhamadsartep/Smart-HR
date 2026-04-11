@@ -1,0 +1,28 @@
+Act as a Senior UI/UX Developer and System Architect. The user wants ABSOLUTE micro-management for the Tenant "Module Access" modal. Every single distinct page/route in the Sidebar MUST have its own individual checkbox.
+
+Please execute these exact steps in `src/pages/SuperAdminDashboard.tsx` (or wherever the Tenant Edit Modal is):
+
+1. Replace the current hardcoded `features` array with this exhaustive, granular list mapped exactly to the Sidebar items, fully translated to Kurdish:
+
+```javascript
+const features = [
+  { id: 'dashboard', label: 'داشبۆرد', description: 'داشبۆردی سەرەکی و ئامارەکان', category: 'گشتی', required: true },
+  
+  // Human Resources
+  { id: 'staff_add', label: 'زیادکردنی کارمەند', description: 'تۆمارکردنی کارمەندی نوێ', category: 'سەرچاوە مرۆییەکان' },
+  { id: 'staff_list', label: 'لیستی کارمەندان', description: 'بینین و دەستکاری پرۆفایلی کارمەندان', category: 'سەرچاوە مرۆییەکان' },
+  
+  // Operations / Attendance
+  { id: 'shifts', label: 'بەڕێوەبردنی شفتەکان', description: 'دروستکردن و ڕێکخستنی شفتەکان', category: 'کارگێڕی' },
+  { id: 'attendance_log', label: 'ئامادەبوون', description: 'تۆماری هاتن و ڕۆیشتنی ڕۆژانە', category: 'کارگێڕی' },
+  { id: 'attendance_auto', label: 'ئۆتۆماتیک', description: 'ڕێکخستنی ئۆتۆماتیکی ئامادەبوون', category: 'کارگێڕی' },
+  { id: 'schedules', label: 'خشتەکان', description: 'خشتەی دەوامی کارمەندان', category: 'کارگێڕی' },
+  { id: 'leave_dashboard', label: 'تەختەی زانیاری مۆڵەت', description: 'داشبۆردی سەرەکی مۆڵەتەکان', category: 'کارگێڕی' },
+  { id: 'leave_requests', label: 'داواکاری مۆڵەت', description: 'بینین و پەسەندکردنی مۆڵەتەکان', category: 'کارگێڕی' },
+
+  // System
+  { id: 'personal_details', label: 'زانیارییە کەسییەکان', description: 'پەڕەی زانیاری تاکەکەسی', category: 'سیستەم' },
+  { id: 'settings', label: 'ڕێکخستنەکان', description: 'ڕێکخستنە گشتییەکانی سیستەم', category: 'سیستەم' },
+  { id: 'access_control', label: 'کۆنترۆڵی دەستپێگەیشتن', description: 'بەڕێوەبردنی ڕۆڵەکان و RBAC', category: 'سیستەم' },
+  { id: 'permissions', label: 'دەسەڵاتەکان', description: 'پێدانی دەسەڵات بە کارمەندان', category: 'سیستەم' }
+];

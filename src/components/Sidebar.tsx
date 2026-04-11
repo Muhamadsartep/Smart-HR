@@ -98,8 +98,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     {
       titleKey: 'menuHR',
       items: [
-        { text: 'زیادکردنی کارمەند', key: 'addEmployee', pageKey: 'staff', featureKey: 'staff', permission: 'staff:create', icon: <PlusCircle size={18} />, path: '/staff/add', iconColor: '#10B981' },
-        { text: 'لیستی کارمەندان', key: 'employeeList', pageKey: 'staff', featureKey: 'staff', permission: 'staff:view', icon: <Users size={18} />, path: '/staff', iconColor: '#3B82F6' },
+        { text: 'زیادکردنی کارمەند', key: 'addEmployee', pageKey: 'staff', featureKey: 'staff_add', permission: 'staff:create', icon: <PlusCircle size={18} />, path: '/staff/add', iconColor: '#10B981' },
+        { text: 'لیستی کارمەندان', key: 'employeeList', pageKey: 'staff', featureKey: 'staff_list', permission: 'staff:view', icon: <Users size={18} />, path: '/staff', iconColor: '#3B82F6' },
         { text: 'پاڵپشتی', key: 'recruitment', pageKey: 'recruitment', featureKey: 'recruitment', permission: 'recruitment:view', icon: <Briefcase size={18} />, path: '/recruitment', iconColor: '#8B5CF6' },
         { text: 'پابەندبوون و مۆڵەتنامەکان', key: 'compliance', pageKey: 'compliance', featureKey: 'compliance', permission: 'compliance:view', icon: <ClipboardList size={18} />, path: '/compliance', iconColor: '#EF4444' },
         { text: 'بەشەکان', key: 'departments', pageKey: 'departments', featureKey: 'departments', permission: 'departments:view', icon: <Building2 size={18} />, path: '/departments', iconColor: '#8B5CF6' },
@@ -114,11 +114,11 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       titleKey: 'menuOperations',
       items: [
         { text: 'بەڕێوەبردنی شفتەکان', key: 'shiftManagement', pageKey: 'shifts', featureKey: 'shifts', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
-        { text: 'ئامادەبوون', key: 'attendance', pageKey: 'attendance', featureKey: 'attendance', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance', iconColor: '#10B981' },
-        { text: 'ئۆتۆماتیک', key: 'attendanceAutomation', pageKey: 'attendance-automation', featureKey: 'attendance-automation', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
-        { text: 'خشتەکان', key: 'schedules', pageKey: 'roster', featureKey: 'roster', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
-        { text: 'داشبۆردی مۆڵەت', key: 'leaveDashboard', pageKey: 'leave-dashboard', featureKey: 'leave-dashboard', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
-        { text: 'داواکاری مۆڵەت', key: 'applyLeave', pageKey: 'leave', featureKey: 'leave', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
+        { text: 'ئامادەبوون', key: 'attendance', pageKey: 'attendance', featureKey: 'attendance_log', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance', iconColor: '#10B981' },
+        { text: 'ئۆتۆماتیک', key: 'attendanceAutomation', pageKey: 'attendance-automation', featureKey: 'attendance_auto', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
+        { text: 'خشتەکان', key: 'schedules', pageKey: 'roster', featureKey: 'schedules', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
+        { text: 'داشبۆردی مۆڵەت', key: 'leaveDashboard', pageKey: 'leave-dashboard', featureKey: 'leave_dashboard', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
+        { text: 'داواکاری مۆڵەت', key: 'applyLeave', pageKey: 'leave', featureKey: 'leave_requests', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
       ],
     },
     {
@@ -130,10 +130,10 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     {
       titleKey: 'menuSystem',
       items: [
-        { text: 'زانیارییە کەسییەکان', key: 'personalDetails', pageKey: 'profile', icon: <User size={18} />, path: '/profile', iconColor: '#6B7280' },
-        { text: 'ڕێکخستنەکان', key: 'settings', pageKey: 'settings', icon: <Settings size={18} />, path: '/settings', iconColor: '#6B7280' },
-        { text: 'کۆنترۆڵی دەستپێگەیشتن', key: 'accessControl', pageKey: 'access-control', permission: 'access-control:manage', icon: <ShieldCheck size={18} />, path: '/access-control', iconColor: '#EF4444' },
-        { text: 'دەسەڵاتەکان', key: 'permissions', pageKey: 'permissions', permission: 'roles:manage', icon: <KeyRound size={18} />, path: '/permissions', iconColor: '#6366F1' },
+        { text: 'زانیارییە کەسییەکان', key: 'personalDetails', pageKey: 'profile', featureKey: 'personal_details', icon: <User size={18} />, path: '/profile', iconColor: '#6B7280' },
+        { text: 'ڕێکخستنەکان', key: 'settings', pageKey: 'settings', featureKey: 'settings', icon: <Settings size={18} />, path: '/settings', iconColor: '#6B7280' },
+        { text: 'کۆنترۆڵی دەستپێگەیشتن', key: 'accessControl', pageKey: 'access-control', featureKey: 'access_control', permission: 'access-control:manage', icon: <ShieldCheck size={18} />, path: '/access-control', iconColor: '#EF4444' },
+        { text: 'دەسەڵاتەکان', key: 'permissions', pageKey: 'permissions', featureKey: 'permissions', permission: 'roles:manage', icon: <KeyRound size={18} />, path: '/permissions', iconColor: '#6366F1' },
       ],
     },
   ];
@@ -301,55 +301,61 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
             if (!effectiveUser) return false;
 
             // ── Feature/module gate ─────────────────────────────────────────
-            // Items with a featureKey are only visible when:
-            //   a) The logged-in user is a platform admin (bypasses all feature checks), OR
-            //   b) The item has no featureKey (always-visible system items), OR
-            //   c) The tenant's enabledFeatures list contains this item's featureKey
-            //
-            // Backward-compat: tenants saved before the per-page split used group
-            // keys ('attendance', 'leave').  We keep those as implicit aliases so
-            // no existing tenant silently loses access.
-            if (item.featureKey) {
-              const isPlatformAdmin = user?.isPlatformAdmin === true;
-              if (!isPlatformAdmin) {
-                const rawFeatures = tenant?.enabledFeatures;
-                const enabledFeatures: string[] =
-                  rawFeatures && rawFeatures.length > 0
-                    ? rawFeatures
-                    : ['dashboard', 'staff', 'attendance', 'shifts', 'roster',
-                       'attendance-automation', 'leave', 'leave-dashboard'];
+            // Skip check for platform admins and items with no featureKey.
+            if (item.featureKey && user?.isPlatformAdmin !== true) {
+              // Normalize raw DB keys into the current underscore-format set.
+              // This handles all three key generations transparently so the
+              // sidebar always reflects the exact state saved by the modal.
+              const raw: string[] = tenant?.enabledFeatures?.length
+                ? tenant.enabledFeatures
+                : [];
 
-                // ── Strict exact match (new granular format) ────────────────
-                if (enabledFeatures.includes(item.featureKey)) return true;
+              const enabled = new Set(raw);
 
-                // ── Legacy group-key aliases (old tenants only) ─────────────
-                // The old format stored 'attendance' to mean all 4 attendance
-                // pages and 'leave' to mean both leave pages.  After the super
-                // admin opens and saves the edit modal for that tenant, the DB
-                // will contain the individual keys and these aliases no longer
-                // fire (because we detect the presence of any new sub-key and
-                // disable the alias for that group).
-                const hasNewAttendanceKeys =
-                  enabledFeatures.includes('shifts') ||
-                  enabledFeatures.includes('roster') ||
-                  enabledFeatures.includes('attendance-automation');
+              // ── Gen-1 group key expansion ─────────────────────────────────
+              // Only expand when no individual sub-keys exist yet (old tenant).
+              const hasGranularStaff =
+                enabled.has('staff_add') || enabled.has('staff_list');
+              const hasGranularAttendance =
+                enabled.has('attendance_log') || enabled.has('shifts') ||
+                enabled.has('schedules')      || enabled.has('attendance_auto');
+              const hasGranularLeave =
+                enabled.has('leave_dashboard') || enabled.has('leave_requests');
+              const hasSystemKeys =
+                enabled.has('personal_details') || enabled.has('settings') ||
+                enabled.has('access_control')   || enabled.has('permissions');
 
-                const hasNewLeaveKeys = enabledFeatures.includes('leave-dashboard');
-
-                // Only use the legacy alias when the tenant is still on the
-                // old group key (no individual sub-keys present for that group)
-                const LEGACY_ALIASES: Record<string, string | null> = {
-                  'shifts':                hasNewAttendanceKeys ? null : 'attendance',
-                  'roster':                hasNewAttendanceKeys ? null : 'attendance',
-                  'attendance-automation': hasNewAttendanceKeys ? null : 'attendance',
-                  'leave-dashboard':       hasNewLeaveKeys      ? null : 'leave',
-                };
-
-                const legacyAlias = LEGACY_ALIASES[item.featureKey];
-                const legacyMatch = legacyAlias ? enabledFeatures.includes(legacyAlias) : false;
-
-                if (!legacyMatch) return false;
+              if (enabled.has('staff') && !hasGranularStaff) {
+                enabled.add('staff_add'); enabled.add('staff_list');
               }
+              if (enabled.has('attendance') && !hasGranularAttendance) {
+                enabled.add('shifts'); enabled.add('attendance_log');
+                enabled.add('attendance_auto'); enabled.add('schedules');
+              }
+              if (enabled.has('leave') && !hasGranularLeave) {
+                enabled.add('leave_dashboard'); enabled.add('leave_requests');
+              }
+              // System pages were always-visible before featureKeys were added;
+              // always enable them for tenants that haven't been re-saved yet.
+              if (!hasSystemKeys) {
+                enabled.add('personal_details'); enabled.add('settings');
+                enabled.add('access_control');  enabled.add('permissions');
+              }
+
+              // ── Gen-2 hyphen → underscore renaming ────────────────────────
+              const RENAME: Record<string, string> = {
+                'roster':                'schedules',
+                'leave-dashboard':       'leave_dashboard',
+                'attendance-automation': 'attendance_auto',
+                'access-control':        'access_control',
+                'profile':               'personal_details',
+              };
+              Object.entries(RENAME).forEach(([old, next]) => {
+                if (enabled.has(old)) enabled.add(next);
+              });
+
+              // ── Strict exact match against normalized set ─────────────────
+              if (!enabled.has(item.featureKey)) return false;
             }
 
             // ── Permission / page-access gate ───────────────────────────────

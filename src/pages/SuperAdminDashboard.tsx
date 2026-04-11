@@ -45,9 +45,9 @@ type EditForm = {
   enabledFeatures: string[];
 };
 
-// ── Grouped module definitions (17 individual page-level keys, 4 sections) ──
-// Each key maps 1-to-1 to a single sidebar item / route so Super Admin has
-// absolute micro-control over what each tenant's users can see.
+// ── Exhaustive per-page module definitions (22 items, 5 sections) ────────────
+// One entry per distinct sidebar route — exact 1-to-1 mapping.
+// Keys use underscore_format to avoid ambiguity with old hyphen legacy keys.
 const MODULE_GROUPS: {
   group: string;
   modules: { key: string; label: string; description: string; core?: boolean }[];
@@ -59,28 +59,29 @@ const MODULE_GROUPS: {
     ],
   },
   {
-    group: 'کارمەند و HR',
+    group: 'سەرچاوە مرۆییەکان',
     modules: [
-      { key: 'staff',         label: 'کارمەندان',            description: 'زیادکردن و بەڕێوەبردنی پرۆفایلی کارمەندان' },
-      { key: 'departments',   label: 'بەشەکان',              description: 'دروستکردن و پێکهاتەی بەشەکان' },
-      { key: 'recruitment',   label: 'پاڵپشتی',              description: 'پرۆسەی کرێکارگرتن و بەڕێوەبردنی داواکاران' },
-      { key: 'compliance',    label: 'پابەندبوون',           description: 'شوێنپێکەوتنی مۆڵەت و بەڵگەنامەی فەرمی' },
-      { key: 'orgchart',      label: 'هێڵکاری کارگێڕی',     description: 'پێکهاتەی بەصری پێکهاتەی کۆمپانیا' },
-      { key: 'performance',   label: 'هەڵسەنگاندن',         description: 'پێداچوونەوە و نمرەدانی کارمەند' },
-      { key: 'announcements', label: 'ئاگادارییەکان',       description: 'بڵاوکردنەوەی سراسری کۆمپانیا' },
-      { key: 'reports',       label: 'ڕاپۆرتەکان',          description: 'شیکاری HR و مووچە' },
-      { key: 'accounting',    label: 'سەنتەری ژمێریاری',    description: 'پەیامی داراری و تۆمارەکان' },
+      { key: 'staff_add',     label: 'زیادکردنی کارمەند',           description: 'تۆمارکردنی کارمەندی نوێ' },
+      { key: 'staff_list',    label: 'لیستی کارمەندان',             description: 'بینین و دەستکاری پرۆفایلی کارمەندان' },
+      { key: 'departments',   label: 'بەشەکان',                     description: 'دروستکردن و پێکهاتەی بەشەکان' },
+      { key: 'recruitment',   label: 'پاڵپشتی',                     description: 'پرۆسەی کرێکارگرتن و بەڕێوەبردنی داواکاران' },
+      { key: 'compliance',    label: 'پابەندبوون و مۆڵەتنامەکان',  description: 'شوێنپێکەوتنی مۆڵەت و بەڵگەنامەی فەرمی' },
+      { key: 'orgchart',      label: 'هێڵکاری کارگێڕی',            description: 'پێکهاتەی بەصری کۆمپانیا' },
+      { key: 'performance',   label: 'هەڵسەنگاندن و پاداشت',       description: 'پێداچوونەوە و نمرەدانی کارمەند' },
+      { key: 'announcements', label: 'ئاگادارییەکان',               description: 'بڵاوکردنەوەی سراسری کۆمپانیا' },
+      { key: 'reports',       label: 'ڕاپۆرتەکان',                  description: 'شیکاری HR و مووچە' },
+      { key: 'accounting',    label: 'سەنتەری ژمێریاری',            description: 'پەیامی داراری و تۆمارەکان' },
     ],
   },
   {
-    group: 'بەڕێوەبردنی کار',
+    group: 'کارگێڕی',
     modules: [
-      { key: 'shifts',                label: 'بەڕێوەبردنی شفتەکان',      description: 'دیاریکردن و بەڕێوەبردنی شفتی کاری' },
-      { key: 'attendance',            label: 'ئامادەبوون',                description: 'تۆمارکردنی ماوەی کاری کارمەند' },
-      { key: 'attendance-automation', label: 'ئۆتۆماتیکی ئامادەبوون',    description: 'ئۆتۆماسیۆنی تۆمارکردنی ئامادەبوون' },
-      { key: 'roster',                label: 'خشتەی دەوام',              description: 'خشتەی دەوامی وەستانی کارمەند' },
-      { key: 'leave-dashboard',       label: 'داشبۆردی مۆڵەت',           description: 'داشبۆرد و شیکاری مۆڵەتەکان' },
-      { key: 'leave',                 label: 'داواکاری مۆڵەت',           description: 'داواکاری و پەسەندکردنی مۆڵەت' },
+      { key: 'shifts',          label: 'بەڕێوەبردنی شفتەکان',       description: 'دروستکردن و ڕێکخستنی شفتەکان' },
+      { key: 'attendance_log',  label: 'ئامادەبوون',                 description: 'تۆماری هاتن و ڕۆیشتنی ڕۆژانە' },
+      { key: 'attendance_auto', label: 'ئۆتۆماتیک',                  description: 'ڕێکخستنی ئۆتۆماتیکی ئامادەبوون' },
+      { key: 'schedules',       label: 'خشتەکان',                    description: 'خشتەی دەوامی کارمەندان' },
+      { key: 'leave_dashboard', label: 'تەختەی زانیاری مۆڵەت',      description: 'داشبۆردی سەرەکی مۆڵەتەکان' },
+      { key: 'leave_requests',  label: 'داواکاری مۆڵەت',             description: 'بینین و پەسەندکردنی مۆڵەتەکان' },
     ],
   },
   {
@@ -89,9 +90,18 @@ const MODULE_GROUPS: {
       { key: 'payroll', label: 'مووچە', description: 'جێبەجێکردن و بەڕێوەبردنی مووچە' },
     ],
   },
+  {
+    group: 'سیستەم',
+    modules: [
+      { key: 'personal_details', label: 'زانیارییە کەسییەکان',        description: 'پەڕەی زانیاری تاکەکەسی' },
+      { key: 'settings',         label: 'ڕێکخستنەکان',               description: 'ڕێکخستنە گشتییەکانی سیستەم' },
+      { key: 'access_control',   label: 'کۆنترۆڵی دەستپێگەیشتن',     description: 'بەڕێوەبردنی ڕۆڵەکان و RBAC' },
+      { key: 'permissions',      label: 'دەسەڵاتەکان',               description: 'پێدانی دەسەڵات بە کارمەندان' },
+    ],
+  },
 ];
 
-// Flat list for any code that still needs it (e.g. default feature sets)
+// Flat list derived automatically — single source of truth for default feature sets
 const ALL_MODULE_KEYS = MODULE_GROUPS.flatMap(g => g.modules.map(m => m.key));
 
 export default function SuperAdminDashboard() {
@@ -171,33 +181,60 @@ export default function SuperAdminDashboard() {
   };
 
   /**
-   * Expand any legacy group keys that were saved before the per-page split.
-   * Ensures the modal always shows and saves granular individual keys, so the
-   * Sidebar can use strict exact-matching without false positives.
+   * Normalize feature keys from any historical format into the current
+   * underscore-keyed granular format used by MODULE_GROUPS.
    *
-   *   'attendance' (old)  →  shifts + attendance + attendance-automation + roster
-   *   'leave'     (old)  →  leave-dashboard + leave
+   * Handles three generations of keys:
+   *   Gen 1 (group keys)   : 'staff', 'attendance', 'leave'
+   *   Gen 2 (hyphen keys)  : 'roster', 'leave-dashboard', 'attendance-automation', 'access-control'
+   *   Gen 3 (current)      : 'staff_add', 'attendance_log', 'schedules', 'leave_requests', …
    *
-   * Keys that are already in the new granular format are passed through
-   * unchanged.
+   * Also always injects system-page keys (personal_details, settings, …) so
+   * existing tenants never silently lose access to those always-visible pages.
    */
   function expandLegacyFeatures(raw: string[]): string[] {
     const set = new Set(raw);
-    // Expand old 'attendance' group key only if no individual sub-keys exist yet
-    const hasIndividualAttendance =
-      set.has('shifts') || set.has('roster') || set.has('attendance-automation');
-    if (set.has('attendance') && !hasIndividualAttendance) {
+
+    // ── Gen-1: expand old group keys (only when no granular sub-keys exist) ──
+    const hasGranularStaff      = set.has('staff_add')  || set.has('staff_list');
+    const hasGranularAttendance = set.has('attendance_log') || set.has('shifts') ||
+                                  set.has('schedules')  || set.has('attendance_auto');
+    const hasGranularLeave      = set.has('leave_dashboard') || set.has('leave_requests');
+
+    if (set.has('staff') && !hasGranularStaff) {
+      set.add('staff_add');
+      set.add('staff_list');
+      set.delete('staff');
+    }
+    if (set.has('attendance') && !hasGranularAttendance) {
       set.add('shifts');
-      set.add('attendance-automation');
-      set.add('roster');
-      // Keep 'attendance' itself — it is now the individual "Attendance" page key
+      set.add('attendance_log');
+      set.add('attendance_auto');
+      set.add('schedules');
+      set.delete('attendance');
     }
-    // Expand old 'leave' group key only if no individual sub-keys exist yet
-    const hasIndividualLeave = set.has('leave-dashboard');
-    if (set.has('leave') && !hasIndividualLeave) {
-      set.add('leave-dashboard');
-      // Keep 'leave' itself — it is now the individual "Leave Request" page key
+    if (set.has('leave') && !hasGranularLeave) {
+      set.add('leave_dashboard');
+      set.add('leave_requests');
+      set.delete('leave');
     }
+
+    // ── Gen-2: rename hyphen keys → underscore keys ───────────────────────
+    const HYPHEN_MAP: Record<string, string> = {
+      'roster':                'schedules',
+      'leave-dashboard':       'leave_dashboard',
+      'attendance-automation': 'attendance_auto',
+      'access-control':        'access_control',
+      'profile':               'personal_details',
+    };
+    Object.entries(HYPHEN_MAP).forEach(([old, next]) => {
+      if (set.has(old)) { set.add(next); set.delete(old); }
+    });
+
+    // ── System pages: always inject — they were always-visible before ─────
+    (['personal_details', 'settings', 'access_control', 'permissions'] as const)
+      .forEach(k => set.add(k));
+
     return Array.from(set);
   }
 

@@ -8,7 +8,7 @@ import {
 } from '@mui/material';
 import { Search, ShieldCheck, Users, RefreshCw, Save, KeyRound, AlertTriangle, FileLock2 } from 'lucide-react';
 import { PAGE_REGISTRY, PAGE_GROUPS } from '../config/pages';
-import { PAGE_FEATURE_MAP } from '../config/featurePermissions';
+import { PAGE_FEATURE_MAP, normaliseFeatureKeys } from '../config/featurePermissions';
 import { useAuth } from '../contexts/AuthContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useTenant } from '../contexts/TenantContext';
@@ -72,10 +72,13 @@ export default function Permissions() {
   const { tenant, refreshTenant } = useTenant();
 
   // ── Compute which page keys are disabled for this tenant ───────────────────
-  const enabledFeatures: string[] = tenant?.enabledFeatures ?? [];
+  // normaliseFeatureKeys handles Gen-1 group keys ('staff', 'attendance', 'leave')
+  // and Gen-2 hyphen keys ('roster', 'leave-dashboard', …) so comparison always
+  // works against the current underscore-format entries in PAGE_FEATURE_MAP.
+  const enabledFeatureSet = normaliseFeatureKeys(tenant?.enabledFeatures ?? []);
   const disabledPageKeys = new Set<string>(
     Object.entries(PAGE_FEATURE_MAP)
-      .filter(([, feature]) => feature !== null && !enabledFeatures.includes(feature as string))
+      .filter(([, feature]) => feature !== null && !enabledFeatureSet.has(feature as string))
       .map(([pageKey]) => pageKey)
   );
 

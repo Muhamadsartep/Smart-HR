@@ -127,7 +127,7 @@ export function getAllowedPages(enabledFeatures: string[]): Set<string> {
  * Normalise any mix of Gen-1/Gen-2/Gen-3 feature keys into the current
  * underscore-format set so filtering logic only needs to check one format.
  */
-function normaliseFeatureKeys(features: string[]): Set<string> {
+export function normaliseFeatureKeys(features: string[]): Set<string> {
   const s = new Set(features);
 
   // Gen-1 group key expansion (only when no individual sub-keys exist)

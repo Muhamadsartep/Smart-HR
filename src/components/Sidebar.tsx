@@ -30,7 +30,6 @@ import {
   ChevronLeft,
   ChevronRight,
   KeyRound,
-  Shield,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -309,12 +308,12 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           const filteredItems = section.items.filter((item) => {
             if (!effectiveUser) return false;
 
-            // ── Feature/module gate ─────────────────────────────────────────
-            // Skipped only for platform admins or items with no featureKey.
-            // For all other users the check is UNCONDITIONAL — if the exact
-            // featureKey (after legacy-key normalisation) is absent from the
-            // tenant's enabledFeatures list, the item is hidden. No bypass.
-            if (item.featureKey && user?.isPlatformAdmin !== true) {
+            // ── Feature/module gate (tenant ceiling) ───────────────────────
+            // The tenant's enabledFeatures are the absolute ceiling — no user,
+            // including platform admins, can see a module the tenant has not
+            // subscribed to. The role/permission bypass below (userHasAccess)
+            // only skips the per-user permissions array, never this gate.
+            if (item.featureKey) {
               const raw: string[] = tenant?.enabledFeatures ?? [];
 
               // Normalise any Gen-1/Gen-2 keys to current underscore format
@@ -480,39 +479,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         })}
       </List>
 
-      {user?.isPlatformAdmin && (
-        <Box sx={{ px: isCollapsed ? 1 : 1.5, mb: 1 }}>
-          <Box
-            component="a"
-            href="/super-admin"
-            onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/super-admin'); }}
-            sx={{
-              display: 'flex', alignItems: 'center', gap: 1.25,
-              p: isCollapsed ? 1 : '12px 14px',
-              borderRadius: '10px',
-              background: 'linear-gradient(135deg, #DC2626 0%, #991B1B 100%)',
-              border: '2px solid #FF0000',
-              cursor: 'pointer',
-              textDecoration: 'none',
-              justifyContent: isCollapsed ? 'center' : 'flex-start',
-              transition: 'all 0.15s',
-              boxShadow: '0 0 12px rgba(220,38,38,0.5)',
-              '&:hover': {
-                background: 'linear-gradient(135deg, #EF4444 0%, #B91C1C 100%)',
-                boxShadow: '0 0 20px rgba(220,38,38,0.8)',
-                transform: 'scale(1.02)',
-              },
-            }}
-          >
-            <Shield size={isCollapsed ? 20 : 18} color="#FFFFFF" />
-            {!isCollapsed && (
-              <Typography sx={{ fontSize: '0.78rem', fontWeight: 900, color: '#FFFFFF', letterSpacing: '0.02em', textShadow: '0 1px 2px rgba(0,0,0,0.4)' }}>
-                🚨 GOD MODE: SUPER ADMIN
-              </Typography>
-            )}
-          </Box>
-        </Box>
-      )}
 
       <Box sx={{
         px: isCollapsed ? 1 : 1.5,

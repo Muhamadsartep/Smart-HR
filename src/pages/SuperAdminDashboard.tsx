@@ -7,10 +7,8 @@ import {
 } from '@mui/material';
 import {
   Building2, Users, Plus, Shield, PauseCircle, PlayCircle,
-  RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation, LayoutGrid, Trash2, AlertTriangle,
-  LayoutDashboard
+  RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation, LayoutGrid, Trash2, AlertTriangle
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTenant } from '../contexts/TenantContext';
 import { toast } from '../lib/toast';
@@ -109,7 +107,6 @@ const ALL_MODULE_KEYS = MODULE_GROUPS.flatMap(g => g.modules.map(m => m.key));
 export default function SuperAdminDashboard() {
   const { user } = useAuth();
   const { refreshTenant } = useTenant();
-  const navigate = useNavigate();
   const [stats, setStats] = useState<any>(null);
   const [tenants, setTenants] = useState<any[]>([]);
   const [industries, setIndustries] = useState<any[]>([]);
@@ -391,21 +388,7 @@ export default function SuperAdminDashboard() {
             Platform-wide tenant management and monitoring
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          <Button
-            variant="outlined"
-            startIcon={<LayoutDashboard size={16} />}
-            onClick={() => navigate('/')}
-            sx={{
-              borderRadius: 2,
-              borderColor: '#10B981',
-              color: '#10B981',
-              '&:hover': { borderColor: '#059669', bgcolor: 'rgba(16,185,129,0.06)' },
-              fontFamily: 'Vazirmatn, sans-serif',
-            }}
-          >
-            بچۆ بۆ داشبۆردی کڕیار
-          </Button>
+        <Box sx={{ display: 'flex', gap: 1 }}>
           <Button variant="outlined" startIcon={<RefreshCw size={16} />} onClick={loadData} sx={{ borderRadius: 2 }}>
             Refresh
           </Button>

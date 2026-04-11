@@ -45,21 +45,54 @@ type EditForm = {
   enabledFeatures: string[];
 };
 
-const ALL_MODULES = [
-  { key: 'dashboard',     label: 'Dashboard',              description: 'Main overview & statistics' },
-  { key: 'staff',         label: 'Staff Management',       description: 'Employee directory & profiles' },
-  { key: 'departments',   label: 'Departments',            description: 'Department structure' },
-  { key: 'attendance',    label: 'Attendance & Shifts',    description: 'Time tracking, shifts, rosters' },
-  { key: 'payroll',       label: 'Payroll',                description: 'Salary processing & adjustments' },
-  { key: 'leave',         label: 'Leave Management',       description: 'Leave requests & approvals' },
-  { key: 'recruitment',   label: 'Recruitment',            description: 'Hiring pipeline & candidates' },
-  { key: 'compliance',    label: 'Compliance & Licenses',  description: 'License tracking & documents' },
-  { key: 'reports',       label: 'Reports',                description: 'HR & payroll analytics' },
-  { key: 'performance',   label: 'Performance',            description: 'Employee reviews & scoring' },
-  { key: 'announcements', label: 'Announcements',          description: 'Company-wide broadcasts' },
-  { key: 'accounting',    label: 'Accounting Center',      description: 'Financial messages & records' },
-  { key: 'orgchart',      label: 'Org Chart',              description: 'Visual company structure' },
+// ── Grouped module definitions (17 individual page-level keys, 4 sections) ──
+// Each key maps 1-to-1 to a single sidebar item / route so Super Admin has
+// absolute micro-control over what each tenant's users can see.
+const MODULE_GROUPS: {
+  group: string;
+  modules: { key: string; label: string; description: string; core?: boolean }[];
+}[] = [
+  {
+    group: 'گشتی',
+    modules: [
+      { key: 'dashboard', label: 'داشبۆرد', description: 'داشبۆردی سەرەکی و ئامارەکان', core: true },
+    ],
+  },
+  {
+    group: 'کارمەند و HR',
+    modules: [
+      { key: 'staff',         label: 'کارمەندان',            description: 'زیادکردن و بەڕێوەبردنی پرۆفایلی کارمەندان' },
+      { key: 'departments',   label: 'بەشەکان',              description: 'دروستکردن و پێکهاتەی بەشەکان' },
+      { key: 'recruitment',   label: 'پاڵپشتی',              description: 'پرۆسەی کرێکارگرتن و بەڕێوەبردنی داواکاران' },
+      { key: 'compliance',    label: 'پابەندبوون',           description: 'شوێنپێکەوتنی مۆڵەت و بەڵگەنامەی فەرمی' },
+      { key: 'orgchart',      label: 'هێڵکاری کارگێڕی',     description: 'پێکهاتەی بەصری پێکهاتەی کۆمپانیا' },
+      { key: 'performance',   label: 'هەڵسەنگاندن',         description: 'پێداچوونەوە و نمرەدانی کارمەند' },
+      { key: 'announcements', label: 'ئاگادارییەکان',       description: 'بڵاوکردنەوەی سراسری کۆمپانیا' },
+      { key: 'reports',       label: 'ڕاپۆرتەکان',          description: 'شیکاری HR و مووچە' },
+      { key: 'accounting',    label: 'سەنتەری ژمێریاری',    description: 'پەیامی داراری و تۆمارەکان' },
+    ],
+  },
+  {
+    group: 'بەڕێوەبردنی کار',
+    modules: [
+      { key: 'shifts',                label: 'بەڕێوەبردنی شفتەکان',      description: 'دیاریکردن و بەڕێوەبردنی شفتی کاری' },
+      { key: 'attendance',            label: 'ئامادەبوون',                description: 'تۆمارکردنی ماوەی کاری کارمەند' },
+      { key: 'attendance-automation', label: 'ئۆتۆماتیکی ئامادەبوون',    description: 'ئۆتۆماسیۆنی تۆمارکردنی ئامادەبوون' },
+      { key: 'roster',                label: 'خشتەی دەوام',              description: 'خشتەی دەوامی وەستانی کارمەند' },
+      { key: 'leave-dashboard',       label: 'داشبۆردی مۆڵەت',           description: 'داشبۆرد و شیکاری مۆڵەتەکان' },
+      { key: 'leave',                 label: 'داواکاری مۆڵەت',           description: 'داواکاری و پەسەندکردنی مۆڵەت' },
+    ],
+  },
+  {
+    group: 'داراییات',
+    modules: [
+      { key: 'payroll', label: 'مووچە', description: 'جێبەجێکردن و بەڕێوەبردنی مووچە' },
+    ],
+  },
 ];
+
+// Flat list for any code that still needs it (e.g. default feature sets)
+const ALL_MODULE_KEYS = MODULE_GROUPS.flatMap(g => g.modules.map(m => m.key));
 
 export default function SuperAdminDashboard() {
   const { user } = useAuth();
@@ -82,7 +115,7 @@ export default function SuperAdminDashboard() {
     name: '', slug: '', industry: '', primaryColor: '#111827', accentColor: '#3B82F6',
     latitude: '', longitude: '', attendanceRadius: '100',
     adminEmail: '', adminPassword: '',
-    enabledFeatures: ['dashboard', 'staff', 'attendance'],
+    enabledFeatures: ALL_MODULE_KEYS,
   });
 
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -514,57 +547,80 @@ export default function SuperAdminDashboard() {
 
             <Divider textAlign="left" sx={{ mt: 0.5 }}>
               <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <LayoutGrid size={12} /> MODULE ACCESS
+                <LayoutGrid size={12} /> دەستپێگەیشتن بە مۆدیوولەکان
               </Typography>
             </Divider>
-            <Typography variant="caption" color="text.secondary" sx={{ mt: -1 }}>
-              Select which modules this tenant's users can access. Dashboard cannot be disabled.
+            <Typography variant="caption" color="text.secondary" sx={{ mt: -1, fontFamily: 'Vazirmatn, sans-serif', direction: 'rtl', display: 'block' }}>
+              هەر مۆدیوولێک بەتەنها بۆ کارمەندی ئەم ئۆرگانیزەیشنە دەرباز دەبێت. داشبۆرد پێویستە و ناتوانرێت جێبهێڵرێت.
             </Typography>
-            <FormGroup>
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.5 }}>
-                {ALL_MODULES.map(mod => {
-                  const isCore = mod.key === 'dashboard';
-                  const checked = editForm.enabledFeatures.includes(mod.key);
-                  return (
-                    <FormControlLabel
-                      key={mod.key}
-                      control={
-                        <Checkbox
-                          size="small"
-                          checked={checked}
-                          disabled={isCore}
-                          onChange={e => {
-                            setEditForm(f => ({
-                              ...f,
-                              enabledFeatures: e.target.checked
-                                ? [...f.enabledFeatures, mod.key]
-                                : f.enabledFeatures.filter(k => k !== mod.key),
-                            }));
-                          }}
-                          sx={{
-                            color: '#9CA3AF',
-                            '&.Mui-checked': { color: '#3B82F6' },
-                            '&.Mui-disabled': { color: '#D1D5DB' },
-                            py: 0.3,
-                          }}
+
+            {MODULE_GROUPS.map(({ group, modules }) => (
+              <Box key={group}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    display: 'block',
+                    fontWeight: 700,
+                    color: '#6B7280',
+                    fontSize: '0.7rem',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.06em',
+                    mt: 1.5,
+                    mb: 0.75,
+                    px: 0.5,
+                    fontFamily: 'Vazirmatn, sans-serif',
+                    direction: 'rtl',
+                  }}
+                >
+                  {group}
+                </Typography>
+                <FormGroup>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.25 }}>
+                    {modules.map(mod => {
+                      const isCore = mod.core === true;
+                      const checked = editForm.enabledFeatures.includes(mod.key);
+                      return (
+                        <FormControlLabel
+                          key={mod.key}
+                          control={
+                            <Checkbox
+                              size="small"
+                              checked={checked}
+                              disabled={isCore}
+                              onChange={e => {
+                                setEditForm(f => ({
+                                  ...f,
+                                  enabledFeatures: e.target.checked
+                                    ? [...f.enabledFeatures, mod.key]
+                                    : f.enabledFeatures.filter(k => k !== mod.key),
+                                }));
+                              }}
+                              sx={{
+                                color: '#9CA3AF',
+                                '&.Mui-checked': { color: '#3B82F6' },
+                                '&.Mui-disabled': { color: '#D1D5DB' },
+                                py: 0.25,
+                              }}
+                            />
+                          }
+                          label={
+                            <Box sx={{ fontFamily: 'Vazirmatn, sans-serif', direction: 'rtl' }}>
+                              <Typography variant="caption" fontWeight={700} sx={{ display: 'block', lineHeight: 1.3, color: isCore ? '#9CA3AF' : '#111827', fontSize: '0.78rem' }}>
+                                {mod.label}{isCore ? ' ✦' : ''}
+                              </Typography>
+                              <Typography variant="caption" sx={{ fontSize: '0.65rem', color: '#9CA3AF', lineHeight: 1.2 }}>
+                                {mod.description}
+                              </Typography>
+                            </Box>
+                          }
+                          sx={{ alignItems: 'flex-start', m: 0, p: '4px 6px', borderRadius: 1, '&:hover': { bgcolor: isCore ? 'transparent' : '#F0F9FF' } }}
                         />
-                      }
-                      label={
-                        <Box>
-                          <Typography variant="caption" fontWeight={600} sx={{ display: 'block', lineHeight: 1.3, color: isCore ? '#9CA3AF' : '#374151' }}>
-                            {mod.label}{isCore ? ' (required)' : ''}
-                          </Typography>
-                          <Typography variant="caption" sx={{ fontSize: '0.68rem', color: '#9CA3AF', lineHeight: 1.2 }}>
-                            {mod.description}
-                          </Typography>
-                        </Box>
-                      }
-                      sx={{ alignItems: 'flex-start', m: 0, p: 0.5, borderRadius: 1, '&:hover': { bgcolor: '#F9FAFB' } }}
-                    />
-                  );
-                })}
+                      );
+                    })}
+                  </Box>
+                </FormGroup>
               </Box>
-            </FormGroup>
+            ))}
 
             <Divider textAlign="left"><Typography variant="caption" fontWeight={700} color="text.secondary">ADMIN ACCOUNT</Typography></Divider>
             <TextField

@@ -113,11 +113,11 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     {
       titleKey: 'menuOperations',
       items: [
-        { text: 'بەڕێوەبردنی شفتەکان', key: 'shiftManagement', pageKey: 'shifts', featureKey: 'attendance', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
+        { text: 'بەڕێوەبردنی شفتەکان', key: 'shiftManagement', pageKey: 'shifts', featureKey: 'shifts', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
         { text: 'ئامادەبوون', key: 'attendance', pageKey: 'attendance', featureKey: 'attendance', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance', iconColor: '#10B981' },
-        { text: 'ئۆتۆماتیک', key: 'attendanceAutomation', pageKey: 'attendance-automation', featureKey: 'attendance', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
-        { text: 'خشتەکان', key: 'schedules', pageKey: 'roster', featureKey: 'attendance', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
-        { text: 'داشبۆردی مۆڵەت', key: 'leaveDashboard', pageKey: 'leave-dashboard', featureKey: 'leave', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
+        { text: 'ئۆتۆماتیک', key: 'attendanceAutomation', pageKey: 'attendance-automation', featureKey: 'attendance-automation', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
+        { text: 'خشتەکان', key: 'schedules', pageKey: 'roster', featureKey: 'roster', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
+        { text: 'داشبۆردی مۆڵەت', key: 'leaveDashboard', pageKey: 'leave-dashboard', featureKey: 'leave-dashboard', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
         { text: 'داواکاری مۆڵەت', key: 'applyLeave', pageKey: 'leave', featureKey: 'leave', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
       ],
     },
@@ -305,6 +305,10 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
             //   a) The logged-in user is a platform admin (bypasses all feature checks), OR
             //   b) The item has no featureKey (always-visible system items), OR
             //   c) The tenant's enabledFeatures list contains this item's featureKey
+            //
+            // Backward-compat: tenants saved before the per-page split used group
+            // keys ('attendance', 'leave').  We keep those as implicit aliases so
+            // no existing tenant silently loses access.
             if (item.featureKey) {
               const isPlatformAdmin = user?.isPlatformAdmin === true;
               if (!isPlatformAdmin) {
@@ -312,8 +316,22 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 const enabledFeatures: string[] =
                   rawFeatures && rawFeatures.length > 0
                     ? rawFeatures
-                    : ['dashboard', 'staff', 'attendance'];
-                if (!enabledFeatures.includes(item.featureKey)) return false;
+                    : ['dashboard', 'staff', 'attendance', 'shifts', 'roster',
+                       'attendance-automation', 'leave', 'leave-dashboard'];
+
+                // Legacy group-key aliases for backward compatibility
+                const LEGACY_ALIASES: Record<string, string> = {
+                  'shifts':                'attendance',
+                  'roster':                'attendance',
+                  'attendance-automation': 'attendance',
+                  'leave-dashboard':       'leave',
+                };
+
+                const exactMatch  = enabledFeatures.includes(item.featureKey);
+                const legacyAlias = LEGACY_ALIASES[item.featureKey];
+                const legacyMatch = legacyAlias ? enabledFeatures.includes(legacyAlias) : false;
+
+                if (!exactMatch && !legacyMatch) return false;
               }
             }
 

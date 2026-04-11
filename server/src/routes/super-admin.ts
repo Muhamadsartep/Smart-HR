@@ -382,6 +382,7 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
     });
 
     invalidateTenantCache(tenant.id);
+    cache.invalidate(`branding:${tenant.slug}`);
     cache.invalidate(`branding:${tenant.id}`);
     cache.invalidate(`tenant:${tenant.id}`);
     res.json(tenant);

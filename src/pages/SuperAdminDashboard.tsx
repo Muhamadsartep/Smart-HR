@@ -10,6 +10,7 @@ import {
   RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation, LayoutGrid, Trash2, AlertTriangle
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useTenant } from '../contexts/TenantContext';
 import { toast } from '../lib/toast';
 
 const API = '/api/super-admin';
@@ -62,6 +63,7 @@ const ALL_MODULES = [
 
 export default function SuperAdminDashboard() {
   const { user } = useAuth();
+  const { refreshTenant } = useTenant();
   const [stats, setStats] = useState<any>(null);
   const [tenants, setTenants] = useState<any[]>([]);
   const [industries, setIndustries] = useState<any[]>([]);
@@ -170,6 +172,9 @@ export default function SuperAdminDashboard() {
       setEditError(null);
       setEditTenant(null);
       loadData();
+      // Immediately re-fetch branding so sidebar features update without waiting
+      // for the 30-second polling cycle (also flushes any stale backend cache).
+      refreshTenant();
     } catch (e: any) {
       setEditError(e.message || 'An unexpected error occurred. Please try again.');
     } finally {

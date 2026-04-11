@@ -2,6 +2,16 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import prisma from '../prisma';
 
+// Re-evaluated once at startup from the live env-var.  Any email in this set
+// is treated as a platform admin regardless of what the JWT claim says, so
+// a token issued before PLATFORM_ADMIN_EMAILS was configured still works.
+const PLATFORM_ADMIN_SET = new Set(
+  (process.env.PLATFORM_ADMIN_EMAILS || '')
+    .split(',')
+    .map(e => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
   throw new Error(
@@ -77,9 +87,16 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
     }
 
+    // Re-evaluate isPlatformAdmin against the live env-var.  A token issued
+    // before PLATFORM_ADMIN_EMAILS was configured may carry isPlatformAdmin=false
+    // even for a legitimate platform admin — the email check is the tie-breaker.
+    const isPlatformAdmin =
+      payload.isPlatformAdmin === true ||
+      PLATFORM_ADMIN_SET.has((payload.email ?? '').toLowerCase());
+
     // Platform admins are never blocked by their tenant's active status.
     // They must always be able to access the system to fix suspended tenants.
-    if (!payload.isPlatformAdmin) {
+    if (!isPlatformAdmin) {
       const active = await isTenantActive(payload.tenantId);
       if (!active) {
         return res.status(403).json({
@@ -96,7 +113,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       roleName:        payload.roleName      ?? '',
       roleId:          payload.roleId        ?? '',
       isTenantAdmin:   payload.isTenantAdmin  ?? false,
-      isPlatformAdmin: payload.isPlatformAdmin ?? false,
+      isPlatformAdmin,
       departmentId:    payload.departmentId,
       allowedPages:    payload.allowedPages   ?? [],
       permissions:     payload.permissions    ?? [],

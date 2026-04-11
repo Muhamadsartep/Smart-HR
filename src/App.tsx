@@ -99,17 +99,54 @@ function AppRoutes() {
     );
   }
 
-  // ── Platform admin: completely separate, outside MainLayout & tenant scope ─
+  // ── Platform admin ─────────────────────────────────────────────────────────
+  // Has access to BOTH the super-admin panel AND all regular tenant routes so
+  // they can inspect/test any tenant page without being forcefully redirected.
   if (user?.isPlatformAdmin) {
     return (
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
-          <Route path="/super-admin" element={<SuperAdminDashboard />} />
-          <Route path="/system-admin-door" element={<Navigate to="/super-admin" replace />} />
-          {/* Catch-all: platform admins always land on super-admin */}
-          <Route path="*" element={<Navigate to="/super-admin" replace />} />
-        </Routes>
-      </Suspense>
+      <Routes>
+        {/* Super-admin panel (standalone, no MainLayout) */}
+        <Route path="/super-admin" element={
+          <Suspense fallback={<PageLoader />}><SuperAdminDashboard /></Suspense>
+        } />
+        <Route path="/system-admin-door" element={<Navigate to="/super-admin" replace />} />
+        <Route path="/login" element={<Navigate to="/super-admin" replace />} />
+
+        {/* All regular tenant routes — platform admin can browse freely */}
+        <Route path="/" element={<MainLayout />}>
+          <Route index element={
+            <Suspense fallback={<PageLoader />}><DashboardRouter /></Suspense>
+          } />
+          <Route path="not-subscribed" element={
+            <Suspense fallback={<PageLoader />}><NotSubscribed /></Suspense>
+          } />
+          <Route path="staff" element={<Suspense fallback={<PageLoader />}><StaffDirectory /></Suspense>} />
+          <Route path="staff/add" element={<Suspense fallback={<PageLoader />}><AddEmployee /></Suspense>} />
+          <Route path="departments" element={<Suspense fallback={<PageLoader />}><Departments /></Suspense>} />
+          <Route path="settings" element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
+          <Route path="access-control" element={<Suspense fallback={<PageLoader />}><AccessControl /></Suspense>} />
+          <Route path="shifts" element={<Suspense fallback={<PageLoader />}><ShiftManagement /></Suspense>} />
+          <Route path="roster" element={<Suspense fallback={<PageLoader />}><ScheduleRouter /></Suspense>} />
+          <Route path="attendance" element={<Suspense fallback={<PageLoader />}><AttendanceRouter /></Suspense>} />
+          <Route path="attendance/automation" element={<Suspense fallback={<PageLoader />}><AttendanceAutomation /></Suspense>} />
+          <Route path="payroll" element={<Suspense fallback={<PageLoader />}><PayrollRouter /></Suspense>} />
+          <Route path="payroll/adjustments" element={<Suspense fallback={<PageLoader />}><PayrollAdjustments /></Suspense>} />
+          <Route path="compliance" element={<Suspense fallback={<PageLoader />}><Compliance /></Suspense>} />
+          <Route path="recruitment" element={<Suspense fallback={<PageLoader />}><Recruitment /></Suspense>} />
+          <Route path="leave" element={<Suspense fallback={<PageLoader />}><LeaveManagement /></Suspense>} />
+          <Route path="leave-dashboard" element={<Suspense fallback={<PageLoader />}><LeaveDashboard /></Suspense>} />
+          <Route path="leave-analytics" element={<Suspense fallback={<PageLoader />}><LeaveAnalytics /></Suspense>} />
+          <Route path="profile" element={<Suspense fallback={<PageLoader />}><StaffProfile /></Suspense>} />
+          <Route path="reports" element={<Suspense fallback={<PageLoader />}><Reports /></Suspense>} />
+          <Route path="org-chart" element={<Suspense fallback={<PageLoader />}><OrganizationChart /></Suspense>} />
+          <Route path="performance" element={<Suspense fallback={<PageLoader />}><Performance /></Suspense>} />
+          <Route path="announcements" element={<Suspense fallback={<PageLoader />}><Announcements /></Suspense>} />
+          <Route path="accounting-messages" element={<Suspense fallback={<PageLoader />}><AccountingMessages /></Suspense>} />
+          <Route path="permissions" element={<Suspense fallback={<PageLoader />}><Permissions /></Suspense>} />
+        </Route>
+
+        {/* No catch-all: unmatched paths fall through to the browser naturally */}
+      </Routes>
     );
   }
 

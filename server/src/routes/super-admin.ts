@@ -381,10 +381,15 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
       return [updatedTenant];
     });
 
+    // Aggressively clear ALL possible cache keys for this tenant.
+    // Use both the PRE-UPDATE slug (existing.slug) and the new slug so a
+    // slug-change never leaves a stale entry behind.
     invalidateTenantCache(tenant.id);
-    cache.invalidate(`branding:${tenant.slug}`);
-    cache.invalidate(`branding:${tenant.id}`);
+    cache.invalidate(`branding:${existing.slug}`);   // old slug (pre-update)
+    cache.invalidate(`branding:${tenant.slug}`);     // new slug (post-update)
+    cache.invalidate(`branding:${tenant.id}`);       // id-keyed entry
     cache.invalidate(`tenant:${tenant.id}`);
+    cache.invalidatePrefix(`roles:${tenant.id}`);
     res.json(tenant);
   } catch (error: any) {
     console.error('Update tenant error:', error);

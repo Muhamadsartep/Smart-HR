@@ -120,10 +120,23 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('focus', handleFocus);
   }, [refreshTenant]);
 
-  // Also poll every 30 seconds so changes propagate even without a focus event
+  // Poll every 10 seconds — fast enough to feel immediate for in-session testing
+  // without hammering the DB.  The branding endpoint has no server-side cache so
+  // every poll is guaranteed to return the latest enabledFeatures from the DB.
   useEffect(() => {
-    const id = setInterval(() => { refreshTenant(); }, 30_000);
+    const id = setInterval(() => { refreshTenant(); }, 10_000);
     return () => clearInterval(id);
+  }, [refreshTenant]);
+
+  // Cross-tab / same-origin signal: when the Super Admin saves a tenant, it
+  // writes a localStorage key `branding_updated`.  Any tab listening here will
+  // immediately call refreshTenant() without waiting for the next poll cycle.
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'branding_updated') refreshTenant();
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
   }, [refreshTenant]);
 
   useEffect(() => {

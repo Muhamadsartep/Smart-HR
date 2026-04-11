@@ -3,11 +3,14 @@ import prisma from '../prisma';
 import { requireAuth, requireTenantAdmin } from '../middleware/auth';
 import cache from '../lib/cache';
 
-const BRANDING_TTL = 60 * 1000;
-
 const router = Router();
 
 // ── GET /api/tenant/branding?slug=xxx — PUBLIC (no JWT needed) ────────────────
+// NOTE: Caching is intentionally DISABLED for this endpoint.
+// enabledFeatures can be changed at any time by the Super Admin and the
+// Sidebar depends on always receiving the current value.  The TenantContext
+// polls this endpoint every 30 s; keeping it cache-free costs one tiny DB
+// query per poll cycle but guarantees instant propagation of feature changes.
 router.get('/branding', async (req: Request, res: Response) => {
   try {
     const slug =
@@ -16,11 +19,6 @@ router.get('/branding', async (req: Request, res: Response) => {
 
     if (!slug) {
       return res.status(400).json({ error: 'Tenant slug is required (query param or x-tenant-slug header)' });
-    }
-
-    const cached = cache.get<object>(`branding:${slug.toLowerCase()}`);
-    if (cached) {
-      return res.json(cached);
     }
 
     const tenant = await prisma.tenant.findUnique({
@@ -57,9 +55,8 @@ router.get('/branding', async (req: Request, res: Response) => {
       enabledFeatures: tenant.enabledFeatures ?? [],
     };
 
-    cache.set(`branding:${tenant.slug}`, payload, BRANDING_TTL);
-    cache.set(`branding:${tenant.id}`, payload, BRANDING_TTL);
-
+    // Set no-store so HTTP-level proxies also bypass their caches
+    res.set('Cache-Control', 'no-store');
     res.json(payload);
   } catch (error) {
     console.error(error);

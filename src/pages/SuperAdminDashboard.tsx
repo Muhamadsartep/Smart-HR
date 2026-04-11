@@ -278,8 +278,10 @@ export default function SuperAdminDashboard() {
       setEditError(null);
       setEditTenant(null);
       loadData(true);
-      // Immediately re-fetch branding so sidebar features update without waiting
-      // for the 30-second polling cycle (also flushes any stale backend cache).
+      // Signal every same-origin tab to immediately re-fetch branding.
+      // The storage event fires on OTHER tabs (not the current one), so
+      // also call refreshTenant() for the current tab.
+      localStorage.setItem('branding_updated', String(Date.now()));
       refreshTenant();
     } catch (e: any) {
       setEditError(e.message || 'An unexpected error occurred. Please try again.');

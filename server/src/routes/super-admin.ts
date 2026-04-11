@@ -435,6 +435,12 @@ router.delete('/tenants/:id', async (req: Request, res: Response) => {
       return res.status(403).json({ error: 'Only platform admins can delete tenants' });
     }
 
+    // Prevent deleting the tenant the platform admin belongs to — that would
+    // lock everyone out of the system.
+    if (tenant.id === user.tenantId) {
+      return res.status(400).json({ error: 'You cannot delete the tenant your own account belongs to.' });
+    }
+
     // Cascade-delete everything owned by this tenant.
     // All child models have onDelete: Cascade on their tenantId → Tenant FK,
     // so a single tenant.delete() triggers full DB-level cascade.

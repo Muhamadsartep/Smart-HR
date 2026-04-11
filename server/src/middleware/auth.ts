@@ -71,17 +71,21 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const payload = jwt.verify(auth.slice(7), JWT_SECRET!) as any;
 
-    if (!payload.tenantId) {
+    if (!payload.tenantId && !payload.isPlatformAdmin) {
       return res.status(401).json({
         error: 'Token is missing tenant context. Please log in again.',
       });
     }
 
-    const active = await isTenantActive(payload.tenantId);
-    if (!active) {
-      return res.status(403).json({
-        error: 'Your organisation has been suspended. Contact support.',
-      });
+    // Platform admins are never blocked by their tenant's active status.
+    // They must always be able to access the system to fix suspended tenants.
+    if (!payload.isPlatformAdmin) {
+      const active = await isTenantActive(payload.tenantId);
+      if (!active) {
+        return res.status(403).json({
+          error: 'Your organisation has been suspended. Contact support.',
+        });
+      }
     }
 
     req.user = {

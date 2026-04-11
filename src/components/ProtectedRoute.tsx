@@ -10,6 +10,16 @@ interface ProtectedRouteProps {
   pageKey?: string;
 }
 
+function isAdminUser(user: any): boolean {
+  if (!user) return false;
+  if (user.isPlatformAdmin === true) return true;
+  if (user.isTenantAdmin === true) return true;
+  const role = (typeof user.role === 'string' ? user.role : user.role?.name ?? '').toUpperCase();
+  const roleName = (user.roleName ?? '').toUpperCase();
+  return role === 'ADMIN' || role === 'SUPER_ADMIN' ||
+         roleName === 'ADMIN' || roleName === 'SUPER_ADMIN';
+}
+
 export default function ProtectedRoute({ children, permission, pageKey }: ProtectedRouteProps) {
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
@@ -18,14 +28,7 @@ export default function ProtectedRoute({ children, permission, pageKey }: Protec
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Tenant admins and admin-role users bypass all permission/page-key gates —
-  // feature access is controlled exclusively at the tenant level by the Super Admin.
-  if (
-    user.isTenantAdmin ||
-    user.roleName === 'ADMIN' ||
-    user.roleName === 'SUPER_ADMIN' ||
-    user.role === 'SUPER_ADMIN'
-  ) {
+  if (isAdminUser(user)) {
     return <>{children}</>;
   }
 

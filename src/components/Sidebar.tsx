@@ -51,18 +51,20 @@ interface MenuItem {
   iconColor: string;
 }
 
+function isAdminUser(user: any): boolean {
+  if (!user) return false;
+  if (user.isPlatformAdmin === true) return true;
+  if (user.isTenantAdmin === true) return true;
+  const role = (typeof user.role === 'string' ? user.role : user.role?.name ?? '').toUpperCase();
+  const roleName = (user.roleName ?? '').toUpperCase();
+  return role === 'ADMIN' || role === 'SUPER_ADMIN' ||
+         roleName === 'ADMIN' || roleName === 'SUPER_ADMIN';
+}
+
 function userHasAccess(user: any, item: MenuItem): boolean {
   if (!user) return false;
 
-  // Tenant admins and users with an admin-level role bypass the permissions
-  // array entirely — they inherit access to every feature the tenant has
-  // subscribed to (controlled exclusively by the feature gate above).
-  if (
-    user.isTenantAdmin ||
-    user.roleName === 'ADMIN' ||
-    user.roleName === 'SUPER_ADMIN' ||
-    user.role === 'SUPER_ADMIN'
-  ) return true;
+  if (isAdminUser(user)) return true;
 
   if (item.permission) {
     if (!user.permissions?.includes(item.permission)) return false;

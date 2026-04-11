@@ -7,7 +7,7 @@ import {
 } from '@mui/material';
 import {
   Building2, Users, Plus, Shield, PauseCircle, PlayCircle,
-  RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation, LayoutGrid
+  RefreshCw, Globe, BarChart3, Pencil, MapPin, Navigation, LayoutGrid, Trash2, AlertTriangle
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -81,6 +81,11 @@ export default function SuperAdminDashboard() {
     adminEmail: '', adminPassword: '',
     enabledFeatures: ['dashboard', 'staff', 'attendance'],
   });
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteTenant, setDeleteTenant] = useState<any>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
 
@@ -180,6 +185,29 @@ export default function SuperAdminDashboard() {
       loadData();
     } catch (e: any) {
       showSnack(e.message, 'error');
+    }
+  };
+
+  const openDelete = (tenant: any) => {
+    setDeleteTenant(tenant);
+    setDeleteConfirmText('');
+    setDeleteOpen(true);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTenant || deleteConfirmText !== deleteTenant.name) return;
+    setDeleting(true);
+    try {
+      const result = await request(`${API}/tenants/${deleteTenant.id}`, { method: 'DELETE' });
+      showSnack(result.message);
+      setDeleteOpen(false);
+      setDeleteTenant(null);
+      setDeleteConfirmText('');
+      loadData();
+    } catch (e: any) {
+      showSnack(e.message, 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -345,11 +373,20 @@ export default function SuperAdminDashboard() {
                       size="small"
                       onClick={() => toggleSuspend(t.id)}
                       sx={{
-                        color: t.isActive ? '#EF4444' : '#10B981',
-                        '&:hover': { bgcolor: t.isActive ? '#FEE2E2' : '#DCFCE7' },
+                        color: t.isActive ? '#F59E0B' : '#10B981',
+                        '&:hover': { bgcolor: t.isActive ? '#FEF3C7' : '#DCFCE7' },
                       }}
                     >
                       {t.isActive ? <PauseCircle size={18} /> : <PlayCircle size={18} />}
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Permanently delete tenant">
+                    <IconButton
+                      size="small"
+                      onClick={() => openDelete(t)}
+                      sx={{ color: '#EF4444', '&:hover': { bgcolor: '#FEE2E2' } }}
+                    >
+                      <Trash2 size={16} />
                     </IconButton>
                   </Tooltip>
                 </Box>
@@ -553,6 +590,78 @@ export default function SuperAdminDashboard() {
             sx={{ borderRadius: 2, bgcolor: '#3B82F6', '&:hover': { bgcolor: '#2563EB' } }}
           >
             {editSubmitting ? 'Saving...' : 'Save Changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ── Delete Tenant Confirmation Modal ────────────────────────────────── */}
+      <Dialog
+        open={deleteOpen}
+        onClose={() => !deleting && setDeleteOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
+      >
+        <DialogTitle sx={{ pb: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+            <Box sx={{ p: 1, borderRadius: 2, bgcolor: '#FEE2E2', display: 'flex' }}>
+              <AlertTriangle size={20} color="#EF4444" />
+            </Box>
+            <Typography fontWeight={700} fontSize={16} color="#111827">
+              Delete Tenant Permanently
+            </Typography>
+          </Box>
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 0.5 }}>
+            <Alert severity="error" icon={false} sx={{ borderRadius: 2, fontSize: 13 }}>
+              This action <strong>cannot be undone</strong>. It will permanently delete the
+              &nbsp;<strong>{deleteTenant?.name}</strong>&nbsp;tenant and
+              <strong> all its data</strong> — employees, attendance records, payroll, leaves, and more.
+            </Alert>
+            <Typography variant="body2" color="text.secondary">
+              To confirm, type the tenant name exactly as shown below:
+            </Typography>
+            <Box sx={{ px: 2, py: 1, bgcolor: '#F3F4F6', borderRadius: 2, fontFamily: 'monospace', fontWeight: 700, fontSize: 14, color: '#111827', textAlign: 'center' }}>
+              {deleteTenant?.name}
+            </Box>
+            <TextField
+              fullWidth
+              size="small"
+              placeholder={`Type "${deleteTenant?.name}" to confirm`}
+              value={deleteConfirmText}
+              onChange={e => setDeleteConfirmText(e.target.value)}
+              autoComplete="off"
+              sx={{
+                '& .MuiOutlinedInput-root': {
+                  borderRadius: 2,
+                  '&.Mui-focused fieldset': { borderColor: '#EF4444' },
+                },
+              }}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ p: 2.5, pt: 1, gap: 1 }}>
+          <Button
+            onClick={() => setDeleteOpen(false)}
+            disabled={deleting}
+            sx={{ borderRadius: 2, color: '#6B7280', flex: 1 }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleDelete}
+            disabled={deleting || deleteConfirmText !== deleteTenant?.name}
+            startIcon={<Trash2 size={14} />}
+            sx={{
+              borderRadius: 2, flex: 1,
+              bgcolor: '#EF4444',
+              '&:hover': { bgcolor: '#DC2626' },
+              '&.Mui-disabled': { bgcolor: '#FCA5A5', color: '#fff' },
+            }}
+          >
+            {deleting ? 'Deleting…' : 'Confirm Delete'}
           </Button>
         </DialogActions>
       </Dialog>

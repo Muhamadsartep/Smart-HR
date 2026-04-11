@@ -421,6 +421,37 @@ router.patch('/tenants/:id/suspend', async (req: Request, res: Response) => {
   }
 });
 
+// ── DELETE /api/super-admin/tenants/:id — full cascade delete ─────────────────
+router.delete('/tenants/:id', async (req: Request, res: Response) => {
+  try {
+    const tenant = await prisma.tenant.findUnique({ where: { id: req.params.id } });
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+
+    // Safety: requireSuperAdmin middleware already enforces isPlatformAdmin,
+    // but double-check explicitly here as an extra guard.
+    const user = (req as any).user;
+    if (!user?.isPlatformAdmin) {
+      return res.status(403).json({ error: 'Only platform admins can delete tenants' });
+    }
+
+    // Cascade-delete everything owned by this tenant.
+    // All child models have onDelete: Cascade on their tenantId → Tenant FK,
+    // so a single tenant.delete() triggers full DB-level cascade.
+    await prisma.tenant.delete({ where: { id: req.params.id } });
+
+    // Purge all cache keys associated with this tenant
+    cache.invalidate(`branding:${tenant.slug}`);
+    cache.invalidate(`branding:${tenant.id}`);
+    cache.invalidate(`tenant:${tenant.id}`);
+    invalidateTenantCache(tenant.id);
+
+    res.json({ message: `Tenant "${tenant.name}" and all its data have been permanently deleted.` });
+  } catch (error: any) {
+    console.error('Delete tenant error:', error);
+    res.status(500).json({ error: error.message || 'Failed to delete tenant' });
+  }
+});
+
 // ── GET /api/super-admin/stats — platform-wide summary ────────────────────────
 router.get('/stats', async (_req: Request, res: Response) => {
   try {

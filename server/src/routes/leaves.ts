@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
+import cache from '../lib/cache';
 
 const router = Router();
 
@@ -38,20 +39,31 @@ router.get('/', async (req: Request, res: Response) => {
       where.employeeId = user.id;
     }
 
-    const leaves = await db.leave.findMany({
-      where,
-      include: {
-        employee: {
-          select: {
-            id: true, firstName: true, lastName: true, employeeId: true,
-            jobTitle: true, avatar: true,
-            department: { select: { id: true, name: true } },
+    const rawLimit = req.query.limit as string | undefined;
+    const limit  = rawLimit ? Math.min(parseInt(rawLimit) || 100, 500) : undefined;
+    const offset = Math.max(parseInt(req.query.offset as string) || 0,  0);
+
+    const [leaves, total] = await Promise.all([
+      db.leave.findMany({
+        where,
+        select: {
+          id: true, type: true, startDate: true, endDate: true, reason: true,
+          status: true, comments: true, createdAt: true, employeeId: true,
+          employee: {
+            select: {
+              id: true, firstName: true, lastName: true, employeeId: true,
+              jobTitle: true, avatar: true,
+              department: { select: { id: true, name: true } },
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        ...(limit != null ? { take: limit, skip: offset } : {}),
+      }),
+      db.leave.count({ where }),
+    ]);
 
+    res.setHeader('X-Total-Count', String(total));
     res.json(leaves);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch leave requests' });
@@ -91,12 +103,19 @@ router.get('/analytics', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const year = parseInt(req.query.year as string) || new Date().getFullYear();
+
+    const cacheKey = `leave-analytics:${req.user.tenantId}:${year}`;
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
     const startOfYear = new Date(`${year}-01-01T00:00:00.000Z`);
     const endOfYear   = new Date(`${year}-12-31T23:59:59.999Z`);
 
     const leaves = await db.leave.findMany({
       where: { startDate: { gte: startOfYear, lte: endOfYear } },
-      include: {
+      select: {
+        id: true, type: true, startDate: true, endDate: true, reason: true,
+        status: true,
         employee: {
           select: {
             firstName: true, lastName: true, jobTitle: true,
@@ -147,7 +166,9 @@ router.get('/analytics', async (req: Request, res: Response) => {
       reason:    l.reason,
     }));
 
-    res.json({ year, monthlyTrends, departmentLeaves, typeBreakdown, detailedRecords });
+    const result = { year, monthlyTrends, departmentLeaves, typeBreakdown, detailedRecords };
+    cache.set(cacheKey, result, 15_000);
+    res.json(result);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to fetch leave analytics' });
@@ -235,6 +256,8 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
+    cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
+    cache.invalidate(`dashboard:${req.user.tenantId}`);
     res.status(201).json(leave);
   } catch (error) {
     console.error(error);
@@ -269,6 +292,8 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
       },
     });
 
+    cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
+    cache.invalidate(`dashboard:${req.user.tenantId}`);
     res.json(leave);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update leave status' });
@@ -280,6 +305,8 @@ router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.leave.delete({ where: { id: req.params.id } });
+    cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
+    cache.invalidate(`dashboard:${req.user.tenantId}`);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete leave request' });

@@ -469,13 +469,19 @@ router.delete('/tenants/:id', async (req: Request, res: Response) => {
 // ── GET /api/super-admin/stats — platform-wide summary ────────────────────────
 router.get('/stats', async (_req: Request, res: Response) => {
   try {
+    const cacheKey = 'platform:stats';
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
     const [tenantCount, activeCount, employeeCount] = await Promise.all([
       prisma.tenant.count(),
       prisma.tenant.count({ where: { isActive: true } }),
       prisma.employee.count({ where: { isActive: true } }),
     ]);
 
-    res.json({ tenantCount, activeCount, suspendedCount: tenantCount - activeCount, employeeCount });
+    const result = { tenantCount, activeCount, suspendedCount: tenantCount - activeCount, employeeCount };
+    cache.set(cacheKey, result, 15_000);
+    res.json(result);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch platform stats' });
   }

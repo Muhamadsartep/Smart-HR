@@ -169,6 +169,10 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 - **Component Memoization**: `Sidebar` wrapped in `React.memo`; `MainLayout` handlers use `useCallback`
 - **Table Pagination**: Attendance (15/page), Payroll (15/page), Reports HR + Payroll tabs (20/page) — all use `.slice()` with pagination controls; filters reset page to 1
 - **Dashboard fetch fix**: `useEffect` dependency changed from `[t]` to `[]` — prevents re-fetching on every render
+- **Backend Caching**: Dashboard stats (10s TTL), leave analytics (15s TTL), super-admin stats (15s TTL) — all tenant-scoped; cache invalidated on leave create/update/delete mutations
+- **Backend Pagination**: Attendance and Leaves list endpoints support `limit`/`offset` query params; backward-compatible (returns full results when no limit specified)
+- **Payroll N+1 Fix**: `process-all` fetches all employees + all monthly attendance in 2 parallel queries, then groups in-memory — eliminates per-employee attendance queries
+- **Select over Include**: Dashboard, attendance, leaves, payroll list endpoints use explicit `select` instead of `include` to reduce payload size
 
 ## i18n (Kurdish Sorani Localization)
 - **Translation file**: `src/i18n/translations.ts` — ~120+ keys in both `en` and `ku` sections

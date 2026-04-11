@@ -12,6 +12,9 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, date, startDate, endDate, status, department } = req.query;
+    const rawLimit = req.query.limit as string | undefined;
+    const limit  = rawLimit ? Math.min(parseInt(rawLimit) || 100, 500) : undefined;
+    const offset = Math.max(parseInt(req.query.offset as string) || 0,  0);
 
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
@@ -26,20 +29,28 @@ router.get('/', async (req: Request, res: Response) => {
     }
     if (department) where.employee = { departmentId: department as string };
 
-    const records = await db.attendance.findMany({
-      where,
-      include: {
-        employee: {
-          select: {
-            id: true, firstName: true, lastName: true, employeeId: true,
-            jobTitle: true, avatar: true,
-            department: { select: { name: true } },
+    const [records, total] = await Promise.all([
+      db.attendance.findMany({
+        where,
+        select: {
+          id: true, date: true, checkIn: true, checkOut: true, status: true,
+          shiftType: true, hoursWorked: true, lateMinutes: true,
+          breakMinutes: true, notes: true, employeeId: true,
+          employee: {
+            select: {
+              id: true, firstName: true, lastName: true, employeeId: true,
+              jobTitle: true, avatar: true,
+              department: { select: { name: true } },
+            },
           },
         },
-      },
-      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-    });
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        ...(limit != null ? { take: limit, skip: offset } : {}),
+      }),
+      db.attendance.count({ where }),
+    ]);
 
+    res.setHeader('X-Total-Count', String(total));
     res.json(records);
   } catch (error) {
     console.error(error);

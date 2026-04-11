@@ -21,7 +21,13 @@ router.get('/', async (req: Request, res: Response) => {
 
     const records = await db.payroll.findMany({
       where,
-      include: {
+      select: {
+        id: true, periodMonth: true, periodYear: true, baseSalary: true,
+        overtimeHours: true, grossPay: true, netPay: true,
+        taxDeduction: true, insuranceDeduction: true, otherDeductions: true,
+        otherAllowances: true, overtimePay: true, nightShiftAllowance: true,
+        hazardAllowance: true, status: true, processedAt: true, notes: true,
+        createdAt: true, employeeId: true,
         employee: {
           select: {
             id: true, firstName: true, lastName: true, employeeId: true,
@@ -129,24 +135,35 @@ router.post('/process-all', async (req: Request, res: Response) => {
     const periodMonth = month || now.getMonth() + 1;
     const periodYear  = year  || now.getFullYear();
 
-    const employees = await db.employee.findMany({
-      where: { status: 'ACTIVE' },
-      include: { department: true },
-    });
-
     const startDate = new Date(periodYear, periodMonth - 1, 1);
     const endDate   = new Date(periodYear, periodMonth, 0);
 
-    // Process all employees concurrently — each independently fetches its
-    // attendance and upserts its payroll row without blocking the others.
+    const [employees, allAttendance] = await Promise.all([
+      db.employee.findMany({
+        where: { status: 'ACTIVE' },
+        select: {
+          id: true, baseSalary: true,
+          department: { select: { name: true } },
+        },
+      }),
+      db.attendance.findMany({
+        where: { date: { gte: startDate, lte: endDate } },
+        select: { employeeId: true, hoursWorked: true, shiftType: true },
+      }),
+    ]);
+
+    const attendanceByEmployee = new Map<string, typeof allAttendance>();
+    for (const a of allAttendance) {
+      const list = attendanceByEmployee.get(a.employeeId) || [];
+      list.push(a);
+      attendanceByEmployee.set(a.employeeId, list);
+    }
+
     const results = await Promise.all(
       employees.map(async (employee) => {
         const baseSalary       = Number(employee.baseSalary);
-        const includeHazardPay = departmentGetsHazardPay((employee.department as any).name);
-
-        const attendances = await db.attendance.findMany({
-          where: { employeeId: employee.id, date: { gte: startDate, lte: endDate } },
-        });
+        const includeHazardPay = departmentGetsHazardPay((employee.department as any)?.name);
+        const attendances      = attendanceByEmployee.get(employee.id) || [];
 
         const totalHoursWorked = attendances.reduce((s, a) => s + Number(a.hoursWorked || 0), 0);
         const overtimeHours    = Math.max(0, totalHoursWorked - 160);

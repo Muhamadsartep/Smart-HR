@@ -1,18 +1,25 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
+import cache from '../lib/cache';
 
 const router = Router();
 
+const DASHBOARD_TTL = 10_000;
+
 router.get('/stats', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
+    const tenantId = req.user.tenantId;
+    const cacheKey = `dashboard:${tenantId}`;
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
+    const db = createTenantPrisma(tenantId);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const tomorrow = new Date(today);
     tomorrow.setDate(tomorrow.getDate() + 1);
     const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-    // All 7 independent queries run in parallel — no sequential awaits
     const [
       totalActiveEmployees,
       todayShiftsCount,
@@ -52,7 +59,9 @@ router.get('/stats', async (req: Request, res: Response) => {
 
       db.leave.findMany({
         where: { status: { in: ['PENDING_HEAD', 'PENDING_HR'] } },
-        include: {
+        select: {
+          id: true, type: true, startDate: true, endDate: true, reason: true,
+          status: true, createdAt: true,
           employee: {
             select: {
               firstName: true, lastName: true, avatar: true, jobTitle: true,
@@ -95,7 +104,7 @@ router.get('/stats', async (req: Request, res: Response) => {
       };
     });
 
-    res.json({
+    const result = {
       totalActiveEmployees,
       todayShiftsCount,
       pendingLeavesCount,
@@ -103,7 +112,10 @@ router.get('/stats', async (req: Request, res: Response) => {
       roster:      todayAttendance,
       alerts,
       recentLeaves,
-    });
+    };
+
+    cache.set(cacheKey, result, DASHBOARD_TTL);
+    res.json(result);
   } catch (error) {
     console.error('Dashboard stats error:', error);
     res.status(500).json({ error: 'Failed to fetch dashboard stats' });

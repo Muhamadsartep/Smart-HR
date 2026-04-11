@@ -423,6 +423,7 @@ router.patch('/tenants/:id/suspend', async (req: Request, res: Response) => {
 
 // ── DELETE /api/super-admin/tenants/:id — full cascade delete ─────────────────
 router.delete('/tenants/:id', async (req: Request, res: Response) => {
+  console.log(`[DELETE /tenants] id=${req.params.id} user=${(req as any).user?.email} isPlatformAdmin=${(req as any).user?.isPlatformAdmin}`);
   try {
     const tenant = await prisma.tenant.findUnique({ where: { id: req.params.id } });
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });

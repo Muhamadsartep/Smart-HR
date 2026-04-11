@@ -19,6 +19,7 @@ export interface AuthUser {
   roleName: string;
   roleId: string;
   isTenantAdmin: boolean;
+  isPlatformAdmin: boolean;
   departmentId?: string;
   allowedPages: string[];
   permissions: string[];
@@ -84,16 +85,17 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     req.user = {
-      id:            payload.sub,
-      tenantId:      payload.tenantId,
-      email:         payload.email,
-      name:          payload.name,
-      roleName:      payload.roleName  ?? '',
-      roleId:        payload.roleId    ?? '',
-      isTenantAdmin: payload.isTenantAdmin ?? false,
-      departmentId:  payload.departmentId,
-      allowedPages:  payload.allowedPages  ?? [],
-      permissions:   payload.permissions  ?? [],
+      id:              payload.sub,
+      tenantId:        payload.tenantId,
+      email:           payload.email,
+      name:            payload.name,
+      roleName:        payload.roleName      ?? '',
+      roleId:          payload.roleId        ?? '',
+      isTenantAdmin:   payload.isTenantAdmin  ?? false,
+      isPlatformAdmin: payload.isPlatformAdmin ?? false,
+      departmentId:    payload.departmentId,
+      allowedPages:    payload.allowedPages   ?? [],
+      permissions:     payload.permissions    ?? [],
     };
 
     next();

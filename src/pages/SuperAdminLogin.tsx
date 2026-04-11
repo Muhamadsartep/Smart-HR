@@ -8,7 +8,7 @@ import { motion } from 'motion/react';
 const MotionDiv = motion.div;
 
 export default function SuperAdminLogin() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail]       = useState('');
@@ -18,12 +18,17 @@ export default function SuperAdminLogin() {
   const [success, setSuccess]   = useState(false);
   const [error, setError]       = useState('');
 
-  // Once authenticated (login state propagates), redirect to super-admin
+  // Redirect once auth state settles — only platform admins belong here.
+  // A regular tenant admin who somehow lands on this page is sent to their
+  // own dashboard instead of the super-admin panel.
   useEffect(() => {
-    if (isAuthenticated) {
+    if (!isAuthenticated) return;
+    if (user?.isPlatformAdmin) {
       navigate('/super-admin', { replace: true });
+    } else {
+      navigate('/', { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +41,7 @@ export default function SuperAdminLogin() {
     try {
       await login(email.trim(), password, '');
       setSuccess(true);
-      navigate('/super-admin', { replace: true });
+      // useEffect handles the navigation once user state reflects isPlatformAdmin
     } catch (err: any) {
       setError(err.message || 'Authentication failed.');
       setLoading(false);

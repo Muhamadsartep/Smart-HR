@@ -74,16 +74,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const stored = localStorage.getItem(TOKEN_KEY);
-    if (stored) {
-      const restored = tokenToUser(stored);
-      if (restored) {
-        setToken(stored);
-        setUser(restored);
-      } else {
-        localStorage.removeItem(TOKEN_KEY);
-      }
+    if (!stored) {
+      setReady(true);
+      return;
     }
+
+    const restored = tokenToUser(stored);
+    if (!restored) {
+      localStorage.removeItem(TOKEN_KEY);
+      setReady(true);
+      return;
+    }
+
+    // Optimistically restore from the stored token so the UI renders
+    // immediately, then silently refresh to get a fresh token with the
+    // latest server-side claims (e.g. isPlatformAdmin after env-var change).
+    setToken(stored);
+    setUser(restored);
     setReady(true);
+
+    fetch('/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: stored }),
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data?.token) {
+          const refreshed = tokenToUser(data.token);
+          if (refreshed) {
+            localStorage.setItem(TOKEN_KEY, data.token);
+            setToken(data.token);
+            setUser(refreshed);
+          }
+        }
+      })
+      .catch(() => {/* silent — stale token is acceptable for now */});
   }, []);
 
   const login = async (email: string, password: string, tenantSlug?: string) => {
@@ -107,9 +133,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const roleName = userData.roleName ?? userData.role ?? '';
 
-    // Decode isPlatformAdmin from the JWT (the login response userData doesn't include it,
-    // so decode it directly from the token which now carries this field)
-    const decodedToken = decodeJwt(jwt);
+    // isPlatformAdmin is now returned explicitly in the response body so we
+    // never have to rely on a potentially stale JWT claim.
     setUser({
       id: userData.id,
       tenantId: userData.tenantId ?? '',
@@ -118,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: mapRoleNameToEnum(roleName),
       roleName: roleName,
       isTenantAdmin: userData.isTenantAdmin ?? false,
-      isPlatformAdmin: decodedToken?.isPlatformAdmin ?? false,
+      isPlatformAdmin: userData.isPlatformAdmin ?? false,
       departmentId: userData.departmentId,
       avatar: userData.avatar,
       annualLeaveBalance: userData.annualLeaveBalance,

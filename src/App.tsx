@@ -81,8 +81,9 @@ function AttendanceRouter() {
 }
 
 function AppRoutes() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
 
+  // ── Not authenticated ──────────────────────────────────────────────────────
   if (!isAuthenticated) {
     return (
       <Suspense fallback={<PageLoader />}>
@@ -90,16 +91,35 @@ function AppRoutes() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<Login />} />
           <Route path="/system-admin-door" element={<SuperAdminLogin />} />
+          {/* Redirect direct /super-admin hits to the correct login door */}
+          <Route path="/super-admin" element={<Navigate to="/system-admin-door" replace />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </Suspense>
     );
   }
 
+  // ── Platform admin: completely separate, outside MainLayout & tenant scope ─
+  if (user?.isPlatformAdmin) {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/super-admin" element={<SuperAdminDashboard />} />
+          <Route path="/system-admin-door" element={<Navigate to="/super-admin" replace />} />
+          {/* Catch-all: platform admins always land on super-admin */}
+          <Route path="*" element={<Navigate to="/super-admin" replace />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
+  // ── Regular tenant user ────────────────────────────────────────────────────
   return (
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
-      <Route path="/system-admin-door" element={<Navigate to="/super-admin" replace />} />
+      <Route path="/system-admin-door" element={<Navigate to="/" replace />} />
+      {/* Non-platform users have no business on /super-admin */}
+      <Route path="/super-admin" element={<Navigate to="/" replace />} />
 
       <Route path="/" element={<MainLayout />}>
         <Route index element={
@@ -271,10 +291,6 @@ function AppRoutes() {
           <ProtectedRoute permission="roles:manage" pageKey="permissions">
             <Suspense fallback={<PageLoader />}><Permissions /></Suspense>
           </ProtectedRoute>
-        } />
-
-        <Route path="super-admin" element={
-          <Suspense fallback={<PageLoader />}><SuperAdminDashboard /></Suspense>
         } />
       </Route>
     </Routes>

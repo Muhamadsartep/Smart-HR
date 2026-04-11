@@ -96,6 +96,7 @@ router.post('/login', async (req: Request, res: Response) => {
         roleName:          employee.role?.name    ?? '',
         roleId:            employee.role?.id      ?? '',
         isTenantAdmin:     employee.isTenantAdmin,
+        isPlatformAdmin:   payload.isPlatformAdmin, // expose so frontend doesn't rely on JWT decode
         departmentId:      employee.departmentId,
         avatar:            employee.avatar,
         annualLeaveBalance: employee.annualLeaveBalance,

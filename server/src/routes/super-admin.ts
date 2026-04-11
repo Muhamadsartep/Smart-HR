@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import prisma from '../prisma';
-import { requireSuperAdmin } from '../middleware/superAdmin';
+import { requireSuperAdmin, isCallerPlatformAdmin } from '../middleware/superAdmin';
 import { invalidateTenantCache } from '../middleware/auth';
 import cache from '../lib/cache';
 
@@ -434,10 +434,11 @@ router.delete('/tenants/:id', async (req: Request, res: Response) => {
     const tenant = await prisma.tenant.findUnique({ where: { id: req.params.id } });
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
 
-    // Safety: requireSuperAdmin middleware already enforces isPlatformAdmin,
-    // but double-check explicitly here as an extra guard.
+    // Double-check using isCallerPlatformAdmin so stale JWTs (where the
+    // isPlatformAdmin claim may be false) are still evaluated correctly
+    // against the current PLATFORM_ADMIN_EMAILS env-var.
     const user = (req as any).user;
-    if (!user?.isPlatformAdmin) {
+    if (!isCallerPlatformAdmin(user)) {
       return res.status(403).json({ error: 'Only platform admins can delete tenants' });
     }
 

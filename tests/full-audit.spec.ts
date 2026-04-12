@@ -8,7 +8,7 @@ test('HR System - Full Module Benchmark', async ({ page }) => {
 
   // 1. Login
   let start = Date.now();
-  await page.goto('/login');
+  await page.goto('http://localhost:4173/login');
   await page.waitForSelector('input[type="email"]', { timeout: 60000 });
   await page.fill('input[type="email"]', 'admin@admin.com');
   await page.fill('input[type="password"]', 'password');
@@ -30,7 +30,7 @@ test('HR System - Full Module Benchmark', async ({ page }) => {
   // 2. Loop through all modules
   for (const mod of modules) {
     start = Date.now();
-    await page.goto(mod.url);
+    await page.goto('http://localhost:4173' + mod.url);
     await page.waitForLoadState('networkidle');
     console.log(`⏱️ کردنەوەی ${mod.name}: ${Date.now() - start}ms`);
   }

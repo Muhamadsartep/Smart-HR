@@ -6,15 +6,15 @@
 
 # Test info
 
-- Name: performance.spec.ts >> HR System Full Performance Benchmark
-- Location: tests/performance.spec.ts:3:1
+- Name: full-audit.spec.ts >> HR System - Full Module Benchmark
+- Location: tests/full-audit.spec.ts:3:1
 
 # Error details
 
 ```
-TimeoutError: page.fill: Timeout 20000ms exceeded.
+TimeoutError: page.waitForSelector: Timeout 60000ms exceeded.
 Call log:
-  - waiting for locator('input[type="email"]')
+  - waiting for locator('input[type="email"]') to be visible
 
 ```
 
@@ -86,42 +86,44 @@ Call log:
 ```ts
   1  | import { test } from '@playwright/test';
   2  | 
-  3  | test('HR System Full Performance Benchmark', async ({ page }) => {
-  4  |   console.log('\n====================================');
-  5  |   console.log('🚀 دەستپێکردنی پشکنینی خێرایی سیستەم');
-  6  |   console.log('====================================\n');
-  7  | 
-  8  |   // 1. Login & Dashboard Measurement
-  9  |   let startTime = Date.now();
-  10 |   await page.goto('/login');
-> 11 |   await page.fill('input[type="email"]', 'admin@admin.com'); // گۆڕینی بۆ ئیمەیڵی ئەدمینەکەت
-     |              ^ TimeoutError: page.fill: Timeout 20000ms exceeded.
-  12 |   await page.fill('input[type="password"]', 'password'); // گۆڕینی بۆ پاسۆردەکەت
-  13 |   await page.click('button[type="submit"]');
-  14 |   await page.waitForURL('**/');
-  15 |   await page.waitForLoadState('networkidle'); // چاوەڕێ دەکات تا هیچ ڕیکوێستێک نامێنێت
-  16 |   console.log(`⏱️ خێرایی لۆگین و هێنانەدی داشبۆرد: ${Date.now() - startTime}ms`);
-  17 | 
-  18 |   // 2. Employees Page
-  19 |   startTime = Date.now();
-  20 |   await page.click('a[href="/employees"], text="کارمەندان"'); // کلیک لە سایدبار
-  21 |   await page.waitForLoadState('networkidle');
-  22 |   console.log(`⏱️ خێرایی کردنەوەی لیستی کارمەندان: ${Date.now() - startTime}ms`);
-  23 | 
-  24 |   // 3. Attendance Page
-  25 |   startTime = Date.now();
-  26 |   await page.click('a[href="/attendance"], text="ئامادەبوون"');
-  27 |   await page.waitForLoadState('networkidle');
-  28 |   console.log(`⏱️ خێرایی کردنەوەی لاپەڕەی ئامادەبوون: ${Date.now() - startTime}ms`);
+  3  | test('HR System - Full Module Benchmark', async ({ page }) => {
+  4  |   test.setTimeout(150000); // کاتی پێویست بۆ تێپەڕاندنی خاویی ڕیپڵیت
+  5  | 
+  6  |   console.log('\n📊 دەستپێکردنی پشکنینی گشتگیری خێرایی');
+  7  |   console.log('----------------------------------------');
+  8  | 
+  9  |   // 1. Login
+  10 |   let start = Date.now();
+  11 |   await page.goto('/login');
+> 12 |   await page.waitForSelector('input[type="email"]', { timeout: 60000 });
+     |              ^ TimeoutError: page.waitForSelector: Timeout 60000ms exceeded.
+  13 |   await page.fill('input[type="email"]', 'admin@admin.com');
+  14 |   await page.fill('input[type="password"]', 'password');
+  15 |   await page.click('button[type="submit"]');
+  16 |   await page.waitForURL('**/');
+  17 |   await page.waitForLoadState('networkidle');
+  18 |   console.log(`⏱️ لۆگین و داشبۆرد: ${Date.now() - start}ms`);
+  19 | 
+  20 |   const modules = [
+  21 |     { name: 'کارمەندان', url: '/employees' },
+  22 |     { name: 'ئامادەبوون', url: '/attendance' },
+  23 |     { name: 'مووچە', url: '/payroll' },
+  24 |     { name: 'مۆڵەتەکان', url: '/leaves' },
+  25 |     { name: 'ڕاپۆرتەکان', url: '/reports' },
+  26 |     { name: 'بەڵگەنامەکان', url: '/documents' },
+  27 |     { name: 'ڕێکخستنەکان', url: '/settings' }
+  28 |   ];
   29 | 
-  30 |   // 4. Payroll Page
-  31 |   startTime = Date.now();
-  32 |   await page.click('a[href="/payroll"], text="مووچە"');
-  33 |   await page.waitForLoadState('networkidle');
-  34 |   console.log(`⏱️ خێرایی حیساباتی مووچە: ${Date.now() - startTime}ms`);
-  35 | 
-  36 |   console.log('\n✅ پشکنینەکە کۆتایی هات.');
-  37 |   console.log('====================================\n');
-  38 | });
-  39 | 
+  30 |   // 2. Loop through all modules
+  31 |   for (const mod of modules) {
+  32 |     start = Date.now();
+  33 |     await page.goto(mod.url);
+  34 |     await page.waitForLoadState('networkidle');
+  35 |     console.log(`⏱️ کردنەوەی ${mod.name}: ${Date.now() - start}ms`);
+  36 |   }
+  37 | 
+  38 |   console.log('----------------------------------------');
+  39 |   console.log('✅ پشکنینی گشتگیر کۆتایی هات.\n');
+  40 | });
+  41 | 
 ```

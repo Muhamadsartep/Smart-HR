@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Typography, Chip, Skeleton, Grid } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { useThemeMode } from '../../contexts/ThemeContext';
 import {
   Clock, Umbrella, CalendarClock, Users, Briefcase,
   CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowLeft,
@@ -80,7 +81,12 @@ const itemVariants: any = {
 export default function StaffDashboard() {
   const { t } = useLanguage();
   const { user } = useAuth();
+  const { mode } = useThemeMode();
   const navigate = useNavigate();
+  const isDark = mode === 'dark';
+  const surface = isDark ? '#111318' : '#fff';
+  const border  = isDark ? 'rgba(255,255,255,0.08)' : '#e8edf3';
+  const divider = isDark ? 'rgba(255,255,255,0.04)' : '#f5f7fa';
 
   // ── Upcoming shift ─────────────────────────────────────────────
   const [upcomingData, setUpcomingData] = useState<{ shift: any; template: any | null } | null | undefined>(undefined);
@@ -208,7 +214,7 @@ export default function StaffDashboard() {
           ) : shift ? (
             <Box sx={{
               borderRadius: '24px',
-              background: '#fff',
+              background: surface,
               border: `1px solid ${alpha(shiftColor, 0.18)}`,
               overflow: 'hidden',
               boxShadow: `0 4px 24px ${alpha(shiftColor, 0.14)}, 0 1px 4px rgba(0,0,0,0.04)`,
@@ -260,8 +266,8 @@ export default function StaffDashboard() {
           ) : (
             <Box sx={{
               borderRadius: '24px',
-              background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
-              border: '1px solid #e2e8f0',
+              background: isDark ? '#1a2030' : 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
+              border: `1px solid ${border}`,
               overflow: 'hidden',
               p: 3,
               boxShadow: '0 2px 12px rgba(0,0,0,0.05)',
@@ -296,7 +302,7 @@ export default function StaffDashboard() {
                       onClick={() => navigate(action.path)}
                       sx={{
                         borderRadius: '20px',
-                        background: '#fff',
+                        background: surface,
                         border: `1.5px solid ${action.border}`,
                         p: idx === quickActions.length - 1 && quickActions.length % 2 !== 0
                           ? '14px 20px'
@@ -343,10 +349,10 @@ export default function StaffDashboard() {
         <motion.div variants={itemVariants}>
           <Box sx={{
             borderRadius: '20px',
-            background: '#fff',
-            border: '1px solid #e8edf3',
+            background: surface,
+            border: `1px solid ${border}`,
             overflow: 'hidden',
-            boxShadow: '0 2px 16px rgba(0,0,0,0.06)',
+            boxShadow: isDark ? '0 2px 16px rgba(0,0,0,0.25)' : '0 2px 16px rgba(0,0,0,0.06)',
           }}>
             {/* Section header */}
             <Box sx={{ px: 2.5, pt: 2.25, pb: 1.75, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -377,13 +383,13 @@ export default function StaffDashboard() {
             </Box>
 
             {/* Divider */}
-            <Box sx={{ height: '1px', bgcolor: '#f0f4f8', mx: 0 }} />
+            <Box sx={{ height: '1px', bgcolor: border, mx: 0 }} />
 
             {/* Activity list */}
             <Box sx={{ pb: 1 }}>
               {activityLoading ? (
                 [1, 2, 3].map(i => (
-                  <Box key={i} sx={{ px: 2.5, py: 1.5, display: 'flex', gap: 1.5, alignItems: 'center', borderBottom: i < 3 ? '1px solid #f5f7fa' : 'none' }}>
+                  <Box key={i} sx={{ px: 2.5, py: 1.5, display: 'flex', gap: 1.5, alignItems: 'center', borderBottom: i < 3 ? `1px solid ${divider}` : 'none' }}>
                     <Skeleton variant="rounded" width={40} height={40} sx={{ borderRadius: '12px', flexShrink: 0 }} />
                     <Box sx={{ flex: 1 }}>
                       <Skeleton variant="text" width="58%" height={16} />
@@ -397,7 +403,8 @@ export default function StaffDashboard() {
                 <Box sx={{ py: 4, textAlign: 'center' }}>
                   <Box sx={{
                     width: 52, height: 52, borderRadius: '16px',
-                    bgcolor: '#f8fafc', border: '1px solid #e2e8f0',
+                    bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#f8fafc',
+                    border: `1px solid ${border}`,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     mx: 'auto', mb: 1.5,
                   }}>
@@ -427,14 +434,14 @@ export default function StaffDashboard() {
                       sx={{
                         display: 'flex', alignItems: 'center', gap: 1.5,
                         px: 2.5, py: 1.5,
-                        borderBottom: isLast ? 'none' : '1px solid #f5f7fa',
+                        borderBottom: isLast ? 'none' : `1px solid ${divider}`,
                       }}
                     >
                       {/* Status icon */}
                       <Box sx={{
                         width: 40, height: 40, borderRadius: '12px',
-                        bgcolor: st.bg,
-                        border: `1px solid ${alpha(st.color, 0.15)}`,
+                        bgcolor: alpha(st.color, isDark ? 0.2 : 0.1),
+                        border: `1px solid ${alpha(st.color, 0.2)}`,
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                         flexShrink: 0,
                       }}>
@@ -457,7 +464,8 @@ export default function StaffDashboard() {
                         label={st.label}
                         size="small"
                         sx={{
-                          bgcolor: st.bg, color: st.color,
+                          bgcolor: alpha(st.color, isDark ? 0.18 : 0.1),
+                          color: st.color,
                           fontWeight: 700, fontSize: 11,
                           border: `1px solid ${alpha(st.color, 0.2)}`,
                           height: 24, flexShrink: 0,

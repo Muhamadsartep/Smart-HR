@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip,
   TextField, InputAdornment, IconButton, Dialog, DialogContent,
@@ -10,9 +10,8 @@ import loadingImg from '@assets/loading.png';
 import emptyImg   from '@assets/empty.png';
 import {
   Clock, Search, Download, Calendar, CheckCircle2, XCircle,
-  AlertCircle, X, Sun, Moon, Upload, QrCode, RotateCcw, Users, Building2,
+  AlertCircle, X, Sun, Moon, Upload, RotateCcw, Users, Building2,
 } from 'lucide-react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { format } from 'date-fns';
 import { useThemeMode } from '../contexts/ThemeContext';
@@ -67,10 +66,10 @@ const PulsingChip = ({ label, status, mode }: any) => {
   const hexColor  = isSuccess ? '#10b981' : isWarning ? '#f59e0b' : isAbsent ? '#ef4444' : '#6366f1';
   const bgColor   = mode === 'light' ? `${hexColor}20` : `${hexColor}30`;
   const displayLabel =
-    status === 'ON_TIME' ? 'On Time'
-    : status === 'LATE'  ? 'Late'
-    : status === 'ABSENT' ? 'Absent'
-    : status === 'DAY_OFF' ? 'Day Off'
+    status === 'ON_TIME'  ? 'بەکاتەوە'
+    : status === 'LATE'   ? 'درەنگ'
+    : status === 'ABSENT' ? 'نەهاتوو'
+    : status === 'DAY_OFF'? 'ڕۆژی پشوو'
     : status;
 
   return (
@@ -99,8 +98,6 @@ export default function Attendance() {
   // Clock-in modal
   const [clockInOpen, setClockInOpen] = useState(false);
   const [shiftType, setShiftType] = useState<'day' | 'night'>('day');
-  const [qrScanning, setQrScanning] = useState(false);
-  const qrScannerRef = useRef<Html5QrcodeScanner | null>(null);
   const [clockingIn, setClockingIn] = useState(false);
 
   // Data
@@ -160,26 +157,6 @@ export default function Attendance() {
 
   useEffect(() => { loadData(); }, [startDate, endDate, departmentId, employeeFilter, statusFilter]);
 
-  // ── QR scanner lifecycle ───────────────────────────────────────────────────
-  useEffect(() => {
-    if (qrScanning && clockInOpen) {
-      qrScannerRef.current = new Html5QrcodeScanner(
-        'qr-reader', { fps: 10, qrbox: { width: 250, height: 250 } }, false,
-      );
-      qrScannerRef.current.render(
-        (decodedText) => {
-          if (decodedText.includes('HCPA-CLOCK')) {
-            setQrScanning(false);
-            handleClockIn();
-          } else {
-            setSnackbar({ open: true, message: 'Invalid QR Code.', severity: 'error' });
-          }
-        },
-        () => {},
-      );
-    }
-    return () => { qrScannerRef.current?.clear().catch(() => {}); };
-  }, [qrScanning, clockInOpen]);
 
   // ── Clock-in handler ───────────────────────────────────────────────────────
   const handleClockIn = async () => {
@@ -331,7 +308,7 @@ export default function Attendance() {
 
       {/* ── Clock-In Modal ────────────────────────────────────────────────── */}
       <Dialog open={clockInOpen} onClose={() => setClockInOpen(false)} maxWidth="xs" fullWidth>
-        <Box sx={{ position: 'absolute', right: 16, top: 16 }}>
+        <Box sx={{ position: 'absolute', insetInlineEnd: 16, top: 16 }}>
           <IconButton onClick={() => setClockInOpen(false)} size="small"><X size={20} /></IconButton>
         </Box>
         <DialogContent sx={{ textAlign: 'center', pt: 4 }}>
@@ -377,50 +354,39 @@ export default function Attendance() {
             </Grid>
           </Grid>
 
-          {qrScanning ? (
-            <Box sx={{ mb: 4 }}>
-              <Box id="qr-reader" sx={{ width: '100%', borderRadius: 4, overflow: 'hidden', border: '1px solid', borderColor: 'divider' }} />
-              <Button onClick={() => setQrScanning(false)} sx={{ mt: 2 }} color="error">Cancel Scanning</Button>
-            </Box>
-          ) : (
-            <Box sx={{ mb: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                <Box
-                  onClick={clockingIn ? undefined : handleClockIn}
-                  sx={{
-                    width: 140, height: 140, borderRadius: '50%',
-                    background: mode === 'light'
-                      ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)'
-                      : 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
-                    color: mode === 'light' ? 'white' : '#0f172a',
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                    cursor: clockingIn ? 'not-allowed' : 'pointer',
-                    boxShadow: '0 12px 24px rgba(15,23,42,0.2)',
-                    transition: 'all 0.2s',
-                    opacity: clockingIn ? 0.7 : 1,
-                  }}
-                >
-                  {clockingIn
-                    ? <CircularProgress size={24} sx={{ color: 'inherit' }} />
-                    : (
-                      <>
-                        <Box sx={{ mb: 1 }}><Upload size={24} /></Box>
-                        <Typography variant="button" sx={{ fontWeight: 700, letterSpacing: 1 }}>{t('clockInUpper')}</Typography>
-                      </>
-                    )
-                  }
-                </Box>
-              </motion.div>
-              <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>OR</Typography>
-              <Button variant="outlined" startIcon={<QrCode size={20} />} onClick={() => setQrScanning(true)} sx={{ borderRadius: 3, px: 4, py: 1 }}>
-                Scan QR Code
-              </Button>
-            </Box>
-          )}
+          <Box sx={{ mb: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+            <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+              <Box
+                onClick={clockingIn ? undefined : handleClockIn}
+                sx={{
+                  width: 140, height: 140, borderRadius: '50%',
+                  background: mode === 'light'
+                    ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)'
+                    : 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
+                  color: mode === 'light' ? 'white' : '#0f172a',
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                  cursor: clockingIn ? 'not-allowed' : 'pointer',
+                  boxShadow: '0 12px 24px rgba(15,23,42,0.2)',
+                  transition: 'all 0.2s',
+                  opacity: clockingIn ? 0.7 : 1,
+                }}
+              >
+                {clockingIn
+                  ? <CircularProgress size={24} sx={{ color: 'inherit' }} />
+                  : (
+                    <>
+                      <Box sx={{ mb: 1 }}><Upload size={24} /></Box>
+                      <Typography variant="button" sx={{ fontWeight: 700, letterSpacing: 1 }}>{t('clockInUpper')}</Typography>
+                    </>
+                  )
+                }
+              </Box>
+            </motion.div>
+          </Box>
 
-          <Alert severity="info" sx={{ mb: 2, textAlign: 'left' }}>
+          <Alert severity="info" sx={{ mb: 2, textAlign: 'start' }}>
             <Typography variant="caption">
-              <strong>Grace Period:</strong> 10 minutes. Arrivals after 8:10 AM are marked Late. No financial penalties applied.
+              مۆڵەتی درەنگکەوتن: 10 خولەک. داخوڵبوون لە دوای 8:10 بەیانی وەک "درەنگ" تۆماردەکرێت. هیچ تاوانی دارایی دەنرێت.
             </Typography>
           </Alert>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -678,9 +644,9 @@ export default function Attendance() {
                         </td>
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {row.checkIn ? format(new Date(row.checkIn), 'hh:mm a') : '—'}
+                            {row.checkIn ? format(new Date(row.checkIn), 'HH:mm') : '—'}
                             {row.lateMinutes > 10 && (
-                              <Typography component="span" variant="caption" sx={{ color: 'warning.main', ml: 1 }}>
+                              <Typography component="span" variant="caption" sx={{ color: 'warning.main', ms: 1 }}>
                                 (+{row.lateMinutes}m)
                               </Typography>
                             )}
@@ -688,7 +654,7 @@ export default function Attendance() {
                         </td>
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2">
-                            {row.checkOut ? format(new Date(row.checkOut), 'hh:mm a') : '—'}
+                            {row.checkOut ? format(new Date(row.checkOut), 'HH:mm') : '—'}
                           </Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>

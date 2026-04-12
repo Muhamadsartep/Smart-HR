@@ -11,17 +11,8 @@ import { Calendar as CalendarIcon, Repeat, Clock, MapPin, AlertCircle, Users, Us
 import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useThemeMode } from '../../contexts/ThemeContext';
 import { shiftsApi, employeesApi, shiftSwapsApi } from '../../services/api';
-
-// ── Glass card ────────────────────────────────────────────────────
-const glass = {
-  background: 'rgba(255,255,255,0.72)',
-  backdropFilter: 'blur(20px) saturate(180%)',
-  WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-  border: '1px solid rgba(255,255,255,0.55)',
-  borderRadius: '24px',
-  boxShadow: '0 8px 32px rgba(31,38,135,0.07)',
-};
 
 // ── Kurdish locale helpers ────────────────────────────────────────
 const KU_DAYS   = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
@@ -81,6 +72,16 @@ const ITEM_VARIANTS: any = {
 export default function StaffSchedule() {
   const { t } = useLanguage();
   const { user } = useAuth();
+  const { mode } = useThemeMode();
+  const isDark = mode === 'dark';
+  const glass = {
+    background: isDark ? 'rgba(17,19,24,0.85)' : 'rgba(255,255,255,0.72)',
+    backdropFilter: 'blur(20px) saturate(180%)',
+    WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+    border: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(255,255,255,0.55)',
+    borderRadius: '24px',
+    boxShadow: isDark ? '0 8px 32px rgba(0,0,0,0.4)' : '0 8px 32px rgba(31,38,135,0.07)',
+  };
 
   // ── Tab: 0 = my shifts, 1 = colleagues ───────────────────────
   const [tab, setTab] = useState(0);
@@ -212,9 +213,9 @@ export default function StaffSchedule() {
       {/* ── Tab Toggle ─────────────────────────────────────── */}
       <Box sx={{
         display: 'flex', gap: 1, mb: 2.5, p: 0.5,
-        background: 'rgba(255,255,255,0.55)',
+        background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.55)',
         backdropFilter: 'blur(12px)',
-        border: '1px solid rgba(255,255,255,0.7)',
+        border: isDark ? '1px solid rgba(255,255,255,0.08)' : '1px solid rgba(255,255,255,0.7)',
         borderRadius: 99,
         width: 'fit-content',
       }}>
@@ -231,10 +232,16 @@ export default function StaffSchedule() {
               borderRadius: 99, fontWeight: 700, fontSize: 12, px: 2, py: 0.6,
               minWidth: 0,
               transition: 'all 0.2s',
-              bgcolor: tab === idx ? 'white' : 'transparent',
-              color: tab === idx ? '#1e40af' : 'text.secondary',
+              bgcolor: tab === idx
+                ? (isDark ? 'rgba(255,255,255,0.12)' : 'white')
+                : 'transparent',
+              color: tab === idx ? 'primary.main' : 'text.secondary',
               boxShadow: tab === idx ? '0 2px 10px rgba(30,64,175,0.12)' : 'none',
-              '&:hover': { bgcolor: tab === idx ? 'white' : 'rgba(255,255,255,0.5)' },
+              '&:hover': {
+                bgcolor: tab === idx
+                  ? (isDark ? 'rgba(255,255,255,0.16)' : 'white')
+                  : (isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.5)'),
+              },
             }}>
             {label}
           </Button>

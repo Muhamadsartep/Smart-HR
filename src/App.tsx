@@ -151,8 +151,9 @@ function AppRoutes() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/login" element={<Navigate to="/" replace />} />
-          <Route path="/system-admin-door" element={<Navigate to="/" replace />} />
-          <Route path="/super-admin" element={<Navigate to="/" replace />} />
+          {/* Keep secret owner routes accessible even while logged in as regular user */}
+          <Route path="/system-admin-door" element={<SuperAdminLogin />} />
+          <Route path="/super-admin" element={<Navigate to="/system-admin-door" replace />} />
 
           <Route path="/" element={<MainLayout />}>
             <Route index element={<DashboardRouter />} />

@@ -18,15 +18,12 @@ export default function SuperAdminLogin() {
   const [success, setSuccess]   = useState(false);
   const [error, setError]       = useState('');
 
-  // Redirect once auth state settles — only platform admins belong here.
-  // A regular tenant admin who somehow lands on this page is sent to their
-  // own dashboard instead of the super-admin panel.
+  // Only auto-redirect when the CURRENT user is already a platform admin.
+  // If a regular client user is logged in and navigates here, we show the
+  // form so the owner can authenticate — login() will swap the session.
   useEffect(() => {
-    if (!isAuthenticated) return;
-    if (user?.isPlatformAdmin) {
+    if (isAuthenticated && user?.isPlatformAdmin) {
       navigate('/super-admin', { replace: true });
-    } else {
-      navigate('/', { replace: true });
     }
   }, [isAuthenticated, user, navigate]);
 

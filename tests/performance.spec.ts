@@ -7,7 +7,7 @@ test('HR System Full Performance Benchmark', async ({ page }) => {
 
   // 1. Login & Dashboard Measurement
   let startTime = Date.now();
-  await page.goto('/login');
+  await page.goto('https://ecdae569-5bae-46bc-9c5e-93df3cb89eb3-00-1jzbilgvl9wyn.janeway.replit.dev/login');
   await page.fill('input[type="email"]', 'admin@admin.com'); // گۆڕینی بۆ ئیمەیڵی ئەدمینەکەت
   await page.fill('input[type="password"]', 'password'); // گۆڕینی بۆ پاسۆردەکەت
   await page.click('button[type="submit"]');

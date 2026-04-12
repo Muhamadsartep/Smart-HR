@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { 
   DollarSign, Clock, ShieldAlert, Car, Building, 
   CreditCard, Briefcase, Landmark, TrendingUp,
@@ -73,21 +73,7 @@ const StatCard = ({ title, value, icon: Icon, colorClass, subtitle }: any) => (
 );
 
 export default function StaffPayroll() {
-  const [isLoading, setIsLoading] = useState(true);
   const { t, isRTL } = useLanguage();
-
-  useEffect(() => {
-    const timer = setTimeout(() => setIsLoading(false), 600);
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full min-h-[60vh]">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
 
   const data = EMPLOYEE_DATA;
 

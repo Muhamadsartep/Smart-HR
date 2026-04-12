@@ -12,6 +12,7 @@ import {
   IconButton,
   Paper,
   CircularProgress,
+  Skeleton,
   FormControl,
   Select,
   MenuItem,
@@ -30,9 +31,7 @@ import { motion, useMotionValue, useSpring } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
-import { dashboardApi, employeesApi } from "../services/api";
-import AnimatedState from '../components/AnimatedState';
-import loadingImg from '@assets/loading.png';
+import { dashboardApi } from "../services/api";
 
 const containerVariants: any = {
   hidden: { opacity: 0 },
@@ -359,14 +358,6 @@ export default function Dashboard() {
     });
   }, [dashboardData.roster, rosterDeptFilter, rosterStatusFilter]);
 
-  if (loading) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={200} title="Loading dashboard…" py={0} />
-      </Box>
-    );
-  }
-
   return (
     <Box
       sx={{
@@ -569,7 +560,7 @@ export default function Dashboard() {
                       variant="h2"
                       sx={{ mb: 1, color: "text.primary", fontSize: "2rem" }}
                     >
-                      {stat.value}
+                      {loading ? <Skeleton width={60} /> : stat.value}
                     </Typography>
                     <Typography
                       variant="body2"
@@ -729,7 +720,16 @@ export default function Dashboard() {
                   </Typography>
                 </Box>
                 <Box sx={{ display: "flex", flexDirection: "column" }}>
-                  {filteredRoster.length > 0 ? (
+                  {loading ? (
+                    Array.from({ length: 5 }).map((_, i) => (
+                      <Box key={i} sx={{ display: "flex", p: 2, borderBottom: "1px solid", borderColor: "divider", gap: 2 }}>
+                        <Box sx={{ flex: 2 }}><Skeleton variant="text" width="80%" /></Box>
+                        <Box sx={{ flex: 1 }}><Skeleton variant="text" width="60%" /></Box>
+                        <Box sx={{ flex: 1 }}><Skeleton variant="text" width="50%" /></Box>
+                        <Box sx={{ flex: 1 }}><Skeleton variant="rounded" width={70} height={22} /></Box>
+                      </Box>
+                    ))
+                  ) : filteredRoster.length > 0 ? (
                     filteredRoster.map((row: any) => (
                       <motion.div key={row.id} variants={itemVariants}>
                         <RosterRow row={row} mode={mode} t={t} />

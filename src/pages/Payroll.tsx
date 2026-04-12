@@ -182,14 +182,6 @@ export default function Payroll() {
   const processedEmployees = filteredData.filter(e => e.status === 'READY' || e.status === 'PROCESSED').length;
   const requiresReview = filteredData.filter(e => e.status === 'REVIEW_NEEDED').length;
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full min-h-[60vh]">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
-
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto font-sans">
       {notification && (
@@ -234,7 +226,7 @@ export default function Payroll() {
             </span>
           </div>
           <p className="text-sm font-medium text-slate-500 mb-1">{t('estimatedNetPayout')}</p>
-          <h3 className="text-2xl font-bold text-slate-900 tracking-tight">IQD {totalNetPayout.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+          {isLoading ? <div className="h-7 bg-slate-200 rounded animate-pulse w-40 mt-1" /> : <h3 className="text-2xl font-bold text-slate-900 tracking-tight">IQD {totalNetPayout.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>}
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
@@ -244,7 +236,7 @@ export default function Payroll() {
             </div>
           </div>
           <p className="text-sm font-medium text-slate-500 mb-1">{t('processedEmployees')}</p>
-          <h3 className="text-2xl font-bold text-slate-900 tracking-tight">{processedEmployees} <span className="text-sm font-medium text-slate-400">/ {totalEmployees}</span></h3>
+          {isLoading ? <div className="h-7 bg-slate-200 rounded animate-pulse w-24 mt-1" /> : <h3 className="text-2xl font-bold text-slate-900 tracking-tight">{processedEmployees} <span className="text-sm font-medium text-slate-400">/ {totalEmployees}</span></h3>}
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
@@ -254,7 +246,7 @@ export default function Payroll() {
             </div>
           </div>
           <p className="text-sm font-medium text-slate-500 mb-1">{t('requiresReview')}</p>
-          <h3 className="text-2xl font-bold text-slate-900 tracking-tight">{requiresReview} <span className="text-sm font-medium text-slate-400">{t('staffMembers')}</span></h3>
+          {isLoading ? <div className="h-7 bg-slate-200 rounded animate-pulse w-20 mt-1" /> : <h3 className="text-2xl font-bold text-slate-900 tracking-tight">{requiresReview} <span className="text-sm font-medium text-slate-400">{t('staffMembers')}</span></h3>}
         </div>
       </div>
 
@@ -292,7 +284,18 @@ export default function Payroll() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredData.length === 0 ? (
+              {isLoading ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i}>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-36" /><div className="h-3 bg-slate-100 rounded animate-pulse w-24 mt-1" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-24" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
+                    <td className="px-6 py-4"><div className="h-5 bg-slate-200 rounded animate-pulse w-16" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-10 ml-auto" /></td>
+                  </tr>
+                ))
+              ) : filteredData.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-12 text-center text-slate-400 text-sm">
                     {t('noDataAvailable')}. {t('processCurrentMonth')}.

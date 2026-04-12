@@ -237,9 +237,7 @@ export default function Permissions() {
       );
       toast.success(`دەسەڵاتی پەڕەکانی ${empName} نوێ کرایەوە`);
       setPageModal({ open: false, emp: null, pendingPages: [], saving: false });
-      // Sync server state + flush any cached branding so sidebar reflects changes
       load(true);
-      refreshTenant();
     } catch {
       toast.error('هەڵە: نەتوانرا دەسەڵاتی پەڕەکان پاشەکەوت بکرێت');
       setPageModal(prev => ({ ...prev, saving: false }));

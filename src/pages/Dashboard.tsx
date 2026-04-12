@@ -331,7 +331,7 @@ export default function Dashboard() {
       progress: 65,
       featureKey: 'leave',
     },
-  ].filter(s => s.featureKey === null || enabledFeatures.includes(s.featureKey)), [dashboardData, t, enabledFeatures]);
+  ], [dashboardData, t]);
 
   // Derive unique departments and statuses from the roster data
   const rosterDepts = useMemo(() => {

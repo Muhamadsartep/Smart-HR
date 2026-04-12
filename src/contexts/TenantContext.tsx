@@ -1,8 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { TenantBranding } from '../types';
-import { getTenantSlugFromUrl } from '../utils/tenant';
-
-const TENANT_SLUG_KEY = 'tenant_slug';
 
 interface TenantContextType {
   tenant: TenantBranding | null;
@@ -29,11 +26,12 @@ function injectTenantCSSVars(branding: TenantBranding | null) {
   }
 }
 
-async function fetchBranding(slug: string): Promise<TenantBranding | null> {
+async function fetchBranding(slug?: string): Promise<TenantBranding | null> {
   try {
-    const res = await fetch(`/api/tenant/branding?slug=${encodeURIComponent(slug)}`, {
-      cache: 'no-store',
-    });
+    const url = slug
+      ? `/api/tenant/branding?slug=${encodeURIComponent(slug)}`
+      : '/api/tenant/branding';
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -43,10 +41,8 @@ async function fetchBranding(slug: string): Promise<TenantBranding | null> {
 
 export function TenantProvider({ children }: { children: ReactNode }) {
   const [tenant, setTenant] = useState<TenantBranding | null>(null);
-  const [tenantSlug, setTenantSlug] = useState<string | null>(
-    () => localStorage.getItem(TENANT_SLUG_KEY)
-  );
-  const [loading, setLoading] = useState(false);
+  const [tenantSlug, setTenantSlug] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const resolveTenant = useCallback(async (slug: string): Promise<TenantBranding | null> => {
@@ -60,13 +56,11 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         setError(msg);
         setTenant(null);
         setTenantSlug(null);
-        localStorage.removeItem(TENANT_SLUG_KEY);
         return null;
       }
       const branding: TenantBranding = await res.json();
       setTenant(branding);
       setTenantSlug(slug);
-      localStorage.setItem(TENANT_SLUG_KEY, slug);
       injectTenantCSSVars(branding);
       return branding;
     } catch {
@@ -78,67 +72,48 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  /**
-   * Silently re-fetch the current tenant's branding (including enabledFeatures)
-   * without resetting state. Called on window focus and periodically so that
-   * changes made in the Super Admin panel are reflected without a full page reload.
-   */
   const refreshTenant = useCallback(async (): Promise<void> => {
-    const slug = localStorage.getItem(TENANT_SLUG_KEY);
-    if (!slug) return;
-    const branding = await fetchBranding(slug);
+    const slug = tenantSlug;
+    const branding = await fetchBranding(slug || undefined);
     if (branding) {
       setTenant(branding);
+      setTenantSlug(branding.slug);
       injectTenantCSSVars(branding);
     }
-  }, []);
+  }, [tenantSlug]);
 
   const clearTenant = useCallback(() => {
     setTenant(null);
     setTenantSlug(null);
     setError(null);
-    localStorage.removeItem(TENANT_SLUG_KEY);
     injectTenantCSSVars(null);
   }, []);
 
   useEffect(() => {
-    const subdomainSlug = getTenantSlugFromUrl();
-    if (subdomainSlug) {
-      setTenantSlug(subdomainSlug);
-      localStorage.setItem(TENANT_SLUG_KEY, subdomainSlug);
-      resolveTenant(subdomainSlug);
-    } else if (tenantSlug && !tenant) {
-      resolveTenant(tenantSlug);
-    }
+    const loadDefault = async () => {
+      setLoading(true);
+      const branding = await fetchBranding();
+      if (branding) {
+        setTenant(branding);
+        setTenantSlug(branding.slug);
+        injectTenantCSSVars(branding);
+      }
+      setLoading(false);
+    };
+    loadDefault();
   }, []);
 
-  useEffect(() => {
-    if (!tenant) {
-      const stored = localStorage.getItem(TENANT_SLUG_KEY);
-      if (stored) {
-        resolveTenant(stored);
-      }
-    }
-  }, [tenant]);
-
-  // Re-fetch branding silently on window focus so Super Admin changes propagate
   useEffect(() => {
     const handleFocus = () => { refreshTenant(); };
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
   }, [refreshTenant]);
 
-  // Poll every 10 seconds — fast enough to feel immediate for in-session testing
-  // without hammering the DB.  The branding endpoint has no server-side cache so
-  // every poll is guaranteed to return the latest enabledFeatures from the DB.
   useEffect(() => {
-    const id = setInterval(() => { refreshTenant(); }, 10_000);
+    const id = setInterval(() => { refreshTenant(); }, 30_000);
     return () => clearInterval(id);
   }, [refreshTenant]);
 
-  // Cross-tab / same-origin signal: when the Super Admin saves a tenant, it
-  // writes a localStorage key `branding_updated`.  Any tab listening here will
-  // immediately call refreshTenant() without waiting for the next poll cycle.
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === 'branding_updated') refreshTenant();

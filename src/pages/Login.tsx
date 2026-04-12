@@ -14,7 +14,6 @@ export default function Login() {
   const { login } = useAuth();
   const { t } = useLanguage();
 
-  const [slug, setSlug]         = useState('');
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -24,14 +23,14 @@ export default function Login() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!slug.trim() || !email.trim() || !password) {
+    if (!email.trim() || !password) {
       setError('Please fill in all fields.');
       return;
     }
     setLoading(true);
     setError('');
     try {
-      await login(email.trim(), password, slug.trim().toLowerCase());
+      await login(email.trim(), password);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your details and try again.');
     } finally {
@@ -397,29 +396,6 @@ export default function Login() {
 
             {/* Form */}
             <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-
-              {/* Organisation slug */}
-              <Box>
-                <Typography sx={labelSx}>Organisation</Typography>
-                <TextField
-                  placeholder="e.g. gmc or shyaw"
-                  type="text"
-                  value={slug}
-                  onChange={e => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                  fullWidth required autoFocus autoComplete="off"
-                  inputProps={{ dir: 'ltr' }}
-                  onFocus={() => setFocused('slug')}
-                  onBlur={() => setFocused(null)}
-                  InputProps={{
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Building2 size={17} />
-                      </InputAdornment>
-                    ),
-                  }}
-                  sx={fieldSx('slug')}
-                />
-              </Box>
 
               {/* Email */}
               <Box>

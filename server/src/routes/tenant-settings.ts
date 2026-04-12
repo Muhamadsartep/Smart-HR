@@ -17,24 +17,40 @@ router.get('/branding', async (req: Request, res: Response) => {
       (req.query.slug as string) ||
       (req.headers['x-tenant-slug'] as string);
 
-    if (!slug) {
-      return res.status(400).json({ error: 'Tenant slug is required (query param or x-tenant-slug header)' });
-    }
+    let tenant;
 
-    const tenant = await prisma.tenant.findUnique({
-      where: { slug: slug.toLowerCase() },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        logoUrl: true,
-        primaryColor: true,
-        accentColor: true,
-        industry: true,
-        isActive: true,
-        enabledFeatures: true,
-      },
-    });
+    if (slug) {
+      tenant = await prisma.tenant.findUnique({
+        where: { slug: slug.toLowerCase() },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          logoUrl: true,
+          primaryColor: true,
+          accentColor: true,
+          industry: true,
+          isActive: true,
+          enabledFeatures: true,
+        },
+      });
+    } else {
+      tenant = await prisma.tenant.findFirst({
+        where: { isActive: true },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          logoUrl: true,
+          primaryColor: true,
+          accentColor: true,
+          industry: true,
+          isActive: true,
+          enabledFeatures: true,
+        },
+      });
+    }
 
     if (!tenant) {
       return res.status(404).json({ error: 'Tenant not found' });

@@ -4,7 +4,6 @@
  */
 
 const API_BASE = '/api';
-const TENANT_SLUG_KEY = 'tenant_slug';
 
 // ─────────────────────────────────────────────────
 // Generic fetch helper
@@ -15,11 +14,9 @@ async function request<T>(
 ): Promise<T> {
   const url = `${API_BASE}${path}`;
   const token = localStorage.getItem('hospital_hr_token');
-  const slug = localStorage.getItem(TENANT_SLUG_KEY);
   const defaultHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(slug ? { 'X-Tenant-Slug': slug } : {}),
   };
   const res = await fetch(url, {
     headers: { ...defaultHeaders, ...options.headers },
@@ -77,12 +74,10 @@ export const employeesApi = {
   uploadAvatar: async (id: string, file: File): Promise<{ avatarUrl: string; token: string }> => {
     const url = `${API_BASE}/employees/${id}/avatar`;
     const token = localStorage.getItem('hospital_hr_token');
-    const slug = localStorage.getItem(TENANT_SLUG_KEY);
     const formData = new FormData();
     formData.append('avatar', file);
     const headers: Record<string, string> = {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(slug ? { 'X-Tenant-Slug': slug } : {}),
     };
     const res = await fetch(url, { method: 'PATCH', headers, body: formData });
     if (!res.ok) {

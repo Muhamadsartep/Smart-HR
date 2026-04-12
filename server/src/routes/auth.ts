@@ -53,12 +53,10 @@ router.post('/login', async (req: Request, res: Response) => {
 
     const isPlatformAdminEmail = PLATFORM_ADMIN_EMAILS.includes(email);
 
-    // Attempt tenant-scoped lookup first when a slug is provided.
     let tenant = rawSlug
       ? await prisma.tenant.findUnique({ where: { slug: rawSlug } })
-      : null;
+      : await prisma.tenant.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'asc' } });
 
-    // Platform admin fallback: if no slug given (or slug not found), search all tenants.
     let employee: any = null;
 
     if (tenant) {
@@ -71,8 +69,9 @@ router.post('/login', async (req: Request, res: Response) => {
           department: { select: { id: true, name: true } },
         },
       });
-    } else if (isPlatformAdminEmail) {
-      // No valid tenant slug — locate the platform admin employee across all tenants.
+    }
+
+    if (!employee && isPlatformAdminEmail) {
       employee = await prisma.employee.findFirst({
         where:   { email },
         include: {
@@ -80,11 +79,6 @@ router.post('/login', async (req: Request, res: Response) => {
           department: { select: { id: true, name: true } },
         },
       });
-    } else {
-      // Regular user with an unrecognised or missing slug.
-      if (!rawSlug)
-        return res.status(400).json({ error: 'Organisation code is required' });
-      return res.status(404).json({ error: 'Organisation not found' });
     }
 
     if (!employee) {

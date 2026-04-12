@@ -1,21 +1,18 @@
-# Multi-Tenant HR & Payroll SaaS (HRIS)
+# Kalar HR — Standalone HR & Payroll System
 
 ## Overview
-Full-stack HR & Payroll ERP as a **Multi-Tenant B2B SaaS**. Built with React 19 + Vite + TypeScript + MUI v7 + Tailwind CSS v4 (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
+Full-stack HR & Payroll ERP running as a **Single-Tenant standalone** application. Built with React 19 + Vite + TypeScript + MUI v7 + Tailwind CSS v4 (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
 
-## Multi-Tenant Architecture (Phase 1 — COMPLETE)
+## Architecture Mode: Single-Tenant with Hidden Owner Controls
+- **Client-facing**: The app behaves as a simple standalone HR system — no organisation codes, no slugs, no multi-tenant UI.
+- **Owner "kill switch"**: The Tenant model, `enabledFeatures` gates, and Super Admin panel are retained internally. The owner navigates to `/system-admin-door` manually to manage which modules the client can access.
+- **TenantContext**: Auto-resolves the first active tenant on mount — no URL parsing, no localStorage slug, no user input needed.
+- **Login**: Email + password only (no organisation field). Backend auto-finds the first active tenant.
+- **FeatureGuard / Sidebar**: Still gated on `tenant.enabledFeatures` — the owner can toggle modules on/off from the Super Admin panel.
+- **Super Admin routes**: `/system-admin-door` and `/super-admin` are functional but completely hidden from the regular client UI (no sidebar links, no visible navigation).
 
-### Key Design Decisions
-- **`Tenant` model**: Every company is a row in `Tenant`; identified by `slug` (e.g. `gmc`)
-- **`Role` model**: Replaces the deleted `UserRole` enum — roles are dynamic per-tenant with a `permissions: String[]` array and `isTenantAdmin: Boolean`
-- **`tenantId` on all 16 data models**: composite `@@unique` and `@@index([tenantId])` on every model
-- **Central auth middleware**: `server/src/middleware/auth.ts` — `requireAuth` decodes JWT and attaches `req.user` (includes `tenantId`, `permissions[]`, `isTenantAdmin`); `requireTenantAdmin` and `requirePermission(key)` helpers
-- **Prisma tenant wrapper**: `server/src/lib/prismaWithTenant.ts` — `createTenantPrisma(tenantId)` auto-injects `tenantId` into all reads, creates, and mutations via `$extends`; `upsert` auto-injects into `create` only (callers must include `tenantId` in `where` for the composite unique)
-- **All 17 route files rewritten**: No more copy-pasted JWT verification; all routes use `createTenantPrisma(req.user.tenantId)` and `req.user` properties
-- **Database migrated**: `prisma db push --force-reset` applied; seed creates 1 tenant, 5 roles, 8 departments, 4 shift templates, 8 employees
-
-### Login Credentials (Phase 1)
-- **Email**: `admin@gmc.com` | **Password**: `password123` | **Tenant slug**: `gmc`
+### Login Credentials
+- **Email**: `admin@gmc.com` | **Password**: `password123`
 
 ### Composite Unique Keys (important for upsert where clauses)
 - Attendance: `tenantId_employeeId_date`

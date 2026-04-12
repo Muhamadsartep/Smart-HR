@@ -39,7 +39,7 @@ export default function SuperAdminLogin() {
     setLoading(true);
     setError('');
     try {
-      await login(email.trim(), password, '');
+      await login(email.trim(), password);
       setSuccess(true);
       // useEffect handles the navigation once user state reflects isPlatformAdmin
     } catch (err: any) {

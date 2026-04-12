@@ -59,7 +59,7 @@ function tokenToUser(token: string): User | null {
 interface AuthContextType {
   user: User | null;
   token: string | null;
-  login: (email: string, password: string, tenantSlug?: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   updateSession: (newToken: string) => void;
   isAuthenticated: boolean;
@@ -112,14 +112,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => {/* silent — stale token is acceptable for now */});
   }, []);
 
-  const login = async (email: string, password: string, tenantSlug?: string) => {
-    const body: Record<string, string> = { email, password };
-    if (tenantSlug) body.tenantSlug = tenantSlug;
-
+  const login = async (email: string, password: string) => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ email, password }),
     });
 
     const data = await res.json();
@@ -130,10 +127,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { token: jwt, user: userData } = data;
     localStorage.setItem(TOKEN_KEY, jwt);
     setToken(jwt);
-
-    if (tenantSlug) {
-      localStorage.setItem('tenant_slug', tenantSlug);
-    }
 
     const roleName = userData.roleName ?? userData.role ?? '';
 
@@ -157,7 +150,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem('tenant_slug');
     setToken(null);
     setUser(null);
   };

@@ -3,7 +3,7 @@ import {
   Box, Typography, Button, Dialog, DialogTitle, DialogContent, DialogActions,
   TextField, MenuItem, Select, FormControl, InputLabel, Chip, Avatar,
   IconButton, Tooltip, CircularProgress, Alert, Card, CardContent,
-  Divider, Badge, InputAdornment, FormHelperText, LinearProgress,
+  Divider, Badge, InputAdornment, FormHelperText, LinearProgress, Skeleton,
 } from '@mui/material';
 import {
   Briefcase, Plus, X, Phone, Mail, FileText, Building2,
@@ -425,7 +425,19 @@ export default function Recruitment() {
 
       {/* ── Kanban Board ────────────────────────── */}
       {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', pt: 8 }}><CircularProgress /></Box>
+        <Box sx={{ display: 'flex', gap: 2, overflowX: 'auto', pb: 2, flex: 1, alignItems: 'flex-start' }}>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Box key={i} sx={{
+              minWidth: 280, width: 280, flexShrink: 0, borderRadius: 3,
+              bgcolor: 'action.hover', border: '1px solid', borderColor: 'divider', p: 2,
+            }}>
+              <Skeleton variant="text" width="55%" height={28} sx={{ mb: 1.5 }} />
+              {Array.from({ length: 3 }).map((_, j) => (
+                <Skeleton key={j} variant="rounded" height={88} sx={{ mb: 1.5, borderRadius: 2 }} />
+              ))}
+            </Box>
+          ))}
+        </Box>
       ) : (
         <Box sx={{ display: 'flex', gap: 2, overflowX: 'auto', pb: 2, flex: 1, alignItems: 'flex-start' }}>
           {COLUMNS.map(col => {

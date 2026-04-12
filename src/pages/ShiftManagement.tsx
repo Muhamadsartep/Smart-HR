@@ -5,7 +5,7 @@ import {
   IconButton, Table, TableBody, TableCell, TableHead,
   TableRow, TableContainer, Snackbar, Alert, TextField, Tabs, Tab,
   Tooltip, Paper, Dialog, DialogTitle, DialogContent, DialogActions,
-  Divider,
+  Divider, Skeleton,
 } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
@@ -511,9 +511,57 @@ export default function ShiftManagement() {
           {/* ── Grid ── */}
           <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, overflow: 'hidden' }}>
             {loading ? (
-              <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-                <CircularProgress />
-              </Box>
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table stickyHeader size="small" sx={{ minWidth: 950 }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 180, bgcolor: 'background.paper' }}>
+                        کارمەند
+                      </TableCell>
+                      {weekDays.map(day => {
+                        const today = toLocalDateStr(new Date()) === toLocalDateStr(day);
+                        return (
+                          <TableCell
+                            key={day.toISOString()}
+                            align="center"
+                            sx={{
+                              fontWeight: 700, minWidth: 110,
+                              bgcolor: today ? 'primary.main' : 'background.paper',
+                              color: today ? 'white' : 'text.primary',
+                            }}
+                          >
+                            {isRTL ? DAY_KU[day.getDay()] : DAY_EN[day.getDay()]}
+                            <br />
+                            <Typography variant="caption" sx={{ opacity: 0.8 }}>
+                              {day.getDate()}/{day.getMonth() + 1}
+                            </Typography>
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {Array.from({ length: 8 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell sx={{ borderRight: '1px solid', borderColor: 'divider' }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                            <Skeleton variant="circular" width={32} height={32} />
+                            <Box>
+                              <Skeleton variant="text" width={100} height={18} />
+                              <Skeleton variant="text" width={70} height={14} />
+                            </Box>
+                          </Box>
+                        </TableCell>
+                        {weekDays.map((_, j) => (
+                          <TableCell key={j} align="center">
+                            <Skeleton variant="rounded" width={80} height={28} sx={{ mx: 'auto', borderRadius: 1 }} />
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
             ) : (
               <TableContainer sx={{ overflowX: 'auto' }}>
                 <Table stickyHeader size="small" sx={{ minWidth: 950 }}>

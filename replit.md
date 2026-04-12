@@ -178,6 +178,7 @@ Added branding fields: `logoUrl`, `primaryColor` (default `#111827`), `accentCol
 - **Backend Pagination**: Attendance and Leaves list endpoints support `limit`/`offset` query params; backward-compatible (returns full results when no limit specified)
 - **Payroll N+1 Fix**: `process-all` fetches all employees + all monthly attendance in 2 parallel queries, then groups in-memory — eliminates per-employee attendance queries
 - **Select over Include**: Dashboard, attendance, leaves, payroll list endpoints use explicit `select` instead of `include` to reduce payload size
+- **Skeleton Loaders (full audit)**: All full-page blocking spinners replaced with MUI `Skeleton` shimmer loaders — Dashboard (stat cards + roster table rows), Payroll (summary cards + employee rows), StaffPayroll (no delay, static data), StaffDirectory (6 skeleton employee cards in grid layout), Recruitment (5 skeleton kanban columns), ShiftManagement (skeleton table with visible week-day headers + 8 skeleton rows). Zero pages now block navigation with a full-screen spinner.
 
 ## i18n (Kurdish Sorani Localization)
 - **Translation file**: `src/i18n/translations.ts` — ~120+ keys in both `en` and `ku` sections

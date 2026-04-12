@@ -3,10 +3,10 @@ import {
   Box, Typography, Grid, Card, CardContent, Avatar, Chip, Button,
   TextField, InputAdornment, Pagination, useMediaQuery, useTheme,
   CircularProgress, Alert, Dialog, DialogTitle, DialogContent,
-  DialogActions, IconButton, Tooltip, Tabs, Tab, Badge, Divider
+  DialogActions, IconButton, Tooltip, Tabs, Tab, Badge, Divider,
+  Skeleton,
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
-import loadingImg from '@assets/loading.png';
 import emptyImg   from '@assets/empty.png';
 import { DataGrid, GridColDef, GridToolbar } from '@mui/x-data-grid';
 import {
@@ -416,7 +416,24 @@ export default function StaffDirectory() {
 
       {/* ── Content ───────────────────────────────────────────── */}
       {loading ? (
-        <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={180} title="Loading staff directory…" py={10} />
+        <Grid container spacing={3}>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={i}>
+              <Card sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', p: 2.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+                  <Skeleton variant="circular" width={56} height={56} />
+                  <Box sx={{ flex: 1 }}>
+                    <Skeleton variant="text" width="70%" height={22} />
+                    <Skeleton variant="text" width="50%" height={18} />
+                  </Box>
+                </Box>
+                <Skeleton variant="text" width="60%" height={18} sx={{ mb: 0.5 }} />
+                <Skeleton variant="text" width="40%" height={18} sx={{ mb: 1.5 }} />
+                <Skeleton variant="rounded" height={36} sx={{ borderRadius: 2 }} />
+              </Card>
+            </Grid>
+          ))}
+        </Grid>
       ) : (
         <AnimatePresence mode="wait">
           <motion.div

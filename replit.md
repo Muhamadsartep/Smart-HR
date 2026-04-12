@@ -13,7 +13,7 @@ Full-stack HR & Payroll ERP running as a **Single-Tenant standalone** applicatio
 - **Login**: Email + password only. Backend auto-finds the first active tenant.
 
 ### Login Credentials
-- **Email**: `admin@gmc.com` | **Password**: `password123`
+- **Email**: `admin@admin.com` | **Password**: `password`
 
 ### Composite Unique Keys (important for upsert where clauses)
 - Attendance: `tenantId_employeeId_date`

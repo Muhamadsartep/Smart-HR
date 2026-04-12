@@ -86,13 +86,13 @@ model Employee {
   gender              String?
   address             String?
   avatar              String?
-  roleId              String
+  roleId              String?
   jobTitle            String
   employmentType      EmploymentType       @default(FULL_TIME)
   status              EmployeeStatus       @default(ACTIVE)
   departmentId        String
   joiningDate         DateTime
-  baseSalary          Decimal              @db.Decimal(12, 2)
+  baseSalary          Decimal?             @db.Decimal(12, 2)
   licenseNumber       String?
   issuingAuthority    String?
   licenseExpiryDate   DateTime?
@@ -110,7 +110,7 @@ model Employee {
   bonuses             Bonus[]
   documents           Document[]
   department          Department           @relation(fields: [departmentId], references: [id])
-  role                Role                 @relation(fields: [roleId], references: [id])
+  role                Role?                @relation(fields: [roleId], references: [id])
   tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   leaveRequests       Leave[]
   licenses            License[]

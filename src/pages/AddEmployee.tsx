@@ -136,8 +136,6 @@ export default function AddEmployee() {
     if (!formData.departmentId) errs.departmentId = 'Please select a department';
     if (!formData.jobRole.trim()) errs.jobRole = 'Job title is required';
     if (!formData.roleId) errs.roleId = 'Please select a role';
-    if (!formData.baseSalary) errs.baseSalary = 'Base salary is required';
-    else if (parseFloat(formData.baseSalary) <= 0) errs.baseSalary = 'Enter a valid salary amount';
     return errs;
   };
 
@@ -211,7 +209,7 @@ export default function AddEmployee() {
       setSubmitError('Missing required personal info. Please go back to Step 1 and complete all required fields.');
       return;
     }
-    if (!formData.departmentId || !formData.baseSalary) {
+    if (!formData.departmentId) {
       setSubmitError('Missing required job details. Please go back to Step 2 and complete all required fields.');
       return;
     }

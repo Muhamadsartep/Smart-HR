@@ -13,25 +13,12 @@ export interface User {
   email: string;
   role: UserRole;
   roleName: string;
-  isTenantAdmin: boolean;
-  isPlatformAdmin: boolean;
   departmentId?: string;
   avatar?: string;
   annualLeaveBalance?: number;
   sickLeaveBalance?: number;
   allowedPages?: string[];
   permissions: string[];
-}
-
-export interface TenantBranding {
-  id: string;
-  name: string;
-  slug: string;
-  logoUrl: string | null;
-  primaryColor: string;
-  accentColor: string;
-  industry: string | null;
-  enabledFeatures: string[];
 }
 
 export interface Permission {

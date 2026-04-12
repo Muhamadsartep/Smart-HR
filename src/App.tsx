@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { CssBaseline, CircularProgress, Box } from '@mui/material';
 import { ThemeModeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
-import { TenantProvider } from './contexts/TenantContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { ViewAsProvider } from './contexts/ViewAsContext';
 import { LeaveProvider } from './contexts/LeaveContext';
@@ -17,38 +16,36 @@ import MainLayout from './layouts/MainLayout';
 import { useAuth } from './contexts/AuthContext';
 import lazyWithRetry from './utils/lazyWithRetry';
 
-const Login = lazyWithRetry(() => import('./pages/Login'));
-const SuperAdminLogin = lazyWithRetry(() => import('./pages/SuperAdminLogin'));
-const Dashboard = lazyWithRetry(() => import('./pages/Dashboard'));
-const StaffDashboard = lazyWithRetry(() => import('./pages/staff/StaffDashboard'));
-const StaffDirectory = lazyWithRetry(() => import('./pages/StaffDirectory'));
-const ShiftRoster = lazyWithRetry(() => import('./pages/ShiftRoster'));
-const StaffSchedule = lazyWithRetry(() => import('./pages/staff/StaffSchedule'));
-const AddEmployee = lazyWithRetry(() => import('./pages/AddEmployee'));
-const Departments = lazyWithRetry(() => import('./pages/Departments'));
-const Attendance = lazyWithRetry(() => import('./pages/Attendance'));
-const AttendanceAutomation = lazyWithRetry(() => import('./pages/AttendanceAutomation'));
-const StaffAttendance = lazyWithRetry(() => import('./pages/staff/StaffAttendance'));
-const Payroll = lazyWithRetry(() => import('./pages/Payroll'));
-const StaffPayroll = lazyWithRetry(() => import('./pages/staff/StaffPayroll'));
-const PayrollAdjustments = lazyWithRetry(() => import('./pages/PayrollAdjustments'));
-const Settings = lazyWithRetry(() => import('./pages/Settings'));
-const AccessControl = lazyWithRetry(() => import('./pages/AccessControl'));
-const LeaveManagement = lazyWithRetry(() => import('./pages/staff/LeaveManagement'));
-const LeaveDashboard = lazyWithRetry(() => import('./pages/LeaveDashboard'));
-const LeaveAnalytics = lazyWithRetry(() => import('./pages/LeaveAnalytics'));
-const StaffProfile = lazyWithRetry(() => import('./pages/staff/StaffProfile'));
-const Compliance = lazyWithRetry(() => import('./pages/Compliance'));
-const ShiftManagement = lazyWithRetry(() => import('./pages/ShiftManagement'));
-const Recruitment = lazyWithRetry(() => import('./pages/Recruitment'));
-const Reports = lazyWithRetry(() => import('./pages/Reports'));
-const OrganizationChart = lazyWithRetry(() => import('./pages/OrganizationChart'));
-const Performance = lazyWithRetry(() => import('./pages/Performance'));
-const Announcements = lazyWithRetry(() => import('./pages/Announcements'));
-const AccountingMessages = lazyWithRetry(() => import('./pages/AccountingMessages'));
-const Permissions = lazyWithRetry(() => import('./pages/Permissions'));
-const SuperAdminDashboard = lazyWithRetry(() => import('./pages/SuperAdminDashboard'));
-const NotSubscribed = lazyWithRetry(() => import('./pages/NotSubscribed'));
+const Login               = lazyWithRetry(() => import('./pages/Login'));
+const Dashboard           = lazyWithRetry(() => import('./pages/Dashboard'));
+const StaffDashboard      = lazyWithRetry(() => import('./pages/staff/StaffDashboard'));
+const StaffDirectory      = lazyWithRetry(() => import('./pages/StaffDirectory'));
+const ShiftRoster         = lazyWithRetry(() => import('./pages/ShiftRoster'));
+const StaffSchedule       = lazyWithRetry(() => import('./pages/staff/StaffSchedule'));
+const AddEmployee         = lazyWithRetry(() => import('./pages/AddEmployee'));
+const Departments         = lazyWithRetry(() => import('./pages/Departments'));
+const Attendance          = lazyWithRetry(() => import('./pages/Attendance'));
+const AttendanceAutomation= lazyWithRetry(() => import('./pages/AttendanceAutomation'));
+const StaffAttendance     = lazyWithRetry(() => import('./pages/staff/StaffAttendance'));
+const Payroll             = lazyWithRetry(() => import('./pages/Payroll'));
+const StaffPayroll        = lazyWithRetry(() => import('./pages/staff/StaffPayroll'));
+const PayrollAdjustments  = lazyWithRetry(() => import('./pages/PayrollAdjustments'));
+const Settings            = lazyWithRetry(() => import('./pages/Settings'));
+const AccessControl       = lazyWithRetry(() => import('./pages/AccessControl'));
+const LeaveManagement     = lazyWithRetry(() => import('./pages/staff/LeaveManagement'));
+const LeaveDashboard      = lazyWithRetry(() => import('./pages/LeaveDashboard'));
+const LeaveAnalytics      = lazyWithRetry(() => import('./pages/LeaveAnalytics'));
+const StaffProfile        = lazyWithRetry(() => import('./pages/staff/StaffProfile'));
+const Compliance          = lazyWithRetry(() => import('./pages/Compliance'));
+const ShiftManagement     = lazyWithRetry(() => import('./pages/ShiftManagement'));
+const Recruitment         = lazyWithRetry(() => import('./pages/Recruitment'));
+const Reports             = lazyWithRetry(() => import('./pages/Reports'));
+const OrganizationChart   = lazyWithRetry(() => import('./pages/OrganizationChart'));
+const Performance         = lazyWithRetry(() => import('./pages/Performance'));
+const Announcements       = lazyWithRetry(() => import('./pages/Announcements'));
+const AccountingMessages  = lazyWithRetry(() => import('./pages/AccountingMessages'));
+const Permissions         = lazyWithRetry(() => import('./pages/Permissions'));
+const NotSubscribed       = lazyWithRetry(() => import('./pages/NotSubscribed'));
 
 function PageLoader() {
   return (
@@ -83,18 +80,14 @@ function AttendanceRouter() {
 }
 
 function AppRoutes() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
 
-  // ── Not authenticated ──────────────────────────────────────────────────────
   if (!isAuthenticated) {
     return (
       <RouteErrorBoundary>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            <Route path="/" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<Login />} />
-            <Route path="/system-admin-door" element={<SuperAdminLogin />} />
-            <Route path="/super-admin" element={<Navigate to="/system-admin-door" replace />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
         </Suspense>
@@ -102,58 +95,11 @@ function AppRoutes() {
     );
   }
 
-  // ── Platform admin ─────────────────────────────────────────────────────────
-  if (user?.isPlatformAdmin) {
-    return (
-      <RouteErrorBoundary>
-        <Suspense fallback={<PageLoader />}>
-          <Routes>
-            <Route path="/super-admin" element={<SuperAdminDashboard />} />
-            <Route path="/system-admin-door" element={<Navigate to="/super-admin" replace />} />
-            <Route path="/login" element={<Navigate to="/super-admin" replace />} />
-
-            <Route path="/" element={<MainLayout />}>
-              <Route index element={<DashboardRouter />} />
-              <Route path="not-subscribed" element={<NotSubscribed />} />
-              <Route path="staff" element={<StaffDirectory />} />
-              <Route path="staff/add" element={<AddEmployee />} />
-              <Route path="departments" element={<Departments />} />
-              <Route path="settings" element={<Settings />} />
-              <Route path="access-control" element={<AccessControl />} />
-              <Route path="shifts" element={<ShiftManagement />} />
-              <Route path="roster" element={<ScheduleRouter />} />
-              <Route path="attendance" element={<AttendanceRouter />} />
-              <Route path="attendance/automation" element={<AttendanceAutomation />} />
-              <Route path="payroll" element={<PayrollRouter />} />
-              <Route path="payroll/adjustments" element={<PayrollAdjustments />} />
-              <Route path="compliance" element={<Compliance />} />
-              <Route path="recruitment" element={<Recruitment />} />
-              <Route path="leave" element={<LeaveManagement />} />
-              <Route path="leave-dashboard" element={<LeaveDashboard />} />
-              <Route path="leave-analytics" element={<LeaveAnalytics />} />
-              <Route path="profile" element={<StaffProfile />} />
-              <Route path="reports" element={<Reports />} />
-              <Route path="org-chart" element={<OrganizationChart />} />
-              <Route path="performance" element={<Performance />} />
-              <Route path="announcements" element={<Announcements />} />
-              <Route path="accounting-messages" element={<AccountingMessages />} />
-              <Route path="permissions" element={<Permissions />} />
-            </Route>
-          </Routes>
-        </Suspense>
-      </RouteErrorBoundary>
-    );
-  }
-
-  // ── Regular tenant user ────────────────────────────────────────────────────
   return (
     <RouteErrorBoundary>
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/login" element={<Navigate to="/" replace />} />
-          {/* Keep secret owner routes accessible even while logged in as regular user */}
-          <Route path="/system-admin-door" element={<SuperAdminLogin />} />
-          <Route path="/super-admin" element={<Navigate to="/system-admin-door" replace />} />
 
           <Route path="/" element={<MainLayout />}>
             <Route index element={<DashboardRouter />} />
@@ -229,6 +175,8 @@ function AppRoutes() {
               <ProtectedRoute permission="roles:manage" pageKey="permissions"><Permissions /></ProtectedRoute>
             } />
           </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </RouteErrorBoundary>
@@ -240,33 +188,31 @@ export default function App() {
     <LanguageProvider>
       <ThemeModeProvider>
         <CssBaseline />
-        <TenantProvider>
-          <AuthProvider>
-            <ViewAsProvider>
-              <LeaveProvider>
-                <NotificationProvider>
-                  <ConfirmProvider>
-                    <BrowserRouter>
-                      <AppRoutes />
-                    </BrowserRouter>
-                    <Toaster
-                      position="top-center"
-                      richColors={false}
-                      toastOptions={{
-                        style: {
-                          fontFamily: 'Vazirmatn, sans-serif',
-                          fontSize: 14,
-                          fontWeight: 600,
-                          borderRadius: 10,
-                        },
-                      }}
-                    />
-                  </ConfirmProvider>
-                </NotificationProvider>
-              </LeaveProvider>
-            </ViewAsProvider>
-          </AuthProvider>
-        </TenantProvider>
+        <AuthProvider>
+          <ViewAsProvider>
+            <LeaveProvider>
+              <NotificationProvider>
+                <ConfirmProvider>
+                  <BrowserRouter>
+                    <AppRoutes />
+                  </BrowserRouter>
+                  <Toaster
+                    position="top-center"
+                    richColors={false}
+                    toastOptions={{
+                      style: {
+                        fontFamily: 'Vazirmatn, sans-serif',
+                        fontSize: 14,
+                        fontWeight: 600,
+                        borderRadius: 10,
+                      },
+                    }}
+                  />
+                </ConfirmProvider>
+              </NotificationProvider>
+            </LeaveProvider>
+          </ViewAsProvider>
+        </AuthProvider>
       </ThemeModeProvider>
     </LanguageProvider>
   );

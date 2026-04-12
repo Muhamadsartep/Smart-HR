@@ -30,7 +30,6 @@ import { motion, useMotionValue, useSpring } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
-import { useTenant } from "../contexts/TenantContext";
 import { dashboardApi, employeesApi } from "../services/api";
 import AnimatedState from '../components/AnimatedState';
 import loadingImg from '@assets/loading.png';
@@ -246,14 +245,11 @@ const RosterRow = React.memo(({ row, mode, t }: any) => {
 export default function Dashboard() {
   const { t } = useLanguage();
   const { mode } = useThemeMode();
-  const { tenant } = useTenant();
   const navigate = useNavigate();
 
-  // ── Feature flags derived from tenant subscription ─────────────────────────
-  const enabledFeatures: string[] = tenant?.enabledFeatures ?? [];
-  const hasAttendance = enabledFeatures.includes('attendance');
-  const hasCompliance = enabledFeatures.includes('compliance');
-  const hasLeave      = enabledFeatures.includes('leave');
+  const hasAttendance = true;
+  const hasCompliance = true;
+  const hasLeave      = true;
 
   // Real Data States
   const [loading, setLoading] = useState(true);

@@ -8,10 +8,8 @@ import {
 } from '@mui/material';
 import { Search, ShieldCheck, Users, RefreshCw, Save, KeyRound, AlertTriangle, FileLock2 } from 'lucide-react';
 import { PAGE_REGISTRY, PAGE_GROUPS } from '../config/pages';
-import { PAGE_FEATURE_MAP, normaliseFeatureKeys } from '../config/featurePermissions';
 import { useAuth } from '../contexts/AuthContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { useTenant } from '../contexts/TenantContext';
 import { employeesApi } from '../services/api';
 import { UserRole } from '../types';
 import { toast } from '../lib/toast';
@@ -69,18 +67,8 @@ export default function Permissions() {
   const { user } = useAuth();
   const { mode } = useThemeMode();
   const isDark = mode === 'dark';
-  const { tenant, refreshTenant } = useTenant();
 
-  // ── Compute which page keys are disabled for this tenant ───────────────────
-  // normaliseFeatureKeys handles Gen-1 group keys ('staff', 'attendance', 'leave')
-  // and Gen-2 hyphen keys ('roster', 'leave-dashboard', …) so comparison always
-  // works against the current underscore-format entries in PAGE_FEATURE_MAP.
-  const enabledFeatureSet = normaliseFeatureKeys(tenant?.enabledFeatures ?? []);
-  const disabledPageKeys = new Set<string>(
-    Object.entries(PAGE_FEATURE_MAP)
-      .filter(([, feature]) => feature !== null && !enabledFeatureSet.has(feature as string))
-      .map(([pageKey]) => pageKey)
-  );
+  const disabledPageKeys = new Set<string>();
 
   const [employees, setEmployees] = useState<EmpRow[]>([]);
   const [loading, setLoading]     = useState(true);
@@ -119,17 +107,6 @@ export default function Permissions() {
 
   useEffect(() => { load(); }, [load]);
 
-  // When the tenant's enabledFeatures change (e.g. Super Admin toggled a module),
-  // immediately strip any pages belonging to newly-disabled modules from the open modal.
-  useEffect(() => {
-    setPageModal(prev => {
-      if (!prev.open) return prev;
-      const safePages = prev.pendingPages.filter(p => !disabledPageKeys.has(p));
-      if (safePages.length === prev.pendingPages.length) return prev;
-      return { ...prev, pendingPages: safePages };
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenant?.enabledFeatures]);
 
   // ── Update pending selection ───────────────────────────────────────────────
   const setPendingRole = (id: string, role: string) => {

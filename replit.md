@@ -3,13 +3,14 @@
 ## Overview
 Full-stack HR & Payroll ERP running as a **Single-Tenant standalone** application. Built with React 19 + Vite + TypeScript + MUI v7 + Tailwind CSS v4 (frontend) and Node.js + Express + Prisma ORM (backend), connected to Replit PostgreSQL.
 
-## Architecture Mode: Single-Tenant with Hidden Owner Controls
-- **Client-facing**: The app behaves as a simple standalone HR system — no organisation codes, no slugs, no multi-tenant UI.
-- **Owner "kill switch"**: The Tenant model, `enabledFeatures` gates, and Super Admin panel are retained internally. The owner navigates to `/system-admin-door` manually to manage which modules the client can access.
-- **TenantContext**: Auto-resolves the first active tenant on mount — no URL parsing, no localStorage slug, no user input needed.
-- **Login**: Email + password only (no organisation field). Backend auto-finds the first active tenant.
-- **FeatureGuard / Sidebar**: Still gated on `tenant.enabledFeatures` — the owner can toggle modules on/off from the Super Admin panel.
-- **Super Admin routes**: `/system-admin-door` and `/super-admin` are functional but completely hidden from the regular client UI (no sidebar links, no visible navigation).
+## Architecture Mode: Pure Single-Tenant
+- **Client-facing**: Completely standalone HR system — no organisation codes, no slugs, no multi-tenant UI whatsoever.
+- **No TenantContext**: `TenantContext.tsx` has been deleted. No branding fetch, no `enabledFeatures` gates. All features are always enabled.
+- **No Super Admin panel**: `SuperAdminLogin.tsx` and `SuperAdminDashboard.tsx` have been deleted. `/super-admin` and `/system-admin-door` routes do not exist — unknown URLs redirect to `/login`.
+- **No `isPlatformAdmin` / `isTenantAdmin`**: Removed from the `User` type, `AuthContext`, and `auth.ts`. Admin access is determined purely by role name (`SUPER_ADMIN` / `ADMIN`).
+- **FeatureGuard**: Now a transparent passthrough — `<FeatureGuard feature="...">` always renders its children.
+- **Sidebar**: Shows all menu items based solely on the user's role permissions; no feature-key filtering.
+- **Login**: Email + password only. Backend auto-finds the first active tenant.
 
 ### Login Credentials
 - **Email**: `admin@gmc.com` | **Password**: `password123`

@@ -37,7 +37,6 @@ import { useAuth } from '../contexts/AuthContext';
 import { isAdminUser } from '../utils/auth';
 import { useEffectiveUser } from '../contexts/ViewAsContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { useTenant } from '../contexts/TenantContext';
 import { TranslationKey } from '../i18n/translations';
 import { hasPageAccess } from '../config/pages';
 
@@ -75,11 +74,10 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
   const { user, logout } = useAuth();
   const effectiveUser = useEffectiveUser();
   const { mode } = useThemeMode();
-  const { tenant } = useTenant();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const isDark = mode === 'dark';
-  const tenantPrimary = tenant?.primaryColor ?? '#111827';
+  const tenantPrimary = '#111827';
 
   const handleNavigate = (path: string) => {
     navigate(path);
@@ -205,33 +203,18 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         gap: isCollapsed ? 0.75 : 0,
       }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, overflow: 'hidden' }}>
-          {tenant?.logoUrl ? (
-            <Box
-              component="img"
-              src={tenant.logoUrl}
-              alt={tenant.name}
-              sx={{
-                width: 34,
-                height: 34,
-                borderRadius: '8px',
-                objectFit: 'contain',
-                flexShrink: 0,
-              }}
-            />
-          ) : (
-            <Box sx={{
-              width: 34,
-              height: 34,
-              borderRadius: '8px',
-              flexShrink: 0,
-              background: tenantPrimary,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-              <Building2 size={17} color="#fff" strokeWidth={2.2} />
-            </Box>
-          )}
+          <Box sx={{
+            width: 34,
+            height: 34,
+            borderRadius: '8px',
+            flexShrink: 0,
+            background: tenantPrimary,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+            <Building2 size={17} color="#fff" strokeWidth={2.2} />
+          </Box>
 
           {!isCollapsed && (
             <Box sx={{ overflow: 'hidden' }}>
@@ -242,7 +225,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 color: isDark ? '#F1F5F9' : '#111827',
                 whiteSpace: 'nowrap',
               }}>
-                {tenant?.name ?? t('appName')}
+                {t('appName')}
               </Typography>
               <Typography sx={{
                 fontSize: '0.68rem',
@@ -300,40 +283,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         {menuSections.map((section) => {
           const filteredItems = section.items.filter((item) => {
             if (!effectiveUser) return false;
-
-            if (item.featureKey) {
-              if (!tenant?.enabledFeatures) return false;
-              const raw: string[] = tenant.enabledFeatures;
-              const enabled = new Set(raw);
-
-              if (enabled.has('staff') && !enabled.has('staff_add') && !enabled.has('staff_list')) {
-                enabled.add('staff_add'); enabled.add('staff_list');
-              }
-              if (enabled.has('attendance') &&
-                  !enabled.has('attendance_log') && !enabled.has('shifts') &&
-                  !enabled.has('schedules')     && !enabled.has('attendance_auto')) {
-                enabled.add('shifts'); enabled.add('attendance_log');
-                enabled.add('attendance_auto'); enabled.add('schedules');
-              }
-              if (enabled.has('leave') && !enabled.has('leave_dashboard') && !enabled.has('leave_requests')) {
-                enabled.add('leave_dashboard'); enabled.add('leave_requests');
-              }
-
-              const RENAME: Record<string, string> = {
-                'roster':                'schedules',
-                'leave-dashboard':       'leave_dashboard',
-                'attendance-automation': 'attendance_auto',
-                'access-control':        'access_control',
-                'profile':               'personal_details',
-              };
-              Object.entries(RENAME).forEach(([old, next]) => {
-                if (enabled.has(old)) enabled.add(next);
-              });
-
-              if (!enabled.has(item.featureKey)) return false;
-            }
-
-            // ── Permission / page-access gate ───────────────────────────────
             return userHasAccess(effectiveUser, item);
           });
           if (filteredItems.length === 0) return null;

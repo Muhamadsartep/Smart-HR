@@ -122,11 +122,28 @@ router.post('/', async (req: Request, res: Response) => {
     if (!email)        missing.push('email');
     if (!departmentId) missing.push('departmentId');
     if (!joiningDate)  missing.push('joiningDate');
-    if (!baseSalary)   missing.push('baseSalary');
     if (!jobTitle)     missing.push('jobTitle');
-    if (!roleId)       missing.push('roleId');
     if (missing.length > 0) {
       return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
+    }
+
+    // Resolve roleId: accept either an explicit UUID or a role name string
+    let resolvedRoleId: string | undefined = roleId;
+    if (!resolvedRoleId) {
+      const roleName = req.body.role as string | undefined;
+      if (roleName) {
+        const found = await prisma.role.findFirst({
+          where: { tenantId: req.user.tenantId, name: roleName.toUpperCase() },
+        });
+        resolvedRoleId = found?.id;
+      }
+      // Fall back to the tenant default role
+      if (!resolvedRoleId) {
+        const defaultRole = await prisma.role.findFirst({
+          where: { tenantId: req.user.tenantId, isDefault: true },
+        });
+        resolvedRoleId = defaultRole?.id;
+      }
     }
 
     const empId = employeeId || `EMP-${Date.now().toString().slice(-6)}`;
@@ -134,18 +151,22 @@ router.post('/', async (req: Request, res: Response) => {
       ? await bcrypt.hash(req.body.password, 12)
       : undefined;
 
+    const salary = baseSalary !== undefined && baseSalary !== null && baseSalary !== ''
+      ? parseFloat(baseSalary)
+      : 0;
+
     const employee = await db.employee.create({
       data: {
         firstName, lastName,
         email: email.toLowerCase().trim(),
         phone, gender, address,
-        roleId,
+        roleId: resolvedRoleId,
         jobTitle,
         employmentType: employmentType || 'FULL_TIME',
         status:         status         || 'ACTIVE',
         departmentId,
         joiningDate:    new Date(joiningDate),
-        baseSalary:     parseFloat(baseSalary),
+        baseSalary:     salary,
         licenseNumber, issuingAuthority,
         licenseExpiryDate: licenseExpiryDate ? new Date(licenseExpiryDate) : null,
         employeeId:    empId,

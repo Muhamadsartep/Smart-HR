@@ -8,8 +8,7 @@ import {
 import { ShieldCheck, UserPlus, Trash2, Edit2, Eye, EyeOff } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../contexts/LanguageContext';
-import { UserRole } from '../types';
-import { employeesApi, departmentsApi } from '../services/api';
+import { employeesApi, departmentsApi, rolesApi } from '../services/api';
 
 interface UserRow {
   id: string;
@@ -17,32 +16,24 @@ interface UserRow {
   lastName: string;
   name: string;
   email: string;
-  role: UserRole;
+  roleName: string;
+  roleId: string;
   departmentId: string;
   avatar: string;
+}
+
+interface RoleOption {
+  id: string;
+  name: string;
 }
 
 const EMPTY_FORM = {
   firstName: '',
   lastName: '',
   email: '',
-  role: UserRole.STAFF,
+  roleId: '',
   departmentId: '',
   password: '',
-};
-
-const ROLE_PERMISSIONS: Record<UserRole, string> = {
-  [UserRole.SUPER_ADMIN]: 'Full System Access',
-  [UserRole.HR_MANAGER]: 'HR & Payroll Management',
-  [UserRole.DEPT_HEAD]: 'Department Management',
-  [UserRole.STAFF]: 'Personal Data Only',
-};
-
-const ROLE_COLORS: Record<UserRole, 'error' | 'primary' | 'warning' | 'default'> = {
-  [UserRole.SUPER_ADMIN]: 'error',
-  [UserRole.HR_MANAGER]: 'primary',
-  [UserRole.DEPT_HEAD]: 'warning',
-  [UserRole.STAFF]: 'default',
 };
 
 export default function AccessControl() {
@@ -50,6 +41,7 @@ export default function AccessControl() {
 
   const [users, setUsers] = useState<UserRow[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
+  const [roles, setRoles] = useState<RoleOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
@@ -66,9 +58,10 @@ export default function AccessControl() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [emps, depts] = await Promise.all([
+      const [emps, depts, roleList] = await Promise.all([
         employeesApi.getAll(),
         departmentsApi.getAll(),
+        rolesApi.getAll(),
       ]);
       setUsers(emps.map((e: any) => ({
         id: e.id,
@@ -76,11 +69,13 @@ export default function AccessControl() {
         lastName: e.lastName,
         name: `${e.firstName} ${e.lastName}`,
         email: e.email,
-        role: ((e.role as any)?.name ?? e.role) as UserRole,
+        roleName: (e.role?.name ?? ''),
+        roleId: (e.role?.id ?? ''),
         departmentId: e.departmentId || '',
-        avatar: e.avatar || `https://picsum.photos/seed/${e.firstName.toLowerCase()}/100/100`,
+        avatar: e.avatar || '',
       })));
       setDepartments(depts);
+      setRoles(roleList.map((r: any) => ({ id: r.id, name: r.name })));
       setError(null);
     } catch (err: any) {
       setError(err.message || 'Failed to load users');
@@ -94,7 +89,8 @@ export default function AccessControl() {
   // ── Open Create ────────────────────────────────
   const handleOpenCreate = () => {
     setEditingUser(null);
-    setForm(EMPTY_FORM);
+    const defaultRole = roles.find(r => r.name === 'STAFF') ?? roles[0];
+    setForm({ ...EMPTY_FORM, roleId: defaultRole?.id ?? '' });
     setFormError('');
     setShowPassword(false);
     setOpen(true);
@@ -107,7 +103,7 @@ export default function AccessControl() {
       firstName: user.firstName,
       lastName: user.lastName,
       email: user.email,
-      role: user.role,
+      roleId: user.roleId,
       departmentId: user.departmentId,
       password: '',          // blank = don't change password
     });
@@ -140,7 +136,7 @@ export default function AccessControl() {
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           email: form.email.trim(),
-          role: form.role,
+          roleId: form.roleId || undefined,
           departmentId: form.departmentId,
         };
         if (form.password && form.password.length >= 6) {
@@ -149,17 +145,20 @@ export default function AccessControl() {
         await employeesApi.update(editingUser.id, payload);
         showSnackbar('User updated successfully', 'success');
       } else {
-        // Create mode
+        // Create mode — resolve a display name from the selected role
+        const selectedRole = roles.find(r => r.id === form.roleId);
+        const jobTitle = selectedRole
+          ? selectedRole.name.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase())
+          : 'Staff';
         await employeesApi.create({
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           email: form.email.trim(),
-          role: form.role,
+          roleId: form.roleId || undefined,
           departmentId: form.departmentId,
           password: form.password,
-          jobTitle: form.role.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()),
+          jobTitle,
           joiningDate: new Date().toISOString().split('T')[0],
-          baseSalary: 0,
         });
         showSnackbar('User created successfully', 'success');
       }
@@ -252,9 +251,13 @@ export default function AccessControl() {
                         <TableCell sx={{ fontSize: 14, color: 'text.secondary' }}>{user.email}</TableCell>
                         <TableCell>
                           <Chip
-                            label={user.role.replace(/_/g, ' ')}
+                            label={user.roleName.replace(/_/g, ' ')}
                             size="small"
-                            color={ROLE_COLORS[user.role]}
+                            color={
+                              user.roleName === 'ADMIN' ? 'error' :
+                              user.roleName === 'HR_MANAGER' ? 'primary' :
+                              user.roleName === 'DEPT_HEAD' ? 'warning' : 'default'
+                            }
                             sx={{ fontWeight: 700, fontSize: 10 }}
                           />
                         </TableCell>
@@ -262,7 +265,7 @@ export default function AccessControl() {
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                             <ShieldCheck size={14} color="#64748b" />
                             <Typography variant="caption" color="text.secondary">
-                              {ROLE_PERMISSIONS[user.role]}
+                              {user.roleName.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}
                             </Typography>
                           </Box>
                         </TableCell>
@@ -349,16 +352,13 @@ export default function AccessControl() {
             <TextField
               select fullWidth
               label={t('role')}
-              value={form.role}
-              onChange={e => setForm(f => ({ ...f, role: e.target.value as UserRole }))}
+              value={form.roleId}
+              onChange={e => setForm(f => ({ ...f, roleId: e.target.value }))}
               disabled={submitting}
             >
-              {Object.values(UserRole).map(role => (
-                <MenuItem key={role} value={role}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 1 }}>
-                    <span>{role.replace(/_/g, ' ')}</span>
-                    <Typography variant="caption" color="text.secondary">{ROLE_PERMISSIONS[role]}</Typography>
-                  </Box>
+              {roles.map(role => (
+                <MenuItem key={role.id} value={role.id}>
+                  {role.name.replace(/_/g, ' ')}
                 </MenuItem>
               ))}
             </TextField>

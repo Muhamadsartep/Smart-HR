@@ -26,6 +26,7 @@ import {
   Sun,
   Check,
   Globe,
+  LogOut,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -323,7 +324,7 @@ export default function Settings() {
 
               {/* Action buttons */}
               <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
-                <Button variant="text" color="inherit" onClick={logout}>
+                <Button variant="text" color="inherit" sx={{ display: { xs: 'none', md: 'inline-flex' } }} onClick={logout}>
                   {t('logout')}
                 </Button>
                 <Button variant="contained" startIcon={<Save size={18} />} onClick={handleSave}>
@@ -335,6 +336,45 @@ export default function Settings() {
           </Grid>
 
         </Grid>
+
+        {/* ── Mobile Sign Out section ── */}
+        <Box sx={{ display: { xs: 'block', md: 'none' }, mt: 4 }}>
+          <Card sx={{
+            borderRadius: 3,
+            border: '1.5px solid #fecaca',
+            bgcolor: '#fff5f5',
+            boxShadow: 'none',
+          }}>
+            <CardContent sx={{ p: 2.5 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#dc2626', mb: 0.4, fontSize: 14 }}>
+                چوونەدەرەوە
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#ef4444', mb: 2, fontSize: 12, fontWeight: 500 }}>
+                دەرچوون لە ئەکاونتی خۆت
+              </Typography>
+              <Button
+                fullWidth
+                variant="contained"
+                onClick={logout}
+                startIcon={<LogOut size={18} />}
+                sx={{
+                  bgcolor: '#dc2626',
+                  '&:hover': { bgcolor: '#b91c1c' },
+                  borderRadius: '14px',
+                  py: 1.6,
+                  fontWeight: 800,
+                  fontSize: 15,
+                  letterSpacing: '-0.01em',
+                  boxShadow: '0 4px 16px rgba(220,38,38,0.32)',
+                  textTransform: 'none',
+                }}
+              >
+                چوونەدەرەوە
+              </Button>
+            </CardContent>
+          </Card>
+        </Box>
+
       </motion.div>
 
       <Snackbar

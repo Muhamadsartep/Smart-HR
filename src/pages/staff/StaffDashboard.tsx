@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Box, Typography, Chip, Skeleton } from '@mui/material';
+import { Box, Typography, Chip, Skeleton, Grid } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import {
   Clock, Umbrella, CalendarClock, Users, Briefcase,
@@ -10,16 +10,6 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { shiftsApi, attendanceApi } from '../../services/api';
-
-// ── Glass card style ──────────────────────────────────────────────
-const glassCard: React.CSSProperties & Record<string, unknown> = {
-  background: 'rgba(255,255,255,0.72)',
-  backdropFilter: 'blur(20px) saturate(180%)',
-  WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-  border: '1px solid rgba(255,255,255,0.55)',
-  borderRadius: '24px',
-  boxShadow: '0 8px 32px rgba(31,38,135,0.07)',
-};
 
 // ── Kurdish locale helpers ────────────────────────────────────────
 const KU_DAYS    = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
@@ -71,11 +61,11 @@ function getGreeting(): { text: string; emoji: string } {
 // ── Attendance status helpers ─────────────────────────────────────
 function attendanceStatus(status: string): { label: string; color: string; bg: string; Icon: any } {
   const s = (status || '').toUpperCase();
-  if (s === 'ON_TIME')  return { label: 'بەکاتەوە',     color: '#059669', bg: '#d1fae5', Icon: CheckCircle2 };
-  if (s === 'LATE')     return { label: 'درەنگ',        color: '#d97706', bg: '#fef3c7', Icon: AlertCircle  };
-  if (s === 'ABSENT')   return { label: 'نەهاتوو',      color: '#dc2626', bg: '#fee2e2', Icon: XCircle      };
-  if (s === 'ON_LEAVE') return { label: 'مۆڵەتدارە',   color: '#7c3aed', bg: '#ede9fe', Icon: Umbrella     };
-  return                       { label: status,          color: '#64748b', bg: '#f1f5f9', Icon: Clock        };
+  if (s === 'ON_TIME')  return { label: 'بەکاتەوە',   color: '#059669', bg: '#d1fae5', Icon: CheckCircle2 };
+  if (s === 'LATE')     return { label: 'درەنگ',      color: '#d97706', bg: '#fef3c7', Icon: AlertCircle  };
+  if (s === 'ABSENT')   return { label: 'نەهاتوو',    color: '#dc2626', bg: '#fee2e2', Icon: XCircle      };
+  if (s === 'ON_LEAVE') return { label: 'مۆڵەتدارە', color: '#7c3aed', bg: '#ede9fe', Icon: Umbrella     };
+  return                       { label: status,        color: '#64748b', bg: '#f1f5f9', Icon: Clock        };
 }
 
 const containerVariants = {
@@ -118,35 +108,93 @@ export default function StaffDashboard() {
 
   const { text: greeting, emoji } = getGreeting();
   const todayKu = formatKurdishDate(new Date());
+  const firstName = user?.name?.split(' ')[0] || '';
 
   const quickActions = [
-    { label: t('requestLeave'), icon: Umbrella,      color: '#ef4444', bg: 'rgba(254,226,226,0.9)', path: '/leave'      },
-    { label: t('swapShift'),    icon: Users,          color: '#f59e0b', bg: 'rgba(254,243,199,0.9)', path: '/roster'     },
-    { label: t('clockIn'),      icon: Clock,          color: '#10b981', bg: 'rgba(220,252,231,0.9)', path: '/attendance' },
+    { label: t('requestLeave'), icon: Umbrella, color: '#7c3aed', bg: 'rgba(124,58,237,0.08)', border: 'rgba(124,58,237,0.18)', path: '/leave'      },
+    { label: t('swapShift'),    icon: Users,    color: '#d97706', bg: 'rgba(217,119,6,0.08)',  border: 'rgba(217,119,6,0.18)',  path: '/roster'     },
+    { label: t('clockIn'),      icon: Clock,    color: '#059669', bg: 'rgba(5,150,105,0.08)',  border: 'rgba(5,150,105,0.18)', path: '/attendance' },
   ];
 
   // ── Derived shift display values ───────────────────────────────
-  const shift       = upcomingData?.shift    ?? null;
-  const template    = upcomingData?.template ?? null;
-  const startTime   = template?.startTime ?? (shift ? '—:—' : null);
-  const endTime     = template?.endTime   ?? (shift ? '—:—' : null);
-  const shiftLabel  = template?.label     ?? shift?.type ?? '';
-  const deptName    = shift?.employee?.department?.name ?? '';
-  const dayLabel    = shift ? shiftDayKu(shift.date) : '';
-  const shiftColor  = template?.color    ?? '#3b82f6';
+  const shift        = upcomingData?.shift    ?? null;
+  const template     = upcomingData?.template ?? null;
+  const startTime    = template?.startTime ?? (shift ? '—:—' : null);
+  const endTime      = template?.endTime   ?? (shift ? '—:—' : null);
+  const shiftLabel   = template?.label     ?? shift?.type ?? '';
+  const deptName     = shift?.employee?.department?.name ?? '';
+  const dayLabel     = shift ? shiftDayKu(shift.date) : '';
+  const shiftColor   = template?.color    ?? '#3b82f6';
   const shiftBgColor = template?.bgColor ?? null;
 
   return (
     <Box sx={{ pb: { xs: 2, md: 0 } }}>
 
-      {/* ── Greeting ─────────────────────────────────────────── */}
-      <Box sx={{ mb: 3, display: { xs: 'block', md: 'none' } }}>
-        <Typography variant="h5" sx={{ fontWeight: 900, letterSpacing: '-0.03em', color: 'text.primary' }}>
-          {emoji} {greeting}، {user?.name?.split(' ')[0] || ''}
-        </Typography>
-        <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600, mt: 0.3 }}>
-          {todayKu}
-        </Typography>
+      {/* ── Mobile Greeting Banner ────────────────────────────── */}
+      <Box sx={{ mb: 2.5, display: { xs: 'block', md: 'none' } }}>
+        <Box sx={{
+          borderRadius: '24px',
+          background: 'linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)',
+          p: '20px 22px',
+          position: 'relative',
+          overflow: 'hidden',
+          boxShadow: '0 8px 32px rgba(37,99,235,0.28)',
+        }}>
+          {/* Decorative circle */}
+          <Box sx={{
+            position: 'absolute', top: -28, right: -28,
+            width: 110, height: 110, borderRadius: '50%',
+            bgcolor: 'rgba(255,255,255,0.08)',
+          }} />
+          <Box sx={{
+            position: 'absolute', bottom: -20, left: '40%',
+            width: 80, height: 80, borderRadius: '50%',
+            bgcolor: 'rgba(255,255,255,0.06)',
+          }} />
+
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', position: 'relative' }}>
+            <Box>
+              <Typography sx={{
+                fontSize: '1.4rem', fontWeight: 900, color: 'white',
+                letterSpacing: '-0.03em', lineHeight: 1.25,
+              }}>
+                {emoji} {greeting}،
+              </Typography>
+              <Typography sx={{
+                fontSize: '1.4rem', fontWeight: 900, color: 'rgba(255,255,255,0.92)',
+                letterSpacing: '-0.03em', lineHeight: 1.25, mb: 0.75,
+              }}>
+                {firstName}
+              </Typography>
+              <Box sx={{
+                display: 'inline-flex', alignItems: 'center', gap: 0.6,
+                bgcolor: 'rgba(255,255,255,0.18)', borderRadius: '10px',
+                px: 1.25, py: 0.4,
+                border: '1px solid rgba(255,255,255,0.25)',
+              }}>
+                <Typography sx={{ color: 'rgba(255,255,255,0.9)', fontWeight: 600, fontSize: 12 }}>
+                  {todayKu}
+                </Typography>
+              </Box>
+            </Box>
+            {/* Avatar bubble */}
+            <Box sx={{
+              width: 52, height: 52, borderRadius: '18px',
+              bgcolor: 'rgba(255,255,255,0.22)',
+              border: '2px solid rgba(255,255,255,0.35)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              flexShrink: 0,
+              overflow: 'hidden',
+            }}>
+              {user?.avatar
+                ? <img src={user.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                : <Typography sx={{ color: 'white', fontWeight: 900, fontSize: '1.25rem' }}>
+                    {firstName.charAt(0)}
+                  </Typography>
+              }
+            </Box>
+          </Box>
+        </Box>
       </Box>
 
       <motion.div variants={containerVariants} initial="hidden" animate="visible">
@@ -155,10 +203,9 @@ export default function StaffDashboard() {
         <motion.div variants={itemVariants} style={{ marginBottom: 20 }}>
 
           {shiftLoading ? (
-            <Skeleton variant="rounded" height={160} sx={{ borderRadius: '24px' }} />
+            <Skeleton variant="rounded" height={150} sx={{ borderRadius: '24px' }} />
 
           ) : shift ? (
-            /* ── Has a shift — premium light card ── */
             <Box sx={{
               borderRadius: '24px',
               background: '#fff',
@@ -166,14 +213,8 @@ export default function StaffDashboard() {
               overflow: 'hidden',
               boxShadow: `0 4px 24px ${alpha(shiftColor, 0.14)}, 0 1px 4px rgba(0,0,0,0.04)`,
             }}>
-              {/* Color accent stripe */}
-              <Box sx={{
-                height: 5,
-                background: `linear-gradient(90deg, ${shiftColor} 0%, ${alpha(shiftColor, 0.4)} 100%)`,
-              }} />
-
+              <Box sx={{ height: 4, background: `linear-gradient(90deg, ${shiftColor} 0%, ${alpha(shiftColor, 0.4)} 100%)` }} />
               <Box sx={{ p: 2.5 }}>
-                {/* Header row */}
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.75 }}>
                   <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
                     <Chip
@@ -197,24 +238,16 @@ export default function StaffDashboard() {
                   </Box>
                 </Box>
 
-                {/* Time — large, dark, high contrast */}
                 <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, mb: 1 }}>
-                  <Typography sx={{
-                    fontSize: '2.25rem', fontWeight: 900, color: 'text.primary',
-                    letterSpacing: '-0.04em', lineHeight: 1, fontVariantNumeric: 'tabular-nums',
-                  }}>
+                  <Typography sx={{ fontSize: '2.1rem', fontWeight: 900, color: 'text.primary', letterSpacing: '-0.04em', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
                     {startTime}
                   </Typography>
                   <ArrowLeft size={18} style={{ color: alpha('#000', 0.3), flexShrink: 0 }} />
-                  <Typography sx={{
-                    fontSize: '2.25rem', fontWeight: 900, color: 'text.primary',
-                    letterSpacing: '-0.04em', lineHeight: 1, fontVariantNumeric: 'tabular-nums',
-                  }}>
+                  <Typography sx={{ fontSize: '2.1rem', fontWeight: 900, color: 'text.primary', letterSpacing: '-0.04em', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
                     {endTime}
                   </Typography>
                 </Box>
 
-                {/* Dept & day */}
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                   <Briefcase size={13} style={{ color: alpha('#000', 0.4), flexShrink: 0 }} />
                   <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: 13 }}>
@@ -225,7 +258,6 @@ export default function StaffDashboard() {
             </Box>
 
           ) : (
-            /* ── No upcoming shift — soft neutral card ── */
             <Box sx={{
               borderRadius: '24px',
               background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
@@ -235,16 +267,12 @@ export default function StaffDashboard() {
               boxShadow: '0 2px 12px rgba(0,0,0,0.05)',
             }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1.5 }}>
-                <Chip
-                  label="شفتی داهاتوو"
-                  size="small"
-                  sx={{ bgcolor: '#e2e8f0', color: '#64748b', fontWeight: 700, fontSize: 11 }}
-                />
+                <Chip label="شفتی داهاتوو" size="small" sx={{ bgcolor: '#e2e8f0', color: '#64748b', fontWeight: 700, fontSize: 11 }} />
                 <Box sx={{ p: 1, bgcolor: '#e2e8f0', borderRadius: '12px', display: 'flex' }}>
                   <CalendarX size={20} style={{ color: '#94a3b8' }} />
                 </Box>
               </Box>
-              <Typography sx={{ fontSize: '1.15rem', fontWeight: 800, color: 'text.primary', mb: 0.5 }}>
+              <Typography sx={{ fontSize: '1.1rem', fontWeight: 800, color: 'text.primary', mb: 0.5 }}>
                 هیچ شەفتێک دیاری نەکراوە
               </Typography>
               <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>
@@ -256,35 +284,59 @@ export default function StaffDashboard() {
 
         {/* ── Quick Actions ─────────────────────────────────── */}
         <motion.div variants={itemVariants} style={{ marginBottom: 24 }}>
-          <Box sx={{ display: 'flex', gap: 2, justifyContent: 'space-around' }}>
-            {quickActions.map((action) => {
+          <Grid container spacing={1.5}>
+            {quickActions.map((action, idx) => {
               const Icon = action.icon;
+              const isLast = idx === quickActions.length - 1;
+              const colSpan = isLast && quickActions.length % 2 !== 0 ? 12 : 4;
               return (
-                <motion.div
-                  key={action.path}
-                  whileTap={{ scale: 0.92 }}
-                  style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', gap: 8 }}
-                  onClick={() => navigate(action.path)}
-                >
-                  <Box sx={{
-                    width: 70, height: 70, borderRadius: '22px',
-                    background: action.bg,
-                    ...glassCard,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: action.color,
-                  }}>
-                    <Icon size={26} />
-                  </Box>
-                  <Typography variant="caption" sx={{
-                    fontWeight: 700, textAlign: 'center', lineHeight: 1.3,
-                    color: 'text.secondary', fontSize: 11,
-                  }}>
-                    {action.label}
-                  </Typography>
-                </motion.div>
+                <Grid size={{ xs: colSpan }} key={action.path}>
+                  <motion.div whileTap={{ scale: 0.93 }} style={{ height: '100%' }}>
+                    <Box
+                      onClick={() => navigate(action.path)}
+                      sx={{
+                        borderRadius: '20px',
+                        background: '#fff',
+                        border: `1.5px solid ${action.border}`,
+                        p: idx === quickActions.length - 1 && quickActions.length % 2 !== 0
+                          ? '14px 20px'
+                          : '18px 14px',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: idx === quickActions.length - 1 && quickActions.length % 2 !== 0
+                          ? 'row'
+                          : 'column',
+                        alignItems: 'center',
+                        gap: 1.25,
+                        height: '100%',
+                        boxShadow: '0 2px 12px rgba(0,0,0,0.05)',
+                        transition: 'box-shadow 0.15s, transform 0.15s',
+                        '&:active': { boxShadow: `0 4px 18px ${action.border}` },
+                      }}
+                    >
+                      <Box sx={{
+                        width: 46, height: 46, borderRadius: '14px',
+                        bgcolor: action.bg,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        flexShrink: 0,
+                      }}>
+                        <Icon size={22} style={{ color: action.color }} />
+                      </Box>
+                      <Typography sx={{
+                        fontWeight: 800, fontSize: 12.5,
+                        color: 'text.primary',
+                        textAlign: idx === quickActions.length - 1 && quickActions.length % 2 !== 0 ? 'left' : 'center',
+                        lineHeight: 1.3,
+                        flex: 1,
+                      }}>
+                        {action.label}
+                      </Typography>
+                    </Box>
+                  </motion.div>
+                </Grid>
               );
             })}
-          </Box>
+          </Grid>
         </motion.div>
 
         {/* ── Recent Activity ──────────────────────────────── */}
@@ -292,18 +344,32 @@ export default function StaffDashboard() {
           <Box sx={{
             borderRadius: '20px',
             background: '#fff',
-            border: '1px solid #f1f5f9',
+            border: '1px solid #e8edf3',
             overflow: 'hidden',
-            boxShadow: '0 2px 16px rgba(0,0,0,0.05)',
+            boxShadow: '0 2px 16px rgba(0,0,0,0.06)',
           }}>
             {/* Section header */}
-            <Box sx={{ px: 2.5, pt: 2.25, pb: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Typography sx={{ fontWeight: 800, fontSize: 15, color: 'text.primary', letterSpacing: '-0.02em' }}>
-                دوایین چالاکییەکان
-              </Typography>
+            <Box sx={{ px: 2.5, pt: 2.25, pb: 1.75, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Box sx={{
+                  width: 28, height: 28, borderRadius: '9px',
+                  bgcolor: 'rgba(43,124,238,0.08)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}>
+                  <Clock size={14} style={{ color: '#2b7cee' }} />
+                </Box>
+                <Typography sx={{ fontWeight: 800, fontSize: 14.5, color: 'text.primary', letterSpacing: '-0.02em' }}>
+                  دوایین چالاکییەکان
+                </Typography>
+              </Box>
               <Typography
                 variant="caption"
-                sx={{ color: '#3b82f6', fontWeight: 700, cursor: 'pointer', fontSize: 12 }}
+                sx={{
+                  color: '#2b7cee', fontWeight: 700, cursor: 'pointer', fontSize: 12,
+                  px: 1.25, py: 0.4, borderRadius: '8px',
+                  bgcolor: 'rgba(43,124,238,0.07)',
+                  '&:active': { opacity: 0.7 },
+                }}
                 onClick={() => navigate('/attendance')}
               >
                 هەمووی ببینە
@@ -311,24 +377,24 @@ export default function StaffDashboard() {
             </Box>
 
             {/* Divider */}
-            <Box sx={{ height: '1px', bgcolor: '#f1f5f9', mx: 2.5 }} />
+            <Box sx={{ height: '1px', bgcolor: '#f0f4f8', mx: 0 }} />
 
             {/* Activity list */}
-            <Box sx={{ px: 2, pb: 1.5, pt: 1 }}>
+            <Box sx={{ pb: 1 }}>
               {activityLoading ? (
                 [1, 2, 3].map(i => (
-                  <Box key={i} sx={{ py: 1.25, display: 'flex', gap: 1.5, alignItems: 'center' }}>
-                    <Skeleton variant="circular" width={38} height={38} />
+                  <Box key={i} sx={{ px: 2.5, py: 1.5, display: 'flex', gap: 1.5, alignItems: 'center', borderBottom: i < 3 ? '1px solid #f5f7fa' : 'none' }}>
+                    <Skeleton variant="rounded" width={40} height={40} sx={{ borderRadius: '12px', flexShrink: 0 }} />
                     <Box sx={{ flex: 1 }}>
-                      <Skeleton variant="text" width="60%" height={16} />
-                      <Skeleton variant="text" width="40%" height={13} sx={{ mt: 0.5 }} />
+                      <Skeleton variant="text" width="58%" height={16} />
+                      <Skeleton variant="text" width="38%" height={13} sx={{ mt: 0.5 }} />
                     </Box>
+                    <Skeleton variant="rounded" width={62} height={22} sx={{ borderRadius: '8px' }} />
                   </Box>
                 ))
 
               ) : recentActivity.length === 0 ? (
-                /* ── Empty state ── */
-                <Box sx={{ py: 3.5, textAlign: 'center' }}>
+                <Box sx={{ py: 4, textAlign: 'center' }}>
                   <Box sx={{
                     width: 52, height: 52, borderRadius: '16px',
                     bgcolor: '#f8fafc', border: '1px solid #e2e8f0',
@@ -346,7 +412,6 @@ export default function StaffDashboard() {
                 </Box>
 
               ) : (
-                /* ── Activity rows ── */
                 recentActivity.map((record, idx) => {
                   const d = new Date(record.date);
                   const dateLabel = `${KU_DAYS[d.getDay()]} ${d.getDate()} ${KU_MONTHS[d.getMonth()]}`;
@@ -354,20 +419,23 @@ export default function StaffDashboard() {
                   const Icon = st.Icon;
                   const checkIn  = formatTime(record.checkIn);
                   const checkOut = record.checkOut ? formatTime(record.checkOut) : null;
+                  const isLast   = idx === recentActivity.length - 1;
 
                   return (
                     <Box
                       key={record.id ?? idx}
                       sx={{
                         display: 'flex', alignItems: 'center', gap: 1.5,
-                        py: 1.4,
-                        borderBottom: idx < recentActivity.length - 1 ? '1px solid #f8fafc' : 'none',
+                        px: 2.5, py: 1.5,
+                        borderBottom: isLast ? 'none' : '1px solid #f5f7fa',
                       }}
                     >
-                      {/* Icon circle */}
+                      {/* Status icon */}
                       <Box sx={{
-                        width: 40, height: 40, borderRadius: '14px',
-                        bgcolor: st.bg, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        width: 40, height: 40, borderRadius: '12px',
+                        bgcolor: st.bg,
+                        border: `1px solid ${alpha(st.color, 0.15)}`,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
                         flexShrink: 0,
                       }}>
                         <Icon size={18} style={{ color: st.color }} />

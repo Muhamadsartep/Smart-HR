@@ -1,5 +1,8 @@
-import React, { useState, useCallback, useRef, memo } from 'react';
-import { Box, Drawer, Typography, IconButton, Avatar, Button, CircularProgress } from '@mui/material';
+import React, { useState, useCallback, memo } from 'react';
+import {
+  Box, Drawer, Typography, IconButton, Avatar,
+  Popover, List, ListItemButton, ListItemIcon, ListItemText, Divider,
+} from '@mui/material';
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
 import BottomNav from '../components/BottomNav';
@@ -11,13 +14,12 @@ import { motion } from 'motion/react';
 
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { Sun, Moon } from 'lucide-react';
-import { employeesApi } from '../services/api';
+import { Sun, Moon, Settings, LogOut, UserCircle } from 'lucide-react';
 
 const MemoizedSidebar = memo(Sidebar);
 
 export default function MainLayout() {
-  const { user, updateSession } = useAuth();
+  const { user, logout } = useAuth();
 
   const effectiveUser = useEffectiveUser();
   const navigate = useNavigate();
@@ -26,8 +28,7 @@ export default function MainLayout() {
   const { t, isRTL } = useLanguage();
   const isStaff = effectiveUser?.role === UserRole.STAFF;
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [avatarUploading, setAvatarUploading] = useState(false);
-  const mobileAvatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarAnchorEl, setAvatarAnchorEl] = useState<HTMLElement | null>(null);
 
   const isDark = mode === 'dark';
   const borderCol = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';
@@ -40,17 +41,21 @@ export default function MainLayout() {
     setMobileOpen(false);
   }, []);
 
-  const handleMobileAvatarChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user?.id) return;
-    e.target.value = '';
-    setAvatarUploading(true);
-    try {
-      const { token: newToken } = await employeesApi.uploadAvatar(user.id, file);
-      if (newToken) updateSession(newToken);
-    } catch {}
-    finally { setAvatarUploading(false); }
-  }, [user?.id, updateSession]);
+  const handleAvatarClick = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    setAvatarAnchorEl(e.currentTarget);
+  }, []);
+
+  const handleMenuClose = useCallback(() => {
+    setAvatarAnchorEl(null);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    handleMenuClose();
+    logout();
+    navigate('/login');
+  }, [logout, navigate, handleMenuClose]);
+
+  const menuOpen = Boolean(avatarAnchorEl);
 
   return (
     <Box
@@ -97,7 +102,6 @@ export default function MainLayout() {
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
-        // Only add bottom padding for staff (bottom nav clearance), never for admins
         pb: isStaff ? { xs: 8, md: 8 } : 0,
         height: '100vh',
         position: 'relative',
@@ -111,43 +115,126 @@ export default function MainLayout() {
           </Box>
         )}
 
+        {/* ── Staff mobile top bar ── */}
         {isStaff && (
           <Box sx={{
             display: { xs: 'flex', md: 'none' },
             alignItems: 'center',
             justifyContent: 'space-between',
             px: 2,
-            height: 52,
-            background: isDark ? '#111318' : '#FFFFFF',
+            height: 56,
+            background: isDark
+              ? 'rgba(17,19,24,0.95)'
+              : 'rgba(255,255,255,0.95)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
             borderBottom: `1px solid ${borderCol}`,
             position: 'sticky',
             top: 0,
             zIndex: 1100,
           }}>
+            {/* Theme toggle */}
             <IconButton size="small" onClick={toggleTheme} sx={{ color: isDark ? '#9CA3AF' : '#6B7280' }}>
               {isDark ? <Sun size={20} /> : <Moon size={20} />}
             </IconButton>
-            <Typography variant="subtitle1" sx={{ fontWeight: 600, color: isDark ? '#F1F5F9' : '#111827' }}>
+
+            {/* Centered title */}
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: isDark ? '#F1F5F9' : '#111827', letterSpacing: '-0.01em' }}>
               {t('hcpaStaff')}
             </Typography>
-            <input
-              type="file"
-              accept="image/*"
-              ref={mobileAvatarInputRef}
-              style={{ display: 'none' }}
-              onChange={handleMobileAvatarChange}
-            />
-            <IconButton
-              size="small"
-              disabled={avatarUploading}
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); mobileAvatarInputRef.current?.click(); }}
-              sx={{ position: 'relative' }}
-            >
-              <Avatar src={user?.avatar} sx={{ width: 30, height: 30, opacity: avatarUploading ? 0.5 : 1 }} />
-              {avatarUploading && (
-                <CircularProgress size={20} sx={{ position: 'absolute', color: 'primary.main' }} />
-              )}
+
+            {/* Avatar → opens user menu */}
+            <IconButton size="small" onClick={handleAvatarClick} sx={{ p: 0.5 }}>
+              <Avatar
+                src={user?.avatar}
+                sx={{
+                  width: 32, height: 32,
+                  bgcolor: 'primary.main',
+                  fontSize: 13, fontWeight: 700,
+                  border: menuOpen ? '2px solid #2b7cee' : '2px solid transparent',
+                  transition: 'border-color 0.15s',
+                }}
+              >
+                {!user?.avatar && (user?.name?.charAt(0) ?? '?')}
+              </Avatar>
             </IconButton>
+
+            {/* ── User mini menu ── */}
+            <Popover
+              open={menuOpen}
+              anchorEl={avatarAnchorEl}
+              onClose={handleMenuClose}
+              anchorOrigin={{ vertical: 'bottom', horizontal: isRTL ? 'left' : 'right' }}
+              transformOrigin={{ vertical: 'top',    horizontal: isRTL ? 'left' : 'right' }}
+              PaperProps={{
+                sx: {
+                  mt: 0.75,
+                  minWidth: 210,
+                  borderRadius: '16px',
+                  border: `1px solid ${borderCol}`,
+                  boxShadow: isDark
+                    ? '0 16px 48px rgba(0,0,0,0.5)'
+                    : '0 8px 32px rgba(0,0,0,0.14)',
+                  bgcolor: isDark ? '#1e2330' : '#fff',
+                  overflow: 'hidden',
+                },
+              }}
+            >
+              {/* User info header */}
+              <Box sx={{ px: 2.5, py: 2, bgcolor: isDark ? 'rgba(43,124,238,0.1)' : 'rgba(43,124,238,0.05)' }}>
+                <Typography variant="body2" sx={{ fontWeight: 800, color: 'text.primary', lineHeight: 1.3 }}>
+                  {user?.name}
+                </Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+                  {user?.role}
+                </Typography>
+              </Box>
+
+              <Divider />
+
+              <List dense disablePadding sx={{ py: 0.75 }}>
+                <ListItemButton
+                  onClick={() => { handleMenuClose(); navigate('/settings'); }}
+                  sx={{ px: 2, borderRadius: 0, py: 1.1, '&:hover': { bgcolor: 'action.hover' } }}
+                >
+                  <ListItemIcon sx={{ minWidth: 34, color: 'text.secondary' }}>
+                    <Settings size={17} />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={t('settings')}
+                    primaryTypographyProps={{ fontSize: 14, fontWeight: 600 }}
+                  />
+                </ListItemButton>
+
+                <ListItemButton
+                  onClick={() => { handleMenuClose(); navigate('/profile'); }}
+                  sx={{ px: 2, borderRadius: 0, py: 1.1, '&:hover': { bgcolor: 'action.hover' } }}
+                >
+                  <ListItemIcon sx={{ minWidth: 34, color: 'text.secondary' }}>
+                    <UserCircle size={17} />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={t('myProfile') || 'پرۆفایلەکەم'}
+                    primaryTypographyProps={{ fontSize: 14, fontWeight: 600 }}
+                  />
+                </ListItemButton>
+
+                <Divider sx={{ my: 0.5 }} />
+
+                <ListItemButton
+                  onClick={handleLogout}
+                  sx={{ px: 2, borderRadius: 0, py: 1.1, '&:hover': { bgcolor: 'rgba(239,68,68,0.07)' } }}
+                >
+                  <ListItemIcon sx={{ minWidth: 34, color: '#ef4444' }}>
+                    <LogOut size={17} />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary="چوونەدەرەوە"
+                    primaryTypographyProps={{ fontSize: 14, fontWeight: 700, color: '#ef4444' }}
+                  />
+                </ListItemButton>
+              </List>
+            </Popover>
           </Box>
         )}
 
@@ -168,7 +255,7 @@ export default function MainLayout() {
           </motion.div>
         </Box>
 
-        {/* Bottom nav: strictly STAFF only — never rendered for any admin role */}
+        {/* Bottom nav: strictly STAFF only */}
         {isStaff && <BottomNav />}
       </Box>
     </Box>

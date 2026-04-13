@@ -414,6 +414,13 @@ export default function ShiftSwaps() {
         borderRadius: '16px',
         overflow: 'hidden',
       }}>
+        <Box sx={{
+          overflowX: 'auto',
+          /* hide scrollbar on all browsers */
+          '&::-webkit-scrollbar': { display: 'none' },
+          msOverflowStyle: 'none',
+          scrollbarWidth: 'none',
+        }}>
         <Tabs
           value={safeTab}
           onChange={(_, v) => setTab(v)}
@@ -423,14 +430,18 @@ export default function ShiftSwaps() {
           sx={{
             borderBottom: `1px solid ${border}`,
             px: 1,
+            minWidth: 'max-content',
             '& .MuiTab-root': {
               fontWeight: 700, fontSize: '0.8rem', textTransform: 'none',
               color: isDark ? '#64748B' : '#6B7280',
-              minHeight: 48, py: 1.25,
+              minHeight: 52, py: 1.5,
+              px: { xs: 1.5, sm: 2 },
               fontFamily: 'Vazirmatn, sans-serif',
+              whiteSpace: 'nowrap',
             },
             '& .Mui-selected': { color: '#6366f1 !important' },
             '& .MuiTabs-indicator': { bgcolor: '#6366f1', height: 2.5, borderRadius: '2px 2px 0 0' },
+            '& .MuiTabs-scrollButtons': { color: isDark ? '#94A3B8' : '#64748B' },
           }}
         >
           {tabs.map((t) => (
@@ -455,6 +466,7 @@ export default function ShiftSwaps() {
             />
           ))}
         </Tabs>
+        </Box>
 
         {/* ── Tab content ──────────────────────────────────────────── */}
         <Box sx={{ p: { xs: 1.5, sm: 2 } }}>

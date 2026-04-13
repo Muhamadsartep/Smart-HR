@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from "react";
+import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   Box,
   Grid,
@@ -26,12 +26,18 @@ import {
   TrendingUp,
   TrendingDown,
   Plus,
+  ArrowLeftRight,
+  CheckCircle2,
+  XCircle,
+  BellRing,
 } from "lucide-react";
 import { motion, useMotionValue, useSpring } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
-import { dashboardApi } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
+import { dashboardApi, shiftSwapsApi } from "../services/api";
+import { toast } from "sonner";
 
 const containerVariants: any = {
   hidden: { opacity: 0 },
@@ -242,9 +248,10 @@ const RosterRow = React.memo(({ row, mode, t }: any) => {
 });
 
 export default function Dashboard() {
-  const { t } = useLanguage();
+  const { t }    = useLanguage();
   const { mode } = useThemeMode();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const hasAttendance = true;
   const hasCompliance = true;
@@ -261,9 +268,24 @@ export default function Dashboard() {
     alerts: [],
   });
 
+  // Pending shift swap requests targeting this user
+  const [pendingSwaps, setPendingSwaps]   = useState<any[]>([]);
+  const [swapActingId, setSwapActingId]   = useState('');
+
   // Roster filter state
   const [rosterDeptFilter, setRosterDeptFilter] = useState('All');
   const [rosterStatusFilter, setRosterStatusFilter] = useState('All');
+
+  const loadSwaps = useCallback(async () => {
+    try {
+      const all = await shiftSwapsApi.getAll();
+      setPendingSwaps(
+        (all || []).filter(
+          (s: any) => s.targetEmployeeId === user?.id && s.status === 'PENDING_COLLEAGUE'
+        )
+      );
+    } catch { /* silent */ }
+  }, [user?.id]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -287,7 +309,22 @@ export default function Dashboard() {
     };
 
     fetchDashboardData();
-  }, []);
+    loadSwaps();
+  }, [loadSwaps]);
+
+  const actSwap = async (id: string, status: string) => {
+    setSwapActingId(id);
+    try {
+      await shiftSwapsApi.updateStatus(id, status);
+      if (status === 'PENDING_DEPT_HEAD') toast.success('داواکاری قبووڵکرا و بۆ سەرۆک بەش نێردراوە');
+      else toast.error('داواکاری ڕەتکرایەوە');
+      await loadSwaps();
+    } catch {
+      toast.error('کارپێکردن سەرکەوتوو نەبوو');
+    } finally {
+      setSwapActingId('');
+    }
+  };
 
   const stats = useMemo(() => [
     {
@@ -471,6 +508,124 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </motion.div>
+
+      {/* ── Shift-swap action-required cards ───────────────────────────── */}
+      {pendingSwaps.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            {pendingSwaps.map((swap) => {
+              const isActing = swapActingId === swap.id;
+              const name     = swap.requester
+                ? `${swap.requester.firstName} ${swap.requester.lastName}`
+                : '—';
+              return (
+                <Box
+                  key={swap.id}
+                  dir="rtl"
+                  sx={{
+                    display: 'flex',
+                    alignItems: { xs: 'flex-start', sm: 'center' },
+                    flexDirection: { xs: 'column', sm: 'row' },
+                    justifyContent: 'space-between',
+                    gap: 2,
+                    px: { xs: 2.5, sm: 3 },
+                    py: 2,
+                    borderRadius: '16px',
+                    bgcolor: mode === 'dark' ? '#1E1B14' : '#FFFBEB',
+                    border: `1.5px solid`,
+                    borderColor: mode === 'dark' ? 'rgba(245,158,11,0.35)' : '#FDE68A',
+                    borderRight: '4px solid #F59E0B',
+                    boxShadow: mode === 'dark'
+                      ? '0 4px 24px rgba(245,158,11,0.12)'
+                      : '0 4px 20px rgba(245,158,11,0.1)',
+                  }}
+                >
+                  {/* Left: icon + message */}
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                    <Box sx={{
+                      width: 42, height: 42, borderRadius: '12px', flexShrink: 0,
+                      background: 'linear-gradient(135deg, #F59E0B, #D97706)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      boxShadow: '0 4px 14px rgba(245,158,11,0.4)',
+                    }}>
+                      <BellRing size={19} color="#fff" strokeWidth={2.2} />
+                    </Box>
+                    <Box>
+                      <Typography sx={{
+                        fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.06em',
+                        color: '#D97706', mb: 0.3, textTransform: 'uppercase',
+                        fontFamily: '"Inter", sans-serif',
+                      }}>
+                        ئەقڵاری کردنەوە پێویستە
+                      </Typography>
+                      <Typography sx={{
+                        fontSize: '0.9rem', fontWeight: 700,
+                        color: mode === 'dark' ? '#FDE68A' : '#92400E',
+                        fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                      }}>
+                        <Box component="span" sx={{ color: mode === 'dark' ? '#FBBF24' : '#B45309', fontWeight: 900 }}>
+                          {name}
+                        </Box>
+                        {' '}داوای گۆڕینەوەی شفتی لێ کردوویت
+                      </Typography>
+                    </Box>
+                  </Box>
+
+                  {/* Right: action buttons */}
+                  <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
+                    <Button
+                      variant="contained"
+                      disableElevation
+                      disabled={isActing}
+                      onClick={() => actSwap(swap.id, 'PENDING_DEPT_HEAD')}
+                      startIcon={isActing ? <CircularProgress size={13} sx={{ color: '#fff' }} /> : <CheckCircle2 size={15} />}
+                      sx={{
+                        borderRadius: '10px', textTransform: 'none',
+                        fontWeight: 700, fontSize: '0.82rem',
+                        px: 2, py: 1,
+                        background: 'linear-gradient(135deg, #059669, #10B981)',
+                        boxShadow: '0 4px 12px rgba(16,185,129,0.35)',
+                        fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                        '&:hover': { boxShadow: '0 6px 18px rgba(16,185,129,0.45)', transform: 'translateY(-1px)' },
+                        transition: 'all 0.2s ease',
+                      }}
+                    >
+                      ✅ قبووڵکردن
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      disabled={isActing}
+                      onClick={() => actSwap(swap.id, 'REJECTED')}
+                      startIcon={<XCircle size={15} />}
+                      sx={{
+                        borderRadius: '10px', textTransform: 'none',
+                        fontWeight: 700, fontSize: '0.82rem',
+                        px: 2, py: 1,
+                        color: '#DC2626',
+                        borderColor: 'rgba(220,38,38,0.35)',
+                        bgcolor: mode === 'dark' ? 'rgba(220,38,38,0.08)' : 'rgba(220,38,38,0.05)',
+                        fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                        '&:hover': {
+                          bgcolor: 'rgba(220,38,38,0.12)',
+                          borderColor: '#DC2626',
+                          transform: 'translateY(-1px)',
+                        },
+                        transition: 'all 0.2s ease',
+                      }}
+                    >
+                      ❌ ڕەتکردنەوە
+                    </Button>
+                  </Box>
+                </Box>
+              );
+            })}
+          </Box>
+        </motion.div>
+      )}
 
       <motion.div variants={containerVariants} initial="hidden" animate="show">
         <Grid container spacing={3}>

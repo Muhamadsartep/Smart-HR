@@ -6,20 +6,10 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import {
-  Eye, EyeOff, Mail, ArrowRight,
-  CheckCircle, Users, Clock, ShieldCheck, BarChart3,
-} from 'lucide-react';
+import { Eye, EyeOff, Mail, ArrowRight, CheckCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 
 const MotionBox = motion.create(Box);
-
-const FEATURES = [
-  { icon: Users,       label: 'بەڕێوەبردنی کارمەندان',  sub: 'تەواوی زانیارییەکان لەسەر کارمەندان' },
-  { icon: Clock,       label: 'ئامادەبوون',               sub: 'شوێنپێکردنی کاتی ئامادەبوون' },
-  { icon: BarChart3,   label: 'مووچە',                   sub: 'پرۆسەیکردنی ئۆتۆماتیکی مووچە' },
-  { icon: ShieldCheck, label: 'ئەمنیتی ئەنتەرپرایز',    sub: 'دەستپێگەیشتن بەپێی ڕۆڵ' },
-];
 
 export default function Login() {
   const { login }  = useAuth();
@@ -36,8 +26,12 @@ export default function Login() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password) { setError('تکایە هەموو خانەکان پڕبکەوە.'); return; }
-    setLoading(true); setError('');
+    if (!email.trim() || !password) {
+      setError('تکایە هەموو خانەکان پڕبکەوە.');
+      return;
+    }
+    setLoading(true);
+    setError('');
     try {
       await login(email.trim(), password);
     } catch (err: any) {
@@ -50,35 +44,32 @@ export default function Login() {
   const fieldSx = (name: string) => ({
     '& .MuiOutlinedInput-root': {
       borderRadius: '14px',
-      bgcolor: isDark ? 'rgba(255,255,255,0.05)' : '#fff',
-      transition: 'all 0.22s ease',
+      bgcolor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.9)',
+      transition: 'all 0.2s ease',
       '& fieldset': {
-        borderColor: focused === name
-          ? '#2563EB'
-          : isDark ? 'rgba(255,255,255,0.12)' : '#CBD5E1',
+        borderColor: focused === name ? '#2563EB' : isDark ? 'rgba(255,255,255,0.14)' : '#CBD5E1',
         borderWidth: focused === name ? '2px' : '1.5px',
-        transition: 'all 0.22s ease',
+        transition: 'all 0.2s ease',
       },
       '&:hover fieldset': { borderColor: '#93C5FD' },
       '&.Mui-focused': {
-        bgcolor: isDark ? 'rgba(255,255,255,0.08)' : '#fff',
+        bgcolor: isDark ? 'rgba(255,255,255,0.09)' : '#fff',
         boxShadow: '0 0 0 4px rgba(37,99,235,0.12)',
       },
       '&.Mui-focused fieldset': { borderColor: '#2563EB', borderWidth: '2px' },
     },
     '& .MuiOutlinedInput-input': {
-      py: 1.85,
-      px: 2,
+      py: 1.9, px: 2,
       fontSize: '1rem',
       color: isDark ? '#F1F5F9' : '#0F172A',
       '&::placeholder': {
-        color: isDark ? 'rgba(148,163,184,0.55)' : '#CBD5E1',
+        color: isDark ? 'rgba(148,163,184,0.5)' : '#94A3B8',
         opacity: 1,
       },
     },
     '& .MuiInputAdornment-root svg': {
       color: focused === name ? '#2563EB' : isDark ? '#475569' : '#CBD5E1',
-      transition: 'color 0.22s ease',
+      transition: 'color 0.2s ease',
     },
   });
 
@@ -86,342 +77,279 @@ export default function Login() {
     <Box
       dir="ltr"
       sx={{
-        minHeight: '100vh',
+        width: '100vw',
+        height: '100vh',
         display: 'flex',
         overflow: 'hidden',
+        position: 'relative',
         fontFamily: '"Inter", "Segoe UI", system-ui, sans-serif',
       }}
     >
 
-      {/* ═══════════════════════════════════════════════════════════════
+      {/* ════════════════════════════════════════════════════════════
+          MOBILE-ONLY: full-viewport background image + overlay
+          (the right panel becomes transparent on mobile so this
+          shows through behind the floating glass card)
+      ════════════════════════════════════════════════════════════ */}
+      <Box sx={{ display: { xs: 'block', md: 'none' } }}>
+        {/* Background image */}
+        <Box
+          sx={{
+            position: 'fixed',
+            inset: 0,
+            backgroundImage: "url('/garmyan-medical-city.jpg')",
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            zIndex: 0,
+          }}
+        />
+        {/* Deep blue overlay  — Tailwind bg-blue-950/80 = rgba(23,37,84,0.80) */}
+        <Box
+          sx={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(23,37,84,0.80)',
+            zIndex: 1,
+          }}
+        />
+      </Box>
+
+      {/* ════════════════════════════════════════════════════════════
           LEFT PANEL — desktop only (md+)
-          Full-height photo with layered dark gradient overlay
-      ═══════════════════════════════════════════════════════════════ */}
+          bg-cover photo + deep-blue overlay + centered logo/text
+      ════════════════════════════════════════════════════════════ */}
       <Box
         sx={{
           display: { xs: 'none', md: 'flex' },
           flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
           width: '50%',
+          flexShrink: 0,
           position: 'relative',
           overflow: 'hidden',
         }}
       >
-        {/* Photo */}
-        <Box
-          component="img"
-          src="/garmyan-medical-city.jpg"
-          alt="Garmyan Medical City"
-          sx={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            objectPosition: 'center',
-          }}
-        />
-
-        {/* Dark gradient overlay — bottom-heavy for text legibility */}
+        {/* Photo layer */}
         <Box
           sx={{
             position: 'absolute',
             inset: 0,
-            background:
-              'linear-gradient(to top, rgba(7,15,40,0.96) 0%, rgba(7,15,40,0.65) 45%, rgba(7,15,40,0.35) 100%)',
+            backgroundImage: "url('/garmyan-medical-city.jpg')",
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
           }}
         />
-
-        {/* Subtle blue tint layer */}
+        {/* Deep-blue overlay — bg-blue-950/80 */}
         <Box
           sx={{
             position: 'absolute',
             inset: 0,
-            background: 'rgba(15,30,80,0.18)',
+            background: 'rgba(23,37,84,0.82)',
           }}
         />
 
-        {/* Content sits above overlays */}
+        {/* Centered content on top of photo */}
         <Box
           sx={{
             position: 'relative',
             zIndex: 2,
             display: 'flex',
             flexDirection: 'column',
-            justifyContent: 'space-between',
-            height: '100%',
-            px: { md: 5, lg: 7 },
-            py: 5,
+            alignItems: 'center',
+            textAlign: 'center',
+            px: { md: 5, lg: 8 },
           }}
         >
-          {/* ── Top: logo ── */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <Box
-              sx={{
-                px: 1.5, py: 0.75,
-                borderRadius: '12px',
-                background: 'rgba(255,255,255,0.12)',
-                backdropFilter: 'blur(14px)',
-                border: '1px solid rgba(255,255,255,0.25)',
-                boxShadow: '0 4px 20px rgba(0,0,0,0.25)',
-              }}
-            >
-              <img
-                src="/assist/logo.png"
-                alt="High Q Hospitals"
-                style={{ height: 40, width: 'auto', objectFit: 'contain', display: 'block' }}
-              />
-            </Box>
-            <Box>
-              <Typography sx={{
-                fontWeight: 800, fontSize: '0.95rem', color: '#fff',
-                letterSpacing: '-0.01em', lineHeight: 1.2,
-              }}>
-                High Q Hospitals
-              </Typography>
-              <Typography sx={{
-                fontSize: '0.62rem', color: 'rgba(255,255,255,0.6)',
-                fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-              }}>
-                Shahd HR System
-              </Typography>
-            </Box>
-          </Box>
+          {/* Crest logo — h-28 ≈ 112px */}
+          <Box
+            component="img"
+            src="/assist/logo.png"
+            alt="High Q Hospitals"
+            sx={{
+              height: 112,
+              width: 'auto',
+              objectFit: 'contain',
+              display: 'block',
+              mx: 'auto',
+              mb: 4,
+              filter: 'drop-shadow(0 8px 32px rgba(0,0,0,0.5))',
+            }}
+          />
 
-          {/* ── Center: hero text + features ── */}
-          <Box>
-            <Box sx={{ direction: 'rtl', mb: 5 }}>
-              <Typography
-                sx={{
-                  fontSize: { md: '1.5rem', lg: '1.85rem' },
-                  fontWeight: 700,
-                  color: 'rgba(255,255,255,0.75)',
-                  lineHeight: 1.3,
-                  mb: 0.5,
+          {/* Hero title */}
+          <Typography
+            sx={{
+              fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+              fontWeight: 800,
+              fontSize: { md: '1.55rem', lg: '1.9rem' },
+              color: '#fff',
+              lineHeight: 1.35,
+              letterSpacing: '-0.01em',
+              mb: 1.5,
+              direction: 'rtl',
+            }}
+          >
+            بەخێربێیت بۆ
+          </Typography>
+          <Typography
+            sx={{
+              fontFamily: '"Inter", "Segoe UI", sans-serif',
+              fontWeight: 900,
+              fontSize: { md: '1.85rem', lg: '2.3rem' },
+              color: '#fff',
+              lineHeight: 1.15,
+              letterSpacing: '-0.025em',
+              mb: 2.5,
+              textShadow: '0 2px 20px rgba(0,0,0,0.4)',
+            }}
+          >
+            Shahd HR System
+          </Typography>
+          <Typography
+            sx={{
+              fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+              fontSize: '0.95rem',
+              color: 'rgba(255,255,255,0.68)',
+              fontWeight: 400,
+              lineHeight: 1.7,
+              maxWidth: 340,
+              direction: 'rtl',
+            }}
+          >
+            سیستەمی پیشەسازی بەڕێوەبردنی کارمەند و مووچە — یەکەمین هەنگاوت بۆ خزمەتگوزاریی باشتر.
+          </Typography>
+
+          {/* Divider */}
+          <Box
+            sx={{
+              mt: 4, mb: 4,
+              width: 64, height: 2,
+              borderRadius: 1,
+              background: 'rgba(255,255,255,0.2)',
+            }}
+          />
+
+          {/* Trust badges */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+            {['HIPAA', 'شفرەکراو', 'ئەمن'].map(badge => (
+              <Box key={badge} sx={{ display: 'flex', alignItems: 'center', gap: 0.7 }}>
+                <CheckCircle size={13} color="#6EE7B7" strokeWidth={2.5} />
+                <Typography sx={{
+                  fontSize: '0.68rem', fontWeight: 600, color: '#6EE7B7',
+                  letterSpacing: '0.04em',
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                  letterSpacing: '0.01em',
-                }}
-              >
-                بەخێربێیت بۆ
-              </Typography>
-              <Typography
-                sx={{
-                  fontSize: { md: '2rem', lg: '2.6rem' },
-                  fontWeight: 900,
-                  color: '#fff',
-                  lineHeight: 1.1,
-                  mb: 2.5,
-                  letterSpacing: '-0.025em',
-                  fontFamily: '"Inter", "Segoe UI", sans-serif',
-                  textShadow: '0 2px 24px rgba(0,0,0,0.4)',
-                }}
-              >
-                Shahd HR System
-              </Typography>
-              <Typography
-                sx={{
-                  fontSize: '0.95rem',
-                  color: 'rgba(255,255,255,0.7)',
-                  fontWeight: 400,
-                  lineHeight: 1.7,
-                  maxWidth: 360,
-                  fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                }}
-              >
-                سیستەمی پیشەسازی بەڕێوەبردنی کارمەند و مووچە — یەکەمین هەنگاوت بۆ خزمەتگوزاریی باشتر.
-              </Typography>
-            </Box>
-
-            {/* Feature list */}
-            <Box sx={{ direction: 'rtl', display: 'flex', flexDirection: 'column', gap: 1.75 }}>
-              {FEATURES.map(({ icon: Icon, label, sub }) => (
-                <Box key={label} sx={{ display: 'flex', alignItems: 'center', gap: 1.75 }}>
-                  <Box
-                    sx={{
-                      width: 38, height: 38, borderRadius: '10px', flexShrink: 0,
-                      background: 'rgba(255,255,255,0.12)',
-                      border: '1px solid rgba(255,255,255,0.22)',
-                      backdropFilter: 'blur(8px)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}
-                  >
-                    <Icon size={17} color="#fff" strokeWidth={2.1} />
-                  </Box>
-                  <Box>
-                    <Typography sx={{
-                      fontSize: '0.82rem', fontWeight: 700, color: '#fff', lineHeight: 1.2,
-                      fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                    }}>
-                      {label}
-                    </Typography>
-                    <Typography sx={{
-                      fontSize: '0.68rem', color: 'rgba(255,255,255,0.55)', mt: 0.15,
-                      fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                    }}>
-                      {sub}
-                    </Typography>
-                  </Box>
-                </Box>
-              ))}
-            </Box>
+                }}>
+                  {badge}
+                </Typography>
+              </Box>
+            ))}
           </Box>
+        </Box>
 
-          {/* ── Bottom bar ── */}
-          <Box sx={{
+        {/* Bottom copyright */}
+        <Box
+          sx={{
+            position: 'absolute', bottom: 0, left: 0, right: 0,
+            px: { md: 4, lg: 6 }, py: 2.5,
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            borderTop: '1px solid rgba(255,255,255,0.12)', pt: 2.5,
+            borderTop: '1px solid rgba(255,255,255,0.1)',
+            zIndex: 2,
+          }}
+        >
+          <Typography sx={{ fontSize: '0.63rem', color: 'rgba(255,255,255,0.3)', fontWeight: 400 }}>
+            © 2025 Shahd HR System — Muhammad IT
+          </Typography>
+          <Box sx={{
+            display: 'flex', alignItems: 'center', gap: 0.65,
+            px: 1.25, py: 0.45, borderRadius: '20px',
+            background: 'rgba(255,255,255,0.08)',
+            border: '1px solid rgba(255,255,255,0.15)',
           }}>
-            <Typography sx={{ fontSize: '0.65rem', color: 'rgba(255,255,255,0.35)', fontWeight: 500 }}>
-              © 2025 Shahd HR System — Muhammad IT
+            <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#6EE7B7', boxShadow: '0 0 6px #6EE7B7' }} />
+            <Typography sx={{ fontSize: '0.6rem', fontWeight: 700, color: '#6EE7B7', letterSpacing: '0.07em' }}>
+              ONLINE
             </Typography>
-            <Box sx={{
-              display: 'flex', alignItems: 'center', gap: 0.75,
-              px: 1.25, py: 0.5, borderRadius: '20px',
-              bgcolor: 'rgba(255,255,255,0.1)',
-              border: '1px solid rgba(255,255,255,0.18)',
-            }}>
-              <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#6EE7B7', boxShadow: '0 0 6px #6EE7B7' }} />
-              <Typography sx={{ fontSize: '0.62rem', fontWeight: 700, color: '#6EE7B7', letterSpacing: '0.06em' }}>
-                ONLINE
-              </Typography>
-            </Box>
           </Box>
         </Box>
       </Box>
 
-      {/* ═══════════════════════════════════════════════════════════════
-          RIGHT PANEL (desktop) / FULL SCREEN (mobile)
-          Mobile: photo background + floating glass card
-          Desktop: clean white/dark panel with form
-      ═══════════════════════════════════════════════════════════════ */}
+      {/* ════════════════════════════════════════════════════════════
+          RIGHT PANEL
+          Desktop: clean solid white/dark section (50% width)
+          Mobile:  transparent full-screen (glass card floats above)
+      ════════════════════════════════════════════════════════════ */}
       <Box
         sx={{
           width: { xs: '100%', md: '50%' },
           minHeight: '100vh',
           display: 'flex',
-          flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           position: 'relative',
-          overflow: 'hidden',
-          /* Desktop: plain solid bg */
-          background: { md: isDark ? '#0D1117' : '#FFFFFF' },
-          p: { xs: 0, md: 5 },
+          zIndex: 2,
+          /* Desktop: solid bg. Mobile: transparent so photo shows through */
+          background: { xs: 'transparent', md: isDark ? '#0D1117' : '#FFFFFF' },
+          p: { xs: 3, sm: 4, md: 5 },
         }}
       >
-        {/* ─── Mobile: background image + overlays ─── */}
-        <Box sx={{ display: { xs: 'block', md: 'none' } }}>
-          <Box
-            component="img"
-            src="/garmyan-medical-city.jpg"
-            alt=""
-            sx={{
-              position: 'fixed',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              objectPosition: 'center',
-              zIndex: 0,
-            }}
-          />
-          {/* Dark overlay on mobile */}
-          <Box sx={{
-            position: 'fixed', inset: 0, zIndex: 1,
-            background: isDark
-              ? 'rgba(5,10,30,0.72)'
-              : 'rgba(10,20,60,0.55)',
-          }} />
-        </Box>
-
-        {/* ─── Desktop: subtle decorative gradient bg ─── */}
+        {/* Subtle desktop tint */}
         <Box sx={{
           display: { xs: 'none', md: 'block' },
           position: 'absolute', inset: 0, pointerEvents: 'none',
           background: isDark
-            ? 'radial-gradient(ellipse 60% 50% at 80% 20%, rgba(37,99,235,0.06) 0%, transparent 70%)'
-            : 'radial-gradient(ellipse 60% 50% at 80% 20%, rgba(219,234,254,0.5) 0%, transparent 70%)',
+            ? 'radial-gradient(ellipse 70% 55% at 70% 15%, rgba(37,99,235,0.05) 0%, transparent 70%)'
+            : 'radial-gradient(ellipse 70% 55% at 70% 15%, rgba(219,234,254,0.45) 0%, transparent 70%)',
         }} />
 
-        {/* ─── Animated login card ─── */}
+        {/* ── Animated card ── */}
         <MotionBox
-          initial={{ opacity: 0, y: 28 }}
+          initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           sx={{
             width: '100%',
-            maxWidth: { xs: '100%', sm: 480 },
-            px: { xs: 3, sm: 0 },
-            zIndex: 2,
+            maxWidth: 460,
             position: 'relative',
+            zIndex: 2,
           }}
         >
           <Box
             sx={{
-              /* Glass on mobile, flat on desktop */
+              /*
+                Mobile: bg-white/80 backdrop-blur-md rounded-3xl p-6 shadow-2xl
+                Desktop: clean flat card — white or dark
+              */
               background: {
-                xs: isDark ? 'rgba(8,15,40,0.88)' : 'rgba(255,255,255,0.88)',
+                xs: isDark ? 'rgba(8,14,40,0.85)' : 'rgba(255,255,255,0.82)',
                 md: isDark ? '#161B27' : '#FFFFFF',
               },
-              backdropFilter: { xs: 'blur(24px) saturate(180%)', md: 'none' },
-              WebkitBackdropFilter: { xs: 'blur(24px) saturate(180%)', md: 'none' },
-              borderRadius: { xs: '28px', md: '24px' },
+              backdropFilter: { xs: 'blur(20px) saturate(160%)', md: 'none' },
+              WebkitBackdropFilter: { xs: 'blur(20px) saturate(160%)', md: 'none' },
+              borderRadius: { xs: '28px', md: '22px' },
               border: {
                 xs: isDark
                   ? '1px solid rgba(255,255,255,0.1)'
-                  : '1px solid rgba(255,255,255,0.65)',
+                  : '1px solid rgba(255,255,255,0.7)',
                 md: isDark ? '1px solid rgba(255,255,255,0.07)' : '1px solid #E2E8F0',
               },
               boxShadow: {
-                xs: isDark
-                  ? '0 32px 80px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.08)'
-                  : '0 24px 64px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.9)',
-                md: isDark
-                  ? '0 8px 40px rgba(0,0,0,0.4)'
-                  : '0 4px 32px rgba(0,0,0,0.06)',
+                xs: '0 32px 80px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12)',
+                md: isDark ? '0 8px 40px rgba(0,0,0,0.4)' : '0 4px 32px rgba(0,0,0,0.06)',
               },
               p: { xs: 4, sm: 5 },
             }}
           >
-            {/* Logo — always visible inside card */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75, mb: 4 }}>
-              <Box
-                sx={{
-                  px: 1.25, py: 0.6, borderRadius: '11px', flexShrink: 0,
-                  background: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
-                  border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E2E8F0',
-                }}
-              >
-                <img
-                  src="/assist/logo.png"
-                  alt="High Q Hospitals"
-                  style={{ height: 44, width: 'auto', objectFit: 'contain', display: 'block' }}
-                />
-              </Box>
-              <Box>
-                <Typography sx={{
-                  fontWeight: 800, fontSize: '0.95rem', lineHeight: 1.2,
-                  color: isDark ? '#F1F5F9' : '#0F172A', letterSpacing: '-0.01em',
-                }}>
-                  High Q Hospitals
-                </Typography>
-                <Typography sx={{
-                  fontSize: '0.61rem', fontWeight: 600,
-                  letterSpacing: '0.08em', textTransform: 'uppercase',
-                  color: isDark ? 'rgba(255,255,255,0.38)' : '#2563EB',
-                }}>
-                  Shahd HR System
-                </Typography>
-              </Box>
-            </Box>
-
-            {/* Heading */}
-            <Box sx={{ mb: 3.5, direction: 'rtl' }}>
+            {/* ── Heading (RTL) ── */}
+            <Box sx={{ mb: 4, direction: 'rtl' }}>
               <Typography
                 sx={{
-                  fontSize: { xs: '1.7rem', sm: '1.85rem' },
+                  fontSize: { xs: '1.75rem', sm: '1.9rem' },
                   fontWeight: 800,
                   color: isDark ? '#F1F5F9' : '#0F172A',
-                  letterSpacing: '-0.025em', lineHeight: 1.15, mb: 0.75,
+                  letterSpacing: '-0.025em',
+                  lineHeight: 1.15,
+                  mb: 0.75,
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", "Inter", sans-serif',
                 }}
               >
@@ -429,27 +357,26 @@ export default function Login() {
               </Typography>
               <Typography
                 sx={{
-                  fontSize: '0.9rem',
+                  fontSize: '0.88rem',
                   color: isDark ? '#64748B' : '#94A3B8',
-                  fontWeight: 400, lineHeight: 1.5,
-                  fontFamily: '"Vazirmatn", "Noto Sans Arabic", "Inter", sans-serif',
+                  fontWeight: 400,
+                  lineHeight: 1.5,
+                  fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
                 }}
               >
                 تکایە ئیمەیڵ و وشەی نهێنیت بنووسە
               </Typography>
             </Box>
 
-            {/* Error */}
+            {/* ── Error ── */}
             {error && (
               <MotionBox
                 initial={{ opacity: 0, y: -8, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 sx={{
-                  mb: 3, px: 2.5, py: 1.75,
-                  borderRadius: '12px',
+                  mb: 3, px: 2.5, py: 1.75, borderRadius: '12px', direction: 'rtl',
                   bgcolor: isDark ? 'rgba(220,38,38,0.1)' : '#FEF2F2',
                   border: isDark ? '1px solid rgba(239,68,68,0.25)' : '1px solid #FECACA',
-                  direction: 'rtl',
                 }}
               >
                 <Typography sx={{
@@ -463,14 +390,17 @@ export default function Login() {
             )}
 
             {/* ── Form ── */}
-            <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2.75 }}>
-
+            <Box
+              component="form"
+              onSubmit={handleSubmit}
+              sx={{ display: 'flex', flexDirection: 'column', gap: 2.75 }}
+            >
               {/* Email */}
               <Box>
                 <Typography sx={{
-                  fontSize: '0.71rem', fontWeight: 700,
+                  fontSize: '0.7rem', fontWeight: 700, mb: 1,
+                  letterSpacing: '0.06em', textTransform: 'uppercase',
                   color: isDark ? '#94A3B8' : '#64748B',
-                  mb: 1, letterSpacing: '0.055em', textTransform: 'uppercase',
                 }}>
                   Email Address
                 </Typography>
@@ -497,9 +427,9 @@ export default function Login() {
               {/* Password */}
               <Box>
                 <Typography sx={{
-                  fontSize: '0.71rem', fontWeight: 700,
+                  fontSize: '0.7rem', fontWeight: 700, mb: 1,
+                  letterSpacing: '0.06em', textTransform: 'uppercase',
                   color: isDark ? '#94A3B8' : '#64748B',
-                  mb: 1, letterSpacing: '0.055em', textTransform: 'uppercase',
                 }}>
                   Password
                 </Typography>
@@ -516,9 +446,8 @@ export default function Login() {
                     endAdornment: (
                       <InputAdornment position="end">
                         <IconButton
-                          size="small"
+                          size="small" tabIndex={-1}
                           onClick={() => setShowPass(v => !v)}
-                          tabIndex={-1}
                           sx={{
                             color: focused === 'password' ? '#2563EB' : isDark ? '#475569' : '#CBD5E1',
                             transition: 'color 0.2s',
@@ -533,39 +462,34 @@ export default function Login() {
                 />
               </Box>
 
-              {/* Submit */}
+              {/* Submit button */}
               <Button
                 type="submit"
                 variant="contained"
-                fullWidth
-                size="large"
+                fullWidth size="large"
                 disabled={loading}
                 disableElevation
                 endIcon={!loading && <ArrowRight size={19} />}
                 sx={{
-                  mt: 0.25,
-                  py: 2,
-                  fontWeight: 700,
-                  fontSize: '1rem',
+                  mt: 0.5, py: 2,
+                  fontWeight: 700, fontSize: '1rem',
                   borderRadius: '14px',
-                  background: loading
-                    ? undefined
-                    : 'linear-gradient(135deg, #1D4ED8 0%, #2563EB 50%, #0EA5E9 100%)',
-                  backgroundSize: '200% auto',
-                  color: '#fff',
                   textTransform: 'none',
                   letterSpacing: '0.015em',
-                  boxShadow: loading ? 'none' : '0 6px 24px rgba(37,99,235,0.35)',
+                  background: loading
+                    ? undefined
+                    : 'linear-gradient(135deg, #1D4ED8 0%, #2563EB 55%, #0EA5E9 100%)',
+                  color: '#fff',
+                  boxShadow: loading ? 'none' : '0 6px 24px rgba(37,99,235,0.38)',
                   transition: 'all 0.22s ease',
                   '&:hover': {
-                    backgroundPosition: 'right center',
-                    boxShadow: '0 8px 32px rgba(37,99,235,0.45)',
+                    boxShadow: '0 10px 32px rgba(37,99,235,0.48)',
                     transform: 'translateY(-1px)',
                   },
                   '&:active': { transform: 'translateY(0)' },
                   '&.Mui-disabled': {
-                    background: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0',
-                    color: isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8',
+                    background: isDark ? 'rgba(255,255,255,0.07)' : '#E2E8F0',
+                    color: isDark ? 'rgba(255,255,255,0.25)' : '#94A3B8',
                     boxShadow: 'none',
                   },
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", "Inter", sans-serif',
@@ -578,7 +502,7 @@ export default function Login() {
               </Button>
             </Box>
 
-            {/* Trust badges */}
+            {/* Trust row */}
             <Box
               sx={{
                 mt: 3.5, pt: 3,
@@ -590,7 +514,7 @@ export default function Login() {
                 <Box key={badge} sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
                   <CheckCircle size={12} color={isDark ? '#34D399' : '#10B981'} strokeWidth={2.5} />
                   <Typography sx={{
-                    fontSize: '0.65rem', fontWeight: 600,
+                    fontSize: '0.64rem', fontWeight: 600,
                     color: isDark ? '#34D399' : '#059669',
                     letterSpacing: '0.03em',
                     fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
@@ -601,15 +525,11 @@ export default function Login() {
               ))}
             </Box>
 
-            {/* Footer */}
-            <Typography
-              sx={{
-                textAlign: 'center', mt: 2.5,
-                fontSize: '0.62rem',
-                color: isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1',
-                fontWeight: 400,
-              }}
-            >
+            <Typography sx={{
+              textAlign: 'center', mt: 2.5,
+              fontSize: '0.6rem',
+              color: isDark ? 'rgba(255,255,255,0.18)' : '#CBD5E1',
+            }}>
               دروست کراوە لەلایەن Muhammad IT
             </Typography>
           </Box>

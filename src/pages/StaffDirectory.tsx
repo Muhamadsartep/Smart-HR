@@ -366,7 +366,7 @@ export default function StaffDirectory() {
                 sx={{ fontWeight: 700 }}
                 onClick={() => openEdit(person)}
               >
-                تەرمیمکردن
+                دەستکاریکردن
               </Button>
             )}
 

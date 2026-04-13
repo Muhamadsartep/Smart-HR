@@ -166,7 +166,7 @@ export default function Login() {
               }}
             >
               <img
-                src="/logo.png"
+                src="/assist/logo.png"
                 alt="High Q Hospitals"
                 style={{ height: 40, width: 'auto', objectFit: 'contain', display: 'block' }}
               />
@@ -392,7 +392,7 @@ export default function Login() {
                 }}
               >
                 <img
-                  src="/logo.png"
+                  src="/assist/logo.png"
                   alt="High Q Hospitals"
                   style={{ height: 44, width: 'auto', objectFit: 'contain', display: 'block' }}
                 />

@@ -218,7 +218,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
             overflow: 'hidden',
           }}>
             <img
-              src="/logo.png"
+              src="/assist/logo.png"
               alt="High Q Hospitals"
               style={{
                 height: isCollapsed ? 32 : 48,

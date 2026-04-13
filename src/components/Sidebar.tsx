@@ -206,38 +206,48 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         justifyContent: isCollapsed ? 'center' : 'space-between',
         gap: isCollapsed ? 0.75 : 0,
       }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, overflow: 'hidden' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, overflow: 'hidden' }}>
+          {/* Logo image — collapsed: small square crop; expanded: full width */}
           <Box sx={{
-            width: 34,
-            height: 34,
-            borderRadius: '8px',
             flexShrink: 0,
-            background: tenantPrimary,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            width: isCollapsed ? 36 : 'auto',
+            height: isCollapsed ? 36 : 48,
+            overflow: 'hidden',
           }}>
-            <Building2 size={17} color="#fff" strokeWidth={2.2} />
+            <img
+              src="/logo.png"
+              alt="High Q Hospitals"
+              style={{
+                height: isCollapsed ? 32 : 48,
+                width: 'auto',
+                maxWidth: isCollapsed ? 36 : 140,
+                objectFit: 'contain',
+                display: 'block',
+              }}
+            />
           </Box>
 
           {!isCollapsed && (
             <Box sx={{ overflow: 'hidden' }}>
               <Typography sx={{
                 fontWeight: 700,
-                fontSize: '0.85rem',
+                fontSize: '0.82rem',
                 lineHeight: 1.2,
                 color: isDark ? '#F1F5F9' : '#111827',
                 whiteSpace: 'nowrap',
               }}>
-                {t('appName')}
+                High Q Hospitals
               </Typography>
               <Typography sx={{
-                fontSize: '0.68rem',
+                fontSize: '0.65rem',
                 fontWeight: 400,
                 color: isDark ? '#64748B' : '#9CA3AF',
                 whiteSpace: 'nowrap',
               }}>
-                {t('adminDashboard')}
+                Shahd HR System
               </Typography>
             </Box>
           )}

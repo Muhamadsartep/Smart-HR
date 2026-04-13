@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import {
-  Eye, EyeOff, Mail, Building2, ArrowRight,
+  Eye, EyeOff, Mail, ArrowRight,
   CheckCircle, Users, Clock, ShieldCheck, BarChart3,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -144,29 +144,34 @@ export default function Login() {
         <Box sx={{ position: 'relative', zIndex: 2, px: { md: 5, lg: 7 }, py: 6 }}>
 
           {/* Logo */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75, mb: 7 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 7 }}>
             <Box sx={{
-              width: 48, height: 48, borderRadius: '14px',
-              background: 'rgba(255,255,255,0.2)',
+              height: 56, display: 'flex', alignItems: 'center',
+              background: 'rgba(255,255,255,0.15)',
               backdropFilter: 'blur(12px)',
-              border: '1px solid rgba(255,255,255,0.35)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              borderRadius: '14px',
+              border: '1px solid rgba(255,255,255,0.3)',
+              px: 1.5, py: 0.75,
               boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
             }}>
-              <Building2 size={24} color="#fff" strokeWidth={2.2} />
+              <img
+                src="/logo.png"
+                alt="High Q Hospitals"
+                style={{ height: 40, width: 'auto', objectFit: 'contain', display: 'block' }}
+              />
             </Box>
             <Box>
               <Typography sx={{
-                fontWeight: 800, fontSize: '1.1rem', color: '#fff',
-                letterSpacing: '-0.02em', lineHeight: 1.1,
+                fontWeight: 800, fontSize: '1.05rem', color: '#fff',
+                letterSpacing: '-0.02em', lineHeight: 1.15,
               }}>
-                Shahd HR System
+                High Q Hospitals
               </Typography>
               <Typography sx={{
                 fontSize: '0.63rem', color: 'rgba(255,255,255,0.65)',
-                fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
+                fontWeight: 600, letterSpacing: '0.07em', textTransform: 'uppercase',
               }}>
-                Enterprise Suite
+                Shahd HR System
               </Typography>
             </Box>
           </Box>
@@ -324,29 +329,35 @@ export default function Login() {
         {/* Mobile logo */}
         <Box sx={{
           display: { xs: 'flex', md: 'none' },
-          alignItems: 'center', gap: 1.5, mb: 5, zIndex: 2,
+          flexDirection: 'column', alignItems: 'center', gap: 1.25, mb: 5, zIndex: 2,
         }}>
           <Box sx={{
-            width: 46, height: 46, borderRadius: '13px',
-            background: 'linear-gradient(135deg, #4F46E5, #06B6D4)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 8px 24px rgba(59,130,246,0.4)',
+            px: 2, py: 1,
+            borderRadius: '16px',
+            background: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.75)',
+            backdropFilter: 'blur(12px)',
+            border: isDark ? '1px solid rgba(255,255,255,0.12)' : '1px solid rgba(59,130,246,0.15)',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
           }}>
-            <Building2 size={22} color="#fff" strokeWidth={2.2} />
+            <img
+              src="/logo.png"
+              alt="High Q Hospitals"
+              style={{ height: 56, width: 'auto', objectFit: 'contain', display: 'block' }}
+            />
           </Box>
-          <Box>
+          <Box sx={{ textAlign: 'center' }}>
             <Typography sx={{
-              fontWeight: 800, fontSize: '1.1rem', lineHeight: 1.15,
+              fontWeight: 800, fontSize: '1rem', lineHeight: 1.2,
               color: isDark ? '#F1F5F9' : '#1E3A5F', letterSpacing: '-0.02em',
             }}>
-              Shahd HR System
+              High Q Hospitals
             </Typography>
             <Typography sx={{
               fontSize: '0.62rem', fontWeight: 600, letterSpacing: '0.07em',
               textTransform: 'uppercase',
               color: isDark ? 'rgba(255,255,255,0.45)' : '#3B82F6',
             }}>
-              Enterprise Suite
+              Shahd HR System
             </Typography>
           </Box>
         </Box>
@@ -383,27 +394,30 @@ export default function Login() {
           }}>
 
             {/* Desktop logo inside card */}
-            <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 1.5, mb: 4 }}>
+            <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 1.75, mb: 4 }}>
               <Box sx={{
-                width: 46, height: 46, borderRadius: '13px',
-                background: 'linear-gradient(135deg, #4F46E5, #06B6D4)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: '0 6px 20px rgba(59,130,246,0.35)',
+                px: 1.5, py: 0.75, borderRadius: '12px', flexShrink: 0,
+                background: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
+                border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E2E8F0',
               }}>
-                <Building2 size={21} color="#fff" strokeWidth={2.2} />
+                <img
+                  src="/logo.png"
+                  alt="High Q Hospitals"
+                  style={{ height: 48, width: 'auto', objectFit: 'contain', display: 'block' }}
+                />
               </Box>
               <Box>
                 <Typography sx={{
-                  fontWeight: 800, fontSize: '1.05rem', lineHeight: 1.15,
+                  fontWeight: 800, fontSize: '1rem', lineHeight: 1.2,
                   color: isDark ? '#F1F5F9' : '#0F172A', letterSpacing: '-0.02em',
                 }}>
-                  Shahd HR System
+                  High Q Hospitals
                 </Typography>
                 <Typography sx={{
                   fontSize: '0.62rem', fontWeight: 600, letterSpacing: '0.07em',
                   textTransform: 'uppercase', color: '#3B82F6',
                 }}>
-                  Enterprise Suite
+                  Shahd HR System
                 </Typography>
               </Box>
             </Box>

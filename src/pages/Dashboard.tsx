@@ -281,7 +281,9 @@ export default function Dashboard() {
       const all = await shiftSwapsApi.getAll();
       setPendingSwaps(
         (all || []).filter(
-          (s: any) => s.targetEmployeeId === user?.id && s.status === 'PENDING_COLLEAGUE'
+          (s: any) =>
+            String(s.targetEmployeeId) === String(user?.id) &&
+            s.status === 'PENDING_COLLEAGUE'
         )
       );
     } catch { /* silent */ }
@@ -576,7 +578,13 @@ export default function Dashboard() {
                   </Box>
 
                   {/* Right: action buttons */}
-                  <Box sx={{ display: 'flex', gap: 1, flexShrink: 0 }}>
+                  <Box sx={{
+                    display: 'flex',
+                    gap: 1,
+                    flexShrink: 0,
+                    flexWrap: 'wrap',
+                    width: { xs: '100%', sm: 'auto' },
+                  }}>
                     <Button
                       variant="contained"
                       disableElevation
@@ -584,6 +592,7 @@ export default function Dashboard() {
                       onClick={() => actSwap(swap.id, 'PENDING_DEPT_HEAD')}
                       startIcon={isActing ? <CircularProgress size={13} sx={{ color: '#fff' }} /> : <CheckCircle2 size={15} />}
                       sx={{
+                        flex: { xs: 1, sm: 'none' },
                         borderRadius: '10px', textTransform: 'none',
                         fontWeight: 700, fontSize: '0.82rem',
                         px: 2, py: 1,
@@ -602,6 +611,7 @@ export default function Dashboard() {
                       onClick={() => actSwap(swap.id, 'REJECTED')}
                       startIcon={<XCircle size={15} />}
                       sx={{
+                        flex: { xs: 1, sm: 'none' },
                         borderRadius: '10px', textTransform: 'none',
                         fontWeight: 700, fontSize: '0.82rem',
                         px: 2, py: 1,

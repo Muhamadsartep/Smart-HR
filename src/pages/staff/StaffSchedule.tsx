@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box, Typography, Button, CircularProgress,
   Dialog, DialogTitle, DialogContent, DialogActions,
@@ -148,18 +148,28 @@ export default function StaffSchedule() {
     if (tab === 1) fetchColleagueShifts();
   }, [tab, fetchColleagueShifts]);
 
-  // ── Fetch colleagues for swap dialog dropdown ─────────────────
+  // ── Fetch colleagues + their shifts for swap dialog ──────────
   const openSwapDialog = async () => {
     setSwapOpen(true);
     setSwapShiftId('');
     setSwapColleagueId('');
     setSwapTargetShiftId('');
     setSwapReason('');
-    if (!user?.departmentId || colleagues.length > 0) return;
+    if (!user?.departmentId) return;
+    // Fetch colleagues list and their shifts in parallel so the
+    // same-shift validation works without needing to visit tab 1 first
+    const needColleagues = colleagues.length === 0;
+    const needShifts     = colleagueShifts.length === 0;
+    if (!needColleagues && !needShifts) return;
     setColleaguesLoading(true);
     try {
-      const data = await employeesApi.getAll({ department: user.departmentId });
-      setColleagues(data.filter((e: any) => e.id !== user.id));
+      const fetches: Promise<any>[] = [];
+      if (needColleagues) fetches.push(employeesApi.getAll({ department: user.departmentId }));
+      if (needShifts)     fetches.push(shiftsApi.getColleagues(user.departmentId, user.id));
+      const results = await Promise.all(fetches);
+      let idx = 0;
+      if (needColleagues) { setColleagues(results[idx].filter((e: any) => e.id !== user.id)); idx++; }
+      if (needShifts)     { setColleagueShifts(results[idx]); }
     } catch {
       setColleagues([]);
     } finally {
@@ -170,6 +180,18 @@ export default function StaffSchedule() {
   // ── Submit swap request ───────────────────────────────────────
   const handleSubmitSwap = async () => {
     if (!user?.id || !swapShiftId || !swapColleagueId) return;
+
+    // Block same-shift swap — the guard also fires here so the API is
+    // never called even if the UI button is somehow bypassed
+    if (sameShiftBlocked) {
+      setToast({
+        open: true,
+        severity: 'error',
+        msg: 'ناتوانیت شفت بگۆڕیتەوە لەگەڵ کارمەندێک کە لە هەمان کاتی تۆدا دەوام دەکات!',
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       await shiftSwapsApi.create({
@@ -190,6 +212,41 @@ export default function StaffSchedule() {
 
   // ── Non-OFF upcoming shifts for dropdown ─────────────────────
   const swappableShifts = shifts.filter(s => (s.type || '').toUpperCase() !== 'OFF');
+
+  // ── Selected requester shift details ─────────────────────────
+  const selectedRequesterShift = useMemo(
+    () => swappableShifts.find(s => s.id === swapShiftId) ?? null,
+    [swappableShifts, swapShiftId]
+  );
+
+  // ── Returns true if a colleague is already on the SAME shift ─
+  // Comparison uses template startTime/endTime when available,
+  // otherwise falls back to the shiftType enum (DAY/NIGHT/…).
+  const isSameShiftAsRequester = useCallback((colleagueId: string): boolean => {
+    if (!selectedRequesterShift) return false;
+    const reqDate  = new Date(selectedRequesterShift.date).toDateString();
+    const reqType  = (selectedRequesterShift.type || '').toUpperCase();
+    const reqStart = selectedRequesterShift.template?.startTime ?? '';
+    const reqEnd   = selectedRequesterShift.template?.endTime   ?? '';
+
+    return colleagueShifts.some((cs: any) => {
+      // Match the employee — API returns shifts with employee nested or as flat id
+      const csEmpId = String(cs.employee?.id ?? cs.employeeId ?? '');
+      if (csEmpId !== String(colleagueId)) return false;
+      if (new Date(cs.date).toDateString() !== reqDate) return false;
+      // Prefer template-based time comparison; fall back to type enum
+      if (reqStart && cs.template?.startTime) {
+        return cs.template.startTime === reqStart && cs.template.endTime === reqEnd;
+      }
+      return (cs.type || '').toUpperCase() === reqType;
+    });
+  }, [selectedRequesterShift, colleagueShifts]);
+
+  // ── Is the currently selected colleague on the same shift? ───
+  const sameShiftBlocked = useMemo(
+    () => Boolean(swapColleagueId) && isSameShiftAsRequester(swapColleagueId),
+    [swapColleagueId, isSameShiftAsRequester]
+  );
 
   // ─────────────────────────────────────────────────────────────
   return (
@@ -444,11 +501,13 @@ export default function StaffSchedule() {
               })}
             </TextField>
 
-            {/* Dropdown 2 — Colleagues */}
+            {/* Dropdown 2 — Colleagues (same-shift colleagues are disabled) */}
             <TextField
               select fullWidth label={t('selectColleague')}
-              value={swapColleagueId} onChange={e => setSwapColleagueId(e.target.value)}
-              disabled={colleaguesLoading}
+              value={swapColleagueId}
+              onChange={e => setSwapColleagueId(e.target.value)}
+              disabled={colleaguesLoading || !swapShiftId}
+              helperText={!swapShiftId ? 'پێشتر شیفتەکەت هەڵبژێرە' : undefined}
             >
               {colleaguesLoading ? (
                 <MenuItem disabled>
@@ -456,13 +515,33 @@ export default function StaffSchedule() {
                 </MenuItem>
               ) : colleagues.length === 0 ? (
                 <MenuItem disabled>هیچ هاوکارێک نەدۆزرایەوە</MenuItem>
-              ) : colleagues.map(emp => (
-                <MenuItem key={emp.id} value={emp.id}>
-                  {emp.firstName} {emp.lastName}
-                  {emp.jobTitle ? ` — ${emp.jobTitle}` : ''}
-                </MenuItem>
-              ))}
+              ) : colleagues.map(emp => {
+                const blocked = swapShiftId ? isSameShiftAsRequester(emp.id) : false;
+                return (
+                  <MenuItem key={emp.id} value={emp.id} disabled={blocked}
+                    sx={{ opacity: blocked ? 0.45 : 1 }}>
+                    {emp.firstName} {emp.lastName}
+                    {emp.jobTitle ? ` — ${emp.jobTitle}` : ''}
+                    {blocked ? ' (هەمان شیفت)' : ''}
+                  </MenuItem>
+                );
+              })}
             </TextField>
+
+            {/* Inline error — same-shift selected */}
+            {sameShiftBlocked && (
+              <Box sx={{
+                p: 2, borderRadius: 3, display: 'flex', gap: 1.5,
+                bgcolor: 'rgba(254,226,226,0.7)',
+                border: '1px solid rgba(252,165,165,0.6)',
+              }}>
+                <AlertCircle size={20} color="#dc2626" style={{ flexShrink: 0, marginTop: 2 }} />
+                <Typography variant="caption" sx={{ color: '#dc2626', fontWeight: 700,
+                  fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif', lineHeight: 1.6 }}>
+                  ناتوانیت شفت بگۆڕیتەوە لەگەڵ کارمەندێک کە لە هەمان کاتی تۆدا دەوام دەکات!
+                </Typography>
+              </Box>
+            )}
 
             {/* Reason */}
             <TextField
@@ -485,7 +564,7 @@ export default function StaffSchedule() {
           <Button
             variant="contained"
             onClick={handleSubmitSwap}
-            disabled={!swapShiftId || !swapColleagueId || submitting}
+            disabled={!swapShiftId || !swapColleagueId || submitting || sameShiftBlocked}
             sx={{ fontWeight: 700, borderRadius: 2, minWidth: 130 }}
           >
             {submitting ? <CircularProgress size={18} color="inherit" /> : 'ناردنی داواکاری'}

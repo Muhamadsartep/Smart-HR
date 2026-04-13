@@ -62,14 +62,18 @@ export default function Reports() {
       pw - 14, titleY + 8, { align: 'right' }
     );
 
+    // Columns LTR order (logical): CODE | ناوی تەواو | ناونیشانی کار | بەش | بارودۆخ | جۆری دامەزراندن
+    // Physically reverse so rightmost column on page = CODE (RTL visual order)
+    const hrHead = ['جۆری دامەزراندن', 'بارودۆخ', 'بەش', 'ناونیشانی کار', 'ناوی تەواو', 'CODE'];
+    const hrBody = hrData.employees.map((e: any) =>
+      [e.employmentType, e.status, e.department, e.jobTitle, e.fullName, e.employeeId]
+    );
+
     autoTable(doc, {
-      startY: titleY + 14,
-      head: [['ناسنامە', 'ناوی تەواو', 'ناونیشانی کار', 'بەش', 'بارودۆخ', 'جۆری دامەزراندن', 'بەرواری دەستبەکاربوون']],
-      body: hrData.employees.map((e: any) => [
-        e.employeeId, e.fullName, e.jobTitle, e.department, e.status, e.employmentType,
-        new Date(e.joiningDate).toLocaleDateString(),
-      ]),
-      styles: { fontSize: 8, cellPadding: 3, halign: 'right', font: fontName },
+      startY: Math.max(imgs.header ? 45 : 28, titleY + 14),
+      head: [hrHead],
+      body: hrBody,
+      styles: { fontSize: 8, cellPadding: 3, halign: 'right', font: fontName, fontStyle: 'normal' },
       headStyles: { fillColor: [43, 124, 238], textColor: 255, fontStyle: 'bold', halign: 'right', font: fontName },
       alternateRowStyles: { fillColor: [245, 248, 255] },
       margin: { bottom: footerH + 4 },

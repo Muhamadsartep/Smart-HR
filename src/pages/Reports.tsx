@@ -8,6 +8,7 @@ import { BarChart3, FileText, Download, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { reportsApi, adjustmentsApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
+import { embedArabicFont, ARABIC_FONT, makeDidDrawPage, getHeaderFooter } from '../utils/pdfUtils';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -42,22 +43,46 @@ export default function Reports() {
     const { default: jsPDF } = await import('jspdf');
     const { default: autoTable } = await import('jspdf-autotable');
     const doc = new jsPDF({ orientation: 'landscape' });
-    doc.setFontSize(18);
-    doc.text('ڕاپۆرتی HR — شاری پزیشکی گەرمیان', 14, 18);
-    doc.setFontSize(10);
-    doc.text(`بەروار: ${new Date().toLocaleDateString()}  |  کۆی کارمەندان: ${hrData.summary?.total}`, 14, 26);
+    const pw = doc.internal.pageSize.getWidth();
+
+    const fontOk = await embedArabicFont(doc);
+    const fontName = fontOk ? ARABIC_FONT : 'helvetica';
+
+    const imgs = getHeaderFooter();
+    const headerH = imgs.header ? 22 : 0;
+    const footerH = imgs.footer ? 18 : 0;
+    const titleY = headerH + 10;
+
+    doc.setFont(fontName, 'normal');
+    doc.setFontSize(16);
+    doc.text('ڕاپۆرتی HR — High Q Hospitals', pw - 14, titleY, { align: 'right' });
+    doc.setFontSize(9);
+    doc.text(
+      `بەروار: ${new Date().toLocaleDateString()}  |  کۆی کارمەندان: ${hrData.summary?.total ?? 0}`,
+      pw - 14, titleY + 8, { align: 'right' }
+    );
+
     autoTable(doc, {
-      startY: 32,
+      startY: titleY + 14,
       head: [['ناسنامە', 'ناوی تەواو', 'ناونیشانی کار', 'بەش', 'بارودۆخ', 'جۆری دامەزراندن', 'بەرواری دەستبەکاربوون']],
       body: hrData.employees.map((e: any) => [
         e.employeeId, e.fullName, e.jobTitle, e.department, e.status, e.employmentType,
         new Date(e.joiningDate).toLocaleDateString(),
       ]),
-      styles: { fontSize: 8, cellPadding: 3, halign: 'right' },
-      headStyles: { fillColor: [43, 124, 238], textColor: 255, fontStyle: 'bold', halign: 'right' },
+      styles: { fontSize: 8, cellPadding: 3, halign: 'right', font: fontName },
+      headStyles: { fillColor: [43, 124, 238], textColor: 255, fontStyle: 'bold', halign: 'right', font: fontName },
       alternateRowStyles: { fillColor: [245, 248, 255] },
+      margin: { bottom: footerH + 4 },
+      didDrawPage: makeDidDrawPage(doc, imgs),
     });
-    doc.save(`HR_Report_${new Date().toISOString().slice(0,10)}.pdf`);
+
+    const pages = (doc as any).getNumberOfPages?.() ?? doc.internal.pages.length - 1;
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      makeDidDrawPage(doc, imgs)(null);
+    }
+
+    doc.save(`HR_Report_${new Date().toISOString().slice(0, 10)}.pdf`);
   };
 
   const exportHRExcel = async () => {
@@ -76,13 +101,31 @@ export default function Reports() {
     const { default: jsPDF } = await import('jspdf');
     const { default: autoTable } = await import('jspdf-autotable');
     const doc = new jsPDF({ orientation: 'landscape' });
-    doc.setFontSize(18);
-    doc.text(`ڕاپۆرتی مووچە — ${MONTHS[payrollData.month - 1]} ${payrollData.year}`, 14, 18);
-    doc.setFontSize(10);
+    const pw = doc.internal.pageSize.getWidth();
+
+    const fontOk = await embedArabicFont(doc);
+    const fontName = fontOk ? ARABIC_FONT : 'helvetica';
+
+    const imgs = getHeaderFooter();
+    const headerH = imgs.header ? 22 : 0;
+    const footerH = imgs.footer ? 18 : 0;
+    const titleY = headerH + 10;
+
     const s = payrollData.summary;
-    doc.text(`کۆی گشتی: $${s.totalGross.toFixed(2)}  |  پوختەی مووچە: $${s.totalNet.toFixed(2)}  |  کارمەندان: ${s.count}`, 14, 26);
+    doc.setFont(fontName, 'normal');
+    doc.setFontSize(16);
+    doc.text(
+      `ڕاپۆرتی مووچە — ${MONTHS[payrollData.month - 1]} ${payrollData.year}`,
+      pw - 14, titleY, { align: 'right' }
+    );
+    doc.setFontSize(9);
+    doc.text(
+      `کۆی گشتی: $${s.totalGross.toFixed(2)}  |  پوختەی مووچە: $${s.totalNet.toFixed(2)}  |  کارمەندان: ${s.count}`,
+      pw - 14, titleY + 8, { align: 'right' }
+    );
+
     autoTable(doc, {
-      startY: 32,
+      startY: titleY + 14,
       head: [['ناوی تەواو', 'بەش', 'مووچەی بنەڕەتی', 'کاتی زیادە', 'کۆی گشتی', 'باج', 'بیمە', 'پوختەی مووچە', 'بارودۆخ']],
       body: payrollData.records.map((r: any) => [
         r.fullName, r.department,
@@ -94,13 +137,26 @@ export default function Reports() {
         `$${r.netPay.toFixed(0)}`,
         r.status,
       ]),
-      styles: { fontSize: 8, cellPadding: 3, halign: 'right' },
-      headStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: 'bold', halign: 'right' },
+      styles: { fontSize: 8, cellPadding: 3, halign: 'right', font: fontName },
+      headStyles: { fillColor: [16, 185, 129], textColor: 255, fontStyle: 'bold', halign: 'right', font: fontName },
       alternateRowStyles: { fillColor: [240, 255, 248] },
-      foot: [[`کۆی گشتی (${s.count} تۆمار)`, '', '', '', `$${s.totalGross.toFixed(0)}`, `$${s.totalTax.toFixed(0)}`, `$${s.totalInsurance.toFixed(0)}`, `$${s.totalNet.toFixed(0)}`, '']],
-      footStyles: { fillColor: [220, 252, 231], fontStyle: 'bold', halign: 'right' },
+      foot: [[
+        `کۆی گشتی (${s.count} تۆمار)`, '', '', '',
+        `$${s.totalGross.toFixed(0)}`, `$${s.totalTax.toFixed(0)}`,
+        `$${s.totalInsurance.toFixed(0)}`, `$${s.totalNet.toFixed(0)}`, '',
+      ]],
+      footStyles: { fillColor: [220, 252, 231], fontStyle: 'bold', halign: 'right', font: fontName },
+      margin: { bottom: footerH + 4 },
+      didDrawPage: makeDidDrawPage(doc, imgs),
     });
-    doc.save(`Payroll_Report_${MONTHS[payrollData.month-1]}_${payrollData.year}.pdf`);
+
+    const pages = (doc as any).getNumberOfPages?.() ?? doc.internal.pages.length - 1;
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      makeDidDrawPage(doc, imgs)(null);
+    }
+
+    doc.save(`Payroll_Report_${MONTHS[payrollData.month - 1]}_${payrollData.year}.pdf`);
   };
 
   const exportPayrollExcel = async () => {

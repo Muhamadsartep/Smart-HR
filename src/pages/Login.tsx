@@ -161,22 +161,6 @@ export default function Login() {
             px: { md: 5, lg: 8 },
           }}
         >
-          {/* Crest logo — h-28 ≈ 112px */}
-          <Box
-            component="img"
-            src="/assist/logo.png"
-            alt="High Q Hospitals"
-            sx={{
-              height: 112,
-              width: 'auto',
-              objectFit: 'contain',
-              display: 'block',
-              mx: 'auto',
-              mb: 4,
-              filter: 'drop-shadow(0 8px 32px rgba(0,0,0,0.5))',
-            }}
-          />
-
           {/* Hero title */}
           <Typography
             sx={{
@@ -232,7 +216,7 @@ export default function Login() {
 
           {/* Trust badges */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            {['HIPAA', 'شفرەکراو', 'ئەمن'].map(badge => (
+            {['متمانەپێکراو', 'خێرا', 'بەهێز'].map(badge => (
               <Box key={badge} sx={{ display: 'flex', alignItems: 'center', gap: 0.7 }}>
                 <CheckCircle size={13} color="#6EE7B7" strokeWidth={2.5} />
                 <Typography sx={{
@@ -510,7 +494,7 @@ export default function Login() {
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2.5,
               }}
             >
-              {['HIPAA', 'شفرەکراو', 'ئەمن'].map(badge => (
+              {['متمانەپێکراو', 'خێرا', 'بەهێز'].map(badge => (
                 <Box key={badge} sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
                   <CheckCircle size={12} color={isDark ? '#34D399' : '#10B981'} strokeWidth={2.5} />
                   <Typography sx={{
@@ -529,8 +513,10 @@ export default function Login() {
               textAlign: 'center', mt: 2.5,
               fontSize: '0.6rem',
               color: isDark ? 'rgba(255,255,255,0.18)' : '#CBD5E1',
+              fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+              direction: 'rtl',
             }}>
-              دروست کراوە لەلایەن Muhammad IT
+              دروستکراوە لەلایەن Muhammad IT
             </Typography>
           </Box>
         </MotionBox>

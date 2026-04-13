@@ -100,6 +100,7 @@ export default function StaffSchedule() {
   const [swapOpen, setSwapOpen]           = useState(false);
   const [swapShiftId, setSwapShiftId]     = useState('');
   const [swapColleagueId, setSwapColleagueId] = useState('');
+  const [swapTargetShiftId, setSwapTargetShiftId] = useState('');
   const [swapReason, setSwapReason]       = useState('');
   const [colleagues, setColleagues]       = useState<any[]>([]);
   const [colleaguesLoading, setColleaguesLoading] = useState(false);
@@ -152,6 +153,7 @@ export default function StaffSchedule() {
     setSwapOpen(true);
     setSwapShiftId('');
     setSwapColleagueId('');
+    setSwapTargetShiftId('');
     setSwapReason('');
     if (!user?.departmentId || colleagues.length > 0) return;
     setColleaguesLoading(true);
@@ -174,6 +176,7 @@ export default function StaffSchedule() {
         requesterId:      user.id,
         targetEmployeeId: swapColleagueId,
         requestedShiftId: swapShiftId,
+        targetShiftId:    swapTargetShiftId || undefined,
         reason:           swapReason || undefined,
       });
       setSwapOpen(false);
@@ -467,11 +470,12 @@ export default function StaffSchedule() {
               value={swapReason} onChange={e => setSwapReason(e.target.value)}
             />
 
-            {/* Info box */}
+            {/* Info box — 3-step flow */}
             <Box sx={{ p: 2, bgcolor: 'rgba(219,234,254,0.6)', borderRadius: 3, display: 'flex', gap: 1.5, border: '1px solid rgba(147,197,253,0.5)' }}>
               <AlertCircle size={20} color="#0284c7" style={{ flexShrink: 0, marginTop: 2 }} />
               <Typography variant="caption" color="info.main">
-                هاوکارەکەت دەبێت داواکارییەکە قبوڵ بکات، پاشان دەگات بە سەرۆکی بەش بۆ پەسەندکردنی کۆتایی.
+                داواکاری گۆڕینی شیفت سێ قۆناغی هەیە:<br />
+                ١. هاوکار پەسەند دەکات → ٢. سەرۆکی بەش ڕازی دەبێت → ٣. HR پەسەندی کۆتایی دەدات و خشتەکان گۆڕدەبێت.
               </Typography>
             </Box>
           </Box>

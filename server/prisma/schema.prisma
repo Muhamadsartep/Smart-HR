@@ -387,22 +387,33 @@ model License {
 }
 
 model ShiftSwap {
-  id               String   @id @default(cuid())
+  id               String          @id @default(cuid())
   tenantId         String
   requesterId      String
   targetEmployeeId String
   requestedShiftId String
+  targetShiftId    String?
   reason           String?
-  status           String   @default("PENDING")
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  requester        Employee @relation("SwapRequester", fields: [requesterId], references: [id], onDelete: Cascade)
-  targetEmployee   Employee @relation("SwapTarget", fields: [targetEmployeeId], references: [id], onDelete: Cascade)
-  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  status           ShiftSwapStatus @default(PENDING_COLLEAGUE)
+  rejectionReason  String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  requester        Employee        @relation("SwapRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  targetEmployee   Employee        @relation("SwapTarget", fields: [targetEmployeeId], references: [id], onDelete: Cascade)
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
   @@index([tenantId, requesterId])
   @@index([tenantId, targetEmployeeId])
+  @@index([tenantId, status])
+}
+
+enum ShiftSwapStatus {
+  PENDING_COLLEAGUE
+  PENDING_DEPT_HEAD
+  PENDING_HR
+  APPROVED
+  REJECTED
 }
 
 enum EmploymentType {

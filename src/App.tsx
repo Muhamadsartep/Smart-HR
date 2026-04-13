@@ -38,6 +38,7 @@ const LeaveAnalytics      = lazyWithRetry(() => import('./pages/LeaveAnalytics')
 const StaffProfile        = lazyWithRetry(() => import('./pages/staff/StaffProfile'));
 const Compliance          = lazyWithRetry(() => import('./pages/Compliance'));
 const ShiftManagement     = lazyWithRetry(() => import('./pages/ShiftManagement'));
+const ShiftSwaps          = lazyWithRetry(() => import('./pages/ShiftSwaps'));
 const Recruitment         = lazyWithRetry(() => import('./pages/Recruitment'));
 const Reports             = lazyWithRetry(() => import('./pages/Reports'));
 const OrganizationChart   = lazyWithRetry(() => import('./pages/OrganizationChart'));
@@ -122,6 +123,9 @@ function AppRoutes() {
             } />
             <Route path="shifts" element={
               <FeatureGuard feature="attendance"><ProtectedRoute permission="shifts:view" pageKey="shifts"><ShiftManagement /></ProtectedRoute></FeatureGuard>
+            } />
+            <Route path="shift-swaps" element={
+              <FeatureGuard feature="attendance"><ProtectedRoute permission="shifts:view" pageKey="shift-swaps"><ShiftSwaps /></ProtectedRoute></FeatureGuard>
             } />
             <Route path="roster" element={
               <FeatureGuard feature="attendance"><ProtectedRoute permission="roster:view" pageKey="roster"><ScheduleRouter /></ProtectedRoute></FeatureGuard>

@@ -99,6 +99,13 @@ export const PAGE_REGISTRY: PageEntry[] = [
     group: 'کارپێکردنەکان',
   },
   {
+    key: 'shift-swaps',
+    labelKu: 'گۆڕینەوەی شفتەکان',
+    paths: ['/shift-swaps'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD, UserRole.STAFF],
+    group: 'کارپێکردنەکان',
+  },
+  {
     key: 'roster',
     labelKu: 'خشتەی شەفتەکان',
     paths: ['/roster'],

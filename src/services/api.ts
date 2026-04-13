@@ -312,9 +312,11 @@ export const shiftsApi = {
 // Shift Swaps
 // ─────────────────────────────────────────────────
 export const shiftSwapsApi = {
-  create: (data: { requesterId: string; targetEmployeeId: string; requestedShiftId: string; reason?: string }) =>
+  create: (data: { requesterId: string; targetEmployeeId: string; requestedShiftId: string; targetShiftId?: string; reason?: string }) =>
     request<any>('/shift-swaps', { method: 'POST', body: JSON.stringify(data) }),
   getAll: () => request<any[]>('/shift-swaps'),
+  updateStatus: (id: string, status: string, rejectionReason?: string) =>
+    request<any>(`/shift-swaps/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, rejectionReason }) }),
 };
 
 // ─────────────────────────────────────────────────

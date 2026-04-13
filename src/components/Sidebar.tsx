@@ -30,6 +30,7 @@ import {
   ChevronLeft,
   ChevronRight,
   KeyRound,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -113,6 +114,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       titleKey: 'menuOperations',
       items: [
         { text: 'بەڕێوەبردنی شفتەکان', key: 'shiftManagement', pageKey: 'shifts', featureKey: 'shifts', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
+        { text: 'گۆڕینەوەی شفتەکان', key: 'shiftSwaps', pageKey: 'shift-swaps', featureKey: 'shifts', permission: 'shifts:view', icon: <ArrowLeftRight size={18} />, path: '/shift-swaps', iconColor: '#8B5CF6' },
         { text: 'ئامادەبوون', key: 'attendance', pageKey: 'attendance', featureKey: 'attendance_log', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance', iconColor: '#10B981' },
         { text: 'ئۆتۆماتیک', key: 'attendanceAutomation', pageKey: 'attendance-automation', featureKey: 'attendance_auto', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
         { text: 'خشتەکان', key: 'schedules', pageKey: 'roster', featureKey: 'schedules', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },

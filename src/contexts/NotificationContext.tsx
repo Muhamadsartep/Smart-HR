@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useAuth } from './AuthContext';
-import { documentsApi } from '../services/api';
+import { documentsApi, shiftSwapsApi } from '../services/api';
 
 export type NotificationType = 'info' | 'warning' | 'success' | 'error';
 
@@ -36,7 +36,7 @@ interface NotificationProviderProps {
 }
 
 export const NotificationProvider: React.FC<NotificationProviderProps> = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([
     {
       id: 'sys-1',
@@ -96,6 +96,75 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
 
     fetchExpiryNotifications();
   }, [isAuthenticated]);
+
+  // ── Shift-swap status change notifications (poll every 30s) ─────
+  const swapStatusRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+
+    const STATUS_LABELS: Record<string, { title: string; message: string; type: NotificationType }> = {
+      PENDING_DEPT_HEAD: {
+        title: 'هاوکارەکەت پەسەندی کرد',
+        message: 'داواکاری گۆڕینەوەی شفتەکەت بۆ سەرپەرشتی بەشەکەت نێردرا.',
+        type: 'info',
+      },
+      PENDING_HR: {
+        title: 'سەرپەرشتی بەش پەسەندی کرد',
+        message: 'داواکاری گۆڕینەوەی شفتەکەت بۆ بەشی کارمەندان نێردرا.',
+        type: 'info',
+      },
+      APPROVED: {
+        title: '✅ داواکاری گۆڕینەوەی شفت پەسەندکرا',
+        message: 'داواکاری گۆڕینەوەی شفتەکەت کۆتایی پەسەندکرا.',
+        type: 'success',
+      },
+      REJECTED: {
+        title: '❌ داواکاری گۆڕینەوەی شفت ڕەتکرایەوە',
+        message: 'داواکاری گۆڕینەوەی شفتەکەت ڕەتکرایەوە.',
+        type: 'error',
+      },
+    };
+
+    const checkSwaps = async () => {
+      try {
+        const swaps: any[] = await shiftSwapsApi.getAll();
+        const mySwaps = swaps.filter(s => String(s.requesterId) === String(user.id));
+
+        mySwaps.forEach(swap => {
+          const prev = swapStatusRef.current[swap.id];
+          const curr = swap.status;
+
+          if (prev !== undefined && prev !== curr && STATUS_LABELS[curr]) {
+            const { title, message, type } = STATUS_LABELS[curr];
+            setNotifications(existing => {
+              const notifId = `swap-${swap.id}-${curr}`;
+              if (existing.some(n => n.id === notifId)) return existing;
+              return [
+                {
+                  id: notifId,
+                  title,
+                  message,
+                  type,
+                  timestamp: new Date(),
+                  read: false,
+                  link: '/shift-swaps',
+                },
+                ...existing,
+              ];
+            });
+          }
+
+          swapStatusRef.current[swap.id] = curr;
+        });
+      } catch {
+      }
+    };
+
+    checkSwaps();
+    const interval = setInterval(checkSwaps, 30_000);
+    return () => clearInterval(interval);
+  }, [isAuthenticated, user?.id]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 

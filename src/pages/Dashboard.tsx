@@ -38,6 +38,7 @@ import { useThemeMode } from "../contexts/ThemeContext";
 import { useAuth } from "../contexts/AuthContext";
 import { dashboardApi, shiftSwapsApi } from "../services/api";
 import { toast } from "sonner";
+import { useNotifications } from "../contexts/NotificationContext";
 
 const containerVariants: any = {
   hidden: { opacity: 0 },
@@ -252,6 +253,7 @@ export default function Dashboard() {
   const { mode } = useThemeMode();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { addNotification } = useNotifications();
 
   const hasAttendance = true;
   const hasCompliance = true;
@@ -318,8 +320,23 @@ export default function Dashboard() {
     setSwapActingId(id);
     try {
       await shiftSwapsApi.updateStatus(id, status);
-      if (status === 'PENDING_DEPT_HEAD') toast.success('داواکاری قبووڵکرا و بۆ سەرۆک بەش نێردراوە');
-      else toast.error('داواکاری ڕەتکرایەوە');
+      if (status === 'PENDING_DEPT_HEAD') {
+        toast.success('داواکاری قبووڵکرا و بۆ سەرۆک بەش نێردراوە');
+        addNotification({
+          title: 'گۆڕینەوەی شفت قبووڵکرا',
+          message: 'داواکاری گۆڕینەوەی شفت قبووڵکردیت و بۆ سەرپەرشتی بەش نێردراوە.',
+          type: 'success',
+          link: '/shift-swaps',
+        });
+      } else {
+        toast.error('داواکاری ڕەتکرایەوە');
+        addNotification({
+          title: 'گۆڕینەوەی شفت ڕەتکرایەوە',
+          message: 'داواکاری گۆڕینەوەی شفت ڕەتکردیتەوە.',
+          type: 'error',
+          link: '/shift-swaps',
+        });
+      }
       await loadSwaps();
     } catch {
       toast.error('کارپێکردن سەرکەوتوو نەبوو');

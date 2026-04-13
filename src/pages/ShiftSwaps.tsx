@@ -11,6 +11,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { shiftSwapsApi } from '../services/api';
 import { toast } from 'sonner';
+import { useNotifications } from '../contexts/NotificationContext';
 
 const MotionBox = motion.create(Box);
 
@@ -228,6 +229,7 @@ function EmptyState({ isDark }: { isDark: boolean }) {
 export default function ShiftSwaps() {
   const { user } = useAuth();
   const { mode } = useThemeMode();
+  const { addNotification } = useNotifications();
   const isDark = mode === 'dark';
 
   const [tab, setTab]         = useState(0);
@@ -263,9 +265,31 @@ export default function ShiftSwaps() {
     setLoadingId(id);
     try {
       await shiftSwapsApi.updateStatus(id, status, rejectionReason);
-      if (status === 'APPROVED') toast.success('گۆڕینەوە پەسەندکرا — خشتەکان نوێکرایەوە!');
-      else if (status === 'REJECTED') toast.error('داواکاری ڕەتکرایەوە');
-      else toast.success('داواکاری پەسەندکرا و بۆ پێشکەوتراوە');
+      if (status === 'APPROVED') {
+        toast.success('گۆڕینەوە پەسەندکرا — خشتەکان نوێکرایەوە!');
+        addNotification({
+          title: '✅ گۆڕینەوەی شفت پەسەندکرا',
+          message: 'داواکاری گۆڕینەوەی شفت کۆتایی پەسەندکرا و خشتەکان نوێکرایەوە.',
+          type: 'success',
+          link: '/shift-swaps',
+        });
+      } else if (status === 'REJECTED') {
+        toast.error('داواکاری ڕەتکرایەوە');
+        addNotification({
+          title: '❌ داواکاری ڕەتکرایەوە',
+          message: 'داواکاری گۆڕینەوەی شفت ڕەتکرایەوە.',
+          type: 'error',
+          link: '/shift-swaps',
+        });
+      } else {
+        toast.success('داواکاری پەسەندکرا و بۆ پێشکەوتراوە');
+        addNotification({
+          title: 'داواکاری پەسەندکرا',
+          message: 'داواکاری گۆڕینەوەی شفت پەسەندکرا و بۆ قۆناغی داهاتوو نێردراوە.',
+          type: 'info',
+          link: '/shift-swaps',
+        });
+      }
       await load();
     } catch {
       toast.error('کارپێکردن سەرکەوتوو نەبوو');

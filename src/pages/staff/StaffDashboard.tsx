@@ -4,7 +4,7 @@ import { alpha } from '@mui/material/styles';
 import { useThemeMode } from '../../contexts/ThemeContext';
 import {
   Clock, Umbrella, CalendarClock, Users, Briefcase,
-  CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowLeft,
+  CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowLeft, ClipboardList,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -117,9 +117,10 @@ export default function StaffDashboard() {
   const firstName = user?.name?.split(' ')[0] || '';
 
   const quickActions = [
-    { label: t('requestLeave'), icon: Umbrella, color: '#7c3aed', bg: 'rgba(124,58,237,0.08)', border: 'rgba(124,58,237,0.18)', path: '/leave'      },
-    { label: t('swapShift'),    icon: Users,    color: '#d97706', bg: 'rgba(217,119,6,0.08)',  border: 'rgba(217,119,6,0.18)',  path: '/roster'     },
-    { label: t('clockIn'),      icon: Clock,    color: '#059669', bg: 'rgba(5,150,105,0.08)',  border: 'rgba(5,150,105,0.18)', path: '/attendance' },
+    { label: t('requestLeave'), icon: Umbrella,      color: '#7c3aed', bg: 'rgba(124,58,237,0.08)', border: 'rgba(124,58,237,0.18)', path: '/leave'        },
+    { label: t('swapShift'),    icon: Users,          color: '#d97706', bg: 'rgba(217,119,6,0.08)',  border: 'rgba(217,119,6,0.18)',  path: '/roster'       },
+    { label: t('clockIn'),      icon: Clock,          color: '#059669', bg: 'rgba(5,150,105,0.08)',  border: 'rgba(5,150,105,0.18)', path: '/attendance'   },
+    { label: 'داواکارییەکانم',  icon: ClipboardList,  color: '#0284c7', bg: 'rgba(2,132,199,0.08)',  border: 'rgba(2,132,199,0.18)', path: '/shift-swaps'  },
   ];
 
   // ── Derived shift display values ───────────────────────────────
@@ -293,8 +294,9 @@ export default function StaffDashboard() {
           <Grid container spacing={1.5}>
             {quickActions.map((action, idx) => {
               const Icon = action.icon;
-              const isLast = idx === quickActions.length - 1;
-              const colSpan = isLast && quickActions.length % 2 !== 0 ? 12 : 4;
+              const isEvenCount = quickActions.length % 2 === 0;
+              const isOddLast   = !isEvenCount && idx === quickActions.length - 1;
+              const colSpan     = isEvenCount ? 6 : (isOddLast ? 12 : 4);
               return (
                 <Grid size={{ xs: colSpan }} key={action.path}>
                   <motion.div whileTap={{ scale: 0.93 }} style={{ height: '100%' }}>
@@ -304,14 +306,10 @@ export default function StaffDashboard() {
                         borderRadius: '20px',
                         background: surface,
                         border: `1.5px solid ${action.border}`,
-                        p: idx === quickActions.length - 1 && quickActions.length % 2 !== 0
-                          ? '14px 20px'
-                          : '18px 14px',
+                        p: isOddLast ? '14px 20px' : '18px 14px',
                         cursor: 'pointer',
                         display: 'flex',
-                        flexDirection: idx === quickActions.length - 1 && quickActions.length % 2 !== 0
-                          ? 'row'
-                          : 'column',
+                        flexDirection: isOddLast ? 'row' : 'column',
                         alignItems: 'center',
                         gap: 1.25,
                         height: '100%',
@@ -331,7 +329,7 @@ export default function StaffDashboard() {
                       <Typography sx={{
                         fontWeight: 800, fontSize: 12.5,
                         color: 'text.primary',
-                        textAlign: idx === quickActions.length - 1 && quickActions.length % 2 !== 0 ? 'left' : 'center',
+                        textAlign: isOddLast ? 'left' : 'center',
                         lineHeight: 1.3,
                         flex: 1,
                       }}>

@@ -30,7 +30,12 @@ export async function embedArabicFont(doc: jsPDF): Promise<boolean> {
   const b64 = await fetchArabicFont();
   if (!b64) return false;
   doc.addFileToVFS('NotoSansArabic-Regular.ttf', b64);
+  // Register under both 'normal' and 'bold' using the same TTF so that
+  // jspdf-autotable headStyles / footStyles with fontStyle:'bold' still
+  // resolve to our Arabic-capable font instead of falling back to a
+  // built-in Latin-only font that produces garbled Kurdish output.
   doc.addFont('NotoSansArabic-Regular.ttf', ARABIC_FONT, 'normal');
+  doc.addFont('NotoSansArabic-Regular.ttf', ARABIC_FONT, 'bold');
   doc.setFont(ARABIC_FONT, 'normal');
   return true;
 }

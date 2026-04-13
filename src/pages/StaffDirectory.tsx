@@ -4,20 +4,20 @@ import {
   TextField, InputAdornment, Pagination, useMediaQuery, useTheme,
   CircularProgress, Alert, Dialog, DialogTitle, DialogContent,
   DialogActions, IconButton, Tooltip, Tabs, Tab, Badge, Divider,
-  Skeleton,
+  Skeleton, MenuItem,
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
 import emptyImg   from '@assets/empty.png';
 import { DataGrid, GridColDef, GridToolbar } from '@mui/x-data-grid';
 import {
   Search, Plus, LayoutGrid, List as ListIcon, Briefcase, Clock,
-  Archive, RotateCcw, AlertTriangle, Users, UserX
+  Archive, RotateCcw, AlertTriangle, Users, UserX, Edit2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
-import { employeesApi } from '../services/api';
+import { employeesApi, departmentsApi } from '../services/api';
 import { UserRole } from '../types';
 import { toast } from '../lib/toast';
 
@@ -62,6 +62,14 @@ export default function StaffDirectory() {
   const [archiveLoading, setArchiveLoading] = useState(false);
   const pageSize = 6;
 
+  // ── Edit modal ────────────────────────────────────────────────
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [editTarget,  setEditTarget]  = useState<any | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editForm, setEditForm] = useState({
+    departmentId: '', jobTitle: '', status: '', employmentType: '', phone: '', gender: '',
+  });
+
   const canManageArchive =
     user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER;
 
@@ -76,23 +84,29 @@ export default function StaffDirectory() {
       const data = await employeesApi.getAll(params);
       setStaffRows(
         data.map((e: any) => ({
-          id:         e.id,
-          dbId:       e.id,
-          name:       `${e.firstName} ${e.lastName}`,
-          role:       e.jobTitle,
-          dept:       e.department?.name || '—',
-          exp:        `${e.experience} Yrs`,
-          status:     e.status
+          id:             e.id,
+          dbId:           e.id,
+          name:           `${e.firstName} ${e.lastName}`,
+          role:           e.jobTitle,
+          dept:           e.department?.name || '—',
+          exp:            `${e.experience} Yrs`,
+          status:         e.status
             .replace('_', ' ')
-            .replace('ACTIVE', 'Active')
-            .replace('ON LEAVE', 'On Leave')
+            .replace('ACTIVE',    'Active')
+            .replace('ON LEAVE',  'On Leave')
             .replace('SUSPENDED', 'Suspended')
             .replace('PART TIME', 'Part-Time'),
-          rawStatus:  e.status,
-          avatar:     e.avatar || `https://picsum.photos/seed/${e.firstName.toLowerCase()}/100/100`,
-          employeeId: e.employeeId,
-          email:      e.email,
-          isActive:   e.isActive,
+          rawStatus:      e.status,
+          avatar:         e.avatar || `https://picsum.photos/seed/${e.firstName.toLowerCase()}/100/100`,
+          employeeId:     e.employeeId,
+          email:          e.email,
+          isActive:       e.isActive,
+          // Raw fields needed to pre-fill the edit modal
+          departmentId:   e.departmentId   || '',
+          jobTitle:       e.jobTitle       || '',
+          employmentType: e.employmentType || '',
+          phone:          e.phone          || '',
+          gender:         e.gender         || '',
         }))
       );
     } catch (err: any) {
@@ -102,12 +116,79 @@ export default function StaffDirectory() {
     }
   };
 
+  // Load departments once (needed for the edit modal dropdown)
+  useEffect(() => {
+    departmentsApi.getAll().then(setDepartments).catch(console.error);
+  }, []);
+
   // Reload whenever tab changes
   useEffect(() => {
     setPage(1);
     setSearch('');
     loadEmployees(undefined, activeTab === 1);
   }, [activeTab]);
+
+  // ── Open edit modal, pre-filling from the stored row ──────────
+  const openEdit = (person: any) => {
+    setEditForm({
+      departmentId:   person.departmentId   || '',
+      jobTitle:       person.jobTitle       || '',
+      status:         person.rawStatus      || '',
+      employmentType: person.employmentType || '',
+      phone:          person.phone          || '',
+      gender:         person.gender         || '',
+    });
+    setEditTarget(person);
+  };
+
+  // ── Submit edit ───────────────────────────────────────────────
+  const handleEditSave = async () => {
+    if (!editTarget) return;
+    setEditLoading(true);
+    try {
+      const updated = await employeesApi.update(editTarget.dbId, {
+        departmentId:   editForm.departmentId   || undefined,
+        jobTitle:       editForm.jobTitle        || undefined,
+        status:         editForm.status          || undefined,
+        employmentType: editForm.employmentType  || undefined,
+        phone:          editForm.phone           || undefined,
+        gender:         editForm.gender          || undefined,
+      });
+
+      const deptName = departments.find(d => d.id === editForm.departmentId)?.name
+        ?? updated.department?.name
+        ?? editTarget.dept;
+
+      setStaffRows(prev => prev.map(r =>
+        r.dbId === editTarget.dbId
+          ? {
+              ...r,
+              role:           editForm.jobTitle       || r.role,
+              dept:           deptName,
+              rawStatus:      editForm.status         || r.rawStatus,
+              status:         (editForm.status || r.rawStatus)
+                .replace('_', ' ')
+                .replace('ACTIVE',    'Active')
+                .replace('ON LEAVE',  'On Leave')
+                .replace('SUSPENDED', 'Suspended')
+                .replace('PART TIME', 'Part-Time'),
+              employmentType: editForm.employmentType || r.employmentType,
+              phone:          editForm.phone          || r.phone,
+              gender:         editForm.gender         || r.gender,
+              departmentId:   editForm.departmentId   || r.departmentId,
+              jobTitle:       editForm.jobTitle       || r.jobTitle,
+            }
+          : r
+      ));
+
+      toast.success();
+      setEditTarget(null);
+    } catch (err: any) {
+      toast.error(err.message || undefined);
+    } finally {
+      setEditLoading(false);
+    }
+  };
 
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value);
@@ -168,7 +249,7 @@ export default function StaffDirectory() {
       renderCell: (params) => <StatusChip rawStatus={params.row.rawStatus} label={params.value} />,
     },
     {
-      field: 'actions', headerName: t('actionsCol'), width: 200, sortable: false,
+      field: 'actions', headerName: t('actionsCol'), width: 240, sortable: false,
       renderCell: (params) => (
         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
           {/* View profile — always visible */}
@@ -176,6 +257,15 @@ export default function StaffDirectory() {
             onClick={() => navigate('/profile', { state: { staffMember: params.row } })}>
             {t('view')}
           </Button>
+
+          {/* Edit — HR/admin only, active tab */}
+          {canManageArchive && !isArchivedTab && (
+            <Tooltip title="تەرمیمکردن">
+              <IconButton size="small" color="primary" onClick={() => openEdit(params.row)}>
+                <Edit2 size={15} />
+              </IconButton>
+            </Tooltip>
+          )}
 
           {/* Active tab: archive button */}
           {canManageArchive && !isArchivedTab && (
@@ -267,6 +357,18 @@ export default function StaffDirectory() {
               onClick={() => navigate('/profile', { state: { staffMember: person } })}>
               {t('viewProfile')}
             </Button>
+
+            {/* Edit employee — HR/admin only, active tab only */}
+            {canManageArchive && !isArchivedTab && (
+              <Button
+                fullWidth variant="outlined" color="primary" size="small"
+                startIcon={<Edit2 size={13} />}
+                sx={{ fontWeight: 700 }}
+                onClick={() => openEdit(person)}
+              >
+                تەرمیمکردن
+              </Button>
+            )}
 
             {/* Active tab → archive */}
             {canManageArchive && !isArchivedTab && (
@@ -514,6 +616,129 @@ export default function StaffDirectory() {
           </motion.div>
         </AnimatePresence>
       )}
+
+      {/* ── Edit Employee Dialog ───────────────────────────────── */}
+      <Dialog
+        open={Boolean(editTarget)}
+        onClose={() => !editLoading && setEditTarget(null)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 4 } }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main', display: 'flex' }}>
+            <Edit2 size={18} />
+          </Box>
+          دەستکاریکردنی کارمەند — {editTarget?.name}
+        </DialogTitle>
+
+        <DialogContent dividers sx={{ pt: 2 }}>
+          <Grid container spacing={2}>
+
+            {/* Department */}
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                select fullWidth
+                label="بەش (Department)"
+                value={editForm.departmentId}
+                onChange={e => setEditForm(f => ({ ...f, departmentId: e.target.value }))}
+                size="small"
+              >
+                {departments.map(d => (
+                  <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+
+            {/* Job Title */}
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                fullWidth
+                label="ناونیشانی کار (Job Title)"
+                value={editForm.jobTitle}
+                onChange={e => setEditForm(f => ({ ...f, jobTitle: e.target.value }))}
+                size="small"
+              />
+            </Grid>
+
+            {/* Status */}
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                select fullWidth
+                label="بارودۆخ (Status)"
+                value={editForm.status}
+                onChange={e => setEditForm(f => ({ ...f, status: e.target.value }))}
+                size="small"
+              >
+                <MenuItem value="ACTIVE">Active</MenuItem>
+                <MenuItem value="ON_LEAVE">On Leave</MenuItem>
+                <MenuItem value="SUSPENDED">Suspended</MenuItem>
+              </TextField>
+            </Grid>
+
+            {/* Employment Type */}
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                select fullWidth
+                label="جۆری دامەزراندن (Employment Type)"
+                value={editForm.employmentType}
+                onChange={e => setEditForm(f => ({ ...f, employmentType: e.target.value }))}
+                size="small"
+              >
+                <MenuItem value="FULL_TIME">Full Time</MenuItem>
+                <MenuItem value="PART_TIME">Part Time</MenuItem>
+                <MenuItem value="CONTRACT">Contract</MenuItem>
+              </TextField>
+            </Grid>
+
+            {/* Gender */}
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                select fullWidth
+                label="ڕەگەز (Gender)"
+                value={editForm.gender}
+                onChange={e => setEditForm(f => ({ ...f, gender: e.target.value }))}
+                size="small"
+              >
+                <MenuItem value="male">نێر (Male)</MenuItem>
+                <MenuItem value="female">مێ (Female)</MenuItem>
+              </TextField>
+            </Grid>
+
+            {/* Phone */}
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                fullWidth
+                label="ژمارەی تەلەفۆن (Phone)"
+                value={editForm.phone}
+                onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))}
+                size="small"
+              />
+            </Grid>
+
+          </Grid>
+        </DialogContent>
+
+        <DialogActions sx={{ p: 2.5, gap: 1 }}>
+          <Button
+            onClick={() => setEditTarget(null)}
+            variant="outlined"
+            disabled={editLoading}
+            sx={{ flex: 1 }}
+          >
+            پاشگەزبوونەوە
+          </Button>
+          <Button
+            onClick={handleEditSave}
+            variant="contained"
+            disabled={editLoading}
+            startIcon={editLoading ? <CircularProgress size={14} color="inherit" /> : <Edit2 size={14} />}
+            sx={{ flex: 1, fontWeight: 700 }}
+          >
+            {editLoading ? 'پاشەکەوتکردن…' : 'پاشەکەوتکردن'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* ── Archive Confirmation Dialog ────────────────────────── */}
       <Dialog

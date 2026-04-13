@@ -103,7 +103,7 @@ export default function Reports() {
     doc.text('ڕاپۆرتی HR — High Q Hospitals', pw - 14, titleY, { align: 'right' });
     doc.setFontSize(9);
     doc.text(
-      `بەروار: ${new Date().toLocaleDateString()}  |  کۆی کارمەندان: ${hrData.summary?.total ?? 0}`,
+      `بەروار: ${new Date().toLocaleDateString()}  |  کۆی کارمەندان: ${filteredEmployees.length}`,
       pw - 14, titleY + 8, { align: 'right' }
     );
 

@@ -31,6 +31,7 @@ import {
   ChevronRight,
   KeyRound,
   ArrowLeftRight,
+  Printer,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -133,6 +134,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       items: [
         { text: 'زانیارییە کەسییەکان', key: 'personalDetails', pageKey: 'profile', featureKey: 'personal_details', icon: <User size={18} />, path: '/profile', iconColor: '#6B7280' },
         { text: 'ڕێکخستنەکان', key: 'settings', pageKey: 'settings', featureKey: 'settings', icon: <Settings size={18} />, path: '/settings', iconColor: '#6B7280' },
+        { text: 'ڕێکخستنی چاپکردن', key: 'printSettings', pageKey: 'print-settings', featureKey: 'settings', icon: <Printer size={18} />, path: '/settings/print', iconColor: '#06B6D4' },
         { text: 'کۆنترۆڵی دەستپێگەیشتن', key: 'accessControl', pageKey: 'access-control', featureKey: 'access_control', permission: 'access-control:manage', icon: <ShieldCheck size={18} />, path: '/access-control', iconColor: '#EF4444' },
         { text: 'دەسەڵاتەکان', key: 'permissions', pageKey: 'permissions', featureKey: 'permissions', permission: 'roles:manage', icon: <KeyRound size={18} />, path: '/permissions', iconColor: '#6366F1' },
       ],

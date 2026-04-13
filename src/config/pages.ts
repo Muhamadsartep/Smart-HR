@@ -177,6 +177,13 @@ export const PAGE_REGISTRY: PageEntry[] = [
     group: 'سیستەم',
   },
   {
+    key: 'print-settings',
+    labelKu: 'ڕێکخستنی چاپکردن',
+    paths: ['/settings/print'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'سیستەم',
+  },
+  {
     key: 'permissions',
     labelKu: 'دەسەڵاتەکان و RBAC',
     paths: ['/permissions'],

@@ -29,6 +29,7 @@ router.get('/hr', async (req: Request, res: Response) => {
         status:         e.status,
         employmentType: e.employmentType,
         joiningDate:    e.joiningDate,
+        gender:         (e as any).gender ?? null,
       })),
       departments: (departments as any[]).map(d => ({
         name:          d.name,

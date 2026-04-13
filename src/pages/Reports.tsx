@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, Button, Table,
   TableBody, TableCell, TableHead, TableRow, TableContainer,
-  Tabs, Tab, Chip, CircularProgress, MenuItem, TextField, Divider
+  Tabs, Tab, Chip, CircularProgress, MenuItem, TextField, Divider,
+  FormControl, InputLabel, Select,
 } from '@mui/material';
 import { BarChart3, FileText, Download, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -24,6 +25,50 @@ export default function Reports() {
   const [hrPage, setHrPage] = useState(1);
   const [prPage, setPrPage] = useState(1);
   const rptPageSize = 20;
+
+  // ── HR filter state ──────────────────────────────────────────────────────
+  const [genderFilter,   setGenderFilter]   = useState<'ALL' | 'MALE' | 'FEMALE'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'MEDICAL' | 'NON_MEDICAL'>('ALL');
+
+  // Keywords used to classify a department as "Medical".
+  // NOTE: Update this list to match the actual department names in your database.
+  // Ideally, add an `isMedical` boolean field to the Department model in Prisma
+  // and populate it, then expose it through the /api/reports/hr endpoint.
+  const MEDICAL_DEPT_KEYWORDS = [
+    'medical', 'doctor', 'physician', 'surgery', 'clinic', 'cardio',
+    'neuro', 'ortho', 'pediatric', 'gynaecol', 'obstetric', 'radiol',
+    'pathol', 'laborator', 'pharmacy', 'pharmacist', 'anaesthes', 'anesthes',
+    'icu', 'emergency', 'nursing', 'nurse', 'midwif', 'dental', 'ophthalm',
+    'dermatol', 'psychiatr', 'oncol', 'nephrol', 'urol', 'gastro', 'pulmon',
+    'endocrin', 'rheumatol', 'pزیشک', 'پزیشک', 'نەشتەرگەری',
+  ];
+
+  const isMedicalDept = (deptName: string) => {
+    const lower = deptName.toLowerCase();
+    return MEDICAL_DEPT_KEYWORDS.some(kw => lower.includes(kw));
+  };
+
+  const filteredEmployees = useMemo(() => {
+    if (!hrData?.employees) return [];
+    return hrData.employees.filter((e: any) => {
+      // Gender filter — uses the `gender` field returned from the backend.
+      // If gender is null/undefined (not yet populated in DB), the employee
+      // passes the gender filter when 'ALL' is selected.
+      if (genderFilter !== 'ALL') {
+        const g = (e.gender ?? '').toUpperCase();
+        if (genderFilter === 'MALE'   && g !== 'MALE')   return false;
+        if (genderFilter === 'FEMALE' && g !== 'FEMALE') return false;
+      }
+      // Category filter — department-keyword heuristic (see MEDICAL_DEPT_KEYWORDS).
+      if (categoryFilter !== 'ALL') {
+        const med = isMedicalDept(e.department ?? '');
+        if (categoryFilter === 'MEDICAL'     && !med) return false;
+        if (categoryFilter === 'NON_MEDICAL' &&  med) return false;
+      }
+      return true;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hrData, genderFilter, categoryFilter]);
 
   const loadHR = useCallback(async () => {
     setLoading(true);
@@ -65,7 +110,8 @@ export default function Reports() {
     // Columns LTR order (logical): CODE | ناوی تەواو | ناونیشانی کار | بەش | بارودۆخ | جۆری دامەزراندن
     // Physically reverse so rightmost column on page = CODE (RTL visual order)
     const hrHead = ['جۆری دامەزراندن', 'بارودۆخ', 'بەش', 'ناونیشانی کار', 'ناوی تەواو', 'CODE'];
-    const hrBody = hrData.employees.map((e: any) =>
+    // Use filteredEmployees so the exported PDF matches exactly what is on screen
+    const hrBody = filteredEmployees.map((e: any) =>
       [e.employmentType, e.status, e.department, e.jobTitle, e.fullName, e.employeeId]
     );
 
@@ -93,7 +139,8 @@ export default function Reports() {
     if (!hrData) return;
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(hrData.employees);
+    // Export only the filtered rows so Excel matches the on-screen table
+    const ws = XLSX.utils.json_to_sheet(filteredEmployees);
     XLSX.utils.book_append_sheet(wb, ws, 'Employees');
     const ws2 = XLSX.utils.json_to_sheet(hrData.departments);
     XLSX.utils.book_append_sheet(wb, ws2, 'Departments');
@@ -218,16 +265,71 @@ export default function Reports() {
 
           <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
             <CardContent sx={{ p: 3 }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
-                <Typography variant="h6" fontWeight={700}>{t('staffDirectory')}</Typography>
-                <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                  <Button variant="outlined" startIcon={<FileText size={16} />} onClick={exportHRPdf} disabled={loading || !hrData}>{t('exportPdf')}</Button>
-                  <Button variant="contained" startIcon={<Download size={16} />} onClick={exportHRExcel} disabled={loading || !hrData}>{t('exportExcel')}</Button>
+
+              {/* ── Toolbar: title + filters + export buttons ── */}
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2.5, flexWrap: 'wrap', gap: 2 }}>
+
+                {/* Left: title + filter dropdowns */}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                  <Typography variant="h6" fontWeight={700}>{t('staffDirectory')}</Typography>
+
+                  {/* Gender filter — ڕەگەز */}
+                  <FormControl size="small" sx={{ minWidth: 120 }}>
+                    <InputLabel sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>ڕەگەز</InputLabel>
+                    <Select
+                      value={genderFilter}
+                      label="ڕەگەز"
+                      onChange={e => { setGenderFilter(e.target.value as any); setHrPage(1); }}
+                      sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif', direction: 'rtl' }}
+                    >
+                      <MenuItem value="ALL"    sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>هەمووی</MenuItem>
+                      <MenuItem value="MALE"   sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>نێر</MenuItem>
+                      <MenuItem value="FEMALE" sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>مێ</MenuItem>
+                    </Select>
+                  </FormControl>
+
+                  {/* Category filter — پۆلێن */}
+                  <FormControl size="small" sx={{ minWidth: 148 }}>
+                    <InputLabel sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>پۆلێن</InputLabel>
+                    <Select
+                      value={categoryFilter}
+                      label="پۆلێن"
+                      onChange={e => { setCategoryFilter(e.target.value as any); setHrPage(1); }}
+                      sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif', direction: 'rtl' }}
+                    >
+                      <MenuItem value="ALL"         sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>هەمووی</MenuItem>
+                      <MenuItem value="MEDICAL"     sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>پزیشکی</MenuItem>
+                      <MenuItem value="NON_MEDICAL" sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>ناپزیشکی</MenuItem>
+                    </Select>
+                  </FormControl>
+
+                  {/* Active filter count badge */}
+                  {(genderFilter !== 'ALL' || categoryFilter !== 'ALL') && (
+                    <Chip
+                      size="small"
+                      label={`${filteredEmployees.length} / ${hrData?.employees?.length ?? 0}`}
+                      color="primary"
+                      variant="outlined"
+                    />
+                  )}
+                </Box>
+
+                {/* Right: export + refresh buttons */}
+                <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Button variant="outlined" startIcon={<FileText size={16} />} onClick={exportHRPdf} disabled={loading || !hrData || filteredEmployees.length === 0}>{t('exportPdf')}</Button>
+                  <Button variant="contained" startIcon={<Download size={16} />} onClick={exportHRExcel} disabled={loading || !hrData || filteredEmployees.length === 0}>{t('exportExcel')}</Button>
                   <Button variant="text" startIcon={<RefreshCw size={16} />} onClick={loadHR} disabled={loading}>{t('refresh')}</Button>
                 </Box>
               </Box>
+
               {loading ? (
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress /></Box>
+              ) : filteredEmployees.length === 0 && hrData ? (
+                <Box sx={{ py: 6, textAlign: 'center' }}>
+                  <Typography color="text.secondary" sx={{ fontFamily: '"Vazirmatn","Noto Sans Arabic",sans-serif' }}>
+                    هیچ کارمەندێک نەدۆزرایەوە بۆ فلتەری دیاریکراو
+                  </Typography>
+                </Box>
               ) : (
                 <>
                   <TableContainer sx={{ overflowX: 'auto' }}>
@@ -240,7 +342,7 @@ export default function Reports() {
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {hrData?.employees?.slice((hrPage - 1) * rptPageSize, hrPage * rptPageSize).map((e: any) => (
+                        {filteredEmployees.slice((hrPage - 1) * rptPageSize, hrPage * rptPageSize).map((e: any) => (
                           <TableRow key={e.id} hover>
                             <TableCell sx={{ fontFamily: 'monospace', fontSize: 12 }}>{e.employeeId}</TableCell>
                             <TableCell sx={{ fontWeight: 600 }}>{e.fullName}</TableCell>
@@ -254,12 +356,14 @@ export default function Reports() {
                       </TableBody>
                     </Table>
                   </TableContainer>
-                  {hrData?.employees?.length > rptPageSize && (
+                  {filteredEmployees.length > rptPageSize && (
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-                      <Typography variant="caption" color="text.secondary">{(hrPage - 1) * rptPageSize + 1}–{Math.min(hrPage * rptPageSize, hrData.employees.length)} of {hrData.employees.length}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {(hrPage - 1) * rptPageSize + 1}–{Math.min(hrPage * rptPageSize, filteredEmployees.length)} of {filteredEmployees.length}
+                      </Typography>
                       <Box sx={{ display: 'flex', gap: 1 }}>
                         <Button size="small" disabled={hrPage === 1} onClick={() => setHrPage(p => p - 1)}>←</Button>
-                        <Button size="small" disabled={hrPage * rptPageSize >= hrData.employees.length} onClick={() => setHrPage(p => p + 1)}>→</Button>
+                        <Button size="small" disabled={hrPage * rptPageSize >= filteredEmployees.length} onClick={() => setHrPage(p => p + 1)}>→</Button>
                       </Box>
                     </Box>
                   )}

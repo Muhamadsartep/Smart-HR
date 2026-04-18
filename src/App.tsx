@@ -129,7 +129,7 @@ function AppRoutes() {
               <FeatureGuard feature="attendance"><ProtectedRoute permission="shifts:view" pageKey="shifts"><ShiftManagement /></ProtectedRoute></FeatureGuard>
             } />
             <Route path="shift-swaps" element={
-              <FeatureGuard feature="attendance"><ProtectedRoute permission="shifts:view" pageKey="shift-swaps"><ShiftSwaps /></ProtectedRoute></FeatureGuard>
+              <FeatureGuard feature="attendance"><ProtectedRoute pageKey="shift-swaps"><ShiftSwaps /></ProtectedRoute></FeatureGuard>
             } />
             <Route path="roster" element={
               <FeatureGuard feature="attendance"><ProtectedRoute permission="roster:view" pageKey="roster"><ScheduleRouter /></ProtectedRoute></FeatureGuard>

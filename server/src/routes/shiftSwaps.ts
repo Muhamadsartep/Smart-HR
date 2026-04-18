@@ -48,7 +48,24 @@ router.post('/', async (req: Request, res: Response) => {
 router.get('/', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
+
+    // Admins/HR/Dept-heads see everything; regular staff see only their own inbox
+    const isPrivileged =
+      req.user.isTenantAdmin ||
+      ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'DEPT_HEAD'].includes(req.user.roleName) ||
+      req.user.permissions?.includes('shifts:view');
+
+    const where = isPrivileged
+      ? {}
+      : {
+          OR: [
+            { requesterId:      req.user.id },
+            { targetEmployeeId: req.user.id },
+          ],
+        };
+
     const swaps = await db.shiftSwap.findMany({
+      where,
       include: {
         requester:      { select: { id: true, firstName: true, lastName: true, department: { select: { id: true, name: true } } } },
         targetEmployee: { select: { id: true, firstName: true, lastName: true, department: { select: { id: true, name: true } } } },

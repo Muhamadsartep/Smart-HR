@@ -335,8 +335,8 @@ export default function ShiftSwaps() {
   function getActions(swap: any): { label1?: string; label2?: string; onAction1?: () => void; onAction2?: () => void } {
     if (safeTab === 1) {
       return {
-        label1: 'ڕازی بوون',
-        label2: 'ڕەتکردنەوە',
+        label1: '✅ قبووڵکردن',
+        label2: '❌ ڕەتکردنەوە',
         onAction1: () => act(swap.id, 'PENDING_DEPT_HEAD'),
         onAction2: () => openReject(swap.id),
       };

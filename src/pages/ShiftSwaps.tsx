@@ -123,29 +123,46 @@ function SwapCard({ swap, isDark, actionLabel1, actionLabel2, onAction1, onActio
       </Box>
 
       {/* Details */}
-      <Box sx={{
-        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1,
-        p: 1.5, borderRadius: '10px',
-        bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
-        mb: swap.reason ? 1.5 : 0,
-      }}>
-        <Box>
-          <Typography sx={{ fontSize: '0.65rem', color: isDark ? '#475569' : '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', mb: 0.4 }}>
-            شفتی داواکار
-          </Typography>
-          <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, color: isDark ? '#CBD5E1' : '#374151' }}>
-            {swap.requestedShiftId ? swap.requestedShiftId.slice(0, 8) + '…' : '—'}
-          </Typography>
-        </Box>
-        <Box>
-          <Typography sx={{ fontSize: '0.65rem', color: isDark ? '#475569' : '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', mb: 0.4 }}>
-            بەروار
-          </Typography>
-          <Typography sx={{ fontSize: '0.78rem', fontWeight: 600, color: isDark ? '#CBD5E1' : '#374151' }}>
-            {swap.createdAt ? kuDate(swap.createdAt) : '—'}
-          </Typography>
-        </Box>
-      </Box>
+      {(() => {
+        const formatShift = (s: any) => {
+          if (!s) return 'شفت نەزانراوە';
+          const tpl = s.template;
+          const label = tpl?.label || tpl?.name || s.type || 'شفت';
+          const time  = tpl?.startTime && tpl?.endTime ? ` (${tpl.startTime} - ${tpl.endTime})` : '';
+          const date  = s.date ? ` — ${kuDate(s.date)}` : '';
+          return `${label}${time}${date}`;
+        };
+        const reqShiftColor = swap.requestedShift?.template?.color  || (isDark ? '#CBD5E1' : '#374151');
+        const tgtShiftColor = swap.targetShift?.template?.color     || (isDark ? '#CBD5E1' : '#374151');
+
+        return (
+          <Box sx={{
+            display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1,
+            p: 1.5, borderRadius: '10px',
+            bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+            mb: swap.reason ? 1.5 : 0,
+          }}>
+            <Box>
+              <Typography sx={{ fontSize: '0.65rem', color: isDark ? '#475569' : '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', mb: 0.4 }}>
+                شفتی داواکار
+              </Typography>
+              <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: reqShiftColor }}>
+                {formatShift(swap.requestedShift)}
+              </Typography>
+            </Box>
+            <Box>
+              <Typography sx={{ fontSize: '0.65rem', color: isDark ? '#475569' : '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', mb: 0.4 }}>
+                {swap.targetShift ? 'شفتی هاوکار' : 'بەرواری داواکاری'}
+              </Typography>
+              <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: swap.targetShift ? tgtShiftColor : (isDark ? '#CBD5E1' : '#374151') }}>
+                {swap.targetShift
+                  ? formatShift(swap.targetShift)
+                  : (swap.createdAt ? kuDate(swap.createdAt) : '—')}
+              </Typography>
+            </Box>
+          </Box>
+        );
+      })()}
 
       {swap.reason && (
         <Box sx={{

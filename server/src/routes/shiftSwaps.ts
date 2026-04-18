@@ -72,7 +72,33 @@ router.get('/', async (req: Request, res: Response) => {
       },
       orderBy: { createdAt: 'desc' },
     });
-    res.json(swaps);
+
+    // ── Hydrate shift + template details (no FK relation in schema) ──
+    const shiftIds = Array.from(new Set(
+      swaps.flatMap(s => [s.requestedShiftId, s.targetShiftId]).filter((x): x is string => !!x)
+    ));
+
+    const shifts = shiftIds.length
+      ? await db.shift.findMany({ where: { id: { in: shiftIds } } })
+      : [];
+
+    const templateNames = Array.from(new Set(shifts.map(s => s.type).filter(Boolean)));
+    const templates = templateNames.length
+      ? await db.shiftTemplate.findMany({ where: { name: { in: templateNames } } })
+      : [];
+
+    const templateByName = new Map(templates.map(t => [t.name, t]));
+    const shiftById = new Map(
+      shifts.map(s => [s.id, { ...s, template: templateByName.get(s.type) || null }])
+    );
+
+    const enriched = swaps.map(s => ({
+      ...s,
+      requestedShift: s.requestedShiftId ? shiftById.get(s.requestedShiftId) || null : null,
+      targetShift:    s.targetShiftId    ? shiftById.get(s.targetShiftId)    || null : null,
+    }));
+
+    res.json(enriched);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to fetch shift swap requests' });

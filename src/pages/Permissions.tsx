@@ -139,11 +139,17 @@ export default function Permissions() {
       // Silent refetch to sync with server state
       load(true);
     } catch (err: any) {
-      const msg = err?.message?.includes('403')
+      const raw = (err?.message || '').trim();
+      const msg = raw.includes('403') || raw.toLowerCase().includes('forbidden')
         ? 'تۆ دەسەڵاتت نییە رۆڵ بگۆڕی'
-        : 'هەڵەیەک ڕووی دا — دووبارە هەوڵ بدەرەوە';
+        : raw.toLowerCase().includes('cannot change your own role')
+          ? 'ناتوانی رۆڵی خۆت بگۆڕی'
+          : raw.toLowerCase().includes('role') && raw.toLowerCase().includes('not found')
+            ? `رۆڵەکە بوونی نییە: ${raw}`
+            : raw || 'هەڵەیەک ڕووی دا — دووبارە هەوڵ بدەرەوە';
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, saving: false } : e));
       toast.error(msg);
+      console.error('updateRole failed:', err);
     }
   };
 

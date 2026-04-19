@@ -304,13 +304,18 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
 // ── PATCH role — tenant admin only ────────────────────────────────────────────
 router.patch('/:id/role', async (req: Request, res: Response) => {
   try {
-    if (!req.user.isTenantAdmin) {
-      return res.status(403).json({ error: 'Forbidden: only tenant administrators may change roles' });
+    const isAuthorized =
+      req.user.isTenantAdmin ||
+      ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER'].includes(req.user.roleName);
+
+    if (!isAuthorized) {
+      return res.status(403).json({ error: 'Forbidden: only administrators may change roles' });
     }
 
-    const { roleId } = req.body as { roleId: string };
-    if (!roleId) {
-      return res.status(400).json({ error: 'roleId is required' });
+    // Accept either an explicit roleId (UUID) or a role name string
+    const { roleId, role: roleNameInput } = req.body as { roleId?: string; role?: string };
+    if (!roleId && !roleNameInput) {
+      return res.status(400).json({ error: 'roleId or role name is required' });
     }
 
     if (req.user.id === req.params.id) {
@@ -319,13 +324,24 @@ router.patch('/:id/role', async (req: Request, res: Response) => {
 
     const db = createTenantPrisma(req.user.tenantId);
 
-    // Validate the role belongs to this tenant
-    const role = await prisma.role.findFirst({ where: { id: roleId, tenantId: req.user.tenantId } });
-    if (!role) return res.status(404).json({ error: 'Role not found in this organisation' });
+    // Resolve role: by ID first, otherwise by name (case-insensitive)
+    const role = roleId
+      ? await prisma.role.findFirst({ where: { id: roleId, tenantId: req.user.tenantId } })
+      : await prisma.role.findFirst({
+          where: { tenantId: req.user.tenantId, name: roleNameInput!.toUpperCase() },
+        });
+
+    if (!role) {
+      return res.status(404).json({
+        error: roleId
+          ? 'Role not found in this organisation'
+          : `Role "${roleNameInput}" not found in this organisation`,
+      });
+    }
 
     const employee = await db.employee.update({
       where: { id: req.params.id },
-      data:  { roleId },
+      data:  { roleId: role.id },
       select: {
         id: true, firstName: true, lastName: true, email: true, jobTitle: true,
         role: { select: { id: true, name: true } },
@@ -333,10 +349,14 @@ router.patch('/:id/role', async (req: Request, res: Response) => {
       },
     });
 
-    res.json({ success: true, employee });
+    res.json({
+      success:  true,
+      employee: { ...employee, role: employee.role?.name ?? null },
+    });
   } catch (error: any) {
     if (error?.code === 'P2025') return res.status(404).json({ error: 'Employee not found' });
-    res.status(500).json({ error: 'Failed to update role' });
+    console.error('PATCH /employees/:id/role failed:', error);
+    res.status(500).json({ error: error?.message || 'Failed to update role' });
   }
 });
 

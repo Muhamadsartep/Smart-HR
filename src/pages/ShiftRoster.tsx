@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Box, Typography, Grid, Card, Button, Chip, IconButton,
-  CircularProgress, Tooltip, Alert, FormControl, Select, MenuItem,
+  CircularProgress, Tooltip, Alert, FormControl, Select, MenuItem, TextField,
 } from '@mui/material';
 import { ChevronLeft, ChevronRight, Plus, CalendarX, Building2, Filter, Umbrella } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
-  format, startOfMonth, startOfWeek,
-  addDays, addMonths, subMonths, isSameDay, isSameMonth,
+  format, startOfMonth, endOfMonth, startOfWeek,
+  addDays, addMonths, subMonths, isSameDay, isSameMonth, isWithinInterval,
 } from 'date-fns';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
@@ -64,6 +64,20 @@ export default function ShiftRoster() {
   const [departmentId, setDepartmentId] = useState<string>('');   // '' = all
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ON_LEAVE'>('ALL');
 
+  // Date-range filter — defaults to current month, syncs when user navigates
+  const [rangeStart, setRangeStart] = useState<string>(() => format(startOfMonth(new Date()), 'yyyy-MM-dd'));
+  const [rangeEnd,   setRangeEnd]   = useState<string>(() => format(endOfMonth(new Date()),   'yyyy-MM-dd'));
+  const [rangeTouched, setRangeTouched] = useState(false); // user manually picked dates?
+
+  // When the user navigates to a different month via prev/next/today,
+  // auto-reset the date range to that month's bounds (unless they've
+  // explicitly customised it — then we leave it alone).
+  useEffect(() => {
+    if (rangeTouched) return;
+    setRangeStart(format(startOfMonth(cursor), 'yyyy-MM-dd'));
+    setRangeEnd(  format(endOfMonth(cursor),   'yyyy-MM-dd'));
+  }, [cursor, rangeTouched]);
+
   // Build a strict 6-week (42-day) Monday-first grid for the cursor month
   const { gridStart, gridEnd, days, monthLabel } = useMemo(() => {
     const gs = startOfWeek(startOfMonth(cursor), { weekStartsOn: 1 });
@@ -89,11 +103,24 @@ export default function ShiftRoster() {
   // Load shifts + approved leaves whenever range or department filter changes
   useEffect(() => {
     let cancelled = false;
+
+    // While the user is in a typo state (start > end), don't refetch with an
+    // invalid range — keep the previously-loaded shifts/leaves visible.
+    if (rangeStart && rangeEnd && rangeStart > rangeEnd) {
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
-    const startStr = format(gridStart, 'yyyy-MM-dd');
-    const endStr   = format(gridEnd,   'yyyy-MM-dd');
+    // Use the user-selected date range as the source of truth for fetching;
+    // fall back to grid bounds if anything is missing/invalid.
+    const parsedStart = rangeStart ? new Date(rangeStart) : null;
+    const parsedEnd   = rangeEnd   ? new Date(rangeEnd)   : null;
+    const startStr = (parsedStart && !isNaN(parsedStart.getTime()))
+      ? rangeStart : format(gridStart, 'yyyy-MM-dd');
+    const endStr   = (parsedEnd   && !isNaN(parsedEnd.getTime()))
+      ? rangeEnd   : format(gridEnd,   'yyyy-MM-dd');
     const deptParam = departmentId || undefined;
 
     Promise.all([
@@ -115,7 +142,7 @@ export default function ShiftRoster() {
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [gridStart.getTime(), gridEnd.getTime(), departmentId]);
+  }, [gridStart.getTime(), gridEnd.getTime(), departmentId, rangeStart, rangeEnd]);
 
   // Lookup template metadata (color/label/times) by Shift.type → ShiftTemplate.name
   const templateMap = useMemo(() => {
@@ -145,17 +172,29 @@ export default function ShiftRoster() {
     });
   }, [leaves]);
 
-  // Apply status filter (department is already applied server-side)
+  // Validate the picked date range — used to disable invalid input combos
+  const rangeInvalid = !!(rangeStart && rangeEnd && rangeStart > rangeEnd);
+
+  // Is a given yyyy-MM-dd day key inside the user-selected date range?
+  const isInRange = useCallback((dayKey: string): boolean => {
+    if (rangeInvalid) return true; // don't hide everything on a typo
+    if (rangeStart && dayKey < rangeStart) return false;
+    if (rangeEnd   && dayKey > rangeEnd)   return false;
+    return true;
+  }, [rangeStart, rangeEnd, rangeInvalid]);
+
+  // Apply status + date-range filter (department is already applied server-side)
   const visibleShifts = useMemo(() => {
     return (shifts ?? []).filter(s => {
       if (!s?.date || s?.type === 'OFF') return false;
+      const key = format(new Date(s.date), 'yyyy-MM-dd');
+      if (!isInRange(key)) return false;
       if (statusFilter === 'ON_LEAVE') {
-        const key = format(new Date(s.date), 'yyyy-MM-dd');
         return isOnLeave(s?.employee?.id, key);
       }
       return true;
     });
-  }, [shifts, statusFilter, isOnLeave]);
+  }, [shifts, statusFilter, isOnLeave, isInRange]);
 
   // Group filtered shifts by yyyy-MM-dd
   const shiftsByDay = useMemo(() => {
@@ -175,7 +214,20 @@ export default function ShiftRoster() {
     [visibleShifts, cursor],
   );
 
-  const hasActiveFilters = !!departmentId || statusFilter !== 'ALL';
+  // Has the user changed the date range away from the cursor month's defaults?
+  const monthDefaultStart = format(startOfMonth(cursor), 'yyyy-MM-dd');
+  const monthDefaultEnd   = format(endOfMonth(cursor),   'yyyy-MM-dd');
+  const rangeIsCustom = rangeStart !== monthDefaultStart || rangeEnd !== monthDefaultEnd;
+
+  const hasActiveFilters = !!departmentId || statusFilter !== 'ALL' || rangeIsCustom;
+
+  const resetFilters = () => {
+    setDepartmentId('');
+    setStatusFilter('ALL');
+    setRangeStart(monthDefaultStart);
+    setRangeEnd(monthDefaultEnd);
+    setRangeTouched(false);
+  };
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, height: { xs: 'auto', md: 'calc(100vh - 80px)' }, display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -255,6 +307,33 @@ export default function ShiftRoster() {
           </Select>
         </FormControl>
 
+        {/* Date range — Start */}
+        <TextField
+          size="small"
+          type="date"
+          label="لە بەرواری"
+          value={rangeStart}
+          onChange={e => { setRangeStart(e.target.value); setRangeTouched(true); }}
+          InputLabelProps={{ shrink: true }}
+          error={rangeInvalid}
+          inputProps={{ max: rangeEnd || undefined }}
+          sx={{ minWidth: { xs: '100%', sm: 165 }, '& .MuiInputBase-input': { fontSize: '0.85rem' } }}
+        />
+
+        {/* Date range — End */}
+        <TextField
+          size="small"
+          type="date"
+          label="بۆ بەرواری"
+          value={rangeEnd}
+          onChange={e => { setRangeEnd(e.target.value); setRangeTouched(true); }}
+          InputLabelProps={{ shrink: true }}
+          error={rangeInvalid}
+          helperText={rangeInvalid ? 'بەرواری کۆتایی پێش بەرواری دەستپێک نەبێت' : undefined}
+          inputProps={{ min: rangeStart || undefined }}
+          sx={{ minWidth: { xs: '100%', sm: 165 }, '& .MuiInputBase-input': { fontSize: '0.85rem' } }}
+        />
+
         {/* Status */}
         <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
           <Select
@@ -275,7 +354,7 @@ export default function ShiftRoster() {
         {hasActiveFilters && (
           <Button
             size="small" variant="text"
-            onClick={() => { setDepartmentId(''); setStatusFilter('ALL'); }}
+            onClick={resetFilters}
             sx={{ ml: 'auto', fontSize: '0.8rem' }}
           >
             پاککردنەوەی پاڵێوەکان
@@ -285,7 +364,7 @@ export default function ShiftRoster() {
         <Box sx={{ ml: hasActiveFilters ? 0 : 'auto' }}>
           <Chip
             size="small"
-            label={loading ? '…' : `${monthShifts.length} شفت`}
+            label={loading ? '…' : `${visibleShifts.length} شفت`}
             sx={{ fontWeight: 700, fontSize: '0.75rem' }}
           />
         </Box>

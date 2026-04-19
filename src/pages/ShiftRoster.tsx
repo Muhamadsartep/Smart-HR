@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Box, Typography, Grid, Card, Button, Chip, IconButton,
-  CircularProgress, Tooltip, Alert,
+  CircularProgress, Tooltip, Alert, FormControl, Select, MenuItem,
 } from '@mui/material';
-import { ChevronLeft, ChevronRight, Plus, CalendarX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, CalendarX, Building2, Filter, Umbrella } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
   format, startOfMonth, startOfWeek,
@@ -11,7 +11,7 @@ import {
 } from 'date-fns';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { shiftsApi, shiftTypesApi } from '../services/api';
+import { shiftsApi, shiftTypesApi, departmentsApi, leavesApi } from '../services/api';
 
 const FALLBACK_COLOR = '#6366f1';
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -55,8 +55,14 @@ export default function ShiftRoster() {
   const [cursor, setCursor] = useState<Date>(() => new Date());
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [templates, setTemplates] = useState<TemplateRecord[]>([]);
+  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [leaves, setLeaves] = useState<{ employeeId: string; startDate: string; endDate: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // ── Filters ──────────────────────────────────────────────────────────────
+  const [departmentId, setDepartmentId] = useState<string>('');   // '' = all
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ON_LEAVE'>('ALL');
 
   // Build a strict 6-week (42-day) Monday-first grid for the cursor month
   const { gridStart, gridEnd, days, monthLabel } = useMemo(() => {
@@ -70,34 +76,46 @@ export default function ShiftRoster() {
     };
   }, [cursor]);
 
-  // Load shift templates once
+  // Load shift templates + departments once
   useEffect(() => {
     shiftTypesApi.getAll()
       .then(data => setTemplates(Array.isArray(data) ? (data as TemplateRecord[]) : []))
       .catch(() => setTemplates([]));
+    departmentsApi.getAll()
+      .then(data => setDepartments(Array.isArray(data) ? data as any[] : []))
+      .catch(() => setDepartments([]));
   }, []);
 
-  // Load shifts whenever the visible date range changes
+  // Load shifts + approved leaves whenever range or department filter changes
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    shiftsApi.getAll({
-      startDate: format(gridStart, 'yyyy-MM-dd'),
-      endDate:   format(gridEnd,   'yyyy-MM-dd'),
-    })
-      .then(data => {
+
+    const startStr = format(gridStart, 'yyyy-MM-dd');
+    const endStr   = format(gridEnd,   'yyyy-MM-dd');
+    const deptParam = departmentId || undefined;
+
+    Promise.all([
+      shiftsApi.getAll({ startDate: startStr, endDate: endStr, departmentId: deptParam }),
+      leavesApi.getAll({ status: 'APPROVED', startDate: startStr, endDate: endStr, departmentId: deptParam }),
+    ])
+      .then(([shiftsData, leavesData]) => {
         if (cancelled) return;
-        setShifts(Array.isArray(data) ? (data as ShiftRecord[]) : []);
+        setShifts(Array.isArray(shiftsData) ? (shiftsData as ShiftRecord[]) : []);
+        setLeaves(Array.isArray(leavesData)
+          ? (leavesData as any[]).map(l => ({ employeeId: l.employeeId, startDate: l.startDate, endDate: l.endDate }))
+          : []);
       })
       .catch((err: any) => {
         if (cancelled) return;
         setShifts([]);
-        setError(err?.message || 'Failed to load shifts');
+        setLeaves([]);
+        setError(err?.message || 'Failed to load roster data');
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [gridStart.getTime(), gridEnd.getTime()]);
+  }, [gridStart.getTime(), gridEnd.getTime(), departmentId]);
 
   // Lookup template metadata (color/label/times) by Shift.type → ShiftTemplate.name
   const templateMap = useMemo(() => {
@@ -116,24 +134,48 @@ export default function ShiftRoster() {
     };
   }, [templateMap]);
 
-  // Group shifts by yyyy-MM-dd, skipping OFF days
+  // Quick lookup: is employee X on approved leave on date Y?
+  const isOnLeave = useCallback((employeeId?: string, dayKey?: string): boolean => {
+    if (!employeeId || !dayKey) return false;
+    return (leaves ?? []).some(l => {
+      if (l.employeeId !== employeeId) return false;
+      const start = format(new Date(l.startDate), 'yyyy-MM-dd');
+      const end   = format(new Date(l.endDate),   'yyyy-MM-dd');
+      return dayKey >= start && dayKey <= end;
+    });
+  }, [leaves]);
+
+  // Apply status filter (department is already applied server-side)
+  const visibleShifts = useMemo(() => {
+    return (shifts ?? []).filter(s => {
+      if (!s?.date || s?.type === 'OFF') return false;
+      if (statusFilter === 'ON_LEAVE') {
+        const key = format(new Date(s.date), 'yyyy-MM-dd');
+        return isOnLeave(s?.employee?.id, key);
+      }
+      return true;
+    });
+  }, [shifts, statusFilter, isOnLeave]);
+
+  // Group filtered shifts by yyyy-MM-dd
   const shiftsByDay = useMemo(() => {
     const map: Record<string, ShiftRecord[]> = {};
-    for (const s of shifts ?? []) {
-      if (!s?.date || s?.type === 'OFF') continue;
+    for (const s of visibleShifts) {
       const key = format(new Date(s.date), 'yyyy-MM-dd');
       (map[key] = map[key] || []).push(s);
     }
     return map;
-  }, [shifts]);
+  }, [visibleShifts]);
 
   const today = new Date();
   const monthShifts = useMemo(
-    () => (shifts ?? [])
-      .filter(s => s?.date && s?.type !== 'OFF' && isSameMonth(new Date(s.date), cursor))
+    () => visibleShifts
+      .filter(s => isSameMonth(new Date(s.date), cursor))
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
-    [shifts, cursor],
+    [visibleShifts, cursor],
   );
+
+  const hasActiveFilters = !!departmentId || statusFilter !== 'ALL';
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, height: { xs: 'auto', md: 'calc(100vh - 80px)' }, display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -187,6 +229,67 @@ export default function ShiftRoster() {
       {error && (
         <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>
       )}
+
+      {/* ── Filter bar ──────────────────────────────────────────────────── */}
+      <Box sx={{
+        display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center',
+        p: { xs: 1.5, md: 2 }, borderRadius: 3,
+        bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC',
+        border: '1px solid', borderColor: 'divider',
+      }}>
+        <Filter size={16} style={{ color: '#94a3b8', flexShrink: 0 }} />
+
+        {/* Department */}
+        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
+          <Select
+            value={departmentId}
+            onChange={e => setDepartmentId(e.target.value)}
+            displayEmpty
+            startAdornment={<Building2 size={14} style={{ marginInlineEnd: 6, color: '#94a3b8' }} />}
+            sx={{ fontSize: '0.85rem', borderRadius: 2 }}
+          >
+            <MenuItem value=""><em>بەش — هەمووی</em></MenuItem>
+            {departments.map(d => (
+              <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+
+        {/* Status */}
+        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 200 } }}>
+          <Select
+            value={statusFilter}
+            onChange={e => setStatusFilter(e.target.value as 'ALL' | 'ON_LEAVE')}
+            sx={{ fontSize: '0.85rem', borderRadius: 2 }}
+          >
+            <MenuItem value="ALL">بارودۆخ — هەمووی</MenuItem>
+            <MenuItem value="ON_LEAVE">
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Umbrella size={14} color="#f97316" />
+                لە مۆڵەتدا
+              </Box>
+            </MenuItem>
+          </Select>
+        </FormControl>
+
+        {hasActiveFilters && (
+          <Button
+            size="small" variant="text"
+            onClick={() => { setDepartmentId(''); setStatusFilter('ALL'); }}
+            sx={{ ml: 'auto', fontSize: '0.8rem' }}
+          >
+            پاککردنەوەی پاڵێوەکان
+          </Button>
+        )}
+
+        <Box sx={{ ml: hasActiveFilters ? 0 : 'auto' }}>
+          <Chip
+            size="small"
+            label={loading ? '…' : `${monthShifts.length} شفت`}
+            sx={{ fontWeight: 700, fontSize: '0.75rem' }}
+          />
+        </Box>
+      </Box>
 
       <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: { xs: 400, md: 'auto' } }}>
         {/* ── Desktop calendar grid ─────────────────────────────────────── */}
@@ -261,7 +364,13 @@ export default function ShiftRoster() {
                     {dayShifts.slice(0, 4).map((shift) => {
                       const meta = getMeta(shift);
                       const fullName = `${shift?.employee?.firstName ?? ''} ${shift?.employee?.lastName ?? ''}`.trim() || '—';
+                      const onLeave = isOnLeave(shift?.employee?.id, key);
+                      const conflictColor = '#f97316'; // orange-500
+                      const stripeBg = isDark
+                        ? `repeating-linear-gradient(45deg, rgba(249,115,22,0.18) 0 6px, rgba(148,163,184,0.18) 6px 12px)`
+                        : `repeating-linear-gradient(45deg, rgba(249,115,22,0.22) 0 6px, rgba(148,163,184,0.18) 6px 12px)`;
                       const tipText =
+                        (onLeave ? '🏖️ کارمەند لە مۆڵەتدایە بەڵام شفت تۆمارکراوە!\n' : '') +
                         `${fullName}\n` +
                         `${meta.label}${meta.startTime ? ` (${meta.startTime}–${meta.endTime})` : ''}\n` +
                         `${shift?.employee?.department?.name ?? ''}`;
@@ -271,15 +380,27 @@ export default function ShiftRoster() {
                             onClick={() => navigate('/shifts')}
                             sx={{
                               p: 0.5, px: 1, borderRadius: 1,
-                              bgcolor: `${meta.color}15`,
-                              border: '1px solid', borderColor: `${meta.color}40`,
-                              display: 'flex', alignItems: 'center', gap: 1,
+                              background: onLeave ? stripeBg : `${meta.color}15`,
+                              border: '1px solid',
+                              borderColor: onLeave ? conflictColor : `${meta.color}40`,
+                              display: 'flex', alignItems: 'center', gap: 0.75,
                               cursor: 'pointer',
-                              '&:hover': { bgcolor: `${meta.color}25` },
+                              '&:hover': { background: onLeave ? stripeBg : `${meta.color}25`, opacity: 0.9 },
                             }}
                           >
-                            <Box sx={{ width: 3, height: 12, borderRadius: 1, bgcolor: meta.color, flexShrink: 0 }} />
-                            <Typography variant="caption" noWrap sx={{ fontSize: 10, fontWeight: 700, color: 'text.primary' }}>
+                            {onLeave ? (
+                              <Umbrella size={11} color={conflictColor} style={{ flexShrink: 0 }} />
+                            ) : (
+                              <Box sx={{ width: 3, height: 12, borderRadius: 1, bgcolor: meta.color, flexShrink: 0 }} />
+                            )}
+                            <Typography
+                              variant="caption" noWrap
+                              sx={{
+                                fontSize: 10, fontWeight: 700,
+                                color: onLeave ? conflictColor : 'text.primary',
+                                textDecoration: onLeave ? 'line-through' : 'none',
+                              }}
+                            >
                               {fullName}
                             </Typography>
                           </Box>
@@ -319,28 +440,44 @@ export default function ShiftRoster() {
                 const meta = getMeta(shift);
                 const fullName = `${shift?.employee?.firstName ?? ''} ${shift?.employee?.lastName ?? ''}`.trim() || '—';
                 const date = new Date(shift.date);
+                const dayKey = format(date, 'yyyy-MM-dd');
+                const onLeave = isOnLeave(shift?.employee?.id, dayKey);
+                const conflictColor = '#f97316';
+                const tileColor = onLeave ? conflictColor : meta.color;
                 return (
                   <Box key={shift?.id} sx={{
                     p: 2, borderRadius: 3, bgcolor: 'background.paper',
-                    border: '1px solid', borderColor: 'divider',
+                    border: '1px solid',
+                    borderColor: onLeave ? conflictColor : 'divider',
+                    background: onLeave
+                      ? `repeating-linear-gradient(45deg, rgba(249,115,22,0.10) 0 8px, transparent 8px 16px)`
+                      : undefined,
                     display: 'flex', alignItems: 'center', gap: 2,
                   }}>
                     <Box sx={{
-                      width: 48, height: 48, borderRadius: 2, bgcolor: `${meta.color}15`,
+                      width: 48, height: 48, borderRadius: 2, bgcolor: `${tileColor}15`,
                       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                       flexShrink: 0,
                     }}>
-                      <Typography variant="caption" sx={{ fontWeight: 800, color: meta.color, lineHeight: 1, fontSize: 14 }}>
-                        {format(date, 'd')}
-                      </Typography>
-                      <Typography variant="caption" sx={{ fontSize: 8, fontWeight: 700, color: meta.color, textTransform: 'uppercase' }}>
-                        {format(date, 'MMM')}
-                      </Typography>
+                      {onLeave ? (
+                        <Umbrella size={20} color={conflictColor} />
+                      ) : (
+                        <>
+                          <Typography variant="caption" sx={{ fontWeight: 800, color: tileColor, lineHeight: 1, fontSize: 14 }}>
+                            {format(date, 'd')}
+                          </Typography>
+                          <Typography variant="caption" sx={{ fontSize: 8, fontWeight: 700, color: tileColor, textTransform: 'uppercase' }}>
+                            {format(date, 'MMM')}
+                          </Typography>
+                        </>
+                      )}
                     </Box>
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{fullName}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: onLeave ? conflictColor : 'text.primary' }} noWrap>
+                        {fullName}
+                      </Typography>
                       <Typography variant="caption" color="text.secondary" noWrap>
-                        {meta.label}{meta.startTime ? ` · ${meta.startTime}–${meta.endTime}` : ''}
+                        {onLeave ? '🏖️ لە مۆڵەتدا — شفت پێچەوانەیە' : `${meta.label}${meta.startTime ? ` · ${meta.startTime}–${meta.endTime}` : ''}`}
                       </Typography>
                     </Box>
                     <Chip

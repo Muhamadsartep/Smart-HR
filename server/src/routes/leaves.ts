@@ -15,14 +15,21 @@ router.get('/', async (req: Request, res: Response) => {
     if (status)     where.status     = status as string;
     if (type)       where.type       = type as string;
 
+    // True date-range overlap: leave overlaps [startDate, endDate] iff
+    //   leave.startDate <= endDate  AND  leave.endDate >= startDate
     if (startDate || endDate) {
-      where.startDate = {};
-      if (startDate) where.startDate.gte = new Date(startDate as string);
+      const rangeStart = startDate ? new Date(startDate as string) : null;
+      let rangeEnd: Date | null = null;
       if (endDate) {
-        const endDt = new Date(endDate as string);
-        endDt.setHours(23, 59, 59, 999);
-        where.startDate.lte = endDt;
+        rangeEnd = new Date(endDate as string);
+        rangeEnd.setHours(23, 59, 59, 999);
       }
+      if ((startDate && isNaN(rangeStart!.getTime())) ||
+          (endDate   && isNaN(rangeEnd!.getTime()))) {
+        return res.status(400).json({ error: 'Invalid startDate or endDate' });
+      }
+      if (rangeEnd)   where.startDate = { lte: rangeEnd };
+      if (rangeStart) where.endDate   = { gte: rangeStart };
     }
 
     // ── Permission-based scoping ──────────────────────────────────────────

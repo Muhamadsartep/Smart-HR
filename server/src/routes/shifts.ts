@@ -15,12 +15,32 @@ const EMPLOYEE_SELECT = {
 router.get('/', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const { weekStart, employeeId, departmentId, approvalStatus } = req.query;
+    const { weekStart, startDate, endDate, employeeId, departmentId, approvalStatus } = req.query;
     const where: any = {};
 
-    if (weekStart) {
-      const start = new Date(weekStart as string);
-      const end   = new Date(start);
+    // Date filter precedence: explicit startDate/endDate range > legacy weekStart
+    const parseDate = (v: unknown): Date | null => {
+      if (typeof v !== 'string' || !v.trim()) return null;
+      const d = new Date(v);
+      return isNaN(d.getTime()) ? null : d;
+    };
+
+    if (startDate || endDate) {
+      const gte = parseDate(startDate);
+      const lteRaw = parseDate(endDate);
+      if ((startDate && !gte) || (endDate && !lteRaw)) {
+        return res.status(400).json({ error: 'Invalid startDate or endDate' });
+      }
+      where.date = {};
+      if (gte) where.date.gte = gte;
+      if (lteRaw) {
+        lteRaw.setHours(23, 59, 59, 999);
+        where.date.lte = lteRaw;
+      }
+    } else if (weekStart) {
+      const start = parseDate(weekStart);
+      if (!start) return res.status(400).json({ error: 'Invalid weekStart' });
+      const end = new Date(start);
       end.setDate(end.getDate() + 6);
       where.date = { gte: start, lte: end };
     }

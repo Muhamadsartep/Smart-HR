@@ -291,7 +291,7 @@ export const shiftsApi = {
     request<any | null>(`/shifts/upcoming?employeeId=${encodeURIComponent(employeeId)}`),
   getColleagues: (departmentId: string, excludeEmployeeId: string) =>
     request<any[]>(`/shifts/colleagues?departmentId=${encodeURIComponent(departmentId)}&excludeEmployeeId=${encodeURIComponent(excludeEmployeeId)}`),
-  getAll: (params?: { weekStart?: string; employeeId?: string; departmentId?: string; approvalStatus?: string }) => {
+  getAll: (params?: { weekStart?: string; startDate?: string; endDate?: string; employeeId?: string; departmentId?: string; approvalStatus?: string }) => {
     const qs = new URLSearchParams(
       Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))
     ).toString();

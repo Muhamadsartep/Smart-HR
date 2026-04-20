@@ -1,9 +1,59 @@
 /**
  * Central API service for Hospital HR System
- * All frontend-to-backend communication goes through here
+ * All frontend-to-backend communication goes through here.
+ *
+ * Auth model:
+ *   - JWT lives in an httpOnly cookie set by the server (invisible to JS).
+ *   - Every request sends `credentials: 'include'` so the cookie travels.
+ *   - State-changing requests echo the `csrf_token` cookie value back as the
+ *     `X-CSRF-Token` header (double-submit CSRF protection).
  */
 
 const API_BASE = '/api';
+const CSRF_COOKIE_NAME = 'csrf_token';
+const CSRF_HEADER_NAME = 'X-CSRF-Token';
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// ─────────────────────────────────────────────────
+// CSRF token helpers
+// ─────────────────────────────────────────────────
+
+/** Read a cookie value by name from `document.cookie`. */
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie
+    .split(';')
+    .map(c => c.trim())
+    .find(c => c.startsWith(`${name}=`));
+  return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+}
+
+/**
+ * Ensure a CSRF token cookie exists, fetching one from /api/csrf-token if not.
+ * Called once at app boot AND lazily before any mutating request to recover
+ * after the cookie expires or is cleared (e.g. after logout).
+ */
+let csrfPrimePromise: Promise<void> | null = null;
+export async function primeCsrfToken(): Promise<void> {
+  if (readCookie(CSRF_COOKIE_NAME)) return;
+  if (csrfPrimePromise) return csrfPrimePromise;
+  csrfPrimePromise = fetch(`${API_BASE}/csrf-token`, {
+    method: 'GET',
+    credentials: 'include',
+  })
+    .then(() => undefined)
+    .finally(() => {
+      csrfPrimePromise = null;
+    });
+  return csrfPrimePromise;
+}
+
+/** Build the headers a mutating request needs (CSRF). */
+async function mutationHeaders(): Promise<Record<string, string>> {
+  await primeCsrfToken();
+  const csrf = readCookie(CSRF_COOKIE_NAME);
+  return csrf ? { [CSRF_HEADER_NAME]: csrf } : {};
+}
 
 // ─────────────────────────────────────────────────
 // Generic fetch helper
@@ -13,14 +63,22 @@ async function request<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const url = `${API_BASE}${path}`;
-  const token = localStorage.getItem('hospital_hr_token');
-  const defaultHeaders: Record<string, string> = {
+  const method = (options.method || 'GET').toUpperCase();
+
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...((options.headers as Record<string, string>) || {}),
   };
+
+  if (MUTATING_METHODS.has(method)) {
+    Object.assign(headers, await mutationHeaders());
+  }
+
   const res = await fetch(url, {
-    headers: { ...defaultHeaders, ...options.headers },
     ...options,
+    method,
+    headers,
+    credentials: 'include',
   });
 
   if (!res.ok) {
@@ -32,6 +90,31 @@ async function request<T>(
     throw new Error(errorMsg);
   }
 
+  return res.json();
+}
+
+/**
+ * Specialised helper for FormData uploads (multer endpoints).
+ * Same auth + CSRF rules as `request`, but lets the browser set the
+ * multipart boundary by NOT setting Content-Type.
+ */
+export async function requestFormData<T>(
+  path: string,
+  formData: FormData,
+  method: 'POST' | 'PUT' | 'PATCH' = 'POST'
+): Promise<T> {
+  const headers = await mutationHeaders();
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: formData,
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    let errorMsg = `HTTP ${res.status}`;
+    try { const err = await res.json(); errorMsg = err.error || errorMsg; } catch {}
+    throw new Error(errorMsg);
+  }
   return res.json();
 }
 
@@ -71,21 +154,10 @@ export const employeesApi = {
     request<any>(`/employees/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   updatePageAccess: (id: string, allowedPages: string[]) =>
     request<any>(`/employees/${id}/page-access`, { method: 'PATCH', body: JSON.stringify({ allowedPages }) }),
-  uploadAvatar: async (id: string, file: File): Promise<{ avatarUrl: string; token: string }> => {
-    const url = `${API_BASE}/employees/${id}/avatar`;
-    const token = localStorage.getItem('hospital_hr_token');
+  uploadAvatar: (id: string, file: File): Promise<{ avatarUrl: string }> => {
     const formData = new FormData();
     formData.append('avatar', file);
-    const headers: Record<string, string> = {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-    const res = await fetch(url, { method: 'PATCH', headers, body: formData });
-    if (!res.ok) {
-      let errorMsg = `HTTP ${res.status}`;
-      try { const err = await res.json(); errorMsg = err.error || errorMsg; } catch {}
-      throw new Error(errorMsg);
-    }
-    return res.json();
+    return requestFormData<{ avatarUrl: string }>(`/employees/${id}/avatar`, formData, 'PATCH');
   },
 };
 
@@ -198,11 +270,11 @@ export const leavesApi = {
 // Auth
 // ─────────────────────────────────────────────────
 export const authApi = {
-  login: (data: { email: string; password: string }) =>
-    request<{ token: string; user: { id: string; email: string; name: string; role: string; departmentId?: string; avatar?: string } }>(
-      '/auth/login',
-      { method: 'POST', body: JSON.stringify(data) }
-    ),
+  login: (data: { email: string; password: string; tenantSlug?: string }) =>
+    request<{ user: any }>('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
+  logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
+  me: () => request<{ user: any }>('/auth/me'),
+  refresh: () => request<{ user: any }>('/auth/refresh', { method: 'POST' }),
 };
 
 // ─────────────────────────────────────────────────
@@ -361,24 +433,13 @@ export const reportsApi = {
 export const announcementsApi = {
   getAll: () => request<any[]>('/announcements'),
   history: () => request<any[]>('/announcements/history'),
-  create: async (data: { title: string; content: string; targetDepartmentId?: string | null; image?: File | null }) => {
-    const token = localStorage.getItem('hospital_hr_token');
+  create: (data: { title: string; content: string; targetDepartmentId?: string | null; image?: File | null }) => {
     const form = new FormData();
     form.append('title', data.title);
     form.append('content', data.content);
     if (data.targetDepartmentId) form.append('targetDepartmentId', data.targetDepartmentId);
     if (data.image) form.append('image', data.image);
-    const res = await fetch(`${API_BASE}/announcements`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    });
-    if (!res.ok) {
-      let msg = `HTTP ${res.status}`;
-      try { const e = await res.json(); msg = e.error || msg; } catch {}
-      throw new Error(msg);
-    }
-    return res.json();
+    return requestFormData<any>('/announcements', form, 'POST');
   },
   delete: (id: string) => request<any>(`/announcements/${id}`, { method: 'DELETE' }),
 };
@@ -406,6 +467,29 @@ export const licensesApi = {
     documentUrl?: string;
   }) => request<any>('/licenses', { method: 'POST', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/licenses/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Backup / Restore (binary endpoints — not JSON)
+// ─────────────────────────────────────────────────
+export const backupApi = {
+  download: async (): Promise<Blob> => {
+    const res = await fetch(`${API_BASE}/backup/export`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const e = await res.json(); msg = e.error || msg; } catch {}
+      throw new Error(msg);
+    }
+    return res.blob();
+  },
+  restore: async (file: File): Promise<any> => {
+    const fd = new FormData();
+    fd.append('backup', file);
+    return requestFormData<any>('/backup/import', fd, 'POST');
+  },
 };
 
 // ─────────────────────────────────────────────────

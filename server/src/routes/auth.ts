@@ -4,12 +4,27 @@ import jwt from 'jsonwebtoken';
 import prisma from '../prisma';
 import { validate } from '../middleware/validate';
 import { loginSchema, changePasswordSchema } from '../schemas';
+import { requireAuth, AUTH_COOKIE_NAME } from '../middleware/auth';
+import { issueCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions } from '../middleware/csrf';
 
 const router = Router();
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error('FATAL: JWT_SECRET is not set');
 const JWT_EXPIRES_IN = '8h';
+const AUTH_COOKIE_MAX_AGE_MS = 8 * 60 * 60 * 1000; // mirrors JWT_EXPIRES_IN
+
+/** Build httpOnly cookie options for the auth_token. */
+function authCookieOptions() {
+  const isProd = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: 'strict' as const,
+    path: '/',
+    maxAge: AUTH_COOKIE_MAX_AGE_MS,
+  };
+}
 
 // ── Platform admin detection ───────────────────────────────────────────────────
 const PLATFORM_ADMIN_EMAILS = (process.env.PLATFORM_ADMIN_EMAILS || '')
@@ -105,8 +120,14 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
     const payload = buildPayload(employee);
     const token = jwt.sign(payload, JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN });
 
+    // ── Set the JWT in an httpOnly, SameSite=Strict cookie ───────────────────
+    // The token is no longer returned in the JSON body — it is invisible to
+    // any JavaScript running on the page, eliminating XSS-token theft.
+    res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
+    // Issue a fresh CSRF token cookie that the SPA will echo via X-CSRF-Token.
+    issueCsrfToken(res);
+
     res.json({
-      token,
       user: {
         id:                employee.id,
         tenantId:          employee.tenantId,
@@ -131,26 +152,105 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
 });
 
 // ── POST /api/auth/refresh ─────────────────────────────────────────────────────
+// Reads the current JWT from the httpOnly cookie, re-issues a fresh one
+// (same cookie name) plus a rotated CSRF token. Returns updated user claims.
 router.post('/refresh', async (req: Request, res: Response) => {
   try {
-    const { token } = req.body;
-    if (!token) return res.status(400).json({ error: 'Token required' });
+    const token = (req as any).cookies?.[AUTH_COOKIE_NAME] as string | undefined;
+    if (!token) return res.status(401).json({ error: 'No active session' });
 
     const decoded = jwt.verify(token, JWT_SECRET!) as any;
 
     const employee = await prisma.employee.findFirst({
       where: { id: decoded.sub, tenantId: decoded.tenantId },
       include: {
-        role: { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        department: { select: { id: true, name: true } },
       },
     });
     if (!employee) return res.status(401).json({ error: 'User not found' });
 
-    const newToken = jwt.sign(buildPayload(employee), JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN });
-    res.json({ token: newToken });
+    const payload = buildPayload(employee);
+    const newToken = jwt.sign(payload, JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN });
+    res.cookie(AUTH_COOKIE_NAME, newToken, authCookieOptions());
+    issueCsrfToken(res);
+
+    res.json({
+      user: {
+        id:                 employee.id,
+        tenantId:           employee.tenantId,
+        email:              employee.email,
+        name:               `${employee.firstName} ${employee.lastName}`,
+        roleName:           employee.role?.name ?? '',
+        roleId:             employee.role?.id   ?? '',
+        isTenantAdmin:      employee.isTenantAdmin,
+        isPlatformAdmin:    payload.isPlatformAdmin,
+        departmentId:       employee.departmentId,
+        avatar:             employee.avatar,
+        annualLeaveBalance: employee.annualLeaveBalance,
+        sickLeaveBalance:   employee.sickLeaveBalance,
+        allowedPages:       employee.allowedPages    ?? [],
+        permissions:        employee.role?.permissions ?? [],
+      },
+    });
   } catch {
-    res.status(401).json({ error: 'Invalid or expired token' });
+    res.status(401).json({ error: 'Invalid or expired session' });
   }
+});
+
+// ── GET /api/auth/me ──────────────────────────────────────────────────────────
+// Returns the currently-logged-in user. Used by the SPA on boot to restore
+// session state without inspecting any client-side token.
+router.get('/me', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const employee = await prisma.employee.findFirst({
+      where: { id: req.user.id, tenantId: req.user.tenantId },
+      include: {
+        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        department: { select: { id: true, name: true } },
+      },
+    });
+    if (!employee) return res.status(404).json({ error: 'User not found' });
+
+    res.json({
+      user: {
+        id:                 employee.id,
+        tenantId:           employee.tenantId,
+        email:              employee.email,
+        name:               `${employee.firstName} ${employee.lastName}`,
+        roleName:           employee.role?.name ?? '',
+        roleId:             employee.role?.id   ?? '',
+        isTenantAdmin:      employee.isTenantAdmin,
+        isPlatformAdmin:    req.user.isPlatformAdmin,
+        departmentId:       employee.departmentId,
+        avatar:             employee.avatar,
+        annualLeaveBalance: employee.annualLeaveBalance,
+        sickLeaveBalance:   employee.sickLeaveBalance,
+        allowedPages:       employee.allowedPages    ?? [],
+        permissions:        employee.role?.permissions ?? [],
+      },
+    });
+  } catch (error) {
+    console.error('GET /me error:', error);
+    res.status(500).json({ error: 'Failed to load session' });
+  }
+});
+
+// ── POST /api/auth/logout ─────────────────────────────────────────────────────
+// Clears both the httpOnly auth cookie AND the CSRF cookie. Idempotent —
+// always returns 200 even if the user was already logged out.
+router.post('/logout', (_req: Request, res: Response) => {
+  // Use the SAME cookie options (path, sameSite, secure) so the browser
+  // recognises this as the same cookie and removes it.
+  const isProd = process.env.NODE_ENV === 'production';
+  const baseClear = {
+    path: '/',
+    sameSite: 'strict' as const,
+    secure: isProd,
+  };
+  res.clearCookie(AUTH_COOKIE_NAME, { ...baseClear, httpOnly: true });
+  res.clearCookie(CSRF_COOKIE_NAME, { ...baseClear, httpOnly: false });
+  res.json({ message: 'Logged out' });
 });
 
 // ── POST /api/auth/change-password ────────────────────────────────────────────

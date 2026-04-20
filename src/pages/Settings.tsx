@@ -32,6 +32,7 @@ import { motion } from 'motion/react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
+import { employeesApi } from '../services/api';
 
 export default function Settings() {
   const { t, language, setLanguage } = useLanguage();
@@ -61,19 +62,11 @@ export default function Settings() {
     setAvatarSrc(previewUrl);
     setUploading(true);
 
-    const formData = new FormData();
-    formData.append('avatar', file);
-    const token = localStorage.getItem('hospital_hr_token');
-
     try {
-      const res = await fetch(`/api/employees/${user.id}/avatar`, {
-        method: 'PATCH',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
-      updateSession(data.token);
+      const data = await employeesApi.uploadAvatar(user.id, file);
+      // Refresh session from /me so name/role/avatar in the JWT-derived
+      // context state stay in sync. The token is now an httpOnly cookie.
+      await updateSession();
       setAvatarSrc(data.avatarUrl);
       setSnackbar({ open: true, message: 'وێنەی پرۆفایل نوێکرایەوە!' });
     } catch (err: any) {

@@ -68,18 +68,25 @@ export function invalidateTenantCache(tenantId: string) {
   tenantActiveCache.delete(tenantId);
 }
 
-// ── Core auth middleware — verify JWT, attach req.user, enforce tenant active ─
-export async function requireAuth(req: Request, res: Response, next: NextFunction) {
-  const auth = req.headers.authorization;
+/** Cookie name used for the httpOnly JWT. Exported so /logout can clear it. */
+export const AUTH_COOKIE_NAME = 'auth_token';
 
-  if (!auth?.startsWith('Bearer ')) {
+// ── Core auth middleware — verify JWT from cookie, attach req.user ───────────
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  // JWT now lives in an httpOnly cookie set at login. We no longer accept
+  // Authorization: Bearer headers from the client — the SPA cannot read or
+  // write them, which closes the XSS-token-theft attack surface.
+  const token = (req as any).cookies?.[AUTH_COOKIE_NAME] as string | undefined;
+
+  if (!token) {
     return res.status(401).json({
-      error: 'Missing or invalid Authorization header. Expected: Bearer <token>',
+      error: 'Not authenticated. Please log in.',
+      code: 'NO_SESSION',
     });
   }
 
   try {
-    const payload = jwt.verify(auth.slice(7), JWT_SECRET!) as any;
+    const payload = jwt.verify(token, JWT_SECRET!) as any;
 
     if (!payload.tenantId && !payload.isPlatformAdmin) {
       return res.status(401).json({

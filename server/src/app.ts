@@ -2,10 +2,12 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
+import cookieParser from 'cookie-parser';
 import 'dotenv/config';
 import path from 'path';
 
 import { requireAuth } from './middleware/auth';
+import { csrfProtection, issueCsrfToken } from './middleware/csrf';
 import { apiLimiter, loginLimiter, sensitiveAuthLimiter } from './middleware/rateLimit';
 
 import departmentRoutes from './routes/departments';
@@ -45,6 +47,7 @@ app.set('trust proxy', 1);
 
 app.use(cors({ origin: true, credentials: true }));
 app.use(compression());
+app.use(cookieParser()); // populates req.cookies — required by auth + CSRF
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -53,6 +56,23 @@ app.use('/uploads', express.static(path.join(__dirname, '../../uploads')));
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+
+// ── CSRF token issuance ──────────────────────────────────────────────────────
+// Public so the SPA can prime the cookie before login. Sets/refreshes the
+// non-httpOnly csrf_token cookie that the client must echo via X-CSRF-Token.
+// We DO NOT return the token in the JSON body — it lives in the cookie only,
+// so a cross-origin attacker (even with credentials) cannot read it from the
+// response (Same-Origin Policy blocks reading cross-origin response bodies
+// only when the response is opaque, but echoing the value is needless leakage).
+app.get('/api/csrf-token', (_req, res) => {
+  issueCsrfToken(res);
+  res.json({ ok: true });
+});
+
+// ── CSRF protection — enforces double-submit on POST/PUT/PATCH/DELETE ────────
+// Mounted globally (after cookie-parser) so EVERY mutating /api endpoint is
+// covered. Login/refresh/csrf-token are exempt internally (see csrf.ts).
+app.use('/api', csrfProtection);
 
 // ── Public routes (no JWT required) ──────────────────────────────────────────
 // Login + sensitive auth flows get strict rate limits up-front.

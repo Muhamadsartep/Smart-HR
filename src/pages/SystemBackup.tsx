@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { DownloadCloud, Upload, ShieldAlert, FileJson, RotateCcw } from 'lucide-react';
 import { toast } from '../lib/toast';
+import { backupApi } from '../services/api';
 
 const CONFIRM_WORD = 'دڵنیام';
 
@@ -19,23 +20,11 @@ const SystemBackup: React.FC = () => {
     error?: string;
   } | null>(null);
 
-  const token = () =>
-    localStorage.getItem('hospital_hr_token') ||
-    localStorage.getItem('token') ||
-    '';
-
   /* ── Download backup ─────────────────────────────────────────────── */
   const handleDownload = async () => {
     setDownloading(true);
     try {
-      const res = await fetch('/api/backup/export', {
-        headers: { Authorization: `Bearer ${token()}` },
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || `HTTP ${res.status}`);
-      }
-      const blob = await res.blob();
+      const blob = await backupApi.download();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -71,15 +60,7 @@ const SystemBackup: React.FC = () => {
     setRestoring(true);
     setLastResult(null);
     try {
-      const fd = new FormData();
-      fd.append('backup', file);
-      const res = await fetch('/api/backup/import', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token()}` },
-        body: fd,
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await backupApi.restore(file);
       setLastResult({ counts: json.counts });
       toast.success('گەڕاندنەوەی داتا بە سەرکەوتوویی تەواو بوو');
     } catch (err: any) {

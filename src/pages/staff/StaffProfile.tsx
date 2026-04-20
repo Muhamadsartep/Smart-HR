@@ -152,9 +152,10 @@ export default function StaffProfile() {
     }
     setAvatarUploading(true);
     try {
-      const { avatarUrl, token: newToken } = await employeesApi.uploadAvatar(targetUser.id, file);
+      const { avatarUrl } = await employeesApi.uploadAvatar(targetUser.id, file);
       setEmpData((prev: any) => prev ? { ...prev, avatar: avatarUrl } : prev);
-      if (newToken) updateSession(newToken);
+      // Refresh session from /me to pick up the new avatar in context state
+      await updateSession();
       setSnackbar({ open: true, message: 'وێنەی پرۆفایل نوێ کرایەوە', severity: 'success' });
     } catch (err: any) {
       setSnackbar({ open: true, message: err.message || 'بارکردنی وێنە شکست هێنا', severity: 'error' });

@@ -299,29 +299,14 @@ router.patch('/:id/avatar', requireSelfOrAdmin('id'), uploadAvatar.single('avata
 
     const avatarUrl = `/uploads/avatars/${req.file.filename}`;
 
-    const employee = await db.employee.update({
+    await db.employee.update({
       where: { id },
       data:  { avatar: avatarUrl },
-      include: { role: { select: { id: true, name: true, permissions: true, isTenantAdmin: true } } },
     });
 
-    const token = jwt.sign({
-      sub:               employee.id,
-      tenantId:          employee.tenantId,
-      email:             employee.email,
-      name:              `${employee.firstName} ${employee.lastName}`,
-      roleName:          (employee.role as any)?.name    ?? '',
-      roleId:            (employee.role as any)?.id      ?? '',
-      isTenantAdmin:     employee.isTenantAdmin,
-      departmentId:      employee.departmentId,
-      avatar:            avatarUrl,
-      annualLeaveBalance: employee.annualLeaveBalance,
-      sickLeaveBalance:  employee.sickLeaveBalance,
-      allowedPages:      employee.allowedPages ?? [],
-      permissions:       (employee.role as any)?.permissions ?? [],
-    }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
-
-    res.json({ avatarUrl, token });
+    // Cookie-based auth: no JWT in the response. Clients should call
+    // /api/auth/me afterwards if they need refreshed claims.
+    res.json({ avatarUrl });
   } catch (error) {
     if (req.file) fs.unlink(req.file.path, () => {});
     res.status(500).json({ error: 'Failed to upload avatar' });

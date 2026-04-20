@@ -1,23 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, UserRole } from '../types';
+import { authApi, primeCsrfToken } from '../services/api';
 
-const TOKEN_KEY = 'hospital_hr_token';
-
-function decodeJwt(token: string): any {
-  try {
-    const payload = token.split('.')[1];
-    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split('')
-        .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-        .join('')
-    );
-    return JSON.parse(jsonPayload);
-  } catch {
-    return null;
-  }
-}
+/**
+ * AuthContext — cookie-based session.
+ *
+ * The JWT lives in an httpOnly cookie set by the backend; JavaScript can never
+ * read it. To know whether a session exists we hit `GET /api/auth/me` on boot.
+ * No tokens or user data are persisted in localStorage anymore.
+ */
 
 function mapRoleNameToEnum(roleName: string): UserRole {
   const mapping: Record<string, UserRole> = {
@@ -31,35 +22,32 @@ function mapRoleNameToEnum(roleName: string): UserRole {
   return mapping[roleName] ?? UserRole.STAFF;
 }
 
-function tokenToUser(token: string): User | null {
-  const payload = decodeJwt(token);
-  if (!payload) return null;
-  if (payload.exp && Date.now() / 1000 > payload.exp) return null;
-
-  const roleName = payload.roleName ?? payload.role ?? '';
-
+function userFromPayload(u: any): User {
+  const roleName = u.roleName ?? u.role ?? '';
   return {
-    id: payload.sub,
-    tenantId: payload.tenantId ?? '',
-    email: payload.email,
-    name: payload.name,
+    id: u.id,
+    tenantId: u.tenantId ?? '',
+    email: u.email,
+    name: u.name,
     role: mapRoleNameToEnum(roleName),
-    roleName: roleName,
-    departmentId: payload.departmentId,
-    avatar: payload.avatar,
-    annualLeaveBalance: payload.annualLeaveBalance,
-    sickLeaveBalance: payload.sickLeaveBalance,
-    allowedPages: payload.allowedPages ?? [],
-    permissions: payload.permissions ?? [],
+    roleName,
+    departmentId: u.departmentId,
+    avatar: u.avatar,
+    annualLeaveBalance: u.annualLeaveBalance,
+    sickLeaveBalance: u.sickLeaveBalance,
+    allowedPages: u.allowedPages ?? [],
+    permissions: u.permissions ?? [],
   };
 }
 
 interface AuthContextType {
   user: User | null;
+  /** Kept for compatibility — always null. JWT is now an httpOnly cookie. */
   token: string | null;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
-  updateSession: (newToken: string) => void;
+  logout: () => Promise<void>;
+  /** Re-fetches /me to pick up server-side changes (e.g. avatar, role). */
+  updateSession: () => Promise<void>;
   isAuthenticated: boolean;
 }
 
@@ -67,101 +55,60 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
+  // Boot: prime the CSRF cookie, then attempt to restore the session.
   useEffect(() => {
-    const stored = localStorage.getItem(TOKEN_KEY);
-    if (!stored) {
-      setReady(true);
-      return;
-    }
-
-    const restored = tokenToUser(stored);
-    if (!restored) {
-      localStorage.removeItem(TOKEN_KEY);
-      setReady(true);
-      return;
-    }
-
-    // Optimistically restore from the stored token so the UI renders
-    // immediately, then silently refresh to get a fresh token with the
-    // latest server-side claims (e.g. isPlatformAdmin after env-var change).
-    setToken(stored);
-    setUser(restored);
-    setReady(true);
-
-    fetch('/api/auth/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: stored }),
-    })
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {
-        if (data?.token) {
-          const refreshed = tokenToUser(data.token);
-          if (refreshed) {
-            localStorage.setItem(TOKEN_KEY, data.token);
-            setToken(data.token);
-            setUser(refreshed);
-          }
-        }
-      })
-      .catch(() => {/* silent — stale token is acceptable for now */});
+    (async () => {
+      try {
+        await primeCsrfToken();
+      } catch {/* non-fatal */}
+      try {
+        const { user: u } = await authApi.me();
+        setUser(userFromPayload(u));
+      } catch {
+        // 401 / no cookie → user is not logged in. Silent.
+        setUser(null);
+      } finally {
+        setReady(true);
+      }
+    })();
   }, []);
 
   const login = async (email: string, password: string) => {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
+    // Make sure we have a CSRF cookie BEFORE attempting login? Login itself
+    // is exempt from CSRF, but priming now means the next mutating request
+    // (which will use the rotated token set by /login) succeeds.
+    const { user: u } = await authApi.login({ email, password });
+    setUser(userFromPayload(u));
+  };
 
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Login failed');
+  const logout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      /* even if the server call fails, drop local state */
     }
-
-    const { token: jwt, user: userData } = data;
-    localStorage.setItem(TOKEN_KEY, jwt);
-    setToken(jwt);
-
-    const roleName = userData.roleName ?? userData.role ?? '';
-
-    setUser({
-      id: userData.id,
-      tenantId: userData.tenantId ?? '',
-      email: userData.email,
-      name: userData.name,
-      role: mapRoleNameToEnum(roleName),
-      roleName: roleName,
-      departmentId: userData.departmentId,
-      avatar: userData.avatar,
-      annualLeaveBalance: userData.annualLeaveBalance,
-      sickLeaveBalance: userData.sickLeaveBalance,
-      allowedPages: userData.allowedPages ?? [],
-      permissions: userData.permissions ?? [],
-    });
-  };
-
-  const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
     setUser(null);
+    // Re-prime CSRF for the post-logout login screen
+    try { await primeCsrfToken(); } catch {/* noop */}
   };
 
-  const updateSession = (newToken: string) => {
-    const updatedUser = tokenToUser(newToken);
-    if (!updatedUser) return;
-    localStorage.setItem(TOKEN_KEY, newToken);
-    setToken(newToken);
-    setUser(updatedUser);
+  const updateSession = async () => {
+    try {
+      const { user: u } = await authApi.me();
+      setUser(userFromPayload(u));
+    } catch {
+      setUser(null);
+    }
   };
 
   if (!ready) return null;
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, updateSession, isAuthenticated: !!user }}>
+    <AuthContext.Provider
+      value={{ user, token: null, login, logout, updateSession, isAuthenticated: !!user }}
+    >
       {children}
     </AuthContext.Provider>
   );

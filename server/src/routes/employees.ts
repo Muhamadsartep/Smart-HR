@@ -185,6 +185,11 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
         sickLeaveBalance:   sickLeaveBalance   !== undefined ? parseInt(sickLeaveBalance)   : 7,
         avatar:        avatar || null,
         passwordHash,
+        // Force the new hire to set their own password on first login.
+        // The /login route checks this flag and returns a 15-min temp token
+        // (no auth cookie) so a session cannot be established until the
+        // password has been changed.
+        mustChangePassword: true,
       },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },

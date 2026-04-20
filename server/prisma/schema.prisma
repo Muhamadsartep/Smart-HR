@@ -104,6 +104,9 @@ model Employee {
   isActive            Boolean              @default(true)
   isTenantAdmin       Boolean              @default(false)
   passwordHash        String?
+  // When true, the user must change their password on next login. Set
+  // automatically for all admin-created accounts; cleared by /change-password.
+  mustChangePassword  Boolean              @default(false)
   // ── Two-Factor Authentication (TOTP) ──────────────────────────────────────
   // `twoFactorSecret` stores the base32 secret shared with the user's
   // authenticator app. It is null until the user starts setup, and remains

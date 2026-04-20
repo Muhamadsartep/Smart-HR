@@ -127,6 +127,22 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    // ── Forced password change gate ─────────────────────────────────────────
+    // If the account was created/reset by an admin, the user MUST set a new
+    // password before any session is established. We hand the client a
+    // short-lived temp token (in the JSON body, never as a cookie) which it
+    // must POST to the password-change endpoint. No auth cookies, no 2FA
+    // bypass, no session — the user is not authenticated until the password
+    // has actually been changed.
+    if (employee.mustChangePassword) {
+      const tempToken = jwt.sign(
+        { userId: employee.id, purpose: 'password-change' },
+        JWT_SECRET!,
+        { expiresIn: '15m' },
+      );
+      return res.json({ requirePasswordChange: true, tempToken });
+    }
+
     // ── 2FA gate ────────────────────────────────────────────────────────────
     // If the user has TOTP enabled, DO NOT issue the auth cookie yet. We
     // hand the client a short-lived "2fa-pending" token (in the JSON body,

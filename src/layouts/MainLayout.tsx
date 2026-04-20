@@ -60,11 +60,11 @@ export default function MainLayout() {
   return (
     <Box
       dir={isRTL ? 'rtl' : 'ltr'}
+      className="app-canvas"
       sx={{
         display: 'flex',
         flexDirection: 'row',
         minHeight: '100vh',
-        bgcolor: isDark ? '#09090B' : '#F9FAFB',
       }}>
 
       {/* Permanent sidebar: visible for non-staff on desktop only */}
@@ -242,7 +242,8 @@ export default function MainLayout() {
           flex: 1,
           overflowY: 'auto',
           WebkitOverflowScrolling: 'touch',
-          p: { xs: 2, md: 3 },
+          p: { xs: 2, md: 4 },
+          background: 'transparent',
         }}>
           <motion.div
             key={location.pathname}

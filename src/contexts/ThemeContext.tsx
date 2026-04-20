@@ -75,11 +75,11 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const bgPaper     = isDark ? '#111318'  : '#FFFFFF';
     const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'; // slate-200
 
-    // ── Shadow scale ──────────────────────────────────────────────
-    const shadowXs  = isDark ? '0 1px 3px rgba(0,0,0,0.4)'  : '0 1px 3px rgba(0,0,0,0.06)';
-    const shadowSm  = isDark ? '0 4px 16px rgba(0,0,0,0.4)' : '0 4px 16px rgba(0,0,0,0.07)';
-    const shadowMd  = isDark ? '0 8px 30px rgba(0,0,0,0.5)' : '0 8px 30px rgba(0,0,0,0.09)';
-    const shadowLg  = isDark ? '0 16px 48px rgba(0,0,0,0.6)': '0 16px 48px rgba(0,0,0,0.12)';
+    // ── Shadow scale ── (premium soft-diffused) ───────────────────
+    const shadowXs  = isDark ? '0 1px 3px rgba(0,0,0,0.4)'  : '0 2px 8px rgba(2,6,23,0.04)';
+    const shadowSm  = isDark ? '0 4px 16px rgba(0,0,0,0.4)' : '0 4px 20px rgba(2,6,23,0.04)';
+    const shadowMd  = isDark ? '0 8px 30px rgba(0,0,0,0.5)' : '0 8px 30px rgba(2,6,23,0.06)';
+    const shadowLg  = isDark ? '0 16px 48px rgba(0,0,0,0.6)': '0 20px 50px rgba(2,6,23,0.10)';
 
     return createTheme({
       direction: isRTL ? 'rtl' : 'ltr',
@@ -160,68 +160,96 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Button ────────────────────────────────────────────────
+        // ── Button ── (pill-shaped premium SaaS) ──────────────────
         MuiButton: {
           defaultProps: { disableElevation: true },
           styleOverrides: {
             root: {
-              borderRadius: 10,
-              padding: '8px 20px',
-              fontWeight: 700,
+              borderRadius: 999,
+              padding: '8px 18px',
+              fontWeight: 600,
               fontSize: '0.8125rem',
               letterSpacing: '-0.01em',
-              transition: 'all 0.15s ease',
-              '&:active': { transform: 'scale(0.97)' },
+              transition: 'all 0.2s cubic-bezier(0.4,0,0.2,1)',
+              '&:hover': { transform: 'translateY(-1px)' },
+              '&:active': { transform: 'translateY(0)' },
+              '&:focus-visible': {
+                outline: 'none',
+                boxShadow: `0 0 0 3px ${accent}33`,
+              },
             },
-            sizeSmall:  { borderRadius: 8,  padding: '5px 14px', fontSize: '0.75rem'  },
-            sizeLarge:  { borderRadius: 12, padding: '11px 28px', fontSize: '0.9375rem' },
-            contained: {
-              boxShadow: 'none',
-              '&:hover': { boxShadow: 'none' },
-            },
+            sizeSmall:  { padding: '6px 14px', fontSize: '0.75rem'  },
+            sizeLarge:  { padding: '10px 24px', fontSize: '0.9375rem' },
+            contained: { boxShadow: 'none', '&:hover': { boxShadow: 'none' } },
             containedPrimary: {
-              background: accent,
+              background: isDark ? accent : 'linear-gradient(160deg, #1E293B 0%, #0F172A 100%)',
               color: '#ffffff',
-              '&:hover': { background: accentHover },
+              boxShadow: isDark ? `0 8px 20px ${accent}40` : '0 8px 20px rgba(2,6,23,0.18)',
+              '&:hover': {
+                background: isDark ? accentHover : 'linear-gradient(160deg, #334155 0%, #1E293B 100%)',
+                boxShadow: isDark ? `0 10px 28px ${accent}55` : '0 10px 28px rgba(2,6,23,0.22)',
+              },
               '&.Mui-disabled': {
                 background: isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0',
                 color: isDark ? 'rgba(255,255,255,0.3)' : '#94A3B8',
+                boxShadow: 'none',
               },
             },
             outlined: {
-              borderColor,
-              background: 'transparent',
-              color: isDark ? '#E2E8F0' : '#374151',
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.10)'}`,
+              background: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.85)',
+              backdropFilter: 'blur(10px)',
+              color: isDark ? '#E2E8F0' : '#1E293B',
+              boxShadow: shadowXs,
               '&:hover': {
-                background: isDark ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
-                borderColor: isDark ? 'rgba(255,255,255,0.18)' : '#CBD5E1',
+                background: isDark ? 'rgba(255,255,255,0.08)' : '#ffffff',
+                borderColor: isDark ? 'rgba(255,255,255,0.20)' : 'rgba(15,23,42,0.16)',
+                boxShadow: shadowSm,
               },
             },
             text: {
               color: isDark ? '#94A3B8' : '#64748B',
               '&:hover': {
-                background: isDark ? 'rgba(255,255,255,0.06)' : '#F1F5F9',
+                background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)',
                 color: isDark ? '#F1F5F9' : '#0F172A',
               },
             },
           },
         },
 
-        // ── Card ─────────────────────────────────────────────────
+        // ── IconButton ── (round, accessible focus) ───────────────
+        MuiIconButton: {
+          styleOverrides: {
+            root: {
+              borderRadius: 999,
+              transition: 'all 0.2s ease',
+              color: isDark ? '#94A3B8' : '#64748B',
+              '&:hover': {
+                background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.05)',
+                color: isDark ? '#F1F5F9' : '#0F172A',
+              },
+              '&:focus-visible': {
+                outline: 'none',
+                boxShadow: `0 0 0 3px ${accent}33`,
+              },
+            },
+          },
+        },
+
+        // ── Card ── (premium soft surface) ────────────────────────
         MuiCard: {
           defaultProps: { elevation: 0 },
           styleOverrides: {
             root: {
-              borderRadius: 16,
-              background: bgPaper,
-              border: `1px solid ${borderColor}`,
-              boxShadow: shadowXs,
+              borderRadius: 24,
+              background: isDark ? 'rgba(17,19,24,0.85)' : 'rgba(255,255,255,0.85)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
+              boxShadow: shadowSm,
               backgroundImage: 'none',
-              transition: 'box-shadow 0.2s ease, border-color 0.2s ease',
-              '&:hover': {
-                boxShadow: shadowSm,
-                borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#CBD5E1',
-              },
+              transition: 'box-shadow 0.3s ease, transform 0.3s ease',
+              '&:hover': { boxShadow: shadowMd },
             },
           },
         },
@@ -230,13 +258,13 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         MuiCardContent: {
           styleOverrides: {
             root: {
-              padding: '20px',
-              '&:last-child': { paddingBottom: '20px' },
+              padding: '24px',
+              '&:last-child': { paddingBottom: '24px' },
             },
           },
         },
 
-        // ── Paper ─────────────────────────────────────────────────
+        // ── Paper ──────────────────────────────────────────────────
         MuiPaper: {
           defaultProps: { elevation: 0 },
           styleOverrides: {
@@ -244,40 +272,40 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               backgroundImage: 'none',
               background: bgPaper,
             },
-            rounded: { borderRadius: 16 },
+            rounded: { borderRadius: 20 },
             elevation0: {
               boxShadow: 'none',
               border: `1px solid ${borderColor}`,
             },
             elevation1: {
-              boxShadow: shadowXs,
-              border: `1px solid ${borderColor}`,
-              borderRadius: 16,
-            },
-            elevation2: {
               boxShadow: shadowSm,
               border: `1px solid ${borderColor}`,
-              borderRadius: 16,
+              borderRadius: 20,
+            },
+            elevation2: {
+              boxShadow: shadowMd,
+              border: `1px solid ${borderColor}`,
+              borderRadius: 24,
             },
             elevation3: {
-              boxShadow: shadowMd,
-              borderRadius: 20,
+              boxShadow: shadowLg,
+              borderRadius: 28,
             },
           },
         },
 
-        // ── Dialog ────────────────────────────────────────────────
+        // ── Dialog ─────────────────────────────────────────────────
         MuiDialog: {
           styleOverrides: {
             paper: {
-              borderRadius: 20,
+              borderRadius: 28,
               background: bgPaper,
               border: `1px solid ${borderColor}`,
               boxShadow: shadowLg,
             },
             backdrop: {
-              backgroundColor: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(15,23,42,0.35)',
-              backdropFilter: 'blur(4px)',
+              backgroundColor: isDark ? 'rgba(0,0,0,0.65)' : 'rgba(15,23,42,0.40)',
+              backdropFilter: 'blur(6px)',
             },
           },
         },
@@ -290,15 +318,16 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Table ─────────────────────────────────────────────────
+        // ── Table ── (borderless premium) ──────────────────────────
         MuiTableContainer: {
           styleOverrides: {
             root: {
-              borderRadius: 16,
-              border: `1px solid ${borderColor}`,
-              boxShadow: shadowXs,
+              borderRadius: 24,
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
+              boxShadow: shadowSm,
               overflow: 'hidden',
-              background: bgPaper,
+              background: isDark ? 'rgba(17,19,24,0.85)' : 'rgba(255,255,255,0.85)',
+              backdropFilter: 'blur(8px)',
             },
           },
         },
@@ -308,31 +337,33 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         MuiTableCell: {
           styleOverrides: {
             root: {
-              borderBottom: `1px solid ${borderColor}`,
+              borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)'}`,
               borderRight: 'none',
               borderLeft: 'none',
-              padding: '12px 20px',
-              color: isDark ? '#E2E8F0' : '#374151',
-              fontSize: '0.8125rem',
+              padding: '16px 20px',
+              color: isDark ? '#E2E8F0' : '#1E293B',
+              fontSize: '0.875rem',
+              fontVariantNumeric: 'tabular-nums',
             },
             head: {
-              fontWeight: 600,
-              fontSize: '0.75rem',
-              color: isDark ? '#64748B' : '#64748B',
-              backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC',
-              textTransform: 'none',
-              letterSpacing: '0',
-              borderBottom: `1px solid ${borderColor}`,
+              fontWeight: 700,
+              fontSize: '0.7rem',
+              color: isDark ? '#64748B' : '#94A3B8',
+              backgroundColor: 'transparent',
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+              borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
+              padding: '14px 20px',
             },
           },
         },
         MuiTableRow: {
           styleOverrides: {
             root: {
-              transition: 'background-color 0.1s ease',
+              transition: 'background-color 0.18s ease',
               '&:last-child td': { borderBottom: 0 },
               '&:hover:not(.MuiTableRow-head)': {
-                backgroundColor: isDark ? 'rgba(255,255,255,0.025)' : '#F8FAFC',
+                backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(248,250,252,0.7)',
               },
             },
           },
@@ -400,15 +431,16 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Chip ──────────────────────────────────────────────────
+        // ── Chip ── (pill) ─────────────────────────────────────────
         MuiChip: {
           styleOverrides: {
             root: {
-              borderRadius: 8,
+              borderRadius: 999,
               fontWeight: 600,
-              fontSize: '0.75rem',
-              height: 26,
+              fontSize: '0.72rem',
+              height: 24,
               letterSpacing: '-0.01em',
+              border: 'none',
             },
             colorSuccess: {
               backgroundColor: isDark ? 'rgba(16,185,129,0.15)' : '#D1FAE5',

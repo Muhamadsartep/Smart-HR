@@ -36,6 +36,10 @@ const EXEMPT_PATHS = new Set([
   // Step 2 of login: no session/cookie yet, the short-lived tempToken in
   // the body is itself the proof of step 1 (password verification).
   '/api/auth/2fa/verify',
+  // Initial-password change after admin-created accounts. No session/cookie
+  // yet; the short-lived password-change tempToken in the body proves
+  // step 1 (correct old password). Cookies are issued only on success.
+  '/api/auth/change-initial-password',
   '/api/csrf-token',
 ]);
 

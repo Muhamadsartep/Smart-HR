@@ -350,8 +350,9 @@ export const leavesApi = {
  *  - `{ requires2Fa: true, tempToken }` → must complete /2fa/verify next
  */
 export type LoginResponse =
-  | { user: any; requires2Fa?: false; tempToken?: undefined }
-  | { user?: undefined; requires2Fa: true; tempToken: string };
+  | { user: any; requires2Fa?: false; requirePasswordChange?: false; tempToken?: undefined }
+  | { user?: undefined; requires2Fa: true; requirePasswordChange?: false; tempToken: string }
+  | { user?: undefined; requires2Fa?: false; requirePasswordChange: true; tempToken: string };
 
 export const authApi = {
   login: (data: { email: string; password: string; tenantSlug?: string }) =>
@@ -362,6 +363,18 @@ export const authApi = {
   // ── Two-factor (TOTP) ───────────────────────────────────────────────────
   verify2Fa: (data: { tempToken: string; code: string }) =>
     request<{ user: any }>('/auth/2fa/verify', { method: 'POST', body: JSON.stringify(data) }),
+  // Initial password change after admin-created accounts. Consumes the
+  // password-change tempToken returned by /login when mustChangePassword
+  // is true. On success the server sets auth + CSRF cookies and we are
+  // fully signed in.
+  changeInitialPassword: (data: { tempToken: string; newPassword: string }) =>
+    request<
+      | { user: any; requires2Fa?: false; tempToken?: undefined }
+      | { user?: undefined; requires2Fa: true; tempToken: string }
+    >('/auth/change-initial-password', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   generate2Fa: () =>
     request<{ otpauthUrl: string; qrDataUrl: string; secret: string }>(
       '/auth/2fa/generate',

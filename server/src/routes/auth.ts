@@ -196,6 +196,84 @@ function issueSession(res: Response, employee: any) {
   });
 }
 
+// ── POST /api/auth/change-initial-password ────────────────────────────────────
+// Step 2 of login when the account was created/reset by an admin and
+// `mustChangePassword` is true. Body: { tempToken, newPassword }.
+//
+// NO requireAuth middleware: the user has no session cookies yet. The temp
+// token (purpose === 'password-change') issued by /login is itself the proof
+// that step 1 (correct current password) succeeded. CSRF-exempt for the same
+// reason. On success: persists the new hash, clears the flag, and ONLY then
+// issues the standard auth + CSRF cookies via the shared issueSession helper.
+router.post('/change-initial-password', async (req: Request, res: Response) => {
+  try {
+    const tempToken   = (req.body?.tempToken   || '').toString();
+    const newPassword = (req.body?.newPassword || '').toString();
+
+    if (!tempToken || !newPassword) {
+      return res.status(400).json({ error: 'tempToken and newPassword are required' });
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
+    let decoded: any;
+    try {
+      decoded = jwt.verify(tempToken, JWT_SECRET!);
+    } catch {
+      return res.status(401).json({ error: 'Login session expired. Please sign in again.' });
+    }
+    if (decoded?.purpose !== 'password-change' || !decoded?.userId) {
+      return res.status(401).json({ error: 'Invalid login session' });
+    }
+
+    const employee = await prisma.employee.findUnique({
+      where: { id: decoded.userId },
+      include: {
+        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        department: { select: { id: true, name: true } },
+      },
+    });
+    if (!employee || !employee.isActive) {
+      return res.status(401).json({ error: 'Invalid login session' });
+    }
+    if (!employee.mustChangePassword) {
+      // Token replayed after the user already rotated the password.
+      return res.status(400).json({ error: 'Password change is not required for this account' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const updated = await prisma.employee.update({
+      where: { id: employee.id },
+      data:  { passwordHash, mustChangePassword: false },
+      include: {
+        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        department: { select: { id: true, name: true } },
+      },
+    });
+
+    // ── 2FA gate (must run AFTER password change) ──────────────────────────
+    // If the user also has TOTP enabled (e.g. an admin reset the password
+    // on a 2FA-protected account), we are NOT yet allowed to issue a
+    // session — they must still complete /2fa/verify. Hand back a fresh
+    // 2fa-pending token, mirroring the regular /login response shape.
+    if (updated.twoFactorEnabled && updated.twoFactorSecret) {
+      const twoFaTempToken = jwt.sign(
+        { sub: updated.id, tenantId: updated.tenantId, purpose: '2fa-pending' },
+        JWT_SECRET!,
+        { expiresIn: TWOFA_PENDING_EXPIRES_IN },
+      );
+      return res.json({ requires2Fa: true, tempToken: twoFaTempToken });
+    }
+
+    // No 2FA — only NOW do we open a session.
+    issueSession(res, updated);
+  } catch (error) {
+    console.error('change-initial-password error:', error);
+    res.status(500).json({ error: 'Failed to change password' });
+  }
+});
+
 // ── POST /api/auth/2fa/verify ─────────────────────────────────────────────────
 // Step 2 of login when twoFactorEnabled. Body: { tempToken, code }.
 // On success, sets the auth + CSRF cookies (just like /login does for non-2FA

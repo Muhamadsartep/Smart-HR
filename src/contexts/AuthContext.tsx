@@ -44,7 +44,8 @@ function userFromPayload(u: any): User {
 /** Outcome of step 1 of login. */
 export type LoginStepResult =
   | { ok: true }
-  | { ok: false; requires2Fa: true; tempToken: string };
+  | { ok: false; requires2Fa: true; tempToken: string }
+  | { ok: false; requirePasswordChange: true; tempToken: string };
 
 interface AuthContextType {
   user: User | null;
@@ -58,6 +59,16 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<LoginStepResult>;
   /** Step 2 (only when login returned requires2Fa). */
   verify2Fa: (tempToken: string, code: string) => Promise<void>;
+  /**
+   * Step 2 (only when login returned requirePasswordChange).
+   * Returns `{ ok: true }` if the user is now fully signed in, or
+   * `{ ok: false, requires2Fa: true, tempToken }` when the account also
+   * has TOTP enabled and the caller must complete /2fa/verify next.
+   */
+  changeInitialPassword: (
+    tempToken: string,
+    newPassword: string,
+  ) => Promise<{ ok: true } | { ok: false; requires2Fa: true; tempToken: string }>;
   logout: () => Promise<void>;
   /** Re-fetches /me to pick up server-side changes (e.g. avatar, role). */
   updateSession: () => Promise<void>;
@@ -89,9 +100,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = async (email: string, password: string): Promise<LoginStepResult> => {
-    const res = await authApi.login({ email, password });
-    if ('requires2Fa' in res && res.requires2Fa) {
-      // Do NOT set user yet — caller must complete /2fa/verify.
+    const res: any = await authApi.login({ email, password });
+    // Order matters: password-change gate runs BEFORE 2FA on the server, so
+    // a flagged user can never see a 2FA prompt until they have rotated
+    // their password. Mirror that ordering here.
+    if (res?.requirePasswordChange) {
+      return { ok: false, requirePasswordChange: true, tempToken: res.tempToken };
+    }
+    if (res?.requires2Fa) {
       return { ok: false, requires2Fa: true, tempToken: res.tempToken };
     }
     setUser(userFromPayload(res.user));
@@ -101,6 +117,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const verify2Fa = async (tempToken: string, code: string) => {
     const { user: u } = await authApi.verify2Fa({ tempToken, code });
     setUser(userFromPayload(u));
+  };
+
+  const changeInitialPassword = async (
+    tempToken: string,
+    newPassword: string,
+  ): Promise<{ ok: true } | { ok: false; requires2Fa: true; tempToken: string }> => {
+    const res: any = await authApi.changeInitialPassword({ tempToken, newPassword });
+    // If the account also has TOTP enabled the server returns a fresh
+    // 2fa-pending token instead of opening a session. The caller must
+    // route the user to the /2fa/verify step.
+    if (res?.requires2Fa) {
+      return { ok: false, requires2Fa: true, tempToken: res.tempToken };
+    }
+    setUser(userFromPayload(res.user));
+    return { ok: true };
   };
 
   const logout = async () => {
@@ -127,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, token: null, login, verify2Fa, logout, updateSession, isAuthenticated: !!user }}
+      value={{ user, token: null, login, verify2Fa, changeInitialPassword, logout, updateSession, isAuthenticated: !!user }}
     >
       {children}
     </AuthContext.Provider>

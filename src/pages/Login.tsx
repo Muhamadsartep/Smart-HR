@@ -6,13 +6,13 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { Eye, EyeOff, Mail, ArrowRight, CheckCircle, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { Eye, EyeOff, Mail, ArrowRight, CheckCircle, ShieldCheck, ArrowLeft, KeyRound } from 'lucide-react';
 import { motion } from 'motion/react';
 
 const MotionBox = motion.create(Box);
 
 export default function Login() {
-  const { login, verify2Fa } = useAuth();
+  const { login, verify2Fa, changeInitialPassword } = useAuth();
   const { t }      = useLanguage();
   const { mode }   = useThemeMode();
   const isDark     = mode === 'dark';
@@ -27,14 +27,22 @@ export default function Login() {
   // ── 2FA step state ───────────────────────────────────────────────────────
   // When step1 returns requires2Fa we stash the tempToken and switch the
   // form into a 6-digit code entry view. `back` returns to the password step.
-  const [step,        setStep]      = useState<'credentials' | 'totp'>('credentials');
+  const [step,        setStep]      = useState<'credentials' | 'totp' | 'password-change'>('credentials');
   const [tempToken,   setTempToken] = useState<string>('');
   const [totpCode,    setTotpCode]  = useState<string>('');
+
+  // ── Forced password change step state ───────────────────────────────────
+  const [newPassword,        setNewPassword]        = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPass,        setShowNewPass]        = useState(false);
+  const [showConfirmPass,    setShowConfirmPass]    = useState(false);
 
   const resetToCredentials = () => {
     setStep('credentials');
     setTempToken('');
     setTotpCode('');
+    setNewPassword('');
+    setConfirmNewPassword('');
     setError('');
   };
 
@@ -47,14 +55,54 @@ export default function Login() {
     setLoading(true);
     setError('');
     try {
-      const result = await login(email.trim(), password);
-      if (!result.ok && result.requires2Fa) {
+      const result: any = await login(email.trim(), password);
+      if (!result.ok && result.requirePasswordChange) {
+        setTempToken(result.tempToken);
+        setStep('password-change');
+      } else if (!result.ok && result.requires2Fa) {
         setTempToken(result.tempToken);
         setStep('totp');
       }
       // else: fully signed in — auth context will navigate via app router.
     } catch (err: any) {
       setError(err.message || 'چوونەژوورەوە سەرکەوتوو نەبوو. تکایە دووبارە هەوڵبدەرەوە.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChangeInitialPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPassword || !confirmNewPassword) {
+      setError('تکایە هەموو خانەکان پڕبکەوە.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setError('وشەی نهێنی دەبێت لانیکەم ٨ پیت بێت.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError('وشە نهێنییەکان یەکسان نین.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const result = await changeInitialPassword(tempToken, newPassword);
+      // If the account also has 2FA enabled, the server returned a fresh
+      // 2fa-pending token instead of issuing the session. Route the user
+      // to the TOTP step.
+      if (!result.ok && result.requires2Fa) {
+        setTempToken(result.tempToken);
+        setNewPassword('');
+        setConfirmNewPassword('');
+        setStep('totp');
+        return;
+      }
+      // Success — auth context now has the user; the app router will
+      // redirect to the dashboard automatically.
+    } catch (err: any) {
+      setError(err.message || 'گۆڕینی وشەی نهێنی سەرکەوتوو نەبوو.');
     } finally {
       setLoading(false);
     }
@@ -565,6 +613,177 @@ export default function Login() {
                 }
               </Button>
             </Box>
+            )}
+
+            {/* ── Form (Step 2: forced password change) ── */}
+            {step === 'password-change' && (
+              <Box
+                component="form"
+                onSubmit={handleChangeInitialPassword}
+                sx={{ display: 'flex', flexDirection: 'column', gap: 3, direction: 'rtl' }}
+              >
+                {/* Heading row with key icon */}
+                <Box sx={{
+                  display: 'flex', alignItems: 'center', gap: 1.5,
+                  px: 2, py: 1.75, borderRadius: '14px',
+                  bgcolor: 'rgba(99,102,241,0.10)',
+                  border: '1px solid rgba(99,102,241,0.28)',
+                }}>
+                  <KeyRound size={22} color="#A5B4FC" />
+                  <Box sx={{ flex: 1 }}>
+                    <Typography sx={{
+                      fontSize: '1rem', fontWeight: 700, color: '#E0E7FF',
+                      fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    }}>
+                      گۆڕینی تێپەڕەوشە
+                    </Typography>
+                    <Typography sx={{
+                      fontSize: '0.78rem', color: 'rgba(199,210,254,0.7)', mt: 0.25,
+                      fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    }}>
+                      تکایە تێپەڕەوشەیەکی نوێ بۆ هەژمارەکەت دابنێ
+                    </Typography>
+                  </Box>
+                </Box>
+
+                {/* New password */}
+                <Box>
+                  <Typography sx={{
+                    fontSize: '1.05rem', fontWeight: 600, mb: 1,
+                    color: '#E2E8F0',
+                    fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    textAlign: 'right',
+                  }}>
+                    تێپەڕەوشەی نوێ
+                  </Typography>
+                  <TextField
+                    placeholder="••••••••••"
+                    type={showNewPass ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    fullWidth required autoFocus
+                    autoComplete="new-password"
+                    variant="outlined"
+                    inputProps={{ dir: 'ltr', style: { textAlign: 'left' } }}
+                    onFocus={() => setFocused('newPassword')}
+                    onBlur={() => setFocused(null)}
+                    InputProps={{
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            size="small" tabIndex={-1}
+                            onClick={() => setShowNewPass(v => !v)}
+                            sx={{
+                              color: focused === 'newPassword' ? '#818CF8' : 'rgba(148,163,184,0.55)',
+                              transition: 'color 0.2s',
+                            }}
+                          >
+                            {showNewPass ? <EyeOff size={17} /> : <Eye size={17} />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    }}
+                    sx={fieldSx('newPassword')}
+                  />
+                </Box>
+
+                {/* Confirm password */}
+                <Box>
+                  <Typography sx={{
+                    fontSize: '1.05rem', fontWeight: 600, mb: 1,
+                    color: '#E2E8F0',
+                    fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    textAlign: 'right',
+                  }}>
+                    دووپاتکردنەوەی تێپەڕەوشە
+                  </Typography>
+                  <TextField
+                    placeholder="••••••••••"
+                    type={showConfirmPass ? 'text' : 'password'}
+                    value={confirmNewPassword}
+                    onChange={e => setConfirmNewPassword(e.target.value)}
+                    fullWidth required
+                    autoComplete="new-password"
+                    variant="outlined"
+                    inputProps={{ dir: 'ltr', style: { textAlign: 'left' } }}
+                    onFocus={() => setFocused('confirmNewPassword')}
+                    onBlur={() => setFocused(null)}
+                    InputProps={{
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            size="small" tabIndex={-1}
+                            onClick={() => setShowConfirmPass(v => !v)}
+                            sx={{
+                              color: focused === 'confirmNewPassword' ? '#818CF8' : 'rgba(148,163,184,0.55)',
+                              transition: 'color 0.2s',
+                            }}
+                          >
+                            {showConfirmPass ? <EyeOff size={17} /> : <Eye size={17} />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    }}
+                    sx={fieldSx('confirmNewPassword')}
+                  />
+                </Box>
+
+                {/* Submit */}
+                <Button
+                  type="submit"
+                  variant="contained"
+                  fullWidth size="large"
+                  disabled={loading}
+                  disableElevation
+                  endIcon={!loading && <ArrowRight size={19} style={{ transform: 'scaleX(-1)' }} />}
+                  sx={{
+                    mt: 0.5, py: 1.85,
+                    fontWeight: 700, fontSize: '1rem',
+                    borderRadius: '14px',
+                    textTransform: 'none',
+                    background: loading
+                      ? 'rgba(99,102,241,0.25)'
+                      : 'linear-gradient(135deg, #4F46E5 0%, #6366F1 50%, #8B5CF6 100%)',
+                    color: '#fff',
+                    boxShadow: loading
+                      ? 'none'
+                      : '0 8px 24px rgba(79,70,229,0.35), 0 0 0 1px rgba(255,255,255,0.06) inset',
+                    '&:hover': {
+                      boxShadow: '0 0 28px rgba(99,102,241,0.55), 0 12px 36px rgba(79,70,229,0.5)',
+                      background: 'linear-gradient(135deg, #4338CA 0%, #6366F1 50%, #7C3AED 100%)',
+                    },
+                    '&.Mui-disabled': {
+                      background: 'rgba(99,102,241,0.18)',
+                      color: 'rgba(255,255,255,0.5)',
+                      boxShadow: 'none',
+                    },
+                    fontFamily: '"Vazirmatn", "Noto Sans Arabic", "Inter", sans-serif',
+                    '& .MuiButton-endIcon': { ml: 1, mr: 0 },
+                  }}
+                >
+                  {loading
+                    ? <CircularProgress size={21} thickness={3} sx={{ color: 'inherit' }} />
+                    : 'گۆڕین و چوونەژوورەوە'
+                  }
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={resetToCredentials}
+                  disabled={loading}
+                  startIcon={<ArrowLeft size={16} />}
+                  sx={{
+                    color: 'rgba(203,213,225,0.7)',
+                    textTransform: 'none',
+                    fontSize: '0.85rem',
+                    fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    '&:hover': { color: '#C7D2FE', bgcolor: 'transparent' },
+                    '& .MuiButton-startIcon': { mr: 0, ml: 1 },
+                  }}
+                >
+                  گەڕانەوە بۆ چوونەژوورەوە
+                </Button>
+              </Box>
             )}
 
             {/* ── Form (Step 2: TOTP) ── */}

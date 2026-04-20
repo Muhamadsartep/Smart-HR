@@ -28,6 +28,7 @@ import shiftSwapsRoutes from './routes/shiftSwaps';
 import superAdminRoutes from './routes/super-admin';
 import tenantSettingsRoutes from './routes/tenant-settings';
 import rolesRoutes from './routes/roles';
+import backupRoutes from './routes/backup';
 
 const app = express();
 
@@ -86,6 +87,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/licenses', licensesRoutes);
 app.use('/api/shift-types', shiftTypesRoutes);
 app.use('/api/shift-swaps', shiftSwapsRoutes);
+app.use('/api/backup', backupRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });

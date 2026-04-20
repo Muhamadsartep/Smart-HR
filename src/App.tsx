@@ -48,6 +48,7 @@ const AccountingMessages  = lazyWithRetry(() => import('./pages/AccountingMessag
 const Permissions         = lazyWithRetry(() => import('./pages/Permissions'));
 const NotSubscribed       = lazyWithRetry(() => import('./pages/NotSubscribed'));
 const PrintSettings       = lazyWithRetry(() => import('./pages/PrintSettings'));
+const SystemBackup        = lazyWithRetry(() => import('./pages/SystemBackup'));
 
 function PageLoader() {
   return (
@@ -121,6 +122,9 @@ function AppRoutes() {
             } />
             <Route path="settings/print" element={
               <ProtectedRoute pageKey="print-settings"><PrintSettings /></ProtectedRoute>
+            } />
+            <Route path="system-backup" element={
+              <ProtectedRoute pageKey="system-backup"><SystemBackup /></ProtectedRoute>
             } />
             <Route path="access-control" element={
               <ProtectedRoute permission="access-control:manage" pageKey="access-control"><AccessControl /></ProtectedRoute>

@@ -197,6 +197,13 @@ export const PAGE_REGISTRY: PageEntry[] = [
     roles: [UserRole.SUPER_ADMIN],
     group: 'سیستەم',
   },
+  {
+    key: 'system-backup',
+    labelKu: 'باکئەپ و پاراستن',
+    paths: ['/system-backup'],
+    roles: [UserRole.SUPER_ADMIN],
+    group: 'سیستەم',
+  },
 ];
 
 export const PAGE_GROUPS = Array.from(new Set(PAGE_REGISTRY.map(p => p.group)));

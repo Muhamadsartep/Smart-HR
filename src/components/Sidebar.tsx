@@ -32,6 +32,7 @@ import {
   KeyRound,
   ArrowLeftRight,
   Printer,
+  ShieldAlert,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -137,6 +138,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         { text: 'ڕێکخستنی چاپکردن', key: 'printSettings', pageKey: 'print-settings', featureKey: 'settings', icon: <Printer size={18} />, path: '/settings/print', iconColor: '#06B6D4' },
         { text: 'کۆنترۆڵی دەستپێگەیشتن', key: 'accessControl', pageKey: 'access-control', featureKey: 'access_control', permission: 'access-control:manage', icon: <ShieldCheck size={18} />, path: '/access-control', iconColor: '#EF4444' },
         { text: 'دەسەڵاتەکان', key: 'permissions', pageKey: 'permissions', featureKey: 'permissions', permission: 'roles:manage', icon: <KeyRound size={18} />, path: '/permissions', iconColor: '#6366F1' },
+        { text: 'باکئەپ و پاراستن', key: 'systemBackup', pageKey: 'system-backup', featureKey: 'settings', icon: <ShieldAlert size={18} />, path: '/system-backup', iconColor: '#EF4444' },
       ],
     },
   ];

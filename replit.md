@@ -393,3 +393,11 @@ Routes additionally locked to ADMIN-only:
 - `shifts`: POST /, PUT /:id, PUT /:id/approve, PUT /:id/reject, DELETE /:id.
 - `shiftSwaps`: PATCH /:id/status.
 - `departments`, `documents`, `candidates`, `performance`, `licenses`, `shiftTypes`, `announcements`: all mutations.
+
+## System Backup & Restore (`/system-backup`, ADMIN-only)
+- Backend `server/src/routes/backup.ts` — `requireAdmin` guard:
+  - `GET /api/backup/export` → streams `HR_Backup_YYYY-MM-DD.json` of all 17 tenant tables (departments, roles, employees, attendance, leaves, payroll, bonuses, recurringDeductions, salaryIncreases, shiftTemplates, shifts, shiftSwaps, candidates, documents, announcements, performanceReviews, licenses).
+  - `POST /api/backup/import` (multer memory, 50MB cap, Zod-validated) → atomic `prisma.$transaction`: wipes tenant rows then bulk-restores in dependency order, forcing `tenantId` from `req.user`.
+- Frontend `src/pages/SystemBackup.tsx` — premium RTL UI: green Download card + red Restore card, danger modal requiring typed "دڵنیام" before file picker unlocks.
+- Wired in `src/App.tsx` (`/system-backup` lazy route) and `src/components/Sidebar.tsx` (`menuSystem` group, gated via `pageKey: 'system-backup'`).
+- `src/config/pages.ts` registers `system-backup` as `SUPER_ADMIN`-only; `src/utils/auth.ts#isAdminUser` extended to honor `isPlatformAdmin`/`isTenantAdmin` and `TENANT_ADMIN` role to align with backend `requireAdmin` semantics.

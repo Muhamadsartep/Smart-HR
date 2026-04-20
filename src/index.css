@@ -338,6 +338,29 @@
   text-transform: uppercase; letter-spacing: 0.08em;
 }
 
+/* ── Global softening — applies to ALL legacy pages ───────────────── */
+/* Soften any hard slate/gray-200 Tailwind borders to the premium hairline */
+.border-gray-200,
+.border-gray-300,
+.border-slate-200,
+.border-slate-300 {
+  border-color: rgba(15,23,42,0.06) !important;
+}
+.dark .border-gray-200,
+.dark .border-gray-300,
+.dark .border-slate-200,
+.dark .border-slate-300,
+.dark .border-gray-700,
+.dark .border-slate-700 {
+  border-color: rgba(255,255,255,0.06) !important;
+}
+
+/* Promote legacy rounded-lg / rounded-xl cards to premium rounded-2xl */
+.rounded-lg.shadow,
+.rounded-lg.shadow-sm,
+.rounded-xl.shadow,
+.rounded-xl.shadow-sm { border-radius: 20px !important; box-shadow: 0 4px 20px rgba(2,6,23,0.04) !important; }
+
 /* Empty state container */
 .empty-state {
   display: flex; flex-direction: column; align-items: center; justify-content: center;

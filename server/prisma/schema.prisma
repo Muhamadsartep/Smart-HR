@@ -104,6 +104,12 @@ model Employee {
   isActive            Boolean              @default(true)
   isTenantAdmin       Boolean              @default(false)
   passwordHash        String?
+  // ── Two-Factor Authentication (TOTP) ──────────────────────────────────────
+  // `twoFactorSecret` stores the base32 secret shared with the user's
+  // authenticator app. It is null until the user starts setup, and remains
+  // populated only while `twoFactorEnabled = true` (cleared on disable).
+  twoFactorSecret     String?
+  twoFactorEnabled    Boolean              @default(false)
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   announcements       Announcement[]

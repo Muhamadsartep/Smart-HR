@@ -37,14 +37,27 @@ function userFromPayload(u: any): User {
     sickLeaveBalance: u.sickLeaveBalance,
     allowedPages: u.allowedPages ?? [],
     permissions: u.permissions ?? [],
-  };
+    twoFactorEnabled: !!u.twoFactorEnabled,
+  } as User;
 }
+
+/** Outcome of step 1 of login. */
+export type LoginStepResult =
+  | { ok: true }
+  | { ok: false; requires2Fa: true; tempToken: string };
 
 interface AuthContextType {
   user: User | null;
   /** Kept for compatibility — always null. JWT is now an httpOnly cookie. */
   token: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  /**
+   * Step 1: email + password. Resolves with `{ ok: true }` on full sign-in,
+   * or `{ ok: false, requires2Fa: true, tempToken }` if the account has
+   * 2FA enabled — caller must then invoke `verify2Fa(tempToken, code)`.
+   */
+  login: (email: string, password: string) => Promise<LoginStepResult>;
+  /** Step 2 (only when login returned requires2Fa). */
+  verify2Fa: (tempToken: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Re-fetches /me to pick up server-side changes (e.g. avatar, role). */
   updateSession: () => Promise<void>;
@@ -75,11 +88,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  const login = async (email: string, password: string) => {
-    // Make sure we have a CSRF cookie BEFORE attempting login? Login itself
-    // is exempt from CSRF, but priming now means the next mutating request
-    // (which will use the rotated token set by /login) succeeds.
-    const { user: u } = await authApi.login({ email, password });
+  const login = async (email: string, password: string): Promise<LoginStepResult> => {
+    const res = await authApi.login({ email, password });
+    if ('requires2Fa' in res && res.requires2Fa) {
+      // Do NOT set user yet — caller must complete /2fa/verify.
+      return { ok: false, requires2Fa: true, tempToken: res.tempToken };
+    }
+    setUser(userFromPayload(res.user));
+    return { ok: true };
+  };
+
+  const verify2Fa = async (tempToken: string, code: string) => {
+    const { user: u } = await authApi.verify2Fa({ tempToken, code });
     setUser(userFromPayload(u));
   };
 
@@ -107,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, token: null, login, logout, updateSession, isAuthenticated: !!user }}
+      value={{ user, token: null, login, verify2Fa, logout, updateSession, isAuthenticated: !!user }}
     >
       {children}
     </AuthContext.Provider>

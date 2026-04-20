@@ -269,12 +269,34 @@ export const leavesApi = {
 // ─────────────────────────────────────────────────
 // Auth
 // ─────────────────────────────────────────────────
+/**
+ * Login response is one of:
+ *  - `{ user }`                      → fully signed in (cookies set)
+ *  - `{ requires2Fa: true, tempToken }` → must complete /2fa/verify next
+ */
+export type LoginResponse =
+  | { user: any; requires2Fa?: false; tempToken?: undefined }
+  | { user?: undefined; requires2Fa: true; tempToken: string };
+
 export const authApi = {
   login: (data: { email: string; password: string; tenantSlug?: string }) =>
-    request<{ user: any }>('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
+    request<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: any }>('/auth/me'),
   refresh: () => request<{ user: any }>('/auth/refresh', { method: 'POST' }),
+  // ── Two-factor (TOTP) ───────────────────────────────────────────────────
+  verify2Fa: (data: { tempToken: string; code: string }) =>
+    request<{ user: any }>('/auth/2fa/verify', { method: 'POST', body: JSON.stringify(data) }),
+  generate2Fa: () =>
+    request<{ otpauthUrl: string; qrDataUrl: string; secret: string }>(
+      '/auth/2fa/generate',
+      { method: 'POST' },
+    ),
+  enable2Fa: (code: string) =>
+    request<{ message: string; twoFactorEnabled: true }>(
+      '/auth/2fa/enable',
+      { method: 'POST', body: JSON.stringify({ code }) },
+    ),
 };
 
 // ─────────────────────────────────────────────────

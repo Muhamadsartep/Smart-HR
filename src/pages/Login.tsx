@@ -6,13 +6,13 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { Eye, EyeOff, Mail, ArrowRight, CheckCircle } from 'lucide-react';
+import { Eye, EyeOff, Mail, ArrowRight, CheckCircle, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { motion } from 'motion/react';
 
 const MotionBox = motion.create(Box);
 
 export default function Login() {
-  const { login }  = useAuth();
+  const { login, verify2Fa } = useAuth();
   const { t }      = useLanguage();
   const { mode }   = useThemeMode();
   const isDark     = mode === 'dark';
@@ -24,6 +24,20 @@ export default function Login() {
   const [error,    setError]    = useState('');
   const [focused,  setFocused]  = useState<string | null>(null);
 
+  // ── 2FA step state ───────────────────────────────────────────────────────
+  // When step1 returns requires2Fa we stash the tempToken and switch the
+  // form into a 6-digit code entry view. `back` returns to the password step.
+  const [step,        setStep]      = useState<'credentials' | 'totp'>('credentials');
+  const [tempToken,   setTempToken] = useState<string>('');
+  const [totpCode,    setTotpCode]  = useState<string>('');
+
+  const resetToCredentials = () => {
+    setStep('credentials');
+    setTempToken('');
+    setTotpCode('');
+    setError('');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) {
@@ -33,9 +47,31 @@ export default function Login() {
     setLoading(true);
     setError('');
     try {
-      await login(email.trim(), password);
+      const result = await login(email.trim(), password);
+      if (!result.ok && result.requires2Fa) {
+        setTempToken(result.tempToken);
+        setStep('totp');
+      }
+      // else: fully signed in — auth context will navigate via app router.
     } catch (err: any) {
       setError(err.message || 'چوونەژوورەوە سەرکەوتوو نەبوو. تکایە دووبارە هەوڵبدەرەوە.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerify2Fa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(totpCode)) {
+      setError('کۆدی ٦ ژمارەیی پێویستە.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      await verify2Fa(tempToken, totpCode);
+    } catch (err: any) {
+      setError(err.message || 'کۆدەکە هەڵەیە. تکایە دووبارە هەوڵبدەرەوە.');
     } finally {
       setLoading(false);
     }
@@ -396,7 +432,8 @@ export default function Login() {
               </MotionBox>
             )}
 
-            {/* ── Form ── */}
+            {/* ── Form (Step 1: credentials) ── */}
+            {step === 'credentials' && (
             <Box
               component="form"
               onSubmit={handleSubmit}
@@ -528,6 +565,127 @@ export default function Login() {
                 }
               </Button>
             </Box>
+            )}
+
+            {/* ── Form (Step 2: TOTP) ── */}
+            {step === 'totp' && (
+              <Box
+                component="form"
+                onSubmit={handleVerify2Fa}
+                sx={{ display: 'flex', flexDirection: 'column', gap: 3, direction: 'rtl' }}
+              >
+                {/* Heading row with shield icon */}
+                <Box sx={{
+                  display: 'flex', alignItems: 'center', gap: 1.5,
+                  px: 2, py: 1.75, borderRadius: '14px',
+                  bgcolor: 'rgba(99,102,241,0.10)',
+                  border: '1px solid rgba(99,102,241,0.28)',
+                }}>
+                  <ShieldCheck size={22} color="#A5B4FC" />
+                  <Box sx={{ flex: 1 }}>
+                    <Typography sx={{
+                      fontSize: '0.95rem', fontWeight: 700, color: '#E0E7FF',
+                      fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    }}>
+                      پشتڕاستکردنەوەی دوو هەنگاوی
+                    </Typography>
+                    <Typography sx={{
+                      fontSize: '0.78rem', color: 'rgba(199,210,254,0.7)', mt: 0.25,
+                      fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    }}>
+                      کۆدی ٦ ژمارەیی لە ئەپی Authenticator خۆتدا بنووسە
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box>
+                  <Typography sx={{
+                    fontSize: '1rem', fontWeight: 600, mb: 1,
+                    color: '#E2E8F0',
+                    fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    textAlign: 'right',
+                  }}>
+                    کۆدی پشتڕاستکردنەوە
+                  </Typography>
+                  <TextField
+                    placeholder="000000"
+                    value={totpCode}
+                    onChange={e => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    fullWidth required autoFocus
+                    autoComplete="one-time-code"
+                    inputProps={{
+                      inputMode: 'numeric',
+                      pattern: '[0-9]*',
+                      maxLength: 6,
+                      dir: 'ltr',
+                      style: {
+                        textAlign: 'center',
+                        letterSpacing: '0.6em',
+                        fontSize: '1.5rem',
+                        fontWeight: 700,
+                        fontFamily: '"JetBrains Mono", "SF Mono", monospace',
+                      },
+                    }}
+                    onFocus={() => setFocused('totp')}
+                    onBlur={() => setFocused(null)}
+                    sx={fieldSx('totp')}
+                  />
+                </Box>
+
+                <Button
+                  type="submit"
+                  variant="contained"
+                  fullWidth size="large"
+                  disabled={loading || totpCode.length !== 6}
+                  disableElevation
+                  sx={{
+                    mt: 0.5, py: 1.85,
+                    fontWeight: 700, fontSize: '1rem',
+                    borderRadius: '14px',
+                    textTransform: 'none',
+                    background: loading
+                      ? 'rgba(99,102,241,0.25)'
+                      : 'linear-gradient(135deg, #4F46E5 0%, #6366F1 50%, #8B5CF6 100%)',
+                    color: '#fff',
+                    boxShadow: loading
+                      ? 'none'
+                      : '0 8px 24px rgba(79,70,229,0.35), 0 0 0 1px rgba(255,255,255,0.06) inset',
+                    '&:hover': {
+                      boxShadow: '0 0 28px rgba(99,102,241,0.55), 0 12px 36px rgba(79,70,229,0.5)',
+                      background: 'linear-gradient(135deg, #4338CA 0%, #6366F1 50%, #7C3AED 100%)',
+                    },
+                    '&.Mui-disabled': {
+                      background: 'rgba(99,102,241,0.18)',
+                      color: 'rgba(255,255,255,0.5)',
+                      boxShadow: 'none',
+                    },
+                    fontFamily: '"Vazirmatn", "Noto Sans Arabic", "Inter", sans-serif',
+                  }}
+                >
+                  {loading
+                    ? <CircularProgress size={21} thickness={3} sx={{ color: 'inherit' }} />
+                    : 'پشتڕاستکردنەوە'
+                  }
+                </Button>
+
+                <Button
+                  type="button"
+                  onClick={resetToCredentials}
+                  disabled={loading}
+                  startIcon={<ArrowLeft size={16} />}
+                  sx={{
+                    color: 'rgba(203,213,225,0.7)',
+                    textTransform: 'none',
+                    fontSize: '0.85rem',
+                    fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    '&:hover': { color: '#C7D2FE', bgcolor: 'transparent' },
+                    '& .MuiButton-startIcon': { mr: 0, ml: 1 },
+                  }}
+                >
+                  گەڕانەوە بۆ چوونەژوورەوە
+                </Button>
+              </Box>
+            )}
 
             {/* Trust row */}
             <Box

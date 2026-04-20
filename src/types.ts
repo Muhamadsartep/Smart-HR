@@ -19,6 +19,7 @@ export interface User {
   sickLeaveBalance?: number;
   allowedPages?: string[];
   permissions: string[];
+  twoFactorEnabled?: boolean;
 }
 
 export interface Permission {

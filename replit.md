@@ -32,6 +32,32 @@ Full-stack HR & Payroll ERP running as a **Single-Tenant standalone** applicatio
 cd server && npm run seed
 ```
 
+## Security: Cookie Auth + CSRF + 2FA (COMPLETE)
+
+### Authentication
+- JWT lives in an **httpOnly `auth_token` cookie** (Secure in prod, SameSite=Strict, 8h). Never returned in any response body.
+- Frontend: every fetch sends `credentials: 'include'`. No token in localStorage.
+- `GET /api/auth/me` rebuilds session on app boot. `POST /api/auth/logout` clears both cookies.
+- `POST /api/auth/refresh` rotates the auth + CSRF cookies; **requires CSRF**.
+
+### CSRF (double-submit cookie)
+- `csrf_token` cookie (non-httpOnly, 24h, SameSite=Strict) issued by `GET /api/csrf-token` (body returns only `{ok:true}` — token value is in the cookie only).
+- All POST/PUT/PATCH/DELETE on `/api` must echo it back as `X-CSRF-Token` header. `crypto.timingSafeEqual` compare in `server/src/middleware/csrf.ts`.
+- Exempt: `/api/auth/login`, `/api/auth/2fa/verify`, `/api/csrf-token` (no session yet).
+
+### Two-Factor Authentication (TOTP)
+- Schema: `Employee.twoFactorSecret` (String?) + `twoFactorEnabled` (Boolean default false).
+- Library: `otplib@^11` (`authenticator`), `qrcode` for QR data URLs. Issuer label: `Shahd HR`.
+- Endpoints (all under `/api/auth`):
+  - `POST /2fa/generate` (auth, CSRF) — fresh secret + otpauth URL + QR data URL. Persists secret with enabled=false.
+  - `POST /2fa/enable` (auth, CSRF, sensitive-rate-limited) — verifies first 6-digit code, flips enabled=true.
+  - `POST /2fa/verify` (CSRF-exempt, login-rate-limited) — body `{tempToken, code}`. On success, sets auth + CSRF cookies via the shared `issueSession()` helper.
+- Login flow (`POST /auth/login`): if `twoFactorEnabled`, returns `{requires2Fa: true, tempToken}` (5-min JWT with `purpose: '2fa-pending'`) **without** setting any cookies. Step 2 must POST that tempToken + 6-digit code to `/2fa/verify`.
+- Frontend: `AuthContext.login` returns `{ok: true}` or `{ok: false, requires2Fa, tempToken}`; `AuthContext.verify2Fa(tempToken, code)` completes step 2. Login page renders a 2-step form. Settings page has a "Security" card with QR scan + code entry to enable 2FA. `User.twoFactorEnabled` is exposed via `/me`.
+
+### Audit Log
+- `AuditLog` Prisma model + `server/src/middleware/audit.ts` mounted on `/employees`, `/payroll`, `/leaves`. Path-based entityId extraction, recursive sensitive-key redaction, old/new diffs.
+
 ## Phase 2: SaaS Configuration & Super Admin APIs (COMPLETE)
 
 ### New Middleware

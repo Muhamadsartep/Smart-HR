@@ -27,12 +27,16 @@ import {
   Check,
   Globe,
   LogOut,
+  ShieldCheck,
+  ShieldAlert,
+  Smartphone,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
-import { employeesApi } from '../services/api';
+import { employeesApi, authApi } from '../services/api';
+import { TextField, Chip } from '@mui/material';
 
 export default function Settings() {
   const { t, language, setLanguage } = useLanguage();
@@ -88,6 +92,65 @@ export default function Settings() {
 
   const handleSave = () => {
     setSnackbar({ open: true, message: t('saveChanges') });
+  };
+
+  // ── 2FA setup state ────────────────────────────────────────────
+  // `setupOpen` switches the Security card from "status only" to the
+  // QR + verification code entry view. We never persist any of this in
+  // localStorage — everything lives on the server (secret) or in
+  // ephemeral component state (code being typed).
+  const [setupOpen,    setSetupOpen]    = useState(false);
+  const [twoFaBusy,    setTwoFaBusy]    = useState(false);
+  const [twoFaQr,      setTwoFaQr]      = useState<string>('');
+  const [twoFaSecret,  setTwoFaSecret]  = useState<string>('');
+  const [twoFaCode,    setTwoFaCode]    = useState<string>('');
+  const [twoFaError,   setTwoFaError]   = useState<string>('');
+  const twoFactorEnabled = !!user?.twoFactorEnabled;
+
+  const handleStart2FaSetup = async () => {
+    setTwoFaBusy(true);
+    setTwoFaError('');
+    try {
+      const { qrDataUrl, secret } = await authApi.generate2Fa();
+      setTwoFaQr(qrDataUrl);
+      setTwoFaSecret(secret);
+      setSetupOpen(true);
+    } catch (err: any) {
+      setSnackbar({ open: true, message: `هەڵە: ${err.message}` });
+    } finally {
+      setTwoFaBusy(false);
+    }
+  };
+
+  const handleConfirm2Fa = async () => {
+    if (!/^\d{6}$/.test(twoFaCode)) {
+      setTwoFaError('کۆدی ٦ ژمارەیی پێویستە.');
+      return;
+    }
+    setTwoFaBusy(true);
+    setTwoFaError('');
+    try {
+      await authApi.enable2Fa(twoFaCode);
+      // Refresh user so `twoFactorEnabled` flips to true everywhere.
+      await updateSession();
+      setSetupOpen(false);
+      setTwoFaQr('');
+      setTwoFaSecret('');
+      setTwoFaCode('');
+      setSnackbar({ open: true, message: 'پشتڕاستکردنەوەی دوو هەنگاوی چالاککرا!' });
+    } catch (err: any) {
+      setTwoFaError(err.message || 'پشتڕاستکردنەوە سەرکەوتوو نەبوو.');
+    } finally {
+      setTwoFaBusy(false);
+    }
+  };
+
+  const handleCancel2FaSetup = () => {
+    setSetupOpen(false);
+    setTwoFaQr('');
+    setTwoFaSecret('');
+    setTwoFaCode('');
+    setTwoFaError('');
   };
 
   const containerVariants = {
@@ -312,6 +375,153 @@ export default function Settings() {
                       ))}
                     </Box>
                   </Box>
+                </CardContent>
+              </Card>
+
+              {/* ── Security card (2FA / TOTP) ─────────────────────── */}
+              <Card sx={{ mb: 4 }}>
+                <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1 }}>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                      ئاسایش
+                    </Typography>
+                    <Chip
+                      size="small"
+                      icon={twoFactorEnabled
+                        ? <ShieldCheck size={14} />
+                        : <ShieldAlert size={14} />}
+                      label={twoFactorEnabled ? 'چالاک' : 'ناچالاک'}
+                      color={twoFactorEnabled ? 'success' : 'default'}
+                      variant={twoFactorEnabled ? 'filled' : 'outlined'}
+                      sx={{ fontWeight: 700 }}
+                    />
+                  </Box>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                    پشتڕاستکردنەوەی دوو هەنگاوی (TOTP) — بە بەکارهێنانی ئەپێکی وەک
+                    Google Authenticator یان 1Password ئاسایشی هەژمارەکەت زیاد بکە.
+                  </Typography>
+
+                  {/* ── Status view ── */}
+                  {!setupOpen && twoFactorEnabled && (
+                    <Box sx={{
+                      display: 'flex', alignItems: 'center', gap: 2,
+                      p: 2, borderRadius: 2,
+                      bgcolor: mode === 'dark' ? 'rgba(34,197,94,0.08)' : '#ecfdf5',
+                      border: '1px solid',
+                      borderColor: mode === 'dark' ? 'rgba(34,197,94,0.25)' : '#a7f3d0',
+                    }}>
+                      <ShieldCheck size={22} color="#10b981" />
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        پشتڕاستکردنەوەی دوو هەنگاوی بۆ هەژمارەکەت چالاکە.
+                      </Typography>
+                    </Box>
+                  )}
+
+                  {!setupOpen && !twoFactorEnabled && (
+                    <Button
+                      variant="contained"
+                      startIcon={twoFaBusy
+                        ? <CircularProgress size={16} sx={{ color: 'inherit' }} />
+                        : <Smartphone size={18} />}
+                      onClick={handleStart2FaSetup}
+                      disabled={twoFaBusy}
+                      sx={{ borderRadius: '10px', fontWeight: 700 }}
+                    >
+                      دەستپێکردنی ڕێکخستن
+                    </Button>
+                  )}
+
+                  {/* ── Setup view: QR + code ── */}
+                  {setupOpen && (
+                    <Box sx={{
+                      mt: 1, p: { xs: 2, sm: 3 }, borderRadius: 2,
+                      bgcolor: mode === 'dark' ? 'rgba(99,102,241,0.06)' : '#f8fafc',
+                      border: '1px solid',
+                      borderColor: mode === 'dark' ? 'rgba(99,102,241,0.18)' : '#e2e8f0',
+                    }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 2 }}>
+                        ١. ئەم QR کۆدە بە ئەپی Authenticator خۆتدا سکان بکە:
+                      </Typography>
+
+                      <Box sx={{
+                        display: 'flex', justifyContent: 'center', mb: 2.5,
+                        p: 2, bgcolor: '#fff', borderRadius: 2,
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                        maxWidth: 240, mx: 'auto',
+                      }}>
+                        {twoFaQr
+                          ? <Box component="img" src={twoFaQr} alt="2FA QR code"
+                              sx={{ width: '100%', height: 'auto', display: 'block' }} />
+                          : <CircularProgress />}
+                      </Box>
+
+                      {twoFaSecret && (
+                        <Box sx={{ mb: 2.5 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                            یان کۆدی نهێنی بەدەست تۆمار بکە:
+                          </Typography>
+                          <Typography variant="body2" sx={{
+                            fontFamily: 'monospace', fontWeight: 700,
+                            p: 1, borderRadius: 1, textAlign: 'center',
+                            letterSpacing: '0.1em', wordBreak: 'break-all',
+                            bgcolor: mode === 'dark' ? 'rgba(0,0,0,0.3)' : '#fff',
+                            border: '1px solid', borderColor: 'divider',
+                          }}>
+                            {twoFaSecret}
+                          </Typography>
+                        </Box>
+                      )}
+
+                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
+                        ٢. کۆدی ٦ ژمارەیی کە لە ئەپەکەدا دەردەکەوێت بنووسە:
+                      </Typography>
+                      <TextField
+                        fullWidth
+                        size="medium"
+                        placeholder="000000"
+                        value={twoFaCode}
+                        onChange={e => setTwoFaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        inputProps={{
+                          inputMode: 'numeric',
+                          pattern: '[0-9]*',
+                          maxLength: 6,
+                          dir: 'ltr',
+                          style: {
+                            textAlign: 'center',
+                            letterSpacing: '0.5em',
+                            fontSize: '1.4rem',
+                            fontWeight: 700,
+                            fontFamily: 'monospace',
+                          },
+                        }}
+                        error={!!twoFaError}
+                        helperText={twoFaError || ' '}
+                        sx={{ mb: 2 }}
+                      />
+
+                      <Box sx={{ display: 'flex', gap: 1.5, justifyContent: 'flex-end' }}>
+                        <Button
+                          variant="text"
+                          color="inherit"
+                          onClick={handleCancel2FaSetup}
+                          disabled={twoFaBusy}
+                        >
+                          هەڵوەشاندنەوە
+                        </Button>
+                        <Button
+                          variant="contained"
+                          onClick={handleConfirm2Fa}
+                          disabled={twoFaBusy || twoFaCode.length !== 6}
+                          startIcon={twoFaBusy
+                            ? <CircularProgress size={16} sx={{ color: 'inherit' }} />
+                            : <ShieldCheck size={18} />}
+                          sx={{ borderRadius: '10px', fontWeight: 700 }}
+                        >
+                          چالاککردن
+                        </Button>
+                      </Box>
+                    </Box>
+                  )}
                 </CardContent>
               </Card>
 

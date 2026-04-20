@@ -79,6 +79,14 @@ app.use('/api', csrfProtection);
 app.use('/api/auth/login', loginLimiter);
 app.use('/api/auth/refresh', sensitiveAuthLimiter);
 app.use('/api/auth/change-password', sensitiveAuthLimiter);
+// 2FA verify is the second step of login. Without throttling, an attacker
+// who has stolen credentials (or holds a leaked tempToken) could brute-force
+// the 6-digit TOTP within the ~90s acceptance window. Treat it like /login.
+app.use('/api/auth/2fa/verify', loginLimiter);
+// /2fa/enable runs against the user's own freshly-generated secret while
+// authenticated, but still benefits from the sensitive-auth limiter to
+// stop pathological retry loops or scripted abuse.
+app.use('/api/auth/2fa/enable', sensitiveAuthLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/tenant', tenantSettingsRoutes);
 

@@ -33,6 +33,9 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 const EXEMPT_PATHS = new Set([
   '/api/auth/login',
+  // Step 2 of login: no session/cookie yet, the short-lived tempToken in
+  // the body is itself the proof of step 1 (password verification).
+  '/api/auth/2fa/verify',
   '/api/csrf-token',
 ]);
 

@@ -1,11 +1,21 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { authenticator } from 'otplib';
+import QRCode from 'qrcode';
 import prisma from '../prisma';
 import { validate } from '../middleware/validate';
 import { loginSchema, changePasswordSchema } from '../schemas';
 import { requireAuth, AUTH_COOKIE_NAME } from '../middleware/auth';
 import { issueCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions } from '../middleware/csrf';
+
+// otplib defaults — explicit so behaviour is stable across versions.
+authenticator.options = { window: 1, step: 30 };
+const TOTP_ISSUER = 'Shahd HR';
+// Short-lived token issued between password-step and TOTP-step. Carries
+// `purpose: '2fa-pending'` so a normal session JWT cannot be misused here
+// (and vice-versa). 5-minute lifetime is enough to type a 6-digit code.
+const TWOFA_PENDING_EXPIRES_IN = '5m';
 
 const router = Router();
 
@@ -117,37 +127,176 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    const payload = buildPayload(employee);
-    const token = jwt.sign(payload, JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN });
+    // ── 2FA gate ────────────────────────────────────────────────────────────
+    // If the user has TOTP enabled, DO NOT issue the auth cookie yet. We
+    // hand the client a short-lived "2fa-pending" token (in the JSON body,
+    // never as a cookie) which it must POST back to /api/auth/2fa/verify
+    // along with the 6-digit TOTP code. Only then are auth + CSRF cookies
+    // set. This guarantees that step 2 cannot be bypassed by network replay.
+    if (employee.twoFactorEnabled && employee.twoFactorSecret) {
+      const tempToken = jwt.sign(
+        { sub: employee.id, tenantId: employee.tenantId, purpose: '2fa-pending' },
+        JWT_SECRET!,
+        { expiresIn: TWOFA_PENDING_EXPIRES_IN },
+      );
+      return res.json({ requires2Fa: true, tempToken });
+    }
 
-    // ── Set the JWT in an httpOnly, SameSite=Strict cookie ───────────────────
-    // The token is no longer returned in the JSON body — it is invisible to
-    // any JavaScript running on the page, eliminating XSS-token theft.
-    res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
-    // Issue a fresh CSRF token cookie that the SPA will echo via X-CSRF-Token.
-    issueCsrfToken(res);
-
-    res.json({
-      user: {
-        id:                employee.id,
-        tenantId:          employee.tenantId,
-        email:             employee.email,
-        name:              `${employee.firstName} ${employee.lastName}`,
-        roleName:          employee.role?.name    ?? '',
-        roleId:            employee.role?.id      ?? '',
-        isTenantAdmin:     employee.isTenantAdmin,
-        isPlatformAdmin:   payload.isPlatformAdmin, // expose so frontend doesn't rely on JWT decode
-        departmentId:      employee.departmentId,
-        avatar:            employee.avatar,
-        annualLeaveBalance: employee.annualLeaveBalance,
-        sickLeaveBalance:  employee.sickLeaveBalance,
-        allowedPages:      employee.allowedPages  ?? [],
-        permissions:       employee.role?.permissions ?? [],
-      },
-    });
+    issueSession(res, employee);
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Login failed. Please try again.' });
+  }
+});
+
+// ── Helper: actually issue the auth + CSRF cookies and return the user ────────
+// Used by both the 1-step login path (no 2FA) and the 2-step /2fa/verify path,
+// so the response shape stays identical and clients have a single success path.
+function issueSession(res: Response, employee: any) {
+  const payload = buildPayload(employee);
+  const token = jwt.sign(payload, JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN });
+
+  res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
+  issueCsrfToken(res);
+
+  res.json({
+    user: {
+      id:                 employee.id,
+      tenantId:           employee.tenantId,
+      email:              employee.email,
+      name:               `${employee.firstName} ${employee.lastName}`,
+      roleName:           employee.role?.name ?? '',
+      roleId:             employee.role?.id   ?? '',
+      isTenantAdmin:      employee.isTenantAdmin,
+      isPlatformAdmin:    payload.isPlatformAdmin,
+      departmentId:       employee.departmentId,
+      avatar:             employee.avatar,
+      annualLeaveBalance: employee.annualLeaveBalance,
+      sickLeaveBalance:   employee.sickLeaveBalance,
+      allowedPages:       employee.allowedPages    ?? [],
+      permissions:        employee.role?.permissions ?? [],
+      twoFactorEnabled:   employee.twoFactorEnabled,
+    },
+  });
+}
+
+// ── POST /api/auth/2fa/verify ─────────────────────────────────────────────────
+// Step 2 of login when twoFactorEnabled. Body: { tempToken, code }.
+// On success, sets the auth + CSRF cookies (just like /login does for non-2FA
+// users) and returns the user record. CSRF-exempt because there is no session
+// yet — the temp token itself is the proof of the password step.
+router.post('/2fa/verify', async (req: Request, res: Response) => {
+  try {
+    const tempToken = (req.body?.tempToken || '').toString();
+    const code      = (req.body?.code      || '').toString().replace(/\s+/g, '');
+    if (!tempToken || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: 'tempToken and a 6-digit code are required' });
+    }
+
+    let decoded: any;
+    try {
+      decoded = jwt.verify(tempToken, JWT_SECRET!);
+    } catch {
+      return res.status(401).json({ error: 'Login session expired. Please sign in again.' });
+    }
+    if (decoded?.purpose !== '2fa-pending') {
+      return res.status(401).json({ error: 'Invalid login session' });
+    }
+
+    const employee = await prisma.employee.findFirst({
+      where: { id: decoded.sub, tenantId: decoded.tenantId },
+      include: {
+        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        department: { select: { id: true, name: true } },
+      },
+    });
+    if (!employee || !employee.isActive) {
+      return res.status(401).json({ error: 'Invalid login session' });
+    }
+    if (!employee.twoFactorEnabled || !employee.twoFactorSecret) {
+      return res.status(400).json({ error: 'Two-factor authentication is not enabled on this account' });
+    }
+
+    const ok = authenticator.verify({ token: code, secret: employee.twoFactorSecret });
+    if (!ok) {
+      return res.status(401).json({ error: 'Invalid verification code' });
+    }
+
+    issueSession(res, employee);
+  } catch (error) {
+    console.error('2FA verify error:', error);
+    res.status(500).json({ error: 'Two-factor verification failed' });
+  }
+});
+
+// ── POST /api/auth/2fa/generate ───────────────────────────────────────────────
+// Authenticated. Generates a fresh TOTP secret, persists it on the user
+// record (with twoFactorEnabled still false until /enable confirms a code),
+// and returns an otpauth:// URL plus a data-URL QR code the SPA can render.
+router.post('/2fa/generate', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const employee = await prisma.employee.findFirst({
+      where: { id: req.user.id, tenantId: req.user.tenantId },
+    });
+    if (!employee) return res.status(404).json({ error: 'User not found' });
+    if (employee.twoFactorEnabled) {
+      return res.status(400).json({
+        error: 'Two-factor authentication is already enabled on this account',
+      });
+    }
+
+    const secret = authenticator.generateSecret();
+    const accountLabel = employee.email;
+    const otpauthUrl = authenticator.keyuri(accountLabel, TOTP_ISSUER, secret);
+    const qrDataUrl  = await QRCode.toDataURL(otpauthUrl);
+
+    // Stash the secret immediately so the next /enable call can verify
+    // against it. It only becomes "active" once twoFactorEnabled flips true.
+    await prisma.employee.update({
+      where: { id: employee.id },
+      data:  { twoFactorSecret: secret, twoFactorEnabled: false },
+    });
+
+    res.json({ otpauthUrl, qrDataUrl, secret });
+  } catch (error) {
+    console.error('2FA generate error:', error);
+    res.status(500).json({ error: 'Failed to start 2FA setup' });
+  }
+});
+
+// ── POST /api/auth/2fa/enable ─────────────────────────────────────────────────
+// Authenticated. Body: { code }. Verifies the 6-digit code against the
+// secret stashed by /2fa/generate and, on success, flips twoFactorEnabled.
+router.post('/2fa/enable', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const code = (req.body?.code || '').toString().replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: 'A 6-digit code is required' });
+    }
+
+    const employee = await prisma.employee.findFirst({
+      where: { id: req.user.id, tenantId: req.user.tenantId },
+    });
+    if (!employee) return res.status(404).json({ error: 'User not found' });
+    if (!employee.twoFactorSecret) {
+      return res.status(400).json({ error: 'Run /2fa/generate first' });
+    }
+    if (employee.twoFactorEnabled) {
+      return res.json({ message: 'Already enabled', twoFactorEnabled: true });
+    }
+
+    const ok = authenticator.verify({ token: code, secret: employee.twoFactorSecret });
+    if (!ok) return res.status(401).json({ error: 'Invalid verification code' });
+
+    await prisma.employee.update({
+      where: { id: employee.id },
+      data:  { twoFactorEnabled: true },
+    });
+
+    res.json({ message: 'Two-factor authentication enabled', twoFactorEnabled: true });
+  } catch (error) {
+    console.error('2FA enable error:', error);
+    res.status(500).json({ error: 'Failed to enable 2FA' });
   }
 });
 
@@ -191,6 +340,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
         sickLeaveBalance:   employee.sickLeaveBalance,
         allowedPages:       employee.allowedPages    ?? [],
         permissions:        employee.role?.permissions ?? [],
+        twoFactorEnabled:   employee.twoFactorEnabled,
       },
     });
   } catch {
@@ -228,6 +378,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
         sickLeaveBalance:   employee.sickLeaveBalance,
         allowedPages:       employee.allowedPages    ?? [],
         permissions:        employee.role?.permissions ?? [],
+        twoFactorEnabled:   employee.twoFactorEnabled,
       },
     });
   } catch (error) {

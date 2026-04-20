@@ -43,33 +43,38 @@ export default function Login() {
 
   const fieldSx = (name: string) => ({
     '& .MuiOutlinedInput-root': {
-      borderRadius: '14px',
-      bgcolor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.9)',
-      transition: 'all 0.2s ease',
-      '& fieldset': {
-        borderColor: focused === name ? '#2563EB' : isDark ? 'rgba(255,255,255,0.14)' : '#CBD5E1',
-        borderWidth: focused === name ? '2px' : '1.5px',
-        transition: 'all 0.2s ease',
+      borderRadius: 0,
+      bgcolor: 'transparent',
+      transition: 'all 0.25s ease',
+      '& fieldset': { border: 'none' },
+      '&:hover fieldset': { border: 'none' },
+      '&.Mui-focused fieldset': { border: 'none' },
+      borderBottom: focused === name
+        ? '2px solid #818CF8'
+        : '1px solid rgba(148,163,184,0.28)',
+      '&:hover': {
+        borderBottom: focused === name
+          ? '2px solid #818CF8'
+          : '1px solid rgba(148,163,184,0.55)',
       },
-      '&:hover fieldset': { borderColor: '#93C5FD' },
-      '&.Mui-focused': {
-        bgcolor: isDark ? 'rgba(255,255,255,0.09)' : '#fff',
-        boxShadow: '0 0 0 4px rgba(37,99,235,0.12)',
-      },
-      '&.Mui-focused fieldset': { borderColor: '#2563EB', borderWidth: '2px' },
     },
     '& .MuiOutlinedInput-input': {
-      py: 1.9, px: 2,
+      py: 1.6, px: 0.5,
       fontSize: '1rem',
-      color: isDark ? '#F1F5F9' : '#0F172A',
+      color: '#F1F5F9',
       '&::placeholder': {
-        color: isDark ? 'rgba(148,163,184,0.5)' : '#94A3B8',
+        color: 'rgba(148,163,184,0.45)',
         opacity: 1,
+      },
+      '&:-webkit-autofill': {
+        WebkitBoxShadow: '0 0 0 1000px transparent inset',
+        WebkitTextFillColor: '#F1F5F9',
+        transition: 'background-color 9999s ease-in-out 0s',
       },
     },
     '& .MuiInputAdornment-root svg': {
-      color: focused === name ? '#2563EB' : isDark ? '#475569' : '#CBD5E1',
-      transition: 'color 0.2s ease',
+      color: focused === name ? '#818CF8' : 'rgba(148,163,184,0.55)',
+      transition: 'color 0.25s ease',
     },
   });
 
@@ -272,18 +277,29 @@ export default function Login() {
           justifyContent: 'center',
           position: 'relative',
           zIndex: 2,
-          /* Desktop: solid bg. Mobile: transparent so photo shows through */
-          background: { xs: 'transparent', md: isDark ? '#0D1117' : '#FFFFFF' },
+          background: { xs: 'transparent', md: '#020617' },
           p: { xs: 3, sm: 4, md: 5 },
+          overflow: 'hidden',
         }}
       >
-        {/* Subtle desktop tint */}
+        {/* Premium dark ambient glow (desktop) */}
         <Box sx={{
           display: { xs: 'none', md: 'block' },
           position: 'absolute', inset: 0, pointerEvents: 'none',
-          background: isDark
-            ? 'radial-gradient(ellipse 70% 55% at 70% 15%, rgba(37,99,235,0.05) 0%, transparent 70%)'
-            : 'radial-gradient(ellipse 70% 55% at 70% 15%, rgba(219,234,254,0.45) 0%, transparent 70%)',
+          background: `
+            radial-gradient(ellipse 60% 50% at 80% 10%, rgba(99,102,241,0.18) 0%, transparent 60%),
+            radial-gradient(ellipse 55% 45% at 15% 95%, rgba(139,92,246,0.14) 0%, transparent 60%),
+            radial-gradient(ellipse 100% 100% at 50% 50%, rgba(2,6,23,0) 0%, rgba(2,6,23,0.6) 100%)
+          `,
+        }} />
+        {/* Subtle noise / grain via fine grid */}
+        <Box sx={{
+          display: { xs: 'none', md: 'block' },
+          position: 'absolute', inset: 0, pointerEvents: 'none',
+          backgroundImage: `linear-gradient(rgba(148,163,184,0.04) 1px, transparent 1px),
+                            linear-gradient(90deg, rgba(148,163,184,0.04) 1px, transparent 1px)`,
+          backgroundSize: '48px 48px',
+          maskImage: 'radial-gradient(ellipse 70% 60% at 50% 50%, #000 30%, transparent 80%)',
         }} />
 
         {/* ── Animated card ── */}
@@ -301,50 +317,51 @@ export default function Login() {
           <Box
             sx={{
               /*
-                Mobile: bg-white/80 backdrop-blur-md rounded-3xl p-6 shadow-2xl
-                Desktop: clean flat card — white or dark
+                Mobile: floating dark glass card above background photo
+                Desktop: NO card — form breathes directly on dark panel
               */
               background: {
-                xs: isDark ? 'rgba(8,14,40,0.85)' : 'rgba(255,255,255,0.82)',
-                md: isDark ? '#161B27' : '#FFFFFF',
+                xs: 'rgba(15,23,42,0.78)',
+                md: 'transparent',
               },
-              backdropFilter: { xs: 'blur(20px) saturate(160%)', md: 'none' },
-              WebkitBackdropFilter: { xs: 'blur(20px) saturate(160%)', md: 'none' },
-              borderRadius: { xs: '28px', md: '22px' },
+              backdropFilter: { xs: 'blur(24px) saturate(160%)', md: 'none' },
+              WebkitBackdropFilter: { xs: 'blur(24px) saturate(160%)', md: 'none' },
+              borderRadius: { xs: '28px', md: 0 },
               border: {
-                xs: isDark
-                  ? '1px solid rgba(255,255,255,0.1)'
-                  : '1px solid rgba(255,255,255,0.7)',
-                md: isDark ? '1px solid rgba(255,255,255,0.07)' : '1px solid #E2E8F0',
+                xs: '1px solid rgba(255,255,255,0.08)',
+                md: 'none',
               },
               boxShadow: {
-                xs: '0 32px 80px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12)',
-                md: isDark ? '0 8px 40px rgba(0,0,0,0.4)' : '0 4px 32px rgba(0,0,0,0.06)',
+                xs: '0 32px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.06)',
+                md: 'none',
               },
-              p: { xs: 4, sm: 5 },
+              p: { xs: 4, sm: 5, md: 0 },
             }}
           >
             {/* ── Heading (RTL) ── */}
-            <Box sx={{ mb: 4, direction: 'rtl' }}>
+            <Box sx={{ mb: 4.5, direction: 'rtl' }}>
               <Typography
                 sx={{
-                  fontSize: { xs: '1.75rem', sm: '1.9rem' },
+                  fontSize: { xs: '1.85rem', sm: '2.15rem' },
                   fontWeight: 800,
-                  color: isDark ? '#F1F5F9' : '#0F172A',
-                  letterSpacing: '-0.025em',
-                  lineHeight: 1.15,
-                  mb: 0.75,
+                  color: '#F8FAFC',
+                  letterSpacing: '-0.03em',
+                  lineHeight: 1.1,
+                  mb: 1,
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", "Inter", sans-serif',
+                  background: 'linear-gradient(135deg, #F8FAFC 0%, #C7D2FE 100%)',
+                  WebkitBackgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
                 }}
               >
                 چوونەژوورەوە
               </Typography>
               <Typography
                 sx={{
-                  fontSize: '0.88rem',
-                  color: isDark ? '#64748B' : '#94A3B8',
+                  fontSize: '0.9rem',
+                  color: 'rgba(148,163,184,0.75)',
                   fontWeight: 400,
-                  lineHeight: 1.5,
+                  lineHeight: 1.6,
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
                 }}
               >
@@ -359,12 +376,13 @@ export default function Login() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 sx={{
                   mb: 3, px: 2.5, py: 1.75, borderRadius: '12px', direction: 'rtl',
-                  bgcolor: isDark ? 'rgba(220,38,38,0.1)' : '#FEF2F2',
-                  border: isDark ? '1px solid rgba(239,68,68,0.25)' : '1px solid #FECACA',
+                  bgcolor: 'rgba(239,68,68,0.08)',
+                  border: '1px solid rgba(239,68,68,0.22)',
+                  backdropFilter: 'blur(12px)',
                 }}
               >
                 <Typography sx={{
-                  color: isDark ? '#F87171' : '#DC2626',
+                  color: '#FCA5A5',
                   fontSize: '0.84rem', fontWeight: 600,
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
                 }}>
@@ -377,16 +395,18 @@ export default function Login() {
             <Box
               component="form"
               onSubmit={handleSubmit}
-              sx={{ display: 'flex', flexDirection: 'column', gap: 2.75 }}
+              sx={{ display: 'flex', flexDirection: 'column', gap: 3.25, direction: 'rtl' }}
             >
               {/* Email */}
               <Box>
                 <Typography sx={{
-                  fontSize: '0.7rem', fontWeight: 700, mb: 1,
-                  letterSpacing: '0.06em', textTransform: 'uppercase',
-                  color: isDark ? '#94A3B8' : '#64748B',
+                  fontSize: '0.78rem', fontWeight: 600, mb: 0.75,
+                  letterSpacing: '0.02em',
+                  color: 'rgba(203,213,225,0.85)',
+                  fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                  textAlign: 'right',
                 }}>
-                  Email Address
+                  ئیمەیڵی کار
                 </Typography>
                 <TextField
                   placeholder="you@organisation.com"
@@ -394,7 +414,8 @@ export default function Login() {
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   fullWidth required autoComplete="email"
-                  inputProps={{ dir: 'ltr' }}
+                  variant="outlined"
+                  inputProps={{ dir: 'ltr', style: { textAlign: 'left' } }}
                   onFocus={() => setFocused('email')}
                   onBlur={() => setFocused(null)}
                   InputProps={{
@@ -411,11 +432,13 @@ export default function Login() {
               {/* Password */}
               <Box>
                 <Typography sx={{
-                  fontSize: '0.7rem', fontWeight: 700, mb: 1,
-                  letterSpacing: '0.06em', textTransform: 'uppercase',
-                  color: isDark ? '#94A3B8' : '#64748B',
+                  fontSize: '0.78rem', fontWeight: 600, mb: 0.75,
+                  letterSpacing: '0.02em',
+                  color: 'rgba(203,213,225,0.85)',
+                  fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                  textAlign: 'right',
                 }}>
-                  Password
+                  وشەی نهێنی
                 </Typography>
                 <TextField
                   placeholder="••••••••••"
@@ -423,7 +446,8 @@ export default function Login() {
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   fullWidth required autoComplete="current-password"
-                  inputProps={{ dir: 'ltr' }}
+                  variant="outlined"
+                  inputProps={{ dir: 'ltr', style: { textAlign: 'left' } }}
                   onFocus={() => setFocused('password')}
                   onBlur={() => setFocused(null)}
                   InputProps={{
@@ -433,7 +457,7 @@ export default function Login() {
                           size="small" tabIndex={-1}
                           onClick={() => setShowPass(v => !v)}
                           sx={{
-                            color: focused === 'password' ? '#2563EB' : isDark ? '#475569' : '#CBD5E1',
+                            color: focused === 'password' ? '#818CF8' : 'rgba(148,163,184,0.55)',
                             transition: 'color 0.2s',
                           }}
                         >
@@ -446,37 +470,51 @@ export default function Login() {
                 />
               </Box>
 
-              {/* Submit button */}
+              {/* Submit button — premium gradient with glow */}
               <Button
                 type="submit"
                 variant="contained"
                 fullWidth size="large"
                 disabled={loading}
                 disableElevation
-                endIcon={!loading && <ArrowRight size={19} />}
+                endIcon={!loading && <ArrowRight size={19} style={{ transform: 'scaleX(-1)' }} />}
                 sx={{
-                  mt: 0.5, py: 2,
+                  mt: 1.5, py: 1.85,
                   fontWeight: 700, fontSize: '1rem',
                   borderRadius: '14px',
                   textTransform: 'none',
                   letterSpacing: '0.015em',
+                  position: 'relative',
+                  overflow: 'hidden',
                   background: loading
-                    ? undefined
-                    : 'linear-gradient(135deg, #1D4ED8 0%, #2563EB 55%, #0EA5E9 100%)',
+                    ? 'rgba(99,102,241,0.25)'
+                    : 'linear-gradient(135deg, #4F46E5 0%, #6366F1 50%, #8B5CF6 100%)',
                   color: '#fff',
-                  boxShadow: loading ? 'none' : '0 6px 24px rgba(37,99,235,0.38)',
-                  transition: 'all 0.22s ease',
-                  '&:hover': {
-                    boxShadow: '0 10px 32px rgba(37,99,235,0.48)',
-                    transform: 'translateY(-1px)',
+                  boxShadow: loading
+                    ? 'none'
+                    : '0 8px 24px rgba(79,70,229,0.35), 0 0 0 1px rgba(255,255,255,0.06) inset',
+                  transition: 'all 0.28s cubic-bezier(0.22,1,0.36,1)',
+                  '&::before': {
+                    content: '""',
+                    position: 'absolute', inset: 0,
+                    background: 'linear-gradient(135deg, rgba(255,255,255,0.18) 0%, transparent 50%)',
+                    opacity: 0,
+                    transition: 'opacity 0.28s ease',
                   },
+                  '&:hover': {
+                    boxShadow: '0 0 28px rgba(99,102,241,0.55), 0 12px 36px rgba(79,70,229,0.5), 0 0 0 1px rgba(255,255,255,0.1) inset',
+                    transform: 'translateY(-1px)',
+                    background: 'linear-gradient(135deg, #4338CA 0%, #6366F1 50%, #7C3AED 100%)',
+                  },
+                  '&:hover::before': { opacity: 1 },
                   '&:active': { transform: 'translateY(0)' },
                   '&.Mui-disabled': {
-                    background: isDark ? 'rgba(255,255,255,0.07)' : '#E2E8F0',
-                    color: isDark ? 'rgba(255,255,255,0.25)' : '#94A3B8',
+                    background: 'rgba(99,102,241,0.18)',
+                    color: 'rgba(255,255,255,0.5)',
                     boxShadow: 'none',
                   },
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", "Inter", sans-serif',
+                  '& .MuiButton-endIcon': { ml: 1, mr: 0 },
                 }}
               >
                 {loading
@@ -489,17 +527,18 @@ export default function Login() {
             {/* Trust row */}
             <Box
               sx={{
-                mt: 3.5, pt: 3,
-                borderTop: isDark ? '1px solid rgba(255,255,255,0.07)' : '1px solid #F1F5F9',
+                mt: 4.5, pt: 3,
+                borderTop: '1px solid rgba(148,163,184,0.12)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2.5,
+                direction: 'rtl',
               }}
             >
               {['متمانەپێکراو', 'خێرا', 'بەهێز'].map(badge => (
                 <Box key={badge} sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
-                  <CheckCircle size={12} color={isDark ? '#34D399' : '#10B981'} strokeWidth={2.5} />
+                  <CheckCircle size={12} color="#34D399" strokeWidth={2.5} />
                   <Typography sx={{
-                    fontSize: '0.64rem', fontWeight: 600,
-                    color: isDark ? '#34D399' : '#059669',
+                    fontSize: '0.66rem', fontWeight: 600,
+                    color: '#6EE7B7',
                     letterSpacing: '0.03em',
                     fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
                   }}>
@@ -511,8 +550,8 @@ export default function Login() {
 
             <Typography sx={{
               textAlign: 'center', mt: 2.5,
-              fontSize: '0.6rem',
-              color: isDark ? 'rgba(255,255,255,0.18)' : '#CBD5E1',
+              fontSize: '0.62rem',
+              color: 'rgba(148,163,184,0.35)',
               fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
               direction: 'rtl',
             }}>

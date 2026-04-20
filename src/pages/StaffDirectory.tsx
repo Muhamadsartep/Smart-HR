@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Box, Typography, Grid, Card, CardContent, Avatar, Chip, Button,
   TextField, InputAdornment, Pagination, useMediaQuery, useTheme,
@@ -51,21 +52,18 @@ export default function StaffDirectory() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
+  const queryClient = useQueryClient();
+
   const [activeTab, setActiveTab] = useState(0);          // 0 = Active, 1 = Archived
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [staffRows, setStaffRows] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [archiveTarget, setArchiveTarget] = useState<any | null>(null);
-  const [archiveLoading, setArchiveLoading] = useState(false);
   const pageSize = 6;
 
   // ── Edit modal ────────────────────────────────────────────────
-  const [departments, setDepartments] = useState<any[]>([]);
   const [editTarget,  setEditTarget]  = useState<any | null>(null);
-  const [editLoading, setEditLoading] = useState(false);
   const [editForm, setEditForm] = useState({
     departmentId: '', jobTitle: '', status: '', employmentType: '', phone: '', gender: '',
   });
@@ -73,60 +71,108 @@ export default function StaffDirectory() {
   const canManageArchive =
     user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER;
 
-  // ── Data fetching ─────────────────────────────────────────────
-  const loadEmployees = async (searchTerm?: string, archived = false) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params: Record<string, string> = {};
-      if (searchTerm) params.search = searchTerm;
-      if (archived)   params.archived = 'true';
-      const data = await employeesApi.getAll(params);
-      setStaffRows(
-        data.map((e: any) => ({
-          id:             e.id,
-          dbId:           e.id,
-          name:           `${e.firstName} ${e.lastName}`,
-          role:           e.jobTitle,
-          dept:           e.department?.name || '—',
-          exp:            `${e.experience} Yrs`,
-          status:         e.status
-            .replace('_', ' ')
-            .replace('ACTIVE',    'Active')
-            .replace('ON LEAVE',  'On Leave')
-            .replace('SUSPENDED', 'Suspended')
-            .replace('PART TIME', 'Part-Time'),
-          rawStatus:      e.status,
-          avatar:         e.avatar || `https://picsum.photos/seed/${e.firstName.toLowerCase()}/100/100`,
-          employeeId:     e.employeeId,
-          email:          e.email,
-          isActive:       e.isActive,
-          // Raw fields needed to pre-fill the edit modal
-          departmentId:   e.departmentId   || '',
-          jobTitle:       e.jobTitle       || '',
-          employmentType: e.employmentType || '',
-          phone:          e.phone          || '',
-          gender:         e.gender         || '',
-        }))
-      );
-    } catch (err: any) {
-      setError(err.message || 'Failed to load staff');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const isArchived = activeTab === 1;
 
-  // Load departments once (needed for the edit modal dropdown)
-  useEffect(() => {
-    departmentsApi.getAll().then(setDepartments).catch(console.error);
-  }, []);
-
-  // Reload whenever tab changes
+  // ── Reset paging when tab changes ─────────────────────────────
   useEffect(() => {
     setPage(1);
     setSearch('');
-    loadEmployees(undefined, activeTab === 1);
+    setDebouncedSearch('');
   }, [activeTab]);
+
+  // ── Debounce the search input (replaces the manual setTimeout) ─
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 400);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // ── Departments (for edit modal dropdown) ─────────────────────
+  const { data: departments = [] } = useQuery<any[]>({
+    queryKey: ['departments'],
+    queryFn: () => departmentsApi.getAll(),
+    staleTime: 5 * 60_000,
+  });
+
+  // ── Employees list ────────────────────────────────────────────
+  const employeesQuery = useQuery({
+    queryKey: ['employees', { archived: isArchived, search: debouncedSearch }],
+    queryFn: () => {
+      const params: Record<string, string> = {};
+      if (debouncedSearch) params.search = debouncedSearch;
+      if (isArchived)      params.archived = 'true';
+      return employeesApi.getAll(params);
+    },
+    placeholderData: (prev) => prev, // keep showing previous results while refetching (smooth tab/search switches)
+  });
+
+  const loading = employeesQuery.isLoading;
+  const error = employeesQuery.isError ? (employeesQuery.error as any)?.message ?? 'Failed to load staff' : null;
+
+  // Map server rows → display rows. Memoized so we don't rebuild on every render.
+  const staffRows: any[] = useMemo(() => {
+    const data = employeesQuery.data || [];
+    return data.map((e: any) => ({
+      id:             e.id,
+      dbId:           e.id,
+      name:           `${e.firstName} ${e.lastName}`,
+      role:           e.jobTitle,
+      dept:           e.department?.name || '—',
+      exp:            `${e.experience} Yrs`,
+      status:         e.status
+        .replace('_', ' ')
+        .replace('ACTIVE',    'Active')
+        .replace('ON LEAVE',  'On Leave')
+        .replace('SUSPENDED', 'Suspended')
+        .replace('PART TIME', 'Part-Time'),
+      rawStatus:      e.status,
+      avatar:         e.avatar || `https://picsum.photos/seed/${e.firstName.toLowerCase()}/100/100`,
+      employeeId:     e.employeeId,
+      email:          e.email,
+      isActive:       e.isActive,
+      // Raw fields needed to pre-fill the edit modal
+      departmentId:   e.departmentId   || '',
+      jobTitle:       e.jobTitle       || '',
+      employmentType: e.employmentType || '',
+      phone:          e.phone          || '',
+      gender:         e.gender         || '',
+    }));
+  }, [employeesQuery.data]);
+
+  // ── Mutations ─────────────────────────────────────────────────
+  const invalidateEmployees = () =>
+    queryClient.invalidateQueries({ queryKey: ['employees'] });
+
+  const archiveMutation = useMutation({
+    mutationFn: (id: string) => employeesApi.archive(id),
+    onSuccess: () => {
+      toast.deleted();
+      setArchiveTarget(null);
+      invalidateEmployees();
+    },
+    onError: (err: any) => toast.error(err?.message || undefined),
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => employeesApi.restore(id),
+    onSuccess: () => {
+      toast.success();
+      invalidateEmployees();
+    },
+    onError: (err: any) => toast.error(err?.message || undefined),
+  });
+
+  const editMutation = useMutation({
+    mutationFn: (vars: { id: string; data: any }) => employeesApi.update(vars.id, vars.data),
+    onSuccess: () => {
+      toast.success();
+      setEditTarget(null);
+      invalidateEmployees();
+    },
+    onError: (err: any) => toast.error(err?.message || undefined),
+  });
+
+  const archiveLoading = archiveMutation.isPending;
+  const editLoading = editMutation.isPending;
 
   // ── Open edit modal, pre-filling from the stored row ──────────
   const openEdit = (person: any) => {
@@ -142,90 +188,39 @@ export default function StaffDirectory() {
   };
 
   // ── Submit edit ───────────────────────────────────────────────
-  const handleEditSave = async () => {
+  const handleEditSave = () => {
     if (!editTarget) return;
-    setEditLoading(true);
-    try {
-      const updated = await employeesApi.update(editTarget.dbId, {
+    editMutation.mutate({
+      id: editTarget.dbId,
+      data: {
         departmentId:   editForm.departmentId   || undefined,
         jobTitle:       editForm.jobTitle        || undefined,
         status:         editForm.status          || undefined,
         employmentType: editForm.employmentType  || undefined,
         phone:          editForm.phone           || undefined,
         gender:         editForm.gender          || undefined,
-      });
-
-      const deptName = departments.find(d => d.id === editForm.departmentId)?.name
-        ?? updated.department?.name
-        ?? editTarget.dept;
-
-      setStaffRows(prev => prev.map(r =>
-        r.dbId === editTarget.dbId
-          ? {
-              ...r,
-              role:           editForm.jobTitle       || r.role,
-              dept:           deptName,
-              rawStatus:      editForm.status         || r.rawStatus,
-              status:         (editForm.status || r.rawStatus)
-                .replace('_', ' ')
-                .replace('ACTIVE',    'Active')
-                .replace('ON LEAVE',  'On Leave')
-                .replace('SUSPENDED', 'Suspended')
-                .replace('PART TIME', 'Part-Time'),
-              employmentType: editForm.employmentType || r.employmentType,
-              phone:          editForm.phone          || r.phone,
-              gender:         editForm.gender         || r.gender,
-              departmentId:   editForm.departmentId   || r.departmentId,
-              jobTitle:       editForm.jobTitle       || r.jobTitle,
-            }
-          : r
-      ));
-
-      toast.success();
-      setEditTarget(null);
-    } catch (err: any) {
-      toast.error(err.message || undefined);
-    } finally {
-      setEditLoading(false);
-    }
+      },
+    });
   };
 
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(e.target.value);
     setPage(1);
-    const timer = setTimeout(() => loadEmployees(e.target.value, activeTab === 1), 400);
-    return () => clearTimeout(timer);
   };
 
   // ── Archive active employee ───────────────────────────────────
-  const handleArchive = async () => {
+  const handleArchive = () => {
     if (!archiveTarget) return;
-    setArchiveLoading(true);
-    try {
-      await employeesApi.archive(archiveTarget.dbId);
-      toast.deleted();
-      setArchiveTarget(null);
-      loadEmployees(search || undefined, false);
-    } catch (err: any) {
-      toast.error(err.message || undefined);
-    } finally {
-      setArchiveLoading(false);
-    }
+    archiveMutation.mutate(archiveTarget.dbId);
   };
 
   // ── Reactivate archived employee ──────────────────────────────
-  const handleReactivate = async (person: any) => {
-    try {
-      await employeesApi.restore(person.dbId);
-      toast.success();
-      loadEmployees(search || undefined, true);
-    } catch (err: any) {
-      toast.error(err.message || undefined);
-    }
+  const handleReactivate = (person: any) => {
+    restoreMutation.mutate(person.dbId);
   };
 
   const paginatedRows = staffRows.slice((page - 1) * pageSize, page * pageSize);
-  const isArchivedTab = activeTab === 1;
+  const isArchivedTab = isArchived;
 
   // ── DataGrid columns ──────────────────────────────────────────
   const columns: GridColDef[] = [

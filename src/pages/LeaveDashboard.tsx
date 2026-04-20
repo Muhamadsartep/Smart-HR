@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Box, Typography, Card, CardContent, Grid, Button, Avatar, Chip, IconButton,
   Tab, Tabs, LinearProgress, Table, TableBody, TableCell, TableContainer,
@@ -91,12 +92,12 @@ export default function LeaveDashboard() {
   const navigate = useNavigate();
   const { leaveRequests, loading: leavesLoading, updateLeaveStatus } = useLeave();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   const [tabValue, setTabValue] = useState(0);
   const [stats, setStats] = useState({ pending: 0, approved: 0, rejected: 0, onLeaveToday: 0 });
   const [statsLoading, setStatsLoading] = useState(true);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // ── Filter state ─────────────────────────────────────────────────────────
   const [filterStartDate, setFilterStartDate] = useState('');
@@ -154,11 +155,16 @@ export default function LeaveDashboard() {
   useEffect(() => { fetchTeamLeaves(); }, [fetchTeamLeaves]);
 
   // ── Stats ────────────────────────────────────────────────────────────────
-  useEffect(() => {
-    leavesApi.getStats()
-      .then(data => { setStats(data); setStatsLoading(false); })
-      .catch(() => setStatsLoading(false));
-  }, [leaveRequests]);
+  const refreshStats = useCallback(async () => {
+    try {
+      const data = await leavesApi.getStats();
+      setStats(data);
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refreshStats(); }, [leaveRequests, refreshStats]);
 
   const myRequests = leaveRequests.filter(r => r.employeeId === user?.id);
 
@@ -172,34 +178,40 @@ export default function LeaveDashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setTeamPage(1); }, [teamFiltered.length]);
 
-  // ── Actions ──────────────────────────────────────────────────────────────
-  const handleApprove = async (id: string, currentStatus: LeaveStatus) => {
-    setActionLoading(id);
-    try {
-      const nextStatus: LeaveStatus = currentStatus === 'PENDING_HEAD' ? 'PENDING_HR' : 'APPROVED';
-      await updateLeaveStatus(id, nextStatus, { approvedById: user?.id });
-      setStats(s => ({ ...s, pending: Math.max(0, s.pending - 1) }));
-      setSnackbar({ open: true, message: 'داواکاری پەسەندکرا.', severity: 'success' });
-      await fetchTeamLeaves();
-    } catch {
+  // ── Actions (mutations) ──────────────────────────────────────────────────
+  // After any approve/reject we invalidate every leaves-derived query so the
+  // UI updates instantly without a page reload, refresh the LeaveContext for
+  // its in-memory list, and re-pull the freshly filtered team list + stats.
+  const decisionMutation = useMutation({
+    mutationFn: (vars: { id: string; status: LeaveStatus }) =>
+      updateLeaveStatus(vars.id, vars.status, { approvedById: user?.id }),
+    onSuccess: async (_data, vars) => {
+      setSnackbar({
+        open: true,
+        message: vars.status === 'REJECTED' ? 'داواکاری ڕەتکرایەوە.' : 'داواکاری پەسەندکرا.',
+        severity: 'success',
+      });
+      // Invalidate every leaves-related cache key (list/stats/analytics/balance)
+      // so any future React Query consumers refetch automatically.
+      queryClient.invalidateQueries({ queryKey: ['leaves'] });
+      // LeaveContext.updateLeaveStatus already refreshes the in-memory list,
+      // so we only refetch the screen-specific filtered team list + stats.
+      await Promise.all([fetchTeamLeaves(), refreshStats()]);
+    },
+    onError: () => {
       setSnackbar({ open: true, message: 'هەڵە ڕوویدا. دووبارە هەوڵبدەرەوە.', severity: 'error' });
-    } finally {
-      setActionLoading(null);
-    }
+    },
+  });
+
+  const actionLoadingId = decisionMutation.isPending ? decisionMutation.variables?.id ?? null : null;
+
+  const handleApprove = (id: string, currentStatus: LeaveStatus) => {
+    const nextStatus: LeaveStatus = currentStatus === 'PENDING_HEAD' ? 'PENDING_HR' : 'APPROVED';
+    decisionMutation.mutate({ id, status: nextStatus });
   };
 
-  const handleReject = async (id: string) => {
-    setActionLoading(id);
-    try {
-      await updateLeaveStatus(id, 'REJECTED', { approvedById: user?.id });
-      setStats(s => ({ ...s, pending: Math.max(0, s.pending - 1), rejected: s.rejected + 1 }));
-      setSnackbar({ open: true, message: 'داواکاری ڕەتکرایەوە.', severity: 'success' });
-      await fetchTeamLeaves();
-    } catch {
-      setSnackbar({ open: true, message: 'هەڵە ڕوویدا. دووبارە هەوڵبدەرەوە.', severity: 'error' });
-    } finally {
-      setActionLoading(null);
-    }
+  const handleReject = (id: string) => {
+    decisionMutation.mutate({ id, status: 'REJECTED' });
   };
 
   // ── Chart data ───────────────────────────────────────────────────────────
@@ -649,7 +661,7 @@ export default function LeaveDashboard() {
                       const canApprove =
                         (leave.status === 'PENDING_HEAD' && user?.role === UserRole.DEPT_HEAD) ||
                         (leave.status === 'PENDING_HR'   && (user?.role === UserRole.HR_MANAGER || user?.role === UserRole.SUPER_ADMIN));
-                      const isActing = actionLoading === leave.id;
+                      const isActing = actionLoadingId === leave.id;
                       return (
                         <TableRow key={leave.id} hover>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>

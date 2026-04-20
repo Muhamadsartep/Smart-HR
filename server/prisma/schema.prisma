@@ -39,6 +39,7 @@ model Tenant {
   shifts              Shift[]
   shiftSwaps          ShiftSwap[]
   shiftTemplates      ShiftTemplate[]
+  auditLogs           AuditLog[]
 }
 
 model Role {
@@ -121,6 +122,7 @@ model Employee {
   shifts              Shift[]
   shiftSwapsRequested ShiftSwap[]          @relation("SwapRequester")
   shiftSwapsTargeted  ShiftSwap[]          @relation("SwapTarget")
+  auditLogs           AuditLog[]
 
   @@unique([tenantId, email])
   @@unique([tenantId, employeeId])
@@ -476,4 +478,41 @@ enum ShiftApprovalStatus {
   PENDING_HR
   APPROVED
   REJECTED
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Audit Log — immutable trail for sensitive entity mutations.
+// Compliance baseline for healthcare HR (records who/what/when/before/after).
+// ─────────────────────────────────────────────────────────────────────────────
+model AuditLog {
+  id         String        @id @default(cuid())
+  tenantId   String
+  userId     String?
+  userEmail  String?
+  action     AuditAction
+  entityName String
+  entityId   String?
+  oldValues  Json?
+  newValues  Json?
+  ipAddress  String?
+  userAgent  String?
+  method     String?
+  path       String?
+  statusCode Int?
+  createdAt  DateTime      @default(now())
+
+  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       Employee?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([tenantId, entityName])
+  @@index([tenantId, entityName, entityId])
+  @@index([tenantId, userId])
+  @@index([tenantId, createdAt])
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
 }

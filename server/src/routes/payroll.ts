@@ -3,11 +3,15 @@ import { createTenantPrisma } from '../lib/prismaWithTenant';
 import { calculatePayroll, departmentGetsHazardPay } from '../businessLogic';
 import { requireAdmin } from '../middleware/rbac';
 import { validate } from '../middleware/validate';
+import { auditMiddleware } from '../middleware/audit';
 import {
   calculatePayrollSchema, processAllPayrollSchema, updatePayrollStatusSchema,
 } from '../schemas';
 
 const router = Router();
+
+// Audit every payroll mutation (CREATE / UPDATE / DELETE).
+router.use(auditMiddleware('Payroll'));
 
 // ── GET payroll records ───────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {

@@ -9,9 +9,15 @@ import { createTenantPrisma } from '../lib/prismaWithTenant';
 import { filterAllowedPages } from '../config/featurePermissions';
 import { requireAdmin, requireSelfOrAdmin } from '../middleware/rbac';
 import { validate } from '../middleware/validate';
+import { auditMiddleware } from '../middleware/audit';
 import { createEmployeeSchema, updateEmployeeSchema } from '../schemas';
 
 const router = Router();
+
+// Attach the audit layer for ALL non-GET requests on /employees.
+// Runs after global auth (so req.user is populated) and alongside RBAC
+// without altering existing handler logic.
+router.use(auditMiddleware('Employee'));
 const JWT_SECRET    = process.env.JWT_SECRET!;
 const JWT_EXPIRES_IN = '8h';
 

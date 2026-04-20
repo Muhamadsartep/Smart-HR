@@ -2,8 +2,12 @@ import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import cache from '../lib/cache';
 import { requireAdmin } from '../middleware/rbac';
+import { auditMiddleware } from '../middleware/audit';
 
 const router = Router();
+
+// Audit every leave mutation (CREATE / UPDATE / DELETE).
+router.use(auditMiddleware('Leave'));
 
 // ── GET leave requests — RBAC + date-range filtering ─────────────────────────
 router.get('/', async (req: Request, res: Response) => {

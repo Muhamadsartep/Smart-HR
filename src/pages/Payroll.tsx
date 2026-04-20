@@ -91,7 +91,7 @@ const PayslipSlideOver = ({
                     <span className="text-sm font-semibold text-slate-900">IQD {(summary?.totalBase || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200">
-                    <span className="text-sm text-slate-600">Total Gross Pay</span>
+                    <span className="text-sm text-slate-600">{t('totalEarnings')}</span>
                     <span className="text-sm font-semibold text-slate-900">IQD {(summary?.totalGross || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   {(summary?.totalDeductions || 0) > 0 && (

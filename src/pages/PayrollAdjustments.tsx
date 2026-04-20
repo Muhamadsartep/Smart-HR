@@ -696,73 +696,122 @@ export default function PayrollAdjustments() {
 
       {/* Payslip Dialog */}
       <Dialog open={slipDialogOpen} onClose={() => setSlipDialogOpen(false)} maxWidth="sm" fullWidth dir={isRTL ? 'rtl' : 'ltr'}>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          {t('payslip')} — {selectedSlip ? `${MONTHS[(selectedSlip.periodMonth ?? 1) - 1]} ${selectedSlip.periodYear}` : ''}
+        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+          <span>
+            {t('payslip')} — {selectedSlip ? `${MONTHS[(selectedSlip.periodMonth ?? 1) - 1]} ${selectedSlip.periodYear}` : ''}
+          </span>
           <IconButton onClick={() => setSlipDialogOpen(false)} size="small"><X size={20} /></IconButton>
         </DialogTitle>
         <DialogContent dividers>
-          {selectedSlip && selectedEmployee && (
-            <Box sx={{ p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
-              <Typography variant="h6" sx={{ textAlign: 'center', mb: 2, fontWeight: 'bold' }}>PAYROLL SLIP</Typography>
-              <Divider sx={{ mb: 2 }} />
-              <Grid container spacing={1} sx={{ mb: 2 }}>
-                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">Employee:</Typography></Grid>
-                <Grid size={{ xs: 7 }}><Typography variant="body2">{selectedEmployee.firstName} {selectedEmployee.lastName}</Typography></Grid>
-                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">ID:</Typography></Grid>
-                <Grid size={{ xs: 7 }}><Typography variant="body2">{selectedEmployee.employeeId}</Typography></Grid>
-                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">Job Title:</Typography></Grid>
-                <Grid size={{ xs: 7 }}><Typography variant="body2">{selectedEmployee.jobTitle}</Typography></Grid>
-                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">Department:</Typography></Grid>
-                <Grid size={{ xs: 7 }}><Typography variant="body2">{selectedEmployee.department?.name}</Typography></Grid>
-                <Grid size={{ xs: 5 }}><Typography variant="body2" fontWeight="bold">Period:</Typography></Grid>
-                <Grid size={{ xs: 7 }}><Typography variant="body2">{MONTHS[(selectedSlip.periodMonth ?? 1) - 1]} {selectedSlip.periodYear}</Typography></Grid>
-              </Grid>
-              <Divider sx={{ mb: 2 }} />
-              <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>EARNINGS</Typography>
-              <Grid container spacing={1} sx={{ mb: 2 }}>
-                {[
-                  ['Base Salary', parseFloat(selectedSlip.baseSalary?.toString() ?? '0')],
-                  ['Overtime Pay', parseFloat(selectedSlip.overtimePay?.toString() ?? '0')],
-                  ['Night Allowance', parseFloat(selectedSlip.nightShiftAllowance?.toString() ?? '0')],
-                  ['Hazard Allowance', parseFloat(selectedSlip.hazardAllowance?.toString() ?? '0')],
-                  ['Other Allowances / Bonuses', parseFloat(selectedSlip.otherAllowances?.toString() ?? '0')],
-                ].map(([label, val]) => (
-                  <React.Fragment key={label as string}>
-                    <Grid size={{ xs: 7 }}><Typography variant="body2">{label as string}:</Typography></Grid>
-                    <Grid size={{ xs: 5 }} sx={{ textAlign: 'right' }}><Typography variant="body2">{fmt(val as number)}</Typography></Grid>
-                  </React.Fragment>
-                ))}
-              </Grid>
-              <Divider sx={{ mb: 2 }} />
-              <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>DEDUCTIONS</Typography>
-              <Grid container spacing={1} sx={{ mb: 2 }}>
-                {[
-                  ['Other Deductions', parseFloat(selectedSlip.otherDeductions?.toString() ?? '0')],
-                ].map(([label, val]) => (
-                  <React.Fragment key={label as string}>
-                    <Grid size={{ xs: 7 }}><Typography variant="body2">{label as string}:</Typography></Grid>
-                    <Grid size={{ xs: 5 }} sx={{ textAlign: 'right' }}><Typography variant="body2" color="error.main">-{fmt(val as number)}</Typography></Grid>
-                  </React.Fragment>
-                ))}
-              </Grid>
-              <Divider sx={{ mb: 2 }} />
-              <Grid container spacing={1} sx={{ mb: 2 }}>
-                <Grid size={{ xs: 7 }}><Typography variant="subtitle1" fontWeight="bold">NET PAY:</Typography></Grid>
-                <Grid size={{ xs: 5 }} sx={{ textAlign: 'right' }}>
-                  <Typography variant="subtitle1" fontWeight="bold" color="success.main">
-                    {fmt(parseFloat(selectedSlip.netPay?.toString() ?? '0'))}
+          {selectedSlip && selectedEmployee && (() => {
+            // ── helpers ───────────────────────────────────────────────
+            const labelSx = {
+              fontWeight: 600,
+              color: 'text.secondary',
+              textAlign: (isRTL ? 'right' : 'left') as 'right' | 'left',
+            };
+            const valueSx = {
+              fontWeight: 500,
+              color: 'text.primary',
+              textAlign: (isRTL ? 'left' : 'right') as 'left' | 'right',
+              fontVariantNumeric: 'tabular-nums',
+              fontFeatureSettings: '"tnum"',
+              direction: 'ltr' as const,
+              unicodeBidi: 'isolate' as const,
+              whiteSpace: 'nowrap' as const,
+            };
+            const rowSx = {
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'baseline',
+              gap: 2,
+              py: 0.75,
+              borderBottom: '1px dashed',
+              borderColor: 'divider',
+            };
+            const Money = ({ n, negative = false, bold = false, color }: { n: number; negative?: boolean; bold?: boolean; color?: string }) => (
+              <Box component="span" sx={{ ...valueSx, fontWeight: bold ? 700 : 500, color: color ?? (negative ? 'error.main' : 'text.primary') }}>
+                {negative ? '−' : ''}IQD {n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </Box>
+            );
+            const InfoRow = ({ label, value, ltrValue = false }: { label: string; value: React.ReactNode; ltrValue?: boolean }) => (
+              <Box sx={rowSx}>
+                <Typography variant="body2" sx={labelSx}>{label}</Typography>
+                <Typography variant="body2" component="div" sx={ltrValue ? valueSx : { ...valueSx, direction: 'inherit' as const, unicodeBidi: 'normal' as const, whiteSpace: 'normal' as const, overflowWrap: 'anywhere' as const, textAlign: (isRTL ? 'left' : 'right') as 'left' | 'right' }}>
+                  {value}
+                </Typography>
+              </Box>
+            );
+
+            const earningsRows: Array<[string, number]> = [
+              [t('baseSalary'),         parseFloat(selectedSlip.baseSalary?.toString() ?? '0')],
+              [t('overtimePay'),        parseFloat(selectedSlip.overtimePay?.toString() ?? '0')],
+              [t('nightShiftAllowance'),parseFloat(selectedSlip.nightShiftAllowance?.toString() ?? '0')],
+              [t('hazardAllowance'),    parseFloat(selectedSlip.hazardAllowance?.toString() ?? '0')],
+              [t('otherAllowances'),    parseFloat(selectedSlip.otherAllowances?.toString() ?? '0')],
+            ];
+            const otherDeductions = parseFloat(selectedSlip.otherDeductions?.toString() ?? '0');
+            const netPay          = parseFloat(selectedSlip.netPay?.toString() ?? '0');
+
+            return (
+              <Box sx={{ p: { xs: 2, sm: 3 }, bgcolor: 'grey.50', borderRadius: 2 }}>
+                <Typography variant="h6" sx={{ textAlign: 'center', mb: 2, fontWeight: 'bold' }}>
+                  {t('payrollSlip')}
+                </Typography>
+                <Divider sx={{ mb: 2 }} />
+
+                {/* Employee meta */}
+                <Box sx={{ mb: 2 }}>
+                  <InfoRow label={t('employee')}    value={`${selectedEmployee.firstName} ${selectedEmployee.lastName}`} />
+                  <InfoRow label={t('employeeId')}  value={selectedEmployee.employeeId} ltrValue />
+                  <InfoRow label={t('jobTitle')}    value={selectedEmployee.jobTitle} />
+                  <InfoRow label={t('department')}  value={selectedEmployee.department?.name ?? '—'} />
+                  <InfoRow label={t('period')}
+                           value={`${MONTHS[(selectedSlip.periodMonth ?? 1) - 1]} ${selectedSlip.periodYear}`}
+                           ltrValue />
+                </Box>
+
+                <Divider sx={{ mb: 1 }} />
+                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1, color: 'success.dark' }}>
+                  {t('earnings')}
+                </Typography>
+                <Box sx={{ mb: 2 }}>
+                  {earningsRows.map(([label, val]) => (
+                    <InfoRow key={label} label={label} value={<Money n={val} />} ltrValue />
+                  ))}
+                </Box>
+
+                <Divider sx={{ mb: 1 }} />
+                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1, color: 'error.dark' }}>
+                  {t('deductions')}
+                </Typography>
+                <Box sx={{ mb: 2 }}>
+                  <InfoRow label={t('otherDeductions')} value={<Money n={otherDeductions} negative />} ltrValue />
+                </Box>
+
+                <Divider sx={{ mb: 1 }} />
+                {/* Net pay highlighted */}
+                <Box sx={{
+                  ...rowSx,
+                  borderBottom: 'none',
+                  bgcolor: 'success.light',
+                  px: 1.5, py: 1.25, borderRadius: 1.5, mb: 2,
+                  opacity: 0.95,
+                }}>
+                  <Typography variant="subtitle1" fontWeight={700} sx={{ ...labelSx, color: 'success.dark' }}>
+                    {t('netPay')}
                   </Typography>
-                </Grid>
-              </Grid>
-              <Divider sx={{ mb: 2 }} />
-              <Grid container spacing={1}>
-                <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Status:</Typography></Grid>
-                <Grid size={{ xs: 6 }} sx={{ textAlign: 'right' }}><Typography variant="body2" color="text.secondary">{selectedSlip.status}</Typography></Grid>
-                <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Generated on:</Typography></Grid>
-                <Grid size={{ xs: 6 }} sx={{ textAlign: 'right' }}><Typography variant="body2" color="text.secondary">{new Date().toLocaleDateString()}</Typography></Grid>
-              </Grid>
-            </Box>
-          )}
+                  <Money n={netPay} bold color="success.dark" />
+                </Box>
+
+                <Divider sx={{ mb: 2 }} />
+                <Box>
+                  <InfoRow label={t('status')}      value={selectedSlip.status} />
+                  <InfoRow label={t('generatedOn')} value={new Date().toLocaleDateString(isRTL ? 'en-GB' : undefined)} ltrValue />
+                </Box>
+              </Box>
+            );
+          })()}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setSlipDialogOpen(false)}>{t('close')}</Button>

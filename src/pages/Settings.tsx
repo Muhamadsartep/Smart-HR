@@ -30,6 +30,9 @@ import {
   ShieldCheck,
   ShieldAlert,
   Smartphone,
+  Copy,
+  Check as CheckIcon,
+  ExternalLink,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -99,21 +102,30 @@ export default function Settings() {
   // QR + verification code entry view. We never persist any of this in
   // localStorage — everything lives on the server (secret) or in
   // ephemeral component state (code being typed).
-  const [setupOpen,    setSetupOpen]    = useState(false);
-  const [twoFaBusy,    setTwoFaBusy]    = useState(false);
-  const [twoFaQr,      setTwoFaQr]      = useState<string>('');
-  const [twoFaSecret,  setTwoFaSecret]  = useState<string>('');
-  const [twoFaCode,    setTwoFaCode]    = useState<string>('');
-  const [twoFaError,   setTwoFaError]   = useState<string>('');
+  const [setupOpen,        setSetupOpen]        = useState(false);
+  const [twoFaBusy,        setTwoFaBusy]        = useState(false);
+  const [twoFaQr,          setTwoFaQr]          = useState<string>('');
+  const [twoFaSecret,      setTwoFaSecret]      = useState<string>('');
+  const [twoFaOtpauthUrl,  setTwoFaOtpauthUrl]  = useState<string>('');
+  const [twoFaCode,        setTwoFaCode]        = useState<string>('');
+  const [twoFaError,       setTwoFaError]       = useState<string>('');
+  const [secretCopied,     setSecretCopied]     = useState(false);
+  // Track the "copied" reset timer so we can cancel it on cancel/unmount and
+  // avoid a stale callback flipping the badge after the modal is gone.
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+  }, []);
   const twoFactorEnabled = !!user?.twoFactorEnabled;
 
   const handleStart2FaSetup = async () => {
     setTwoFaBusy(true);
     setTwoFaError('');
     try {
-      const { qrDataUrl, secret } = await authApi.generate2Fa();
+      const { qrDataUrl, secret, otpauthUrl } = await authApi.generate2Fa();
       setTwoFaQr(qrDataUrl);
       setTwoFaSecret(secret);
+      setTwoFaOtpauthUrl(otpauthUrl);
       setSetupOpen(true);
     } catch (err: any) {
       setSnackbar({ open: true, message: `هەڵە: ${err.message}` });
@@ -136,6 +148,12 @@ export default function Settings() {
       setSetupOpen(false);
       setTwoFaQr('');
       setTwoFaSecret('');
+      setTwoFaOtpauthUrl('');
+      setSecretCopied(false);
+      if (copiedTimerRef.current) {
+        clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
       setTwoFaCode('');
       setSnackbar({ open: true, message: 'پشتڕاستکردنەوەی دوو هەنگاوی چالاککرا!' });
     } catch (err: any) {
@@ -149,8 +167,46 @@ export default function Settings() {
     setSetupOpen(false);
     setTwoFaQr('');
     setTwoFaSecret('');
+    setTwoFaOtpauthUrl('');
     setTwoFaCode('');
     setTwoFaError('');
+    setSecretCopied(false);
+    if (copiedTimerRef.current) {
+      clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = null;
+    }
+  };
+
+  // Copy the raw Base32 secret to the clipboard. Falls back to a hidden
+  // <textarea> + execCommand for very old browsers / insecure contexts where
+  // navigator.clipboard is unavailable. The fallback path checks the return
+  // value so we never show a green "کۆپی کرا" badge for a copy that silently
+  // failed.
+  const handleCopySecret = async () => {
+    if (!twoFaSecret) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(twoFaSecret);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = twoFaSecret;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (!ok) throw new Error('execCommand copy failed');
+      }
+      setSecretCopied(true);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        setSecretCopied(false);
+        copiedTimerRef.current = null;
+      }, 2000);
+    } catch {
+      setSnackbar({ open: true, message: 'هەڵە لە کۆپیکردندا.' });
+    }
   };
 
   const containerVariants = {
@@ -455,20 +511,84 @@ export default function Settings() {
                           : <CircularProgress />}
                       </Box>
 
+                      {/* ── Mobile-friendly fallback: deep-link the
+                            otpauth:// URL straight into the user's
+                            authenticator app. On a phone this opens
+                            Google Authenticator / Authy / 1Password and
+                            registers the account with no scanning needed.
+                            On desktop the link still works (the OS just
+                            asks which app to open it with) so we render
+                            the same button everywhere. ── */}
+                      {twoFaOtpauthUrl && (
+                        <Button
+                          fullWidth
+                          variant="contained"
+                          color="primary"
+                          component="a"
+                          href={twoFaOtpauthUrl}
+                          startIcon={<ExternalLink size={18} />}
+                          sx={{
+                            mb: 2.5,
+                            fontWeight: 700,
+                            borderRadius: '10px',
+                            py: 1.25,
+                          }}
+                        >
+                          کردنەوە لە بەرنامەی Authenticator
+                        </Button>
+                      )}
+
                       {twoFaSecret && (
                         <Box sx={{ mb: 2.5 }}>
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                            یان کۆدی نهێنی بەدەست تۆمار بکە:
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ display: 'block', mb: 0.5, lineHeight: 1.5 }}
+                          >
+                            ناتوانیت سکانی بکەیت؟ ئەم کۆدە کۆپی بکە و بیخە ناو بەرنامەکەوە.
                           </Typography>
-                          <Typography variant="body2" sx={{
-                            fontFamily: 'monospace', fontWeight: 700,
-                            p: 1, borderRadius: 1, textAlign: 'center',
-                            letterSpacing: '0.1em', wordBreak: 'break-all',
-                            bgcolor: mode === 'dark' ? 'rgba(0,0,0,0.3)' : '#fff',
-                            border: '1px solid', borderColor: 'divider',
+                          <Box sx={{
+                            display: 'flex',
+                            alignItems: 'stretch',
+                            gap: 1,
+                            mt: 0.5,
                           }}>
-                            {twoFaSecret}
-                          </Typography>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                flex: 1,
+                                fontFamily: 'monospace', fontWeight: 700,
+                                p: 1.25, borderRadius: 1, textAlign: 'center',
+                                letterSpacing: '0.1em', wordBreak: 'break-all',
+                                bgcolor: mode === 'dark' ? 'rgba(0,0,0,0.3)' : '#fff',
+                                border: '1px solid', borderColor: 'divider',
+                                userSelect: 'all',
+                                direction: 'ltr',
+                              }}
+                            >
+                              {twoFaSecret}
+                            </Typography>
+                            <Button
+                              variant="outlined"
+                              onClick={handleCopySecret}
+                              aria-label="Copy secret key"
+                              startIcon={secretCopied
+                                ? <CheckIcon size={16} />
+                                : <Copy size={16} />}
+                              sx={{
+                                minWidth: 92,
+                                borderRadius: 1,
+                                fontWeight: 700,
+                                color: secretCopied ? 'success.main' : 'inherit',
+                                borderColor: secretCopied ? 'success.main' : 'divider',
+                                '&:hover': {
+                                  borderColor: secretCopied ? 'success.main' : 'primary.main',
+                                },
+                              }}
+                            >
+                              {secretCopied ? 'کۆپی کرا' : 'کۆپی'}
+                            </Button>
+                          </Box>
                         </Box>
                       )}
 

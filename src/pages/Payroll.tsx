@@ -8,9 +8,7 @@ import {
   Building, ShieldCheck, Landmark, Settings2
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
-import { payrollApi } from '../services/api';
-
-const DEPARTMENTS = ['All', 'Administration', 'HR', 'Finance', 'Operations', 'Engineering', 'Sales'];
+import { payrollApi, departmentsApi, adjustmentsApi } from '../services/api';
 
 const PayslipSlideOver = ({
   isOpen,
@@ -141,12 +139,58 @@ export default function Payroll() {
   const [payPage, setPayPage] = useState(1);
   const payPageSize = 15;
 
+  // Real departments from backend
+  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+
+  // Per-employee changes for the current month: bonuses (allowances), monthly
+  // deductions, and annual increments effective in this period
+  const [empChanges, setEmpChanges] = useState<Record<string, { bonusTotal: number; deductionTotal: number; incrementDelta: number }>>({});
+  const [changesOnly, setChangesOnly] = useState(false);
+
+  const now = new Date();
+  const periodMonth = now.getMonth() + 1;
+  const periodYear  = now.getFullYear();
+
   const loadPayroll = async () => {
     try {
       setIsLoading(true);
-      const result = await payrollApi.getAll();
+      const [result, depts, bonuses, dedns, increases] = await Promise.all([
+        payrollApi.getAll(),
+        departmentsApi.getAll().catch(() => []),
+        adjustmentsApi.getBonuses().catch(() => []),
+        adjustmentsApi.getDeductions().catch(() => []),
+        adjustmentsApi.getSalaryIncreases().catch(() => []),
+      ]);
       setPayrollData(result.records || []);
       setSummary(result.summary);
+      setDepartments(Array.isArray(depts) ? depts : []);
+
+      // Build per-employee change map for the current period
+      const map: Record<string, { bonusTotal: number; deductionTotal: number; incrementDelta: number }> = {};
+      const ensure = (id: string) => {
+        if (!map[id]) map[id] = { bonusTotal: 0, deductionTotal: 0, incrementDelta: 0 };
+        return map[id];
+      };
+      for (const b of bonuses as any[]) {
+        if (!b?.employeeId) continue;
+        const d = b.date ? new Date(b.date) : null;
+        if (d && d.getUTCFullYear() === periodYear && d.getUTCMonth() + 1 === periodMonth) {
+          ensure(b.employeeId).bonusTotal += parseFloat(b.amount?.toString() ?? '0');
+        }
+      }
+      for (const d of dedns as any[]) {
+        if (!d?.employeeId || !d.active) continue;
+        ensure(d.employeeId).deductionTotal += parseFloat(d.amount?.toString() ?? '0');
+      }
+      for (const inc of increases as any[]) {
+        if (!inc?.employeeId) continue;
+        const d = inc.effectiveDate ? new Date(inc.effectiveDate) : null;
+        if (d && d.getUTCFullYear() === periodYear && d.getUTCMonth() + 1 === periodMonth) {
+          ensure(inc.employeeId).incrementDelta +=
+            parseFloat(inc.newSalary?.toString() ?? '0') - parseFloat(inc.oldSalary?.toString() ?? '0');
+        }
+      }
+      setEmpChanges(map);
     } catch (err) {
       console.error('Failed to load payroll:', err);
     } finally {
@@ -156,6 +200,7 @@ export default function Payroll() {
 
   useEffect(() => {
     loadPayroll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleProcessAll = async () => {
@@ -175,8 +220,21 @@ export default function Payroll() {
   const filteredData = payrollData.filter(emp => {
     const name = `${emp.employee?.firstName} ${emp.employee?.lastName}`.toLowerCase();
     const matchesSearch = name.includes(searchQuery.toLowerCase()) || emp.employee?.employeeId?.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesDept = selectedDepartment === 'All' || emp.employee?.department?.name === selectedDepartment;
-    return matchesSearch && matchesDept;
+    // Match by id when present; fall back to name for older records that may
+    // not include the nested department id
+    const dept = emp.employee?.department;
+    const matchesDept = selectedDepartment === 'All'
+      || dept?.id === selectedDepartment
+      || dept?.name === departments.find(d => d.id === selectedDepartment)?.name;
+    if (!matchesSearch || !matchesDept) return false;
+    if (changesOnly) {
+      const empId = emp.employee?.id;
+      if (!empId) return false;
+      const c = empChanges[empId];
+      const hasChange = !!c && (c.bonusTotal > 0 || c.deductionTotal > 0 || c.incrementDelta !== 0);
+      if (!hasChange) return false;
+    }
+    return true;
   });
 
   const totalNetPayout = filteredData.reduce((s, e) => s + Number(e.netPay), 0);
@@ -256,13 +314,23 @@ export default function Payroll() {
         <div className="px-6 py-5 border-b border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between bg-slate-50/50 gap-4">
           <h3 className="text-base font-bold text-slate-900">{t('employeePayrollRoster')}</h3>
           <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 select-none cursor-pointer px-3 py-2 border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition">
+              <input
+                type="checkbox"
+                checked={changesOnly}
+                onChange={(e) => { setChangesOnly(e.target.checked); setPayPage(1); }}
+                className="w-4 h-4 accent-blue-600 cursor-pointer"
+              />
+              <span>{t('changesOnly')}</span>
+            </label>
             <select
               value={selectedDepartment}
-              onChange={(e) => setSelectedDepartment(e.target.value)}
-              className="py-2 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white w-full sm:w-40"
+              onChange={(e) => { setSelectedDepartment(e.target.value); setPayPage(1); }}
+              className="py-2 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white w-full sm:w-44"
             >
-              {DEPARTMENTS.map(dept => (
-                <option key={dept} value={dept}>{dept === 'All' ? t('leaveAllDeptLabel') || 'All Departments' : dept}</option>
+              <option value="All">{t('allDepartments')}</option>
+              {departments.map(dept => (
+                <option key={dept.id} value={dept.id}>{dept.name}</option>
               ))}
             </select>
             <input
@@ -280,6 +348,9 @@ export default function Payroll() {
                 <th className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t('employee')}</th>
                 <th className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t('department')}</th>
                 <th className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t('baseSalary')}</th>
+                <th className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t('bonuses')}</th>
+                <th className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t('deductions')}</th>
+                <th className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t('annualIncrease')}</th>
                 <th className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t('netPay')}</th>
                 <th className="px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t('status')}</th>
                 <th className={`px-6 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('action')}</th>
@@ -292,6 +363,9 @@ export default function Payroll() {
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-36" /><div className="h-3 bg-slate-100 rounded animate-pulse w-24 mt-1" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-24" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
                     <td className="px-6 py-4"><div className="h-5 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-10 ml-auto" /></td>
@@ -299,11 +373,22 @@ export default function Payroll() {
                 ))
               ) : filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400 text-sm">
-                    {t('noDataAvailable')}. {t('processCurrentMonth')}.
+                  <td colSpan={9} className="px-6 py-12 text-center text-slate-400 text-sm">
+                    {changesOnly
+                      ? t('noDataAvailable')
+                      : `${t('noDataAvailable')}. ${t('processCurrentMonth')}.`}
                   </td>
                 </tr>
-              ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp) => (
+              ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp) => {
+                const empId = emp.employee?.id;
+                const change = empId ? empChanges[empId] : undefined;
+                // Prefer the period-scoped change map; fall back to whatever
+                // was rolled into the payroll record's own allowance/deduction
+                // totals so processed rows still display non-zero values.
+                const bonusTotal = (change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0);
+                const deductionTotal = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
+                const incDelta = change?.incrementDelta ?? 0;
+                return (
                 <tr key={emp.id} className="hover:bg-slate-50/80 transition-colors">
                   <td className="px-6 py-4">
                     <div className="flex flex-col">
@@ -313,6 +398,21 @@ export default function Payroll() {
                   </td>
                   <td className="px-6 py-4"><span className="text-sm font-medium text-slate-700">{emp.employee?.department?.name || '—'}</span></td>
                   <td className="px-6 py-4"><span className="text-sm font-medium text-slate-700">IQD {Number(emp.baseSalary).toLocaleString()}</span></td>
+                  <td className="px-6 py-4">
+                    <span className={`text-sm font-medium ${bonusTotal > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                      {bonusTotal > 0 ? `+IQD ${bonusTotal.toLocaleString()}` : '—'}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className={`text-sm font-medium ${deductionTotal > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                      {deductionTotal > 0 ? `-IQD ${deductionTotal.toLocaleString()}` : '—'}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className={`text-sm font-medium ${incDelta > 0 ? 'text-emerald-700' : incDelta < 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                      {incDelta !== 0 ? `${incDelta > 0 ? '+' : ''}IQD ${incDelta.toLocaleString()}` : '—'}
+                    </span>
+                  </td>
                   <td className="px-6 py-4"><span className="text-sm font-bold text-slate-900">IQD {Number(emp.netPay).toLocaleString()}</span></td>
                   <td className="px-6 py-4">
                     <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold ${
@@ -330,7 +430,8 @@ export default function Payroll() {
                     </button>
                   </td>
                 </tr>
-              ))}
+              );
+              })}
             </tbody>
           </table>
         </div>

@@ -865,7 +865,7 @@ export const translations = {
     shiftType: "جۆری شفت",
     day: "ڕۆژ",
     week: "هەفتە",
-    scheduleShift: "خشتەبەندکردنی شفت",
+    scheduleShift: "زیادکردنی شفت",
     staffCapacity: "گنجایشی ستاف",
     night: "شەو",
     clockInUpper: "دەستپێکردنی دەوام",

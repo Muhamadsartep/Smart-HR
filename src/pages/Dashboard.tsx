@@ -518,6 +518,7 @@ export default function Dashboard() {
                 <MagneticButton
                   variant="contained"
                   startIcon={<Plus size={18} />}
+                  onClick={() => navigate('/roster')}
                   sx={{ px: 4, py: 1.5, width: { xs: "100%", md: "auto" } }}
                 >
                   {t("addNewShift")}

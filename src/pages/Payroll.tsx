@@ -3,12 +3,202 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import {
-  CheckCircle2, ChevronRight, ChevronLeft, FileText, DollarSign,
+  CheckCircle2, FileText, DollarSign,
   X, Users, TrendingUp, AlertCircle, Download, PlayCircle,
-  Building, ShieldCheck, Landmark, Settings2
+  Settings2, Printer
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { payrollApi, departmentsApi, adjustmentsApi } from '../services/api';
+
+const KU_MONTHS = [
+  'کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران',
+  'تەمووز','ئاب','ئەیلوول','تشرینی یەکەم','تشرینی دووەم','کانوونی یەکەم',
+];
+const EN_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+// ─── Per-row payslip modal with print support ────────────────────────
+const RowPayslipModal = ({
+  isOpen,
+  onClose,
+  row,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  row: any | null;
+}) => {
+  const { t, isRTL, language } = useLanguage();
+  if (!row) return null;
+
+  const emp = row.employee || {};
+  const monthLabel = (language === 'ku' ? KU_MONTHS : EN_MONTHS)[(row.periodMonth ?? 1) - 1];
+  const period = `${monthLabel} ${row.periodYear ?? new Date().getFullYear()}`;
+  const fmt = (n: any) =>
+    Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const earningsRows: Array<[string, number]> = [
+    [t('baseSalary'),          Number(row.baseSalary || 0)],
+    [t('overtimePay'),         Number(row.overtimePay || 0)],
+    [t('nightShiftAllowance'), Number(row.nightShiftAllowance || 0)],
+    [t('hazardAllowance'),     Number(row.hazardAllowance || 0)],
+    [t('otherAllowances'),     Number(row.otherAllowances || 0)],
+  ];
+  const otherDeductions = Number(row.otherDeductions || 0);
+  const netPay          = Number(row.netPay || 0);
+
+  const handlePrint = () => {
+    // give the dialog a tick to settle, then trigger native print
+    setTimeout(() => window.print(), 50);
+  };
+
+  // numeric values: lock to LTR, tabular figures, no wrapping
+  const numStyle: React.CSSProperties = {
+    direction: 'ltr',
+    unicodeBidi: 'isolate',
+    fontVariantNumeric: 'tabular-nums',
+    fontFeatureSettings: '"tnum"',
+    whiteSpace: 'nowrap',
+  };
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <>
+          {/* Print stylesheet — only the payslip prints */}
+          <style>{`
+            @media print {
+              body * { visibility: hidden !important; }
+              #payslip-print-area, #payslip-print-area * { visibility: visible !important; }
+              #payslip-print-area {
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 24px !important;
+                background: #ffffff !important;
+                box-shadow: none !important;
+                overflow: visible !important;
+                z-index: 99999 !important;
+              }
+              .no-print { display: none !important; }
+              @page { size: A4; margin: 12mm; }
+            }
+          `}</style>
+
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 no-print"
+            onClick={onClose}
+          />
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print-wrapper">
+            <motion.div
+              dir={isRTL ? 'rtl' : 'ltr'}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ type: 'spring', damping: 22, stiffness: 240 }}
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto border border-slate-200"
+            >
+              {/* Header (hidden on print) */}
+              <div className="no-print flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50/70 sticky top-0">
+                <div className="flex flex-col">
+                  <h2 className="text-base font-bold text-slate-900">{t('payslip')}</h2>
+                  <span className="text-xs text-slate-500" style={numStyle}>{period}</span>
+                </div>
+                <button
+                  onClick={onClose}
+                  className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 rounded-full transition"
+                  aria-label="close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Printable area */}
+              <div id="payslip-print-area" className="p-6">
+                <h3 className="text-lg font-bold text-center text-slate-900 mb-1">
+                  {t('payrollSlip')}
+                </h3>
+                <p className="text-xs text-center text-slate-500 mb-4" style={numStyle}>{period}</p>
+                <div className="border-t border-slate-200 mb-3" />
+
+                {/* Employee meta */}
+                <div className="space-y-2 mb-4">
+                  {[
+                    [t('employee'),    `${emp.firstName ?? ''} ${emp.lastName ?? ''}`.trim() || '—', false],
+                    [t('employeeId'),  emp.employeeId ?? '—', true],
+                    [t('jobTitle'),    emp.jobTitle ?? '—', false],
+                    [t('department'),  emp.department?.name ?? '—', false],
+                    [t('period'),      period, true],
+                  ].map(([label, value, ltr]) => (
+                    <div key={String(label)} className="flex justify-between items-baseline gap-3 py-1.5 border-b border-dashed border-slate-200">
+                      <span className="text-sm font-semibold text-slate-600">{String(label)}</span>
+                      <span className="text-sm font-medium text-slate-900" style={ltr ? numStyle : undefined}>{String(value)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Earnings */}
+                <h4 className="text-sm font-bold text-emerald-700 mb-2">{t('earnings')}</h4>
+                <div className="space-y-1.5 mb-4">
+                  {earningsRows.map(([label, val]) => (
+                    <div key={label} className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
+                      <span className="text-sm text-slate-700">{label}</span>
+                      <span className="text-sm font-semibold text-slate-900" style={numStyle}>IQD {fmt(val)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Deductions */}
+                <h4 className="text-sm font-bold text-red-700 mb-2">{t('deductions')}</h4>
+                <div className="space-y-1.5 mb-4">
+                  <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
+                    <span className="text-sm text-slate-700">{t('otherDeductions')}</span>
+                    <span className="text-sm font-semibold text-red-600" style={numStyle}>−IQD {fmt(otherDeductions)}</span>
+                  </div>
+                </div>
+
+                {/* Net pay */}
+                <div className="flex justify-between items-center bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 mt-2">
+                  <span className="text-base font-bold text-emerald-800">{t('netPay')}</span>
+                  <span className="text-lg font-extrabold text-emerald-800" style={numStyle}>IQD {fmt(netPay)}</span>
+                </div>
+
+                <div className="border-t border-slate-200 mt-5 pt-3 space-y-1.5">
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>{t('status')}</span>
+                    <span style={numStyle}>{row.status ?? '—'}</span>
+                  </div>
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>{t('generatedOn')}</span>
+                    <span style={numStyle}>{new Date().toLocaleDateString('en-GB')}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer (hidden on print) */}
+              <div className="no-print px-6 py-4 border-t border-slate-200 bg-white sticky bottom-0 flex items-center justify-end gap-2">
+                <button
+                  onClick={onClose}
+                  className="px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                >
+                  {t('close')}
+                </button>
+                <button
+                  onClick={handlePrint}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2"
+                >
+                  <Printer className="w-4 h-4" />
+                  {t('downloadAsPdf')}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+};
 
 const PayslipSlideOver = ({
   isOpen,
@@ -138,6 +328,9 @@ export default function Payroll() {
   const [notification, setNotification] = useState<string | null>(null);
   const [payPage, setPayPage] = useState(1);
   const payPageSize = 15;
+
+  // Per-row payslip modal state
+  const [slipRow, setSlipRow] = useState<any | null>(null);
 
   // Real departments from backend
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
@@ -423,10 +616,12 @@ export default function Payroll() {
                   </td>
                   <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>
                     <button
-                      onClick={() => navigate('/payroll/adjustments', { state: { employeeId: emp.employee?.id } })}
-                      className={`text-blue-600 hover:text-blue-800 text-sm font-semibold flex items-center gap-1 ${isRTL ? 'mr-auto' : 'ml-auto justify-end'}`}
+                      onClick={() => setSlipRow(emp)}
+                      title={t('payslip')}
+                      aria-label={t('payslip')}
+                      className={`inline-flex items-center justify-center w-9 h-9 rounded-lg text-blue-600 hover:text-blue-800 hover:bg-blue-50 transition-colors ${isRTL ? 'mr-auto' : 'ml-auto'}`}
                     >
-                      {t('view')} {isRTL ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      <FileText size={20} />
                     </button>
                   </td>
                 </tr>
@@ -454,6 +649,12 @@ export default function Payroll() {
         summary={summary}
         onProcessAll={handleProcessAll}
         processing={processing}
+      />
+
+      <RowPayslipModal
+        isOpen={!!slipRow}
+        onClose={() => setSlipRow(null)}
+        row={slipRow}
       />
     </div>
   );

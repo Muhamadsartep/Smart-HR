@@ -4,8 +4,11 @@
 
 export const GRACE_PERIOD_MINUTES = 10;
 export const OVERTIME_RATE = 1.5;
-export const TAX_RATE = 0.07;         // 7% income tax
-export const INSURANCE_RATE = 0.05;   // 5% social insurance
+// Hospital policy update: income tax and social insurance are no longer
+// auto-deducted from payroll. Constants kept (zeroed) so existing call
+// sites and historical payroll columns remain valid.
+export const TAX_RATE = 0;
+export const INSURANCE_RATE = 0;
 export const NIGHT_SHIFT_ALLOWANCE_RATE = 0.15; // 15% of base for night shift
 export const HAZARD_ALLOWANCE_RATE = 0.10;      // 10% of base for hazard pay
 export const HOURLY_OVERTIME_DIVISOR = 160;     // Monthly hours = 20 days * 8 hours

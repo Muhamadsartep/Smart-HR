@@ -31,12 +31,11 @@ const EMPLOYEE_DATA = {
     total: 1500
   },
   
-  // Deductions (Strictly Tax, Health, 401k)
+  // Deductions (Health benefits + 401k — statutory tax/insurance removed by hospital policy)
   deductions: {
-    tax: 4500,
     healthInsurance: 600,
     retirement401k: 900,
-    total: 6000
+    total: 1500
   },
   
   // Salary Advances
@@ -208,13 +207,6 @@ export default function StaffPayroll() {
           </div>
           
           <div className="space-y-5">
-            <div className="flex justify-between items-center">
-              <div className="flex items-center gap-3">
-                <Landmark className="w-4 h-4 text-slate-400" />
-                <span className="text-sm font-medium text-slate-600">{t('federalStateTax')}</span>
-              </div>
-              <span className="text-sm font-bold text-slate-900">IQD {data.deductions.tax.toLocaleString()}</span>
-            </div>
             <div className="flex justify-between items-center">
               <div className="flex items-center gap-3">
                 <ShieldCheck className="w-4 h-4 text-slate-400" />

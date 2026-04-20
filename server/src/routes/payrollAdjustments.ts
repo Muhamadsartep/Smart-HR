@@ -142,19 +142,22 @@ router.get('/salary-increases', async (req: Request, res: Response) => {
 
 router.post('/salary-increases', async (req: Request, res: Response) => {
   try {
+    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, oldSalary, newSalary, effectiveDate, reason } = req.body;
     if (!employeeId || !oldSalary || !newSalary || !effectiveDate || !reason) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
-    const newSalaryNum = parseFloat(newSalary);
-    const tenantId     = req.user.tenantId;
+    // Verify the employee belongs to this tenant
+    const employee = await db.employee.findFirst({ where: { id: employeeId } });
+    if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
-    // Use a transaction — both operations must succeed together
+    const newSalaryNum = parseFloat(newSalary);
+
+    // Both ops scoped to tenant by the proxy; atomic via $transaction
     const [increase] = await prisma.$transaction([
-      prisma.salaryIncrease.create({
+      db.salaryIncrease.create({
         data: {
-          tenantId,
           employeeId,
           oldSalary: parseFloat(oldSalary),
           newSalary: newSalaryNum,
@@ -162,7 +165,7 @@ router.post('/salary-increases', async (req: Request, res: Response) => {
           reason,
         },
       }),
-      prisma.employee.update({
+      db.employee.update({
         where: { id: employeeId },
         data:  { baseSalary: newSalaryNum },
       }),
@@ -178,9 +181,44 @@ router.post('/salary-increases', async (req: Request, res: Response) => {
 router.delete('/salary-increases/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    await db.salaryIncrease.delete({ where: { id: req.params.id } });
-    res.json({ success: true });
+
+    // Tenant-scoped lookup
+    const increase = await db.salaryIncrease.findFirst({
+      where: { id: req.params.id },
+    });
+    if (!increase) {
+      return res.status(404).json({ error: 'Salary increase not found' });
+    }
+
+    // Salary log integrity: only the most recent increase per employee can be
+    // reverted. Reverting an older one would set baseSalary to an obsolete
+    // value and break the chain of subsequent increases.
+    const latest = await db.salaryIncrease.findFirst({
+      where: { employeeId: increase.employeeId },
+      orderBy: [{ effectiveDate: 'desc' }, { createdAt: 'desc' }],
+    });
+    if (!latest || latest.id !== increase.id) {
+      return res.status(400).json({
+        error: 'Only the most recent salary increase can be reverted. Delete the newer entries first.',
+      });
+    }
+
+    // Atomically revert employee.baseSalary and delete the increase row
+    await prisma.$transaction([
+      db.employee.update({
+        where: { id: increase.employeeId },
+        data:  { baseSalary: increase.oldSalary },
+      }),
+      db.salaryIncrease.delete({ where: { id: increase.id } }),
+    ]);
+
+    res.json({
+      success: true,
+      revertedTo: increase.oldSalary,
+      employeeId: increase.employeeId,
+    });
   } catch (error) {
+    console.error(error);
     res.status(500).json({ error: 'Failed to delete salary increase' });
   }
 });

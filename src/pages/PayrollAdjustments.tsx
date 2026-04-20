@@ -210,14 +210,22 @@ export default function PayrollAdjustments() {
   };
 
   const handleDeleteIncrease = async (id: string) => {
-    const ok = await confirm();
+    const ok = await confirm({
+      title: 'ئایا دڵنیایت لە سڕینەوەی ئەم زیادبوونە؟',
+      message: 'مووچەی کارمەندەکە دەگەڕێتەوە بۆ بڕی پێشوو.',
+      confirmLabel: 'بەڵێ، بسڕەوە',
+      cancelLabel: 'نەخێر، پەشیمانم',
+    });
     if (!ok) return;
     try {
       await adjustmentsApi.deleteSalaryIncrease(id);
       setIncreases(prev => prev.filter(i => i.id !== id));
+      // Refresh employee list so the reverted baseSalary is reflected in the UI
+      const updated = await employeesApi.getAll();
+      setEmployees(updated);
       toast.deleted();
-    } catch {
-      toast.error();
+    } catch (err: any) {
+      notify(err?.message || 'Failed to revert salary increase', 'error');
     }
   };
 
@@ -534,7 +542,6 @@ export default function PayrollAdjustments() {
                 <TableCell sx={{ fontWeight: 600 }}>{t('period')}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('baseSalary')}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('bonuses')}</TableCell>
-                <TableCell sx={{ fontWeight: 600 }}>Tax + Insurance</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('deductions')}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('netPay')}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{t('status')}</TableCell>
@@ -545,19 +552,17 @@ export default function PayrollAdjustments() {
               {dataLoading ? (
                 [1,2,3].map(i => (
                   <TableRow key={i}>
-                    {[1,2,3,4,5,6,7,8].map(j => <TableCell key={j}><Skeleton /></TableCell>)}
+                    {[1,2,3,4,5,6,7].map(j => <TableCell key={j}><Skeleton /></TableCell>)}
                   </TableRow>
                 ))
               ) : payrollHistory.length > 0 ? (
                 payrollHistory.map(row => {
                   const month = MONTHS[(row.periodMonth ?? 1) - 1];
-                  const totalDeductions = parseFloat(row.taxDeduction?.toString() ?? '0') + parseFloat(row.insuranceDeduction?.toString() ?? '0');
                   return (
                     <TableRow key={row.id} hover>
                       <TableCell sx={{ fontWeight: 500 }}>{month} {row.periodYear}</TableCell>
                       <TableCell>{fmt(parseFloat(row.baseSalary?.toString() ?? '0'))}</TableCell>
                       <TableCell sx={{ color: 'success.main' }}>{fmt(parseFloat(row.otherAllowances?.toString() ?? '0'))}</TableCell>
-                      <TableCell sx={{ color: 'warning.main' }}>{fmt(totalDeductions)}</TableCell>
                       <TableCell sx={{ color: 'error.main' }}>{fmt(parseFloat(row.otherDeductions?.toString() ?? '0'))}</TableCell>
                       <TableCell sx={{ fontWeight: 700 }}>{fmt(parseFloat(row.netPay?.toString() ?? '0'))}</TableCell>
                       <TableCell>
@@ -573,7 +578,7 @@ export default function PayrollAdjustments() {
                 })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary' }}>
+                  <TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>
                     {t('noPayrollHistory')}
                   </TableCell>
                 </TableRow>
@@ -732,8 +737,6 @@ export default function PayrollAdjustments() {
               <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>DEDUCTIONS</Typography>
               <Grid container spacing={1} sx={{ mb: 2 }}>
                 {[
-                  ['Income Tax (7%)', parseFloat(selectedSlip.taxDeduction?.toString() ?? '0')],
-                  ['Insurance (5%)', parseFloat(selectedSlip.insuranceDeduction?.toString() ?? '0')],
                   ['Other Deductions', parseFloat(selectedSlip.otherDeductions?.toString() ?? '0')],
                 ].map(([label, val]) => (
                   <React.Fragment key={label as string}>

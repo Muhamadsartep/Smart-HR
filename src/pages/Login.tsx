@@ -44,32 +44,36 @@ export default function Login() {
   const fieldSx = (name: string) => ({
     '& .MuiOutlinedInput-root': {
       borderRadius: 0,
-      bgcolor: 'transparent',
+      bgcolor: 'transparent !important',
       transition: 'all 0.25s ease',
       '& fieldset': { border: 'none' },
       '&:hover fieldset': { border: 'none' },
       '&.Mui-focused fieldset': { border: 'none' },
+      '&.Mui-focused': { bgcolor: 'transparent !important' },
+      '&:hover': { bgcolor: 'transparent !important' },
       borderBottom: focused === name
         ? '2px solid #818CF8'
         : '1px solid rgba(148,163,184,0.28)',
-      '&:hover': {
-        borderBottom: focused === name
-          ? '2px solid #818CF8'
-          : '1px solid rgba(148,163,184,0.55)',
-      },
     },
     '& .MuiOutlinedInput-input': {
-      py: 1.6, px: 0.5,
-      fontSize: '1rem',
-      color: '#F1F5F9',
+      py: 1.7, px: 0.5,
+      fontSize: '1.05rem',
+      color: '#F1F5F9 !important',
+      bgcolor: 'transparent !important',
+      caretColor: '#818CF8',
       '&::placeholder': {
         color: 'rgba(148,163,184,0.45)',
         opacity: 1,
       },
-      '&:-webkit-autofill': {
-        WebkitBoxShadow: '0 0 0 1000px transparent inset',
-        WebkitTextFillColor: '#F1F5F9',
-        transition: 'background-color 9999s ease-in-out 0s',
+      /* Kill the dreaded yellow/white Chrome autofill background */
+      '&:-webkit-autofill, &:-webkit-autofill:hover, &:-webkit-autofill:focus, &:-webkit-autofill:active': {
+        WebkitBoxShadow: '0 0 0 1000px transparent inset !important',
+        boxShadow: '0 0 0 1000px transparent inset !important',
+        WebkitTextFillColor: '#F1F5F9 !important',
+        caretColor: '#818CF8',
+        transition: 'background-color 5000s ease-in-out 0s, color 5000s ease-in-out 0s',
+        backgroundColor: 'transparent !important',
+        backgroundClip: 'content-box !important',
       },
     },
     '& .MuiInputAdornment-root svg': {
@@ -302,14 +306,15 @@ export default function Login() {
           maskImage: 'radial-gradient(ellipse 70% 60% at 50% 50%, #000 30%, transparent 80%)',
         }} />
 
-        {/* ── Animated card ── */}
+        {/* ── Animated card (RTL container) ── */}
         <MotionBox
+          dir="rtl"
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           sx={{
             width: '100%',
-            maxWidth: 460,
+            maxWidth: 480,
             position: 'relative',
             zIndex: 2,
           }}
@@ -338,16 +343,16 @@ export default function Login() {
               p: { xs: 4, sm: 5, md: 0 },
             }}
           >
-            {/* ── Heading (RTL) ── */}
-            <Box sx={{ mb: 4.5, direction: 'rtl' }}>
+            {/* ── Heading (RTL, right-anchored) ── */}
+            <Box sx={{ mb: 5, textAlign: 'right' }}>
               <Typography
                 sx={{
-                  fontSize: { xs: '1.85rem', sm: '2.15rem' },
+                  fontSize: { xs: '2.25rem', sm: '2.6rem' },
                   fontWeight: 800,
                   color: '#F8FAFC',
                   letterSpacing: '-0.03em',
                   lineHeight: 1.1,
-                  mb: 1,
+                  mb: 1.25,
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", "Inter", sans-serif',
                   background: 'linear-gradient(135deg, #F8FAFC 0%, #C7D2FE 100%)',
                   WebkitBackgroundClip: 'text',
@@ -358,8 +363,8 @@ export default function Login() {
               </Typography>
               <Typography
                 sx={{
-                  fontSize: '0.9rem',
-                  color: 'rgba(148,163,184,0.75)',
+                  fontSize: '1.05rem',
+                  color: 'rgba(203,213,225,0.7)',
                   fontWeight: 400,
                   lineHeight: 1.6,
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
@@ -400,9 +405,9 @@ export default function Login() {
               {/* Email */}
               <Box>
                 <Typography sx={{
-                  fontSize: '0.78rem', fontWeight: 600, mb: 0.75,
-                  letterSpacing: '0.02em',
-                  color: 'rgba(203,213,225,0.85)',
+                  fontSize: '1.05rem', fontWeight: 600, mb: 1,
+                  letterSpacing: '0.01em',
+                  color: '#E2E8F0',
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
                   textAlign: 'right',
                 }}>
@@ -432,9 +437,9 @@ export default function Login() {
               {/* Password */}
               <Box>
                 <Typography sx={{
-                  fontSize: '0.78rem', fontWeight: 600, mb: 0.75,
-                  letterSpacing: '0.02em',
-                  color: 'rgba(203,213,225,0.85)',
+                  fontSize: '1.05rem', fontWeight: 600, mb: 1,
+                  letterSpacing: '0.01em',
+                  color: '#E2E8F0',
                   fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
                   textAlign: 'right',
                 }}>
@@ -549,13 +554,22 @@ export default function Login() {
             </Box>
 
             <Typography sx={{
-              textAlign: 'center', mt: 2.5,
-              fontSize: '0.62rem',
-              color: 'rgba(148,163,184,0.35)',
+              textAlign: 'center', mt: 3,
+              fontSize: '0.95rem',
+              color: 'rgba(203,213,225,0.55)',
               fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
               direction: 'rtl',
+              fontWeight: 400,
             }}>
-              دروستکراوە لەلایەن Muhammad IT
+              دروستکراوە لەلایەن{' '}
+              <Box component="span" sx={{
+                fontWeight: 800,
+                color: '#C7D2FE',
+                letterSpacing: '0.02em',
+                fontFamily: '"Inter", sans-serif',
+              }}>
+                Muhammad IT
+              </Box>
             </Typography>
           </Box>
         </MotionBox>

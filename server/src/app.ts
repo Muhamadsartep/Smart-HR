@@ -6,6 +6,7 @@ import 'dotenv/config';
 import path from 'path';
 
 import { requireAuth } from './middleware/auth';
+import { apiLimiter, loginLimiter, sensitiveAuthLimiter } from './middleware/rateLimit';
 
 import departmentRoutes from './routes/departments';
 import employeeRoutes from './routes/employees';
@@ -30,7 +31,17 @@ import rolesRoutes from './routes/roles';
 
 const app = express();
 
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+// ── Security headers (helmet) ────────────────────────────────────────────────
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: false, // SPA + uploads — we set CSP at the proxy/CDN
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  hsts: { maxAge: 15552000, includeSubDomains: true, preload: false },
+}));
+
+// Trust the platform proxy so rate-limit sees the real client IP
+app.set('trust proxy', 1);
+
 app.use(cors({ origin: true, credentials: true }));
 app.use(compression());
 app.use(express.json({ limit: '10mb' }));
@@ -43,10 +54,15 @@ app.get('/api/health', (_req, res) => {
 });
 
 // ── Public routes (no JWT required) ──────────────────────────────────────────
+// Login + sensitive auth flows get strict rate limits up-front.
+app.use('/api/auth/login', loginLimiter);
+app.use('/api/auth/refresh', sensitiveAuthLimiter);
+app.use('/api/auth/change-password', sensitiveAuthLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/tenant', tenantSettingsRoutes);
 
 // ── All routes below require a valid JWT with tenantId ────────────────────────
+app.use('/api', apiLimiter);
 app.use('/api', requireAuth);
 
 // ── Platform super-admin (requires JWT + PLATFORM_ADMIN_EMAILS match) ────────

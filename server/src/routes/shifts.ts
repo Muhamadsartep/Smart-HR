@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { requireAdmin } from '../middleware/rbac';
 
 const router = Router();
 
@@ -157,7 +158,7 @@ router.get('/upcoming', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/shifts (upsert) ─────────────────────────────────────────────────
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, date, type, status, approvalStatus } = req.body;
@@ -187,7 +188,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── PUT /api/shifts/:id/approve ───────────────────────────────────────────────
-router.put('/:id/approve', async (req: Request, res: Response) => {
+router.put('/:id/approve', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const shift = await db.shift.update({
@@ -203,7 +204,7 @@ router.put('/:id/approve', async (req: Request, res: Response) => {
 });
 
 // ── PUT /api/shifts/:id/reject ────────────────────────────────────────────────
-router.put('/:id/reject', async (req: Request, res: Response) => {
+router.put('/:id/reject', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const shift = await db.shift.update({
@@ -219,7 +220,7 @@ router.put('/:id/reject', async (req: Request, res: Response) => {
 });
 
 // ── PUT /api/shifts/:id ───────────────────────────────────────────────────────
-router.put('/:id', async (req: Request, res: Response) => {
+router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { type, status, approvalStatus } = req.body;
@@ -234,7 +235,7 @@ router.put('/:id', async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/shifts/:id ────────────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.shift.delete({ where: { id: req.params.id } });

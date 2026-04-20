@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { requireAdmin } from '../middleware/rbac';
 
 const router = Router();
 
@@ -7,16 +8,18 @@ const router = Router();
 router.post('/', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const { requesterId, targetEmployeeId, requestedShiftId, targetShiftId, reason } = req.body;
+    // SECURITY: bind requesterId to the authenticated user — never trust client-supplied id.
+    const requesterId = req.user.id;
+    const { targetEmployeeId, requestedShiftId, targetShiftId, reason } = req.body;
 
-    if (!requesterId || !targetEmployeeId || !requestedShiftId) {
-      return res.status(400).json({ error: 'requesterId, targetEmployeeId, and requestedShiftId are required' });
+    if (!targetEmployeeId || !requestedShiftId) {
+      return res.status(400).json({ error: 'targetEmployeeId and requestedShiftId are required' });
     }
 
     const shift = await db.shift.findFirst({ where: { id: requestedShiftId } });
     if (!shift) return res.status(404).json({ error: 'Shift not found' });
     if (shift.employeeId !== requesterId) {
-      return res.status(403).json({ error: 'This shift does not belong to the requester' });
+      return res.status(403).json({ error: 'This shift does not belong to you' });
     }
 
     const target = await db.employee.findFirst({ where: { id: targetEmployeeId } });
@@ -108,7 +111,7 @@ router.get('/', async (req: Request, res: Response) => {
 // ── PATCH /api/shift-swaps/:id/status ────────────────────────────────────────
 // Flow: PENDING_COLLEAGUE → PENDING_DEPT_HEAD → PENDING_HR → APPROVED
 // Any step can go → REJECTED
-router.patch('/:id/status', async (req: Request, res: Response) => {
+router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { id } = req.params;

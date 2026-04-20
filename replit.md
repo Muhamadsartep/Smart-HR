@@ -361,3 +361,35 @@ A seeded employee `admin@gmc.com` / `password123` exists in the `shyaw` tenant a
 
 ## Pages Still Using Mock Data
 - Dashboard.tsx — summary stats widgets and on-call roster
+
+## Backend Security Hardening (Apr 2026)
+Enterprise-grade security middleware now in place:
+
+- **`server/src/middleware/rbac.ts`** — `requireAdmin` (tenant/platform admin OR role name ADMIN/SUPER_ADMIN/TENANT_ADMIN) and `requireSelfOrAdmin(paramName)` IDOR guard.
+- **`server/src/middleware/rateLimit.ts`** — `loginLimiter` (10/15min, skipSuccessful), `apiLimiter` (300/min), `sensitiveAuthLimiter` (5/15min) using `express-rate-limit` v7.
+- **`server/src/middleware/validate.ts`** — generic `validate(schema, source)` Zod payload validator that returns `400` with structured `details[]`.
+- **`server/src/schemas/index.ts`** — Zod schemas for login, change-password, create/update employee, calculate/process-all/update-status payroll.
+- **`app.ts`** — helmet hardened (HSTS, strict referrer policy), `app.set('trust proxy', 1)`, login limiter mounted on `/api/auth/login`, generic limiter on all `/api/*`.
+
+Routes locked to ADMIN-only:
+- `payroll`: POST /calculate, POST /process-all, PATCH /:id/status, PUT /:id
+- `employees`: POST /, PATCH /:id/archive|/restore|/role|/page-access, DELETE /:id (PUT /:id and PATCH /:id/avatar use `requireSelfOrAdmin` for self-edit)
+- `payrollAdjustments`: ALL non-GET routes (router.use guard)
+
+IDOR-protected GETs / scoped reads:
+- `payroll GET /:id` — non-admins may only fetch their own payslip.
+- `payroll GET /` — non-admins are silently scoped to `where.employeeId = req.user.id`.
+- `payrollAdjustments GET /bonuses|/deductions|/salary-increases` — non-admins are silently scoped to their own `employeeId`.
+
+Self-service write paths (with server-side identity binding — never trust client IDs):
+- `leaves POST /` — non-admins always create leaves for themselves; admins may file on behalf of others.
+- `shiftSwaps POST /` — `requesterId` is forced to `req.user.id`; ownership of the requested shift is verified.
+- `employees PUT /:id` — `requireSelfOrAdmin('id')`; non-admin self-edit strips `roleId`, `status`, `departmentId`, `baseSalary`, `jobTitle`, `employmentType`, `experience` to prevent privilege escalation.
+- `employees PATCH /:id/avatar` — `requireSelfOrAdmin('id')`.
+
+Routes additionally locked to ADMIN-only:
+- `attendance`: POST /, PUT /:id, DELETE /:id (clock-in/out remain self-service).
+- `leaves`: PATCH /:id/status, DELETE /:id.
+- `shifts`: POST /, PUT /:id, PUT /:id/approve, PUT /:id/reject, DELETE /:id.
+- `shiftSwaps`: PATCH /:id/status.
+- `departments`, `documents`, `candidates`, `performance`, `licenses`, `shiftTypes`, `announcements`: all mutations.

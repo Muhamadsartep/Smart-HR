@@ -1,8 +1,33 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { requireAdmin } from '../middleware/rbac';
 
 const router = Router();
+
+// Every mutation in this router (bonuses / deductions / salary increases) is
+// strictly limited to ADMIN — they directly affect employee compensation.
+router.use((req, res, next) => {
+  if (req.method === 'GET') return next();
+  return requireAdmin(req, res, next);
+});
+
+/**
+ * GET-side guard: GET routes expose sensitive compensation data.
+ * Non-admins may only ever read their OWN records — we coerce
+ * `req.query.employeeId` to `req.user.id` regardless of input.
+ */
+router.use((req, _res, next) => {
+  if (req.method !== 'GET') return next();
+  const u = req.user;
+  const role = (u.roleName || '').toUpperCase();
+  const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
+    || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
+  if (!isAdmin) {
+    (req.query as any).employeeId = u.id;
+  }
+  next();
+});
 
 // ─── BONUSES ──────────────────────────────────────────────────────────────────
 

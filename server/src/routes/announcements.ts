@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
+import { requireAdmin } from '../middleware/rbac';
 import fs from 'fs';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 
@@ -84,7 +85,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/announcements ───────────────────────────────────────────────────
-router.post('/', upload.single('image'), async (req: Request, res: Response) => {
+router.post('/', requireAdmin, upload.single('image'), async (req: Request, res: Response) => {
   try {
     const { user } = req;
     const canPost = user.isTenantAdmin || user.permissions.includes('announcement:create');
@@ -129,7 +130,7 @@ router.post('/', upload.single('image'), async (req: Request, res: Response) => 
 });
 
 // ── DELETE /api/announcements/:id ─────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { user } = req;
     const canDelete = user.isTenantAdmin || user.permissions.includes('announcement:delete');

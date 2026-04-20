@@ -1,6 +1,11 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import { calculatePayroll, departmentGetsHazardPay } from '../businessLogic';
+import { requireAdmin } from '../middleware/rbac';
+import { validate } from '../middleware/validate';
+import {
+  calculatePayrollSchema, processAllPayrollSchema, updatePayrollStatusSchema,
+} from '../schemas';
 
 const router = Router();
 
@@ -18,6 +23,16 @@ router.get('/', async (req: Request, res: Response) => {
     if (employeeId) where.employeeId = employeeId as string;
     if (status)     where.status     = status as string;
     if (department) where.employee   = { departmentId: department as string };
+
+    // IDOR / least-privilege: non-admins may only ever see their OWN payroll rows,
+    // regardless of any filter the client supplied.
+    {
+      const u = req.user;
+      const role = (u.roleName || '').toUpperCase();
+      const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
+        || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
+      if (!isAdmin) where.employeeId = u.id;
+    }
 
     const records = await db.payroll.findMany({
       where,
@@ -52,7 +67,7 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
-// ── GET single payroll record ─────────────────────────────────────────────────
+// ── GET single payroll record (IDOR-protected) ────────────────────────────────
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
@@ -61,6 +76,16 @@ router.get('/:id', async (req: Request, res: Response) => {
       include: { employee: { include: { department: true } } },
     });
     if (!record) return res.status(404).json({ error: 'Payroll record not found' });
+
+    // IDOR guard: non-admins may only read their OWN payslips.
+    const u = req.user;
+    const role = (u.roleName || '').toUpperCase();
+    const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
+      || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
+    if (!isAdmin && record.employeeId !== u.id) {
+      return res.status(403).json({ error: 'Forbidden: you may only access your own payslip.' });
+    }
+
     res.json(record);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch payroll record' });
@@ -68,7 +93,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── POST calculate payroll for a specific employee-month ──────────────────────
-router.post('/calculate', async (req: Request, res: Response) => {
+router.post('/calculate', requireAdmin, validate(calculatePayrollSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const {
@@ -127,7 +152,7 @@ router.post('/calculate', async (req: Request, res: Response) => {
 });
 
 // ── POST process payroll for all active employees (bulk) ──────────────────────
-router.post('/process-all', async (req: Request, res: Response) => {
+router.post('/process-all', requireAdmin, validate(processAllPayrollSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { month, year } = req.body;
@@ -200,7 +225,7 @@ router.post('/process-all', async (req: Request, res: Response) => {
 });
 
 // ── PATCH update payroll status ───────────────────────────────────────────────
-router.patch('/:id/status', async (req: Request, res: Response) => {
+router.patch('/:id/status', requireAdmin, validate(updatePayrollStatusSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { status } = req.body;
@@ -219,7 +244,7 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
 });
 
 // ── PUT update payroll record (manual adjustments) ────────────────────────────
-router.put('/:id', async (req: Request, res: Response) => {
+router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { overtimeHours, nightShiftDays, otherAllowances, otherDeductions, notes } = req.body;

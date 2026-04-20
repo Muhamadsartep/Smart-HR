@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { requireAdmin } from '../middleware/rbac';
 import prisma from '../prisma';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 
@@ -41,7 +42,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/candidates ──────────────────────────────────────────────────────
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { firstName, lastName, email, phone, cvUrl, cvFileName, appliedDepartmentId, notes } = req.body;
@@ -64,7 +65,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── PATCH /api/candidates/:id/status ─────────────────────────────────────────
-router.patch('/:id/status', async (req: Request, res: Response) => {
+router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { status, probationEndDate, notes } = req.body;
@@ -89,7 +90,7 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/candidates/:id/hire ─────────────────────────────────────────────
-router.post('/:id/hire', async (req: Request, res: Response) => {
+router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { tenantId } = req.user;
@@ -149,7 +150,7 @@ router.post('/:id/hire', async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/candidates/:id ────────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.candidate.delete({ where: { id: req.params.id } });

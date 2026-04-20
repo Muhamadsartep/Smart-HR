@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { requireAdmin } from '../middleware/rbac';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 
 const router = Router();
@@ -56,7 +57,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/documents ───────────────────────────────────────────────────────
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, documentType, fileName, fileUrl, expiryDate } = req.body;
@@ -78,7 +79,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/documents/:id ─────────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.document.delete({ where: { id: req.params.id } });

@@ -1,0 +1,64 @@
+import { z } from 'zod';
+
+/* ── Auth ─────────────────────────────────────────────────────────────── */
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Invalid email address').max(254),
+  password: z.string().min(1, 'Password is required').max(200),
+  tenantSlug: z.string().trim().max(100).optional().or(z.literal('')),
+});
+
+export const changePasswordSchema = z.object({
+  employeeId: z.string().min(1),
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(200),
+});
+
+/* ── Employees ────────────────────────────────────────────────────────── */
+export const createEmployeeSchema = z.object({
+  firstName:    z.string().trim().min(1).max(100),
+  lastName:     z.string().trim().min(1).max(100),
+  email:        z.string().trim().toLowerCase().email().max(254),
+  phone:        z.string().trim().max(50).optional().nullable(),
+  gender:       z.enum(['MALE', 'FEMALE', 'OTHER']).optional().nullable(),
+  address:      z.string().trim().max(500).optional().nullable(),
+  roleId:       z.string().uuid().optional(),
+  role:         z.string().trim().max(50).optional(),
+  jobTitle:     z.string().trim().min(1).max(150),
+  employmentType: z.enum(['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERN']).optional(),
+  status:       z.enum(['ACTIVE', 'ON_LEAVE', 'SUSPENDED', 'TERMINATED', 'ARCHIVED']).optional(),
+  departmentId: z.string().uuid('Invalid departmentId'),
+  joiningDate:  z.string().min(1),
+  baseSalary:   z.union([z.number(), z.string()]).optional().nullable(),
+  licenseNumber:    z.string().trim().max(100).optional().nullable(),
+  issuingAuthority: z.string().trim().max(150).optional().nullable(),
+  licenseExpiryDate:z.string().optional().nullable(),
+  employeeId:   z.string().trim().max(50).optional(),
+  experience:   z.union([z.number(), z.string()]).optional().nullable(),
+  annualLeaveBalance: z.union([z.number(), z.string()]).optional(),
+  sickLeaveBalance:   z.union([z.number(), z.string()]).optional(),
+  password:     z.string().min(8).max(200).optional(),
+}).strict();
+
+export const updateEmployeeSchema = createEmployeeSchema.partial().extend({
+  email: z.string().trim().toLowerCase().email().max(254).optional(),
+});
+
+/* ── Payroll ──────────────────────────────────────────────────────────── */
+export const calculatePayrollSchema = z.object({
+  employeeId:       z.string().uuid(),
+  month:            z.coerce.number().int().min(1).max(12),
+  year:             z.coerce.number().int().min(2000).max(2100),
+  overtimeHours:    z.coerce.number().min(0).max(744).optional(),
+  nightShiftDays:   z.coerce.number().min(0).max(31).optional(),
+  otherAllowances:  z.coerce.number().min(0).optional(),
+  otherDeductions:  z.coerce.number().min(0).optional(),
+});
+
+export const processAllPayrollSchema = z.object({
+  month: z.coerce.number().int().min(1).max(12),
+  year:  z.coerce.number().int().min(2000).max(2100),
+});
+
+export const updatePayrollStatusSchema = z.object({
+  status: z.enum(['DRAFT', 'READY', 'PROCESSED', 'CANCELLED']),
+});

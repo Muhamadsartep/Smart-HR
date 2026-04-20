@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import prisma from '../prisma';
+import { requireAdmin } from '../middleware/rbac';
 import { calculateAttendance, GRACE_PERIOD_MINUTES } from '../businessLogic';
 import { haversineDistance } from '../utils/geo';
 import cache, { CacheKeys, CacheTTL } from '../lib/cache';
@@ -283,7 +284,7 @@ router.post('/clock-out', async (req: Request, res: Response) => {
 });
 
 // ── POST manual attendance record ─────────────────────────────────────────────
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, date, checkIn, checkOut, shiftType = 'DAY', status, notes } = req.body;
@@ -333,7 +334,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── PUT update attendance record ──────────────────────────────────────────────
-router.put('/:id', async (req: Request, res: Response) => {
+router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { checkIn, checkOut, status, notes } = req.body;
@@ -363,7 +364,7 @@ router.put('/:id', async (req: Request, res: Response) => {
 });
 
 // ── DELETE attendance record ──────────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.attendance.delete({ where: { id: req.params.id } });

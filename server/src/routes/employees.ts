@@ -7,6 +7,9 @@ import jwt from 'jsonwebtoken';
 import prisma from '../prisma';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import { filterAllowedPages } from '../config/featurePermissions';
+import { requireAdmin, requireSelfOrAdmin } from '../middleware/rbac';
+import { validate } from '../middleware/validate';
+import { createEmployeeSchema, updateEmployeeSchema } from '../schemas';
 
 const router = Router();
 const JWT_SECRET    = process.env.JWT_SECRET!;
@@ -104,7 +107,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── POST create employee ──────────────────────────────────────────────────────
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const {
@@ -192,14 +195,32 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── PUT update employee ───────────────────────────────────────────────────────
-router.put('/:id', async (req: Request, res: Response) => {
+router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const {
+
+    // Privilege-escalation guard: non-admins editing their own profile may NOT
+    // change role, status, department, salary, jobTitle, employmentType, or experience.
+    const u = req.user;
+    const role = (u.roleName || '').toUpperCase();
+    const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
+      || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
+
+    let {
       firstName, lastName, email, phone, gender, address,
       roleId, jobTitle, employmentType, status,
       departmentId, baseSalary, experience,
     } = req.body;
+
+    if (!isAdmin) {
+      roleId = undefined;
+      status = undefined;
+      departmentId = undefined;
+      baseSalary = undefined;
+      jobTitle = undefined;
+      employmentType = undefined;
+      experience = undefined;
+    }
 
     const employee = await db.employee.update({
       where: { id: req.params.id },
@@ -224,7 +245,7 @@ router.put('/:id', async (req: Request, res: Response) => {
 });
 
 // ── PATCH archive employee ────────────────────────────────────────────────────
-router.patch('/:id/archive', async (req: Request, res: Response) => {
+router.patch('/:id/archive', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const employee = await db.employee.update({
@@ -239,7 +260,7 @@ router.patch('/:id/archive', async (req: Request, res: Response) => {
 });
 
 // ── PATCH restore employee ────────────────────────────────────────────────────
-router.patch('/:id/restore', async (req: Request, res: Response) => {
+router.patch('/:id/restore', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const employee = await db.employee.update({
@@ -254,7 +275,7 @@ router.patch('/:id/restore', async (req: Request, res: Response) => {
 });
 
 // ── PATCH avatar — re-issues JWT so avatar persists in session ────────────────
-router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, res: Response) => {
+router.patch('/:id/avatar', requireSelfOrAdmin('id'), uploadAvatar.single('avatar'), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { id } = req.params;
@@ -302,7 +323,7 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
 });
 
 // ── PATCH role — tenant admin only ────────────────────────────────────────────
-router.patch('/:id/role', async (req: Request, res: Response) => {
+router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
   try {
     const isAuthorized =
       req.user.isTenantAdmin ||
@@ -361,7 +382,7 @@ router.patch('/:id/role', async (req: Request, res: Response) => {
 });
 
 // ── PATCH page-access — tenant admin only ─────────────────────────────────────
-router.patch('/:id/page-access', async (req: Request, res: Response) => {
+router.patch('/:id/page-access', requireAdmin, async (req: Request, res: Response) => {
   try {
     if (!req.user.isTenantAdmin) {
       return res.status(403).json({ error: 'Forbidden: only tenant administrators may update page access' });
@@ -407,7 +428,7 @@ router.patch('/:id/page-access', async (req: Request, res: Response) => {
 });
 
 // ── DELETE employee ───────────────────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.employee.delete({ where: { id: req.params.id } });

@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import prisma from '../prisma';
+import { validate } from '../middleware/validate';
+import { loginSchema, changePasswordSchema } from '../schemas';
 
 const router = Router();
 
@@ -41,7 +43,7 @@ function buildPayload(employee: any) {
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
 // Body: { email, password, tenantSlug }
 // Platform admins may omit tenantSlug — they are located by email across all tenants.
-router.post('/login', async (req: Request, res: Response) => {
+router.post('/login', validate(loginSchema), async (req: Request, res: Response) => {
   try {
     const rawSlug  = (req.body.tenantSlug || '').toString().trim();
     const email    = (req.body.email    || '').toString().trim().toLowerCase();
@@ -152,7 +154,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/auth/change-password ────────────────────────────────────────────
-router.post('/change-password', async (req: Request, res: Response) => {
+router.post('/change-password', validate(changePasswordSchema), async (req: Request, res: Response) => {
   try {
     const { employeeId, currentPassword, newPassword } = req.body;
     if (!employeeId || !currentPassword || !newPassword) {

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { requireAdmin } from '../middleware/rbac';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 
 const router = Router();
@@ -37,7 +38,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/licenses ────────────────────────────────────────────────────────
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, licenseType, licenseNumber, issuingAuthority, issueDate, expiryDate, notes, documentUrl } = req.body;
@@ -67,7 +68,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/licenses/:id ──────────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.license.delete({ where: { id: req.params.id } });

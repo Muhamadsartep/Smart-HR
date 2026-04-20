@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import cache from '../lib/cache';
+import { requireAdmin } from '../middleware/rbac';
 
 const router = Router();
 
@@ -237,9 +238,16 @@ router.get('/balance/:employeeId', async (req: Request, res: Response) => {
 router.post('/', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const { employeeId, type, startDate, endDate, reason } = req.body;
+    const u = req.user;
+    const role = (u.roleName || '').toUpperCase();
+    const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
+      || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
 
-    if (!employeeId || !type || !startDate || !endDate || !reason) {
+    // SECURITY: non-admins may only file leave for themselves; admins may file on behalf of anyone.
+    const employeeId = isAdmin && req.body.employeeId ? req.body.employeeId : u.id;
+    const { type, startDate, endDate, reason } = req.body;
+
+    if (!type || !startDate || !endDate || !reason) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
@@ -273,7 +281,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── PATCH update leave status (approve / reject) ──────────────────────────────
-router.patch('/:id/status', async (req: Request, res: Response) => {
+router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { status, approvedById, comments } = req.body;
@@ -308,7 +316,7 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
 });
 
 // ── DELETE leave request ──────────────────────────────────────────────────────
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     await db.leave.delete({ where: { id: req.params.id } });

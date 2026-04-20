@@ -19,7 +19,10 @@ const SystemBackup: React.FC = () => {
     error?: string;
   } | null>(null);
 
-  const token = () => localStorage.getItem('token') || '';
+  const token = () =>
+    localStorage.getItem('hospital_hr_token') ||
+    localStorage.getItem('token') ||
+    '';
 
   /* ── Download backup ─────────────────────────────────────────────── */
   const handleDownload = async () => {

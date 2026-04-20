@@ -21,12 +21,14 @@ export const createEmployeeSchema = z.object({
   phone:        z.string().trim().max(50).optional().nullable(),
   gender:       z.enum(['MALE', 'FEMALE', 'OTHER']).optional().nullable(),
   address:      z.string().trim().max(500).optional().nullable(),
-  roleId:       z.string().uuid().optional(),
+  // Prisma uses `cuid()` for IDs, not `uuid()` — accept any non-empty string
+  // and let the FK relation enforce existence at write time.
+  roleId:       z.string().trim().min(1).max(64).optional(),
   role:         z.string().trim().max(50).optional(),
   jobTitle:     z.string().trim().min(1).max(150),
   employmentType: z.enum(['FULL_TIME', 'PART_TIME', 'CONTRACT', 'INTERN']).optional(),
   status:       z.enum(['ACTIVE', 'ON_LEAVE', 'SUSPENDED', 'TERMINATED', 'ARCHIVED']).optional(),
-  departmentId: z.string().uuid('Invalid departmentId'),
+  departmentId: z.string().trim().min(1, 'Invalid departmentId').max(64),
   joiningDate:  z.string().min(1),
   baseSalary:   z.union([z.number(), z.string()]).optional().nullable(),
   licenseNumber:    z.string().trim().max(100).optional().nullable(),
@@ -37,6 +39,8 @@ export const createEmployeeSchema = z.object({
   annualLeaveBalance: z.union([z.number(), z.string()]).optional(),
   sickLeaveBalance:   z.union([z.number(), z.string()]).optional(),
   password:     z.string().min(8).max(200).optional(),
+  // Employee.avatar is a real column (data URL or file URL) — accept it.
+  avatar:       z.string().max(2_000_000).optional().nullable(),
 }).strict();
 
 export const updateEmployeeSchema = createEmployeeSchema.partial().extend({

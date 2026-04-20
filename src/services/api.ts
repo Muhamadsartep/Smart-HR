@@ -56,6 +56,75 @@ async function mutationHeaders(): Promise<Record<string, string>> {
 }
 
 // ─────────────────────────────────────────────────
+// Kurdish (Sorani) translation of common API errors.
+// Used by `buildApiError` so every caller — including React Query
+// onError handlers and try/catch blocks — sees a friendly, localised
+// message instead of an English HTTP detail.
+// ─────────────────────────────────────────────────
+const KU_ERROR_MAP: Record<string, string> = {
+  'Invalid request payload':
+    'زانیارییەکان ناتەواون یان هەڵەن. تکایە پێداچوونەوە بکە.',
+  'Network Error':
+    'کێشە لە هێڵی ئینتەرنێت هەیە.',
+  'Failed to fetch':
+    'کێشە لە هێڵی ئینتەرنێت هەیە.',
+  'Unauthorized':
+    'دەسەڵاتت نییە بۆ ئەم کارە.',
+  'Authentication required.':
+    'پێویستە سەرەتا بچیتە ژوورەوە.',
+  'Forbidden':
+    'دەسەڵاتت نییە بۆ ئەم کارە.',
+};
+
+function translateError(raw: string | undefined, status: number): string {
+  if (raw && KU_ERROR_MAP[raw]) return KU_ERROR_MAP[raw];
+  if (status === 401) return KU_ERROR_MAP['Unauthorized'];
+  if (status === 403) return KU_ERROR_MAP['Forbidden'];
+  if (status === 0)   return KU_ERROR_MAP['Network Error'];
+  if (raw && raw.toLowerCase().startsWith('forbidden'))    return KU_ERROR_MAP['Forbidden'];
+  if (raw && raw.toLowerCase().startsWith('unauthorized')) return KU_ERROR_MAP['Unauthorized'];
+  return raw || `HTTP ${status}`;
+}
+
+/** Field-level validation issue returned by the server's Zod middleware. */
+export interface ApiFieldIssue {
+  path:    string;
+  message: string;
+  code?:   string;
+}
+
+/**
+ * Error subclass thrown by `request` / `requestFormData`.
+ * Carries the HTTP status and (when present) the Zod `details` array so
+ * forms can surface field-level errors under the right inputs.
+ */
+export class ApiError extends Error {
+  status:  number;
+  details: ApiFieldIssue[];
+  rawMessage: string;
+  constructor(message: string, status: number, details: ApiFieldIssue[], raw: string) {
+    super(message);
+    this.name       = 'ApiError';
+    this.status     = status;
+    this.details    = details;
+    this.rawMessage = raw;
+  }
+}
+
+async function buildApiError(res: Response): Promise<ApiError> {
+  let raw = '';
+  let details: ApiFieldIssue[] = [];
+  try {
+    const body = await res.json();
+    raw = body?.error || '';
+    if (Array.isArray(body?.details)) details = body.details;
+  } catch {
+    /* non-JSON body */
+  }
+  return new ApiError(translateError(raw, res.status), res.status, details, raw || `HTTP ${res.status}`);
+}
+
+// ─────────────────────────────────────────────────
 // Generic fetch helper
 // ─────────────────────────────────────────────────
 async function request<T>(
@@ -74,20 +143,23 @@ async function request<T>(
     Object.assign(headers, await mutationHeaders());
   }
 
-  const res = await fetch(url, {
-    ...options,
-    method,
-    headers,
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...options,
+      method,
+      headers,
+      credentials: 'include',
+    });
+  } catch (e: any) {
+    // Native fetch rejects with TypeError on offline / DNS / CORS — wrap it
+    // as ApiError(status:0) so callers see the Kurdish "Network Error" string
+    // instead of the English "Failed to fetch".
+    throw new ApiError(translateError(e?.message, 0), 0, [], e?.message || 'Network Error');
+  }
 
   if (!res.ok) {
-    let errorMsg = `HTTP ${res.status}`;
-    try {
-      const err = await res.json();
-      errorMsg = err.error || errorMsg;
-    } catch {}
-    throw new Error(errorMsg);
+    throw await buildApiError(res);
   }
 
   return res.json();
@@ -104,16 +176,19 @@ export async function requestFormData<T>(
   method: 'POST' | 'PUT' | 'PATCH' = 'POST'
 ): Promise<T> {
   const headers = await mutationHeaders();
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers,
-    body: formData,
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: formData,
+      credentials: 'include',
+    });
+  } catch (e: any) {
+    throw new ApiError(translateError(e?.message, 0), 0, [], e?.message || 'Network Error');
+  }
   if (!res.ok) {
-    let errorMsg = `HTTP ${res.status}`;
-    try { const err = await res.json(); errorMsg = err.error || errorMsg; } catch {}
-    throw new Error(errorMsg);
+    throw await buildApiError(res);
   }
   return res.json();
 }

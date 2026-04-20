@@ -6,7 +6,23 @@ import { useNavigate } from 'react-router-dom';
 import { Checkbox, FormControlLabel } from '@mui/material';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { employeesApi, departmentsApi, documentsApi, rolesApi } from '../services/api';
+import { employeesApi, departmentsApi, documentsApi, rolesApi, ApiError } from '../services/api';
+
+// Map of backend payload keys → onboarding step index, so when the server
+// returns Zod field errors we can jump the user back to the right step.
+const FIELD_TO_STEP: Record<string, number> = {
+  firstName: 0, lastName: 0, email: 0, phone: 0, gender: 0, address: 0,
+  password: 0, avatar: 0,
+  departmentId: 1, jobTitle: 1, employeeId: 1, joiningDate: 1,
+  employmentType: 1, baseSalary: 1, roleId: 1,
+  licenseNumber: 1, issuingAuthority: 1, licenseExpiryDate: 1,
+  annualLeaveBalance: 1, sickLeaveBalance: 1,
+};
+
+// UI-side names of fields the form uses for some payload keys.
+const PAYLOAD_TO_UI_FIELD: Record<string, string> = {
+  jobTitle: 'jobRole',
+};
 
 const JOB_TITLE_SUGGESTIONS = [
   'Manager', 'Team Lead', 'Senior Engineer', 'Analyst', 'Consultant',
@@ -120,22 +136,23 @@ export default function AddEmployee() {
 
   const validateStep1 = (): Record<string, string> => {
     const errs: Record<string, string> = {};
-    if (!formData.firstName.trim()) errs.firstName = 'First name is required';
-    if (!formData.lastName.trim()) errs.lastName = 'Last name is required';
-    if (!formData.email.trim()) errs.email = 'Email address is required';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) errs.email = 'Enter a valid email address';
-    if (!formData.password) errs.password = 'Password is required';
-    else if (formData.password.length < 6) errs.password = 'Must be at least 6 characters';
-    if (!formData.confirmPassword) errs.confirmPassword = 'Please confirm your password';
-    else if (formData.password !== formData.confirmPassword) errs.confirmPassword = 'Passwords do not match';
+    if (!formData.firstName.trim()) errs.firstName = 'ناوی یەکەم پێویستە';
+    if (!formData.lastName.trim()) errs.lastName = 'ناوی دووەم پێویستە';
+    if (!formData.email.trim()) errs.email = 'ئیمەیڵ پێویستە';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) errs.email = 'ئیمەیڵێکی دروست بنووسە';
+    if (!formData.password) errs.password = 'وشەی نهێنی پێویستە';
+    // Server requires ≥8 chars (createEmployeeSchema). Keep client in sync.
+    else if (formData.password.length < 8) errs.password = 'دەبێت لانیکەم ٨ پیت بێت';
+    if (!formData.confirmPassword) errs.confirmPassword = 'تکایە وشەی نهێنی دووبارە بنووسە';
+    else if (formData.password !== formData.confirmPassword) errs.confirmPassword = 'وشە نهێنییەکان یەکسان نین';
     return errs;
   };
 
   const validateStep2 = (): Record<string, string> => {
     const errs: Record<string, string> = {};
-    if (!formData.departmentId) errs.departmentId = 'Please select a department';
-    if (!formData.jobRole.trim()) errs.jobRole = 'Job title is required';
-    if (!formData.roleId) errs.roleId = 'Please select a role';
+    if (!formData.departmentId) errs.departmentId = 'تکایە بەشێک هەڵبژێرە';
+    if (!formData.jobRole.trim()) errs.jobRole = 'ناوی کار پێویستە';
+    if (!formData.roleId) errs.roleId = 'تکایە ڕۆڵێک هەڵبژێرە';
     return errs;
   };
 
@@ -202,58 +219,79 @@ export default function AddEmployee() {
   const handleComplete = async () => {
     // All validation errors are shown inline in step 4
     if (!declaration) {
-      setSubmitError('Please tick the declaration checkbox before submitting.');
+      setSubmitError('پێش ناردن، تکایە ڕەزامەندی فۆڕم نیشان بکە.');
       return;
     }
     if (!formData.firstName || !formData.lastName || !formData.email) {
-      setSubmitError('Missing required personal info. Please go back to Step 1 and complete all required fields.');
+      setSubmitError('زانیارییە کەسییەکان تەواو نین. تکایە بگەڕێوە بۆ هەنگاوی ١.');
+      setActiveStep(0);
       return;
     }
     if (!formData.departmentId) {
-      setSubmitError('Missing required job details. Please go back to Step 2 and complete all required fields.');
+      setSubmitError('زانیاری کارەکە تەواو نییە. تکایە بگەڕێوە بۆ هەنگاوی ٢.');
+      setActiveStep(1);
       return;
     }
     if (!formData.jobRole.trim()) {
-      setSubmitError('Job title is required. Please go back to Step 2.');
+      setSubmitError('ناوی کار پێویستە. تکایە بگەڕێوە بۆ هەنگاوی ٢.');
+      setActiveStep(1);
       return;
     }
     if (!formData.roleId) {
-      setSubmitError('Please select a role. Please go back to Step 2.');
+      setSubmitError('تکایە ڕۆڵێک هەڵبژێرە. بگەڕێوە بۆ هەنگاوی ٢.');
+      setActiveStep(1);
       return;
     }
-    if (!formData.password || formData.password.length < 6) {
-      setSubmitError('Password must be at least 6 characters. Please go back to Step 1.');
+    if (!formData.password || formData.password.length < 8) {
+      setSubmitError('وشەی نهێنی دەبێت لانیکەم ٨ پیت بێت. تکایە بگەڕێوە بۆ هەنگاوی ١.');
+      setActiveStep(0);
       return;
     }
     if (formData.password !== formData.confirmPassword) {
-      setSubmitError('Passwords do not match. Please go back to Step 1.');
+      setSubmitError('وشە نهێنییەکان یەکسان نین. تکایە بگەڕێوە بۆ هەنگاوی ١.');
+      setActiveStep(0);
       return;
     }
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const createdEmployee = await employeesApi.create({
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        email: formData.email,
-        phone: formData.phone,
-        gender: formData.gender,
-        address: formData.address,
-        departmentId: formData.departmentId,
-        jobTitle: formData.jobRole,
-        employeeId: formData.employeeId || undefined,
-        joiningDate: formData.joiningDate,
-        employmentType: formData.employmentType,
-        baseSalary: parseFloat(formData.baseSalary),
-        licenseNumber: formData.licenseNumber || undefined,
-        issuingAuthority: formData.issuingAuthority || undefined,
-        licenseExpiryDate: formData.licenseExpiryDate || undefined,
-        roleId: formData.roleId,
-        password: formData.password,
-        avatar: avatarPreview || undefined,
-        annualLeaveBalance: parseInt(formData.annualLeaveBalance) || 14,
-        sickLeaveBalance: parseInt(formData.sickLeaveBalance) || 7,
-      });
+      // Build a strict, schema-aligned payload:
+      //  • Numeric fields are real Numbers (Zod .strict rejects strings).
+      //  • Empty optional strings become undefined so they're omitted entirely.
+      //  • UI-only state (`confirmPassword`, stepErrors, avatarPreview state name)
+      //    is never sent — we only forward the canonical `avatar` column.
+      const toNumber = (v: string, fallback: number) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : fallback;
+      };
+      const opt = (v: string) => (v && v.trim() !== '' ? v.trim() : undefined);
+
+      const payload: Record<string, unknown> = {
+        firstName:        formData.firstName.trim(),
+        lastName:         formData.lastName.trim(),
+        email:            formData.email.trim(),
+        phone:            opt(formData.phone),
+        gender:           formData.gender ? formData.gender.toUpperCase() : undefined,
+        address:          opt(formData.address),
+        departmentId:     formData.departmentId,
+        jobTitle:         formData.jobRole.trim(),
+        employeeId:       opt(formData.employeeId),
+        joiningDate:      formData.joiningDate,
+        employmentType:   formData.employmentType,
+        baseSalary:       toNumber(formData.baseSalary, 0),
+        licenseNumber:    opt(formData.licenseNumber),
+        issuingAuthority: opt(formData.issuingAuthority),
+        licenseExpiryDate: opt(formData.licenseExpiryDate),
+        roleId:           formData.roleId,
+        password:         formData.password,
+        annualLeaveBalance: toNumber(formData.annualLeaveBalance, 14),
+        sickLeaveBalance:   toNumber(formData.sickLeaveBalance, 7),
+      };
+      if (avatarPreview) payload.avatar = avatarPreview;
+      // Strip undefined keys so the strict schema receives a minimal payload.
+      Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k]);
+
+      const createdEmployee = await employeesApi.create(payload);
       for (const doc of pendingDocs) {
         try {
           await documentsApi.create({
@@ -266,13 +304,30 @@ export default function AddEmployee() {
           console.warn('Document upload failed:', doc.fileName, docErr);
         }
       }
-      setSnackbar({ open: true, message: 'Employee registered successfully! Redirecting…', severity: 'success' });
+      setSnackbar({ open: true, message: 'کارمەند بە سەرکەوتوویی تۆمارکرا! گەڕانەوە…', severity: 'success' });
       setTimeout(() => {
         setIsSubmitted(true);
         setTimeout(() => navigate('/staff'), 2500);
       }, 800);
     } catch (err: any) {
-      setSubmitError(err.message || 'Failed to save employee. Please check your inputs and try again.');
+      // If the backend returned Zod field issues, surface them on the matching
+      // inputs and jump back to the earliest failing step so the user can fix.
+      if (err instanceof ApiError && err.details.length > 0) {
+        const fieldErrs: Record<string, string> = {};
+        let earliestStep = activeStep;
+        for (const issue of err.details) {
+          const payloadKey = (issue.path || '').split('.')[0];
+          const uiKey = PAYLOAD_TO_UI_FIELD[payloadKey] || payloadKey;
+          if (uiKey && !fieldErrs[uiKey]) fieldErrs[uiKey] = issue.message;
+          const step = FIELD_TO_STEP[payloadKey];
+          if (typeof step === 'number' && step < earliestStep) earliestStep = step;
+        }
+        setStepErrors((prev) => ({ ...prev, ...fieldErrs }));
+        setActiveStep(earliestStep);
+      }
+      const msg = err?.message || 'هەڵە لە تۆمارکردندا. تکایە زانیارییەکان پشکنە و دووبارە هەوڵبدەرەوە.';
+      setSubmitError(msg);
+      setSnackbar({ open: true, message: msg, severity: 'error' });
     } finally {
       setSubmitting(false);
     }

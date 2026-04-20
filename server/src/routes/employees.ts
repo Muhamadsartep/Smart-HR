@@ -123,6 +123,7 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
       licenseNumber, issuingAuthority, licenseExpiryDate,
       employeeId, experience,
       annualLeaveBalance, sickLeaveBalance,
+      avatar,
     } = req.body;
 
     const missing: string[] = [];
@@ -182,6 +183,7 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
         experience:    experience ?? 0,
         annualLeaveBalance: annualLeaveBalance !== undefined ? parseInt(annualLeaveBalance) : 14,
         sickLeaveBalance:   sickLeaveBalance   !== undefined ? parseInt(sickLeaveBalance)   : 7,
+        avatar:        avatar || null,
         passwordHash,
       },
       include: {

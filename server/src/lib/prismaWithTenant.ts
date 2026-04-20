@@ -22,6 +22,7 @@ const TENANT_SCOPED_MODELS = new Set([
   'PerformanceReview',
   'License',
   'Role',
+  'AuditLog',
 ]);
 
 const WRITE_OPS   = new Set(['update', 'updateMany', 'delete', 'deleteMany']);

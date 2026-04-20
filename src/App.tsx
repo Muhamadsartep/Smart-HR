@@ -48,6 +48,7 @@ const AccountingMessages  = lazyWithRetry(() => import('./pages/AccountingMessag
 const Permissions         = lazyWithRetry(() => import('./pages/Permissions'));
 const NotSubscribed       = lazyWithRetry(() => import('./pages/NotSubscribed'));
 const PrintSettings       = lazyWithRetry(() => import('./pages/PrintSettings'));
+const AuditLogs           = lazyWithRetry(() => import('./pages/AuditLogs'));
 const SystemBackup        = lazyWithRetry(() => import('./pages/SystemBackup'));
 
 function PageLoader() {
@@ -185,6 +186,9 @@ function AppRoutes() {
             } />
             <Route path="permissions" element={
               <ProtectedRoute permission="roles:manage" pageKey="permissions"><Permissions /></ProtectedRoute>
+            } />
+            <Route path="audit-logs" element={
+              <ProtectedRoute adminOnly><AuditLogs /></ProtectedRoute>
             } />
           </Route>
 

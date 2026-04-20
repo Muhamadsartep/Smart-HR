@@ -517,4 +517,24 @@ export const backupApi = {
 // ─────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────
+// ─── Audit Logs (admin only) ─────────────────────────────────────────────────
+export interface AuditLogRow {
+  id:         string;
+  createdAt:  string;
+  action:     'CREATE' | 'UPDATE' | 'DELETE' | string;
+  entityName: string;
+  entityId:   string | null;
+  ipAddress:  string | null;
+  method:     string | null;
+  path:       string | null;
+  statusCode: number | null;
+  userId:     string | null;
+  userEmail:  string | null;
+  userName:   string | null;
+}
+
+export const auditLogsApi = {
+  list: () => request<AuditLogRow[]>('/audit-logs'),
+};
+
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');

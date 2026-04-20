@@ -33,6 +33,7 @@ import {
   ArrowLeftRight,
   Printer,
   ShieldAlert,
+  ScrollText,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -49,6 +50,8 @@ interface MenuItem {
   pageKey?: string;
   permission?: string;
   featureKey?: string;
+  /** When true, the link is only ever shown to admin-role users. */
+  adminOnly?: boolean;
   icon: React.ReactNode;
   path: string;
   iconColor: string;
@@ -56,6 +59,10 @@ interface MenuItem {
 
 function userHasAccess(user: any, item: MenuItem): boolean {
   if (!user) return false;
+
+  // Strict admin-only items: hide from everyone else, even if they
+  // happen to have the same `permission` or `pageKey` granted.
+  if (item.adminOnly) return isAdminUser(user);
 
   if (isAdminUser(user)) return true;
 
@@ -139,6 +146,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         { text: 'کۆنترۆڵی دەستپێگەیشتن', key: 'accessControl', pageKey: 'access-control', featureKey: 'access_control', permission: 'access-control:manage', icon: <ShieldCheck size={18} />, path: '/access-control', iconColor: '#EF4444' },
         { text: 'دەسەڵاتەکان', key: 'permissions', pageKey: 'permissions', featureKey: 'permissions', permission: 'roles:manage', icon: <KeyRound size={18} />, path: '/permissions', iconColor: '#6366F1' },
         { text: 'باکئەپ و پاراستن', key: 'systemBackup', pageKey: 'system-backup', featureKey: 'settings', icon: <ShieldAlert size={18} />, path: '/system-backup', iconColor: '#EF4444' },
+        { text: 'تۆماری چالاکی', key: 'auditLogs', adminOnly: true, icon: <ScrollText size={18} />, path: '/audit-logs', iconColor: '#6366F1' },
       ],
     },
   ];

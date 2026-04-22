@@ -255,7 +255,11 @@ export default function ShiftSwaps() {
   const [loadingId, setLoadingId] = useState('');
 
   // Reject dialog
-  const [rejectDialog, setRejectDialog] = useState<{ open: boolean; id: string; nextStatus: string }>({ open: false, id: '', nextStatus: 'REJECTED' });
+  // `asColleague` toggles the reject dialog into the self-service code path
+  // (PATCH /respond-colleague) instead of the admin status route, which
+  // would 403 a regular staff member trying to reject a request directed
+  // at them.
+  const [rejectDialog, setRejectDialog] = useState<{ open: boolean; id: string; nextStatus: string; asColleague: boolean }>({ open: false, id: '', nextStatus: 'REJECTED', asColleague: false });
   const [rejectReason, setRejectReason] = useState('');
 
   const isAdmin    = user?.roleName === 'ADMIN' || user?.roleName === 'SUPER_ADMIN' || user?.roleName === 'HR_MANAGER';
@@ -277,6 +281,37 @@ export default function ShiftSwaps() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Target-colleague self-service: accept or reject a swap that names the
+  // current user as the target. Hits the non-admin /respond-colleague route.
+  const respondAsColleague = async (id: string, action: 'ACCEPT' | 'REJECT', rejectionReason?: string) => {
+    setLoadingId(id);
+    try {
+      await shiftSwapsApi.respondAsColleague(id, action, rejectionReason);
+      if (action === 'ACCEPT') {
+        toast.success('داواکاری قبووڵکرا و بۆ سەرپەرشتیار نێردرا');
+        addNotification({
+          title: 'داواکاری قبووڵکرا',
+          message: 'تۆ داواکاری گۆڕینەوەی شفت قبووڵکرد و بۆ قۆناغی داهاتوو نێردرا.',
+          type: 'info',
+          link: '/shift-swaps',
+        });
+      } else {
+        toast.error('داواکاری ڕەتکرایەوە');
+        addNotification({
+          title: '❌ داواکاری ڕەتکرایەوە',
+          message: 'تۆ داواکاری گۆڕینەوەی شفتت ڕەتکردەوە.',
+          type: 'error',
+          link: '/shift-swaps',
+        });
+      }
+      await load();
+    } catch (err: any) {
+      toast.error(err?.message || 'کارپێکردن سەرکەوتوو نەبوو');
+    } finally {
+      setLoadingId('');
+    }
+  };
 
   const act = async (id: string, status: string, rejectionReason?: string) => {
     setLoadingId(id);
@@ -315,13 +350,17 @@ export default function ShiftSwaps() {
     }
   };
 
-  const openReject = (id: string) => {
+  const openReject = (id: string, asColleague = false) => {
     setRejectReason('');
-    setRejectDialog({ open: true, id, nextStatus: 'REJECTED' });
+    setRejectDialog({ open: true, id, nextStatus: 'REJECTED', asColleague });
   };
   const confirmReject = () => {
-    act(rejectDialog.id, 'REJECTED', rejectReason);
-    setRejectDialog({ open: false, id: '', nextStatus: 'REJECTED' });
+    if (rejectDialog.asColleague) {
+      respondAsColleague(rejectDialog.id, 'REJECT', rejectReason);
+    } else {
+      act(rejectDialog.id, 'REJECTED', rejectReason);
+    }
+    setRejectDialog({ open: false, id: '', nextStatus: 'REJECTED', asColleague: false });
   };
 
   // Derived lists
@@ -351,11 +390,13 @@ export default function ShiftSwaps() {
 
   function getActions(swap: any): { label1?: string; label2?: string; onAction1?: () => void; onAction2?: () => void } {
     if (safeTab === 1) {
+      // Target-colleague tab: must use the dedicated self-service route,
+      // not the admin-only /status route (which would 403 staff users).
       return {
         label1: '✅ قبووڵکردن',
         label2: '❌ ڕەتکردنەوە',
-        onAction1: () => act(swap.id, 'PENDING_DEPT_HEAD'),
-        onAction2: () => openReject(swap.id),
+        onAction1: () => respondAsColleague(swap.id, 'ACCEPT'),
+        onAction2: () => openReject(swap.id, true),
       };
     }
     if (safeTab === 2 && isDeptHead && !isAdmin) {

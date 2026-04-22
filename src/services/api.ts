@@ -499,6 +499,16 @@ export const shiftSwapsApi = {
   getAll: () => request<any[]>('/shift-swaps'),
   updateStatus: (id: string, status: string, rejectionReason?: string) =>
     request<any>(`/shift-swaps/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, rejectionReason }) }),
+  // Self-service endpoint for the target colleague of a swap. The admin
+  // status route above is locked behind requireAdmin and would 403 a
+  // regular employee — this dedicated route handles the very first
+  // PENDING_COLLEAGUE → PENDING_DEPT_HEAD / REJECTED transition that the
+  // target staff member performs from their own dashboard.
+  respondAsColleague: (id: string, action: 'ACCEPT' | 'REJECT', rejectionReason?: string) =>
+    request<any>(`/shift-swaps/${id}/respond-colleague`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action, rejectionReason }),
+    }),
 };
 
 // ─────────────────────────────────────────────────

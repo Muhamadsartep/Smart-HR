@@ -130,6 +130,70 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   REJECTED:          [],
 };
 
+// ── PATCH /api/shift-swaps/:id/respond-colleague ─────────────────────────────
+// Self-service endpoint for the TARGET employee of a swap to accept or
+// reject the request from their own dashboard. Deliberately NOT gated by
+// `requireAdmin` — the target colleague is an ordinary staff member.
+//
+// Strict authorization:
+//   - The authenticated user must be `swap.targetEmployeeId`.
+//   - The swap must currently be in `PENDING_COLLEAGUE` (so this endpoint
+//     cannot be abused to override a later-tier decision).
+// Body: { action: 'ACCEPT' | 'REJECT', rejectionReason? }.
+router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
+  try {
+    const db = createTenantPrisma(req.user.tenantId);
+    const { id } = req.params;
+    const action          = (req.body?.action || '').toString().toUpperCase();
+    const rejectionReason = req.body?.rejectionReason;
+
+    if (action !== 'ACCEPT' && action !== 'REJECT') {
+      return res.status(400).json({ error: 'action must be ACCEPT or REJECT' });
+    }
+
+    const swap = await db.shiftSwap.findFirst({ where: { id } });
+    if (!swap) return res.status(404).json({ error: 'Shift swap request not found' });
+
+    if (swap.targetEmployeeId !== req.user.id) {
+      return res.status(403).json({ error: 'Only the targeted colleague can respond to this request' });
+    }
+    if (swap.status !== 'PENDING_COLLEAGUE') {
+      return res.status(409).json({
+        error: `This request is no longer awaiting your response (current status: ${swap.status})`,
+      });
+    }
+
+    const nextStatus = action === 'ACCEPT' ? 'PENDING_DEPT_HEAD' : 'REJECTED';
+
+    // Status-guarded write — if a concurrent request already moved the row
+    // we abort with 409 instead of silently overwriting a later decision.
+    const stamp = await db.shiftSwap.updateMany({
+      where: { id, status: 'PENDING_COLLEAGUE', targetEmployeeId: req.user.id },
+      data:  {
+        status: nextStatus,
+        rejectionReason: nextStatus === 'REJECTED' ? (rejectionReason || null) : null,
+      },
+    });
+    if (stamp.count !== 1) {
+      return res.status(409).json({
+        error: 'This request was already updated by someone else. Please refresh.',
+      });
+    }
+
+    const updated = await db.shiftSwap.findFirst({
+      where: { id },
+      include: {
+        requester:      { select: { id: true, firstName: true, lastName: true } },
+        targetEmployee: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+    res.json(updated);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to respond to shift swap request' });
+  }
+});
+
 router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);

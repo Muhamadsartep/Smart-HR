@@ -109,8 +109,27 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── PATCH /api/shift-swaps/:id/status ────────────────────────────────────────
-// Flow: PENDING_COLLEAGUE → PENDING_DEPT_HEAD → PENDING_HR → APPROVED
-// Any step can go → REJECTED
+// Strict approval ladder:
+//   PENDING_COLLEAGUE → PENDING_DEPT_HEAD → PENDING_HR → APPROVED
+// Any non-terminal step may transition to REJECTED. No backward / skipping
+// transitions are allowed: an admin cannot jump straight from
+// PENDING_COLLEAGUE to APPROVED, which would silently bypass dept-head and
+// HR review.
+//
+// On the FINAL APPROVED transition we physically swap the shift ownership.
+// All writes (status update + both shift reassignments) run inside a single
+// `prisma.$transaction` so a server crash mid-request can NEVER leave the
+// system in a half-swapped state (e.g. swap APPROVED but only one shift
+// reassigned, or one shift reassigned without the swap row updated).
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  PENDING_COLLEAGUE: ['PENDING_DEPT_HEAD', 'REJECTED'],
+  PENDING_DEPT_HEAD: ['PENDING_HR',        'REJECTED'],
+  PENDING_HR:        ['APPROVED',          'REJECTED'],
+  // Terminal states — no further transitions.
+  APPROVED:          [],
+  REJECTED:          [],
+};
+
 router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
@@ -125,6 +144,73 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
     const swap = await db.shiftSwap.findFirst({ where: { id } });
     if (!swap) return res.status(404).json({ error: 'Shift swap request not found' });
 
+    // ── Enforce the approval ladder ──────────────────────────────────────
+    const allowed = ALLOWED_TRANSITIONS[swap.status] || [];
+    if (!allowed.includes(status)) {
+      return res.status(409).json({
+        error: `Invalid transition: cannot move from ${swap.status} to ${status}`,
+      });
+    }
+
+    // ── Final approval: status update + shift swap MUST be atomic ───────
+    if (status === 'APPROVED') {
+      const { requestedShiftId, targetShiftId, requesterId, targetEmployeeId, tenantId } = swap;
+
+      const result = await db.$transaction(async (tx) => {
+        // a) Mark the swap as approved — but ONLY if it is still in
+        // PENDING_HR. Using updateMany lets us assert the precondition
+        // atomically inside the tx; if a concurrent request already moved
+        // the row (race), affectedCount=0 and we abort by throwing, which
+        // rolls back the transaction.
+        const stamp = await tx.shiftSwap.updateMany({
+          where: { id, status: 'PENDING_HR' },
+          data:  { status: 'APPROVED', rejectionReason: null },
+        });
+        if (stamp.count !== 1) {
+          throw new Error('STALE_SWAP_STATE');
+        }
+
+        // b) + c) Physically swap shift ownership.
+        //
+        // We use a single SET-based UPDATE with a CASE expression instead
+        // of two sequential `update()` calls. The (tenantId, employeeId,
+        // date) unique index is non-deferrable, so two row-by-row updates
+        // would fire P2002 mid-statement when both shifts share the same
+        // date (a perfectly valid same-day Morning↔Night swap). Postgres
+        // checks unique constraints at end-of-statement, so a single
+        // multi-row UPDATE swaps both rows atomically without conflict.
+        if (requestedShiftId && targetShiftId) {
+          await tx.$executeRaw`
+            UPDATE "Shift"
+            SET "employeeId" = CASE
+              WHEN id = ${requestedShiftId} THEN ${targetEmployeeId}::text
+              WHEN id = ${targetShiftId}    THEN ${requesterId}::text
+            END,
+            "updatedAt" = NOW()
+            WHERE id IN (${requestedShiftId}, ${targetShiftId})
+              AND "tenantId" = ${tenantId}
+          `;
+        } else if (requestedShiftId && !targetShiftId) {
+          // One-sided cover: the requester's shift transfers to the target.
+          await tx.shift.update({
+            where: { id: requestedShiftId },
+            data:  { employeeId: targetEmployeeId },
+          });
+        }
+
+        return tx.shiftSwap.findFirst({
+          where: { id },
+          include: {
+            requester:      { select: { id: true, firstName: true, lastName: true } },
+            targetEmployee: { select: { id: true, firstName: true, lastName: true } },
+          },
+        });
+      });
+
+      return res.json(result);
+    }
+
+    // ── Non-final transitions (advance ladder or reject) ─────────────────
     const updated = await db.shiftSwap.update({
       where: { id },
       data: {
@@ -137,31 +223,23 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
       },
     });
 
-    // ── Critical: on APPROVED, physically swap the shifts ─────────
-    if (status === 'APPROVED') {
-      const { requestedShiftId, targetShiftId, requesterId, targetEmployeeId } = swap;
-
-      if (requestedShiftId && targetShiftId) {
-        // Swap employeeId on both shift records
-        await db.shift.update({
-          where: { id: requestedShiftId },
-          data:  { employeeId: targetEmployeeId },
-        });
-        await db.shift.update({
-          where: { id: targetShiftId },
-          data:  { employeeId: requesterId },
-        });
-      } else if (requestedShiftId && !targetShiftId) {
-        // One-sided: just re-assign the requester's shift to the target
-        await db.shift.update({
-          where: { id: requestedShiftId },
-          data:  { employeeId: targetEmployeeId },
-        });
-      }
-    }
-
     res.json(updated);
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.message === 'STALE_SWAP_STATE') {
+      // Lost a race against a concurrent approver — the swap row is no
+      // longer in PENDING_HR. Tell the caller to refetch.
+      return res.status(409).json({
+        error: 'This request was already updated by someone else. Please refresh.',
+      });
+    }
+    if (error?.code === 'P2002') {
+      // Should not occur for two-sided swaps (we use a set-based UPDATE),
+      // but a one-sided cover can still hit the (tenantId, employeeId,
+      // date) unique index if the target is already scheduled that day.
+      return res.status(409).json({
+        error: 'Cannot complete swap: target employee is already scheduled on that date.',
+      });
+    }
     console.error(error);
     res.status(500).json({ error: 'Failed to update shift swap status' });
   }

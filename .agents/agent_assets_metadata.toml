@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "Bkq-oPYQe1O6TDr74fUP8"
+uri = "file://HR-document.md"
+type = "text"
+title = "بەڵگەنامەی تەکنیکی — Shahd HR System"

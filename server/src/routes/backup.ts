@@ -1,9 +1,12 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
+import fs from 'fs';
+import path from 'path';
 import prisma from '../prisma';
 import { requireAdmin } from '../middleware/rbac';
+import { generateBackupPayload, TABLES, modelKeyFor } from '../lib/backupCore';
+import { BACKUPS_DIR } from '../services/backupScheduler';
 
 const router = Router();
 
@@ -19,76 +22,13 @@ const upload = multer({
   },
 });
 
-// Tables included in the backup. Order matters for restore (parents first).
-// Each entry maps a JSON key to a Prisma model accessor.
-const TABLES = [
-  'departments',
-  'roles',
-  'employees',
-  'attendance',
-  'leaves',
-  'payroll',
-  'bonuses',
-  'recurringDeductions',
-  'salaryIncreases',
-  'shiftTemplates',
-  'shifts',
-  'shiftSwaps',
-  'candidates',
-  'documents',
-  'announcements',
-  'performanceReviews',
-  'licenses',
-] as const;
-type TableName = typeof TABLES[number];
-
-// Map JSON key → prisma model accessor
-function model(db: ReturnType<typeof createTenantPrisma>, name: TableName): any {
-  switch (name) {
-    case 'departments':         return db.department;
-    case 'roles':               return db.role;
-    case 'employees':           return db.employee;
-    case 'attendance':          return db.attendance;
-    case 'leaves':              return db.leave;
-    case 'payroll':             return db.payroll;
-    case 'bonuses':             return db.bonus;
-    case 'recurringDeductions': return db.recurringDeduction;
-    case 'salaryIncreases':     return db.salaryIncrease;
-    case 'shiftTemplates':      return db.shiftTemplate;
-    case 'shifts':              return db.shift;
-    case 'shiftSwaps':          return db.shiftSwap;
-    case 'candidates':          return db.candidate;
-    case 'documents':           return db.document;
-    case 'announcements':       return db.announcement;
-    case 'performanceReviews':  return db.performanceReview;
-    case 'licenses':            return db.license;
-  }
-}
-
 /**
  * GET /api/backup/export — full tenant data export as a downloadable JSON.
  * ADMIN only.
  */
 router.get('/export', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const data: Record<string, unknown[]> = {};
-
-    for (const t of TABLES) {
-      data[t] = await model(db, t).findMany();
-    }
-
-    const payload = {
-      meta: {
-        version: 1,
-        tenantId: req.user.tenantId,
-        exportedAt: new Date().toISOString(),
-        exportedBy: req.user.email,
-        counts: Object.fromEntries(TABLES.map(t => [t, (data[t] as unknown[]).length])),
-      },
-      data,
-    };
-
+    const payload = await generateBackupPayload(req.user.tenantId, req.user.email);
     const date = new Date().toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="HR_Backup_${date}.json"`);
@@ -96,6 +36,65 @@ router.get('/export', requireAdmin, async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[backup/export]', err);
     return res.status(500).json({ error: 'Failed to export backup' });
+  }
+});
+
+/**
+ * GET /api/backup/list — list all saved backup files (manual + auto-generated).
+ * ADMIN only.
+ */
+router.get('/list', requireAdmin, (_req: Request, res: Response) => {
+  try {
+    if (!fs.existsSync(BACKUPS_DIR)) {
+      return res.status(200).json({ backups: [] });
+    }
+
+    const files = fs.readdirSync(BACKUPS_DIR)
+      .filter(f => f.endsWith('.json'))
+      .map(filename => {
+        const filePath = path.join(BACKUPS_DIR, filename);
+        const stat = fs.statSync(filePath);
+        const isAuto = filename.startsWith('auto_');
+        return {
+          filename,
+          type: isAuto ? 'auto' : 'manual',
+          sizeBytes: stat.size,
+          createdAt: stat.birthtime.toISOString(),
+          modifiedAt: stat.mtime.toISOString(),
+        };
+      })
+      .sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
+
+    return res.status(200).json({ backups: files });
+  } catch (err) {
+    console.error('[backup/list]', err);
+    return res.status(500).json({ error: 'Failed to list backups' });
+  }
+});
+
+/**
+ * GET /api/backup/download/:filename — download a specific saved backup file.
+ * ADMIN only. Sanitizes filename to prevent path traversal.
+ */
+router.get('/download/:filename', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const { filename } = req.params;
+    const safeFilename = path.basename(filename);
+    if (!safeFilename.endsWith('.json')) {
+      return res.status(400).json({ error: 'Invalid file type' });
+    }
+
+    const filePath = path.join(BACKUPS_DIR, safeFilename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Backup file not found' });
+    }
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    return res.sendFile(filePath, { root: '/' });
+  } catch (err) {
+    console.error('[backup/download]', err);
+    return res.status(500).json({ error: 'Failed to download backup' });
   }
 });
 
@@ -171,28 +170,5 @@ router.post(
     }
   },
 );
-
-// Map JSON-key → Prisma client model accessor key (camelCase)
-function modelKeyFor(t: TableName): string {
-  switch (t) {
-    case 'departments':         return 'department';
-    case 'roles':               return 'role';
-    case 'employees':           return 'employee';
-    case 'attendance':          return 'attendance';
-    case 'leaves':              return 'leave';
-    case 'payroll':             return 'payroll';
-    case 'bonuses':             return 'bonus';
-    case 'recurringDeductions': return 'recurringDeduction';
-    case 'salaryIncreases':     return 'salaryIncrease';
-    case 'shiftTemplates':      return 'shiftTemplate';
-    case 'shifts':              return 'shift';
-    case 'shiftSwaps':          return 'shiftSwap';
-    case 'candidates':          return 'candidate';
-    case 'documents':           return 'document';
-    case 'announcements':       return 'announcement';
-    case 'performanceReviews':  return 'performanceReview';
-    case 'licenses':            return 'license';
-  }
-}
 
 export default router;

@@ -625,6 +625,14 @@ export const licensesApi = {
 // ─────────────────────────────────────────────────
 // Backup / Restore (binary endpoints — not JSON)
 // ─────────────────────────────────────────────────
+export interface SavedBackupFile {
+  filename: string;
+  type: 'auto' | 'manual';
+  sizeBytes: number;
+  createdAt: string;
+  modifiedAt: string;
+}
+
 export const backupApi = {
   download: async (): Promise<Blob> => {
     const res = await fetch(`${API_BASE}/backup/export`, {
@@ -642,6 +650,21 @@ export const backupApi = {
     const fd = new FormData();
     fd.append('backup', file);
     return requestFormData<any>('/backup/import', fd, 'POST');
+  },
+  listSaved: async (): Promise<{ backups: SavedBackupFile[] }> => {
+    return request<{ backups: SavedBackupFile[] }>('/backup/list');
+  },
+  downloadSaved: async (filename: string): Promise<Blob> => {
+    const res = await fetch(`${API_BASE}/backup/download/${encodeURIComponent(filename)}`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try { const e = await res.json(); msg = e.error || msg; } catch {}
+      throw new Error(msg);
+    }
+    return res.blob();
   },
 };
 

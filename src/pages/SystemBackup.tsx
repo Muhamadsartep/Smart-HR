@@ -1,13 +1,31 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   Box, Typography, Card, CardContent, Button, Stack, Chip, TextField,
   Dialog, DialogTitle, DialogContent, DialogActions, LinearProgress, Alert,
+  Table, TableHead, TableRow, TableCell, TableBody, Skeleton, Tooltip,
+  IconButton,
 } from '@mui/material';
-import { DownloadCloud, Upload, ShieldAlert, FileJson, RotateCcw } from 'lucide-react';
+import {
+  DownloadCloud, Upload, ShieldAlert, FileJson, RotateCcw,
+  Clock, HardDrive, Download, RefreshCw,
+} from 'lucide-react';
 import { toast } from '../lib/toast';
-import { backupApi } from '../services/api';
+import { backupApi, SavedBackupFile } from '../services/api';
 
 const CONFIRM_WORD = 'دڵنیام';
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
 
 const SystemBackup: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -20,7 +38,27 @@ const SystemBackup: React.FC = () => {
     error?: string;
   } | null>(null);
 
-  /* ── Download backup ─────────────────────────────────────────────── */
+  const [savedBackups, setSavedBackups] = useState<SavedBackupFile[]>([]);
+  const [loadingSaved, setLoadingSaved] = useState(false);
+  const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
+
+  const loadSavedBackups = useCallback(async () => {
+    setLoadingSaved(true);
+    try {
+      const { backups } = await backupApi.listSaved();
+      setSavedBackups(backups);
+    } catch {
+      // silently fail — directory may be empty on first run
+    } finally {
+      setLoadingSaved(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSavedBackups();
+  }, [loadSavedBackups]);
+
+  /* ── Download fresh backup to browser ───────────────────────────── */
   const handleDownload = async () => {
     setDownloading(true);
     try {
@@ -38,6 +76,27 @@ const SystemBackup: React.FC = () => {
       toast.error(err.message || 'هەڵە لە داگرتن');
     } finally {
       setDownloading(false);
+    }
+  };
+
+  /* ── Download a saved backup file ───────────────────────────────── */
+  const handleDownloadSaved = async (filename: string) => {
+    setDownloadingFile(filename);
+    try {
+      const blob = await backupApi.downloadSaved(filename);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('فایلی باکئەپ داگیرا');
+    } catch (err: any) {
+      toast.error(err.message || 'هەڵە لە داگرتنی فایل');
+    } finally {
+      setDownloadingFile(null);
     }
   };
 
@@ -95,7 +154,7 @@ const SystemBackup: React.FC = () => {
         </Box>
       </Stack>
 
-      {/* ── Backup card ─────────────────────────────────────────────── */}
+      {/* ── Manual backup card ──────────────────────────────────────── */}
       <Card
         sx={{
           mb: 3, borderRadius: 4,
@@ -146,6 +205,119 @@ const SystemBackup: React.FC = () => {
               </Button>
             </Box>
           </Stack>
+        </CardContent>
+      </Card>
+
+      {/* ── Auto-saved backups list ──────────────────────────────────── */}
+      <Card
+        sx={{
+          mb: 3, borderRadius: 4,
+          boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 32px rgba(15,23,42,0.06)',
+          border: '1px solid rgba(99,102,241,0.12)',
+        }}
+      >
+        <CardContent sx={{ p: { xs: 2.5, md: 3.5 } }}>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2.5}>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Box
+                sx={{
+                  width: 40, height: 40, borderRadius: '14px',
+                  display: 'grid', placeItems: 'center',
+                  bgcolor: 'rgba(99,102,241,0.12)', color: '#6366F1',
+                }}
+              >
+                <Clock size={20} />
+              </Box>
+              <Box>
+                <Typography variant="h6" fontWeight={700}>
+                  باکئەپی ئۆتۆماتیکی
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  هەموو ڕۆژێک لە کاتژمێر ٢ی بەیانی — پاراستنی ٣٠ ڕۆژ
+                </Typography>
+              </Box>
+            </Stack>
+            <Tooltip title="نوێکردنەوەی لیست">
+              <IconButton onClick={loadSavedBackups} disabled={loadingSaved} size="small">
+                <RefreshCw size={16} />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+
+          {loadingSaved ? (
+            <Stack spacing={1}>
+              {[1, 2, 3].map(i => <Skeleton key={i} variant="rounded" height={48} />)}
+            </Stack>
+          ) : savedBackups.length === 0 ? (
+            <Box
+              sx={{
+                py: 4, textAlign: 'center', borderRadius: 3,
+                bgcolor: 'rgba(99,102,241,0.04)',
+                border: '1px dashed rgba(99,102,241,0.2)',
+              }}
+            >
+              <HardDrive size={32} color="#9CA3AF" style={{ marginBottom: 8 }} />
+              <Typography variant="body2" color="text.secondary">
+                هیچ باکئەپێکی پاراستراو نەدۆزرایەوە. یەکەمین باکئەپی ئۆتۆماتیکی لە کاتژمێر ٢ی بەیانیدا ئەنجام دەدرێت.
+              </Typography>
+            </Box>
+          ) : (
+            <Box sx={{ overflowX: 'auto' }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 700, color: '#6B7280', fontSize: 12 }}>ناوی فایل</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#6B7280', fontSize: 12 }}>جۆر</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#6B7280', fontSize: 12 }}>قەبارە</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#6B7280', fontSize: 12 }}>بەرواری دروستکردن</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: '#6B7280', fontSize: 12 }} align="center">داگرتن</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {savedBackups.map(backup => (
+                    <TableRow
+                      key={backup.filename}
+                      hover
+                      sx={{ '&:last-child td': { border: 0 } }}
+                    >
+                      <TableCell sx={{ fontSize: 13, fontFamily: 'monospace', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {backup.filename}
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          label={backup.type === 'auto' ? 'ئۆتۆماتیک' : 'دەستی'}
+                          sx={{
+                            fontSize: 11, fontWeight: 600, borderRadius: '6px',
+                            bgcolor: backup.type === 'auto' ? 'rgba(99,102,241,0.1)' : 'rgba(16,185,129,0.1)',
+                            color: backup.type === 'auto' ? '#6366F1' : '#10B981',
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell sx={{ fontSize: 13, color: '#374151' }}>
+                        {formatBytes(backup.sizeBytes)}
+                      </TableCell>
+                      <TableCell sx={{ fontSize: 13, color: '#374151', whiteSpace: 'nowrap' }}>
+                        {formatDate(backup.modifiedAt)}
+                      </TableCell>
+                      <TableCell align="center">
+                        <Tooltip title="داگرتنی ئەم فایلە">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleDownloadSaved(backup.filename)}
+                            disabled={downloadingFile === backup.filename}
+                            sx={{ color: '#6366F1' }}
+                          >
+                            <Download size={16} />
+                          </IconButton>
+                        </Tooltip>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Box>
+          )}
         </CardContent>
       </Card>
 

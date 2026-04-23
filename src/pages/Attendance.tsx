@@ -11,6 +11,7 @@ import emptyImg   from '@assets/empty.png';
 import {
   Clock, Search, Download, Calendar, CheckCircle2, XCircle,
   AlertCircle, X, Sun, Moon, Upload, RotateCcw, Users, Building2,
+  MapPin, ShieldX,
 } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { format } from 'date-fns';
@@ -100,6 +101,11 @@ export default function Attendance() {
   const [shiftType, setShiftType] = useState<'day' | 'night'>('day');
   const [clockingIn, setClockingIn] = useState(false);
 
+  // Geolocation state — GPS must be confirmed before clock-in is enabled.
+  type GeoState = 'idle' | 'fetching' | 'granted' | 'denied' | 'unavailable';
+  const [geoState,  setGeoState]  = useState<GeoState>('idle');
+  const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
+
   // Data
   const [attendanceData, setAttendanceData] = useState<any[]>([]);
   const [departments, setDepartments]       = useState<any[]>([]);
@@ -121,6 +127,33 @@ export default function Attendance() {
   const [snackbar, setSnackbar] = useState<{
     open: boolean; message: string; severity: 'success' | 'error' | 'info';
   }>({ open: false, message: '', severity: 'success' });
+
+  // ── Request GPS whenever the clock-in dialog opens ────────────────────────
+  // GPS must be confirmed before the clock-in button becomes active.
+  // There is no fallback — fake or missing coordinates are rejected by the backend.
+  useEffect(() => {
+    if (!clockInOpen) {
+      setGeoState('idle');
+      setGeoCoords(null);
+      return;
+    }
+    setGeoState('fetching');
+    if (!('geolocation' in navigator)) {
+      setGeoState('unavailable');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setGeoCoords({ lat: coords.latitude, lng: coords.longitude });
+        setGeoState('granted');
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) setGeoState('denied');
+        else setGeoState('unavailable');
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
+    );
+  }, [clockInOpen]);
 
   // ── Fetch filter options once ──────────────────────────────────────────────
   useEffect(() => {
@@ -161,26 +194,31 @@ export default function Attendance() {
   // ── Clock-in handler ───────────────────────────────────────────────────────
   const handleClockIn = async () => {
     if (!user) return;
+    // GPS coordinates are mandatory — the button is normally disabled until
+    // geoState === 'granted', but guard here too in case of race conditions.
+    if (geoState !== 'granted' || !geoCoords) {
+      if (geoState === 'denied') {
+        setSnackbar({
+          open: true,
+          message: 'پێویستە ڕێگە بە شوێنگە (Location) بدەیت بۆ ئەوەی بتوانیت دەوام دەستپێبکەیت.',
+          severity: 'error',
+        });
+      } else {
+        setSnackbar({
+          open: true,
+          message: 'شوێنگەی GPS تێبینی نەکراوە — چاوەڕوان بە.',
+          severity: 'error',
+        });
+      }
+      return;
+    }
     setClockingIn(true);
     try {
-      let userLatitude: number | undefined;
-      let userLongitude: number | undefined;
-      if ('geolocation' in navigator) {
-        try {
-          const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
-            navigator.geolocation.getCurrentPosition(resolve, reject, {
-              enableHighAccuracy: true, timeout: 10_000, maximumAge: 0,
-            }),
-          );
-          userLatitude  = pos.coords.latitude;
-          userLongitude = pos.coords.longitude;
-        } catch {}
-      }
       const result = await attendanceApi.clockIn({
-        employeeId: user.id,
-        shiftType: shiftType === 'day' ? 'DAY' : 'NIGHT',
-        userLatitude,
-        userLongitude,
+        employeeId:    user.id,
+        shiftType:     shiftType === 'day' ? 'DAY' : 'NIGHT',
+        userLatitude:  geoCoords.lat,
+        userLongitude: geoCoords.lng,
       });
       setSnackbar({
         open: true,
@@ -354,24 +392,75 @@ export default function Attendance() {
             </Grid>
           </Grid>
 
+          {/* ── GPS status badge ──────────────────────────────────────── */}
+          <Box sx={{ mb: 2, display: 'flex', justifyContent: 'center' }}>
+            {geoState === 'fetching' && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 0.75, borderRadius: 99,
+                bgcolor: 'rgba(203,213,225,0.5)', border: '1px solid rgba(203,213,225,0.8)' }}>
+                <CircularProgress size={12} sx={{ color: '#64748b' }} />
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', fontSize: 12 }}>
+                  شوێنگەکەت دیاری دەکرێت...
+                </Typography>
+              </Box>
+            )}
+            {geoState === 'granted' && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 0.75, borderRadius: 99,
+                bgcolor: 'rgba(220,252,231,0.9)', border: '1px solid rgba(134,239,172,0.7)' }}>
+                <MapPin size={13} color="#059669" />
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#059669', fontSize: 12 }}>
+                  شوێنگەکەت دیاری کرا
+                </Typography>
+              </Box>
+            )}
+            {(geoState === 'denied' || geoState === 'unavailable') && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 0.75, borderRadius: 99,
+                bgcolor: 'rgba(254,226,226,0.9)', border: '1px solid rgba(252,165,165,0.7)' }}>
+                <ShieldX size={13} color="#dc2626" />
+                <Typography variant="caption" sx={{ fontWeight: 700, color: '#dc2626', fontSize: 12 }}>
+                  {geoState === 'denied'
+                    ? 'ڕێگە بە لۆکەیشن نەدراوە'
+                    : 'GPS بەردەست نییە'}
+                </Typography>
+              </Box>
+            )}
+          </Box>
+
+          {/* GPS denied error */}
+          {(geoState === 'denied' || geoState === 'unavailable') && (
+            <Alert severity="error" sx={{ mb: 2, textAlign: 'start' }}>
+              <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                {geoState === 'denied'
+                  ? 'پێویستە ڕێگە بە شوێنگە (Location) بدەیت بۆ ئەوەی بتوانیت دەوام دەستپێبکەیت.'
+                  : 'سیگنالی GPS بەردەست نییە. تکایە لە دەرەوە هەوڵ بدەرەوە.'}
+              </Typography>
+            </Alert>
+          )}
+
           <Box sx={{ mb: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-            <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+            <motion.div
+              whileHover={{ scale: geoState === 'granted' && !clockingIn ? 1.05 : 1 }}
+              whileTap={{ scale: geoState === 'granted' && !clockingIn ? 0.95 : 1 }}
+            >
               <Box
-                onClick={clockingIn ? undefined : handleClockIn}
+                onClick={geoState === 'granted' && !clockingIn ? handleClockIn : undefined}
                 sx={{
                   width: 140, height: 140, borderRadius: '50%',
-                  background: mode === 'light'
-                    ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)'
-                    : 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
-                  color: mode === 'light' ? 'white' : '#0f172a',
+                  background: geoState === 'granted'
+                    ? (mode === 'light'
+                      ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)'
+                      : 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)')
+                    : 'linear-gradient(135deg, #94a3b8 0%, #cbd5e1 100%)',
+                  color: mode === 'light' ? 'white' : (geoState === 'granted' ? '#0f172a' : 'white'),
                   display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                  cursor: clockingIn ? 'not-allowed' : 'pointer',
-                  boxShadow: '0 12px 24px rgba(15,23,42,0.2)',
+                  cursor: geoState === 'granted' && !clockingIn ? 'pointer' : 'not-allowed',
+                  boxShadow: geoState === 'granted'
+                    ? '0 12px 24px rgba(15,23,42,0.2)'
+                    : '0 4px 12px rgba(148,163,184,0.3)',
                   transition: 'all 0.2s',
-                  opacity: clockingIn ? 0.7 : 1,
+                  opacity: (clockingIn || geoState === 'fetching') ? 0.7 : 1,
                 }}
               >
-                {clockingIn
+                {clockingIn || geoState === 'fetching'
                   ? <CircularProgress size={24} sx={{ color: 'inherit' }} />
                   : (
                     <>
@@ -382,6 +471,13 @@ export default function Attendance() {
                 }
               </Box>
             </motion.div>
+            {geoState !== 'granted' && !clockingIn && (
+              <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'center' }}>
+                {geoState === 'fetching'
+                  ? 'چاوەڕوان بە شوێنگەکەت دیاری دەکرێت...'
+                  : 'دەوام دەستپێکردن بووە غەیر چالاک بەهۆی ئەوەی شوێنگەکەت دیاری نەکراوە.'}
+              </Typography>
+            )}
           </Box>
 
           <Alert severity="info" sx={{ mb: 2, textAlign: 'start' }}>

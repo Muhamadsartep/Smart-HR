@@ -420,6 +420,49 @@ Routes additionally locked to ADMIN-only:
 - `shiftSwaps`: PATCH /:id/status.
 - `departments`, `documents`, `candidates`, `performance`, `licenses`, `shiftTypes`, `announcements`: all mutations.
 
+## Security Fix — Geofencing Bypass on Attendance Clock-In
+
+### Root Cause (two independent bypasses)
+
+**Backend bypass** (`server/src/routes/attendance.ts`):
+The geofence check was wrapped in `if (tenant.latitude != null && tenant.longitude != null && tenant.attendanceRadius != null)`. Any tenant that had not yet configured their GPS centre in Tenant Settings had all three fields as `null`, so the entire validation block was silently skipped — anyone could clock in from anywhere.
+
+**Frontend fake success** (`src/pages/staff/StaffAttendance.tsx`):
+`verifyAttendance()` began with `if (!geofenceEnabled) { setLocationStatus('success'); return; }`. Since `geofenceEnabled` was derived from the tenant's DB fields (which were null), the function returned immediately with a fake `'success'` state, showing "لە ناو مەودایە" without ever calling `navigator.geolocation.getCurrentPosition`.
+
+**Frontend silent swallow** (`src/pages/Attendance.tsx`):
+The admin clock-in handler called `getCurrentPosition` inside an empty `catch {}`, so if the user denied location the code continued and sent `undefined` coordinates — the backend accepted it because of the bypass above.
+
+### Fixes Applied
+
+**`server/src/routes/attendance.ts`**:
+- Added hardcoded GMC fallback constants at the top:
+  ```ts
+  const GMC_LAT           = 34.6295;   // Kalar, Garmyan
+  const GMC_LNG           = 45.3155;
+  const MAX_RADIUS_METERS = 100;
+  ```
+- Removed the `if (tenant.latitude != null ...)` bypass entirely.
+- **Coordinates are now ALWAYS required** — returns `400` if absent.
+- Computes `effectiveLat/Lon/Radius` using tenant values when present, GMC fallback when not.
+- Returns `403` with Kurdish message `"ناتوانیت دەوام دەستپێبکەیت. تۆ لە دەرەوەی نەخۆشخانەیت!"` when outside radius.
+
+**`src/pages/staff/StaffAttendance.tsx`**:
+- Added `GMC_LAT = 34.6295` / `GMC_LNG = 45.3155` constants.
+- Removed the `if (!geofenceEnabled)` early return that faked success.
+- Removed the inner `else { setLocationStatus('success') }` (another fake path when `tenantLat == null`).
+- `verifyAttendance()` now **always** calls `getCurrentPosition` and computes Haversine distance against effective coordinates. `locationStatus = 'success'` is only reached when a real GPS fix is obtained AND the distance is within the effective radius.
+- `performClockIn()` explicitly guards `if (!userCoords)` and always sends `userLatitude`/`userLongitude` (no more optional spread).
+
+**`src/pages/Attendance.tsx`** (admin clock-in):
+- Added `geoState: 'idle' | 'fetching' | 'granted' | 'denied' | 'unavailable'` state.
+- Added `geoCoords: { lat, lng } | null` state.
+- `useEffect` on `clockInOpen` immediately requests GPS when dialog opens, clears state on close.
+- Clock-in circular button is **disabled and greyed** when `geoState !== 'granted'`.
+- Shows live GPS status badge inside the dialog: spinner while fetching → green "شوێنگەکەت دیاری کرا" when granted → red "ڕێگە بە لۆکەیشن نەدراوە" when denied.
+- Shows a red `Alert` with the Kurdish error message when location is denied or unavailable.
+- `handleClockIn` sends pre-fetched `geoCoords` and guards against race conditions.
+
 ## UX Enhancement — Bilingual Notifications & Global Loading Overlay
 
 ### Notification System (`src/lib/toast.ts`)

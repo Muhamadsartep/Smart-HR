@@ -14,7 +14,12 @@ import { useAuth } from '../../contexts/AuthContext';
 import { attendanceApi } from '../../services/api';
 import { calculateDistance } from '../../utils/geo';
 
-// ── Geofence defaults (overridden by tenant settings from DB) ──
+// ── Geofence constants ──────────────────────────────────────────
+// GMC_* are the hardcoded Garmyan Medical Centre coordinates used as the
+// fallback when the tenant has not yet configured their own GPS centre in
+// the Tenant Settings page. Validation ALWAYS runs — there is no bypass.
+const GMC_LAT          = 34.6295;
+const GMC_LNG          = 45.3155;
 const DEFAULT_RADIUS_M = 100;
 
 // ── Glass card style ───────────────────────────────────────────
@@ -203,16 +208,14 @@ export default function StaffAttendance() {
     return () => clearInterval(interval);
   }, [clockInTime]);
 
-  // ── 3. Verify geo (tenant-configured geofence) + wifi ───
+  // ── 3. Verify geo — ALWAYS runs, no bypass ──────────────
+  // Geofence is enforced in every case. When the tenant has not configured
+  // their own GPS centre in Tenant Settings, the hardcoded GMC coordinates
+  // are used as the effective reference point. Showing "In range" without
+  // a real GPS fix is never possible.
   const verifyAttendance = () => {
-    if (!geofenceEnabled) {
-      setLocationStatus('success');
-      setWifiStatus('success');
-      setVerifying(false);
-      return;
-    }
-
     setVerifying(true);
+    setLocationStatus('verifying');
     setGpsError(null);
 
     if (!('geolocation' in navigator)) {
@@ -222,27 +225,30 @@ export default function StaffAttendance() {
       return;
     }
 
+    // Effective geofence: tenant-configured if available, else GMC hardcoded fallback.
+    const effectiveLat    = tenantLat    ?? GMC_LAT;
+    const effectiveLon    = tenantLon    ?? GMC_LNG;
+    const effectiveRadius = tenantRadius;            // already defaults to DEFAULT_RADIUS_M
+
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setUserCoords({ lat: coords.latitude, lon: coords.longitude });
+        const dist = calculateDistance(coords.latitude, coords.longitude, effectiveLat, effectiveLon);
+        setDistance(dist);
 
-        if (tenantLat != null && tenantLon != null) {
-          const dist = calculateDistance(coords.latitude, coords.longitude, tenantLat, tenantLon);
-          setDistance(dist);
-
-          if (dist <= tenantRadius) {
-            setLocationStatus('success');
-            setGpsError(null);
-          } else {
-            setLocationStatus('error');
-            setGpsError(null);
-          }
-        } else {
+        if (dist <= effectiveRadius) {
           setLocationStatus('success');
+          setGpsError(null);
+        } else {
+          setLocationStatus('error');
+          setGpsError(`تۆ لە دەرەوەی نەخۆشخانەیت — ${Math.round(dist)}m دووری`);
         }
+        setVerifying(false);
+        setWifiStatus('success');
       },
       (err) => {
         setLocationStatus('error');
+        setVerifying(false);
         if (err.code === err.PERMISSION_DENIED) {
           setGpsError('پێویستە ڕێگە بە لۆکەیشن بدەیت بۆ دەستپێکردنی دەوام');
         } else if (err.code === err.POSITION_UNAVAILABLE) {
@@ -251,14 +257,8 @@ export default function StaffAttendance() {
           setGpsError('نەتوانرا شوێنەکەت دیاری بکرێت — دووبارە هەوڵبدەرەوە');
         }
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 10_000,
-        maximumAge: 0,
-      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
     );
-
-    setTimeout(() => { setWifiStatus('success'); setVerifying(false); }, 1500);
   };
 
   // ── 4. QR Scanner ─────────────────────────────────────────
@@ -286,11 +286,17 @@ export default function StaffAttendance() {
 
   const performClockIn = async () => {
     if (!user?.id) return;
+    // GPS coordinates are mandatory — block if we never got a fix.
+    if (!userCoords) {
+      toast('ناتوانیت دەوام دەستپێبکەیت — شوێنگەی GPS ثابت نەکراوە. تکایە دووبارە هەوڵبدەرەوە.', 'error');
+      return;
+    }
     setActionLoading(true);
     try {
       const result = await attendanceApi.clockIn({
-        employeeId: user.id,
-        ...(userCoords && { userLatitude: userCoords.lat, userLongitude: userCoords.lon }),
+        employeeId:    user.id,
+        userLatitude:  userCoords.lat,
+        userLongitude: userCoords.lon,
       });
       const rec = result.record;
       setAttendanceId(rec.id);

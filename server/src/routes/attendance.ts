@@ -8,6 +8,14 @@ import cache, { CacheKeys, CacheTTL } from '../lib/cache';
 
 const router = Router();
 
+// ── Hardcoded GMC geofence fallback ──────────────────────────────────────────
+// Used when the tenant has not yet configured their own GPS coordinates in the
+// Tenant Settings page. Coordinates are for Garmyan Medical Centre, Kalar.
+// These values are NEVER used to override a configured tenant geofence.
+const GMC_LAT           = 34.6295;
+const GMC_LNG           = 45.3155;
+const MAX_RADIUS_METERS = 100;
+
 // ── GET attendance records with filters ───────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
@@ -165,24 +173,35 @@ router.post('/clock-in', async (req: Request, res: Response) => {
       db.attendance.findFirst({ where: { employeeId, date: today } }),
     ]);
 
-    if (tenant?.latitude != null && tenant?.longitude != null && tenant?.attendanceRadius != null) {
-      if (userLatitude == null || userLongitude == null) {
-        return res.status(400).json({ error: 'Location coordinates are required for check-in' });
-      }
-      const lat = Number(userLatitude);
-      const lon = Number(userLongitude);
-      if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
-          !Number.isFinite(lon) || lon < -180 || lon > 180) {
-        return res.status(400).json({ error: 'Invalid coordinates' });
-      }
-      const distance = haversineDistance(lat, lon, tenant.latitude, tenant.longitude);
-      if (distance > tenant.attendanceRadius) {
-        return res.status(403).json({
-          error: 'You are outside the allowed work area.',
-          distance: Math.round(distance),
-          radius: tenant.attendanceRadius,
-        });
-      }
+    // ── Strict geofence validation — ALWAYS enforced ─────────────────────────
+    // Uses the tenant-configured GPS centre + radius when available, and falls
+    // back to the hardcoded GMC coordinates when the tenant hasn't set them yet.
+    // Coordinates are REQUIRED in every clock-in request — no bypass is possible.
+    if (userLatitude == null || userLongitude == null) {
+      return res.status(400).json({
+        error: 'پێویستە شوێنگەی GPS بنێریت. تکایە ڕێگە بە لۆکەیشن بدەیت لە تەلەفۆنەکەت.',
+      });
+    }
+
+    const lat = Number(userLatitude);
+    const lon = Number(userLongitude);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+        !Number.isFinite(lon) || lon < -180 || lon > 180) {
+      return res.status(400).json({ error: 'شوێنگەی نێردراو هەڵەیە.' });
+    }
+
+    // Effective geofence: prefer tenant-configured values, fall back to GMC defaults.
+    const effectiveLat    = (tenant?.latitude    != null) ? tenant.latitude    : GMC_LAT;
+    const effectiveLon    = (tenant?.longitude   != null) ? tenant.longitude   : GMC_LNG;
+    const effectiveRadius = (tenant?.attendanceRadius != null) ? tenant.attendanceRadius : MAX_RADIUS_METERS;
+
+    const distance = haversineDistance(lat, lon, effectiveLat, effectiveLon);
+    if (distance > effectiveRadius) {
+      return res.status(403).json({
+        error: 'ناتوانیت دەوام دەستپێبکەیت. تۆ لە دەرەوەی نەخۆشخانەیت!',
+        distance: Math.round(distance),
+        radius:   effectiveRadius,
+      });
     }
 
     if (existing?.checkIn) {

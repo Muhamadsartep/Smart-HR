@@ -40,6 +40,10 @@ const EXEMPT_PATHS = new Set([
   // yet; the short-lived password-change tempToken in the body proves
   // step 1 (correct old password). Cookies are issued only on success.
   '/api/auth/change-initial-password',
+  // Emergency break-glass for a locked-out Super Admin. Has no session yet
+  // and is independently authenticated by the `x-recovery-key` header that
+  // matches the server's RECOVERY_KEY env var (constant-time compared).
+  '/api/auth/super-admin-recovery',
   '/api/csrf-token',
 ]);
 

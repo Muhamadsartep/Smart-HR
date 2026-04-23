@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
@@ -523,6 +524,158 @@ router.post('/change-password', validate(changePasswordSchema), async (req: Requ
   } catch (error) {
     console.error('Change password error:', error);
     res.status(500).json({ error: 'Failed to change password' });
+  }
+});
+
+// ── POST /api/auth/super-admin-recovery ───────────────────────────────────────
+// EMERGENCY break-glass endpoint to recover a Super Admin who is locked out
+// because of 2FA or `mustChangePassword`.
+//
+// Hard requirements:
+//   - `RECOVERY_KEY` env var must be set on the server (otherwise → 503).
+//   - Caller must present matching `x-recovery-key` header (else → 401).
+//   - Comparison is done in constant time to prevent timing attacks.
+//
+// Effect on the master Super Admin record:
+//   - twoFactorEnabled: false, twoFactorSecret: null
+//   - mustChangePassword: false
+//   - isActive: true
+//   - passwordHash: bcrypt of a freshly generated 24-char URL-safe password
+//     (returned ONCE in the response body — the only place it ever exists in
+//     plaintext).
+//
+// Locating / creating the Super Admin:
+//   1. Prefer an Employee whose role.name is 'SUPER_ADMIN'.
+//   2. Otherwise the first PLATFORM_ADMIN_EMAILS entry that exists.
+//   3. Otherwise create one — requires `RECOVERY_EMAIL` env (or first
+//      PLATFORM_ADMIN_EMAILS entry) plus at least one tenant + department
+//      to attach to. Idempotent across calls.
+router.post('/super-admin-recovery', async (req: Request, res: Response) => {
+  try {
+    const expected = process.env.RECOVERY_KEY;
+    if (!expected) {
+      return res.status(503).json({
+        error: 'Recovery is disabled. Set RECOVERY_KEY on the server to enable it.',
+      });
+    }
+    const provided = (req.header('x-recovery-key') || '').toString();
+    // Constant-time compare; mismatched lengths fail the buffer check below.
+    const a = Buffer.from(provided);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(401).json({ error: 'Invalid recovery key' });
+    }
+
+    // 1) Locate the master Super Admin.
+    let employee = await prisma.employee.findFirst({
+      where: { role: { name: 'SUPER_ADMIN' } },
+      include: {
+        role:       { select: { id: true, name: true, isTenantAdmin: true } },
+        department: { select: { id: true, name: true } },
+      },
+    });
+
+    if (!employee && PLATFORM_ADMIN_EMAILS.length > 0) {
+      employee = await prisma.employee.findFirst({
+        where: { email: { in: PLATFORM_ADMIN_EMAILS } },
+        include: {
+          role:       { select: { id: true, name: true, isTenantAdmin: true } },
+          department: { select: { id: true, name: true } },
+        },
+      });
+    }
+
+    // 2) Create one if missing.
+    if (!employee) {
+      const recoveryEmail = (
+        process.env.RECOVERY_EMAIL ||
+        PLATFORM_ADMIN_EMAILS[0] ||
+        ''
+      ).toLowerCase();
+      if (!recoveryEmail) {
+        return res.status(500).json({
+          error:
+            'No SUPER_ADMIN exists and no RECOVERY_EMAIL / PLATFORM_ADMIN_EMAILS is configured to create one.',
+        });
+      }
+      const tenant = await prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
+      if (!tenant) {
+        return res.status(500).json({
+          error: 'No tenant exists yet — cannot bootstrap a Super Admin.',
+        });
+      }
+      // `Department.code` is required and unique per tenant; supply both
+      // explicitly so the bootstrap doesn't fail on a fresh tenant that has
+      // no departments yet.
+      const department =
+        (await prisma.department.findFirst({ where: { tenantId: tenant.id } })) ||
+        (await prisma.department.create({
+          data: { tenantId: tenant.id, name: 'System', code: 'SYS' },
+        }));
+      const role =
+        (await prisma.role.findFirst({
+          where: { tenantId: tenant.id, name: 'SUPER_ADMIN' },
+        })) ||
+        (await prisma.role.create({
+          data: {
+            tenantId: tenant.id,
+            name: 'SUPER_ADMIN',
+            isTenantAdmin: true,
+            permissions: ['*'],
+          },
+        }));
+
+      employee = await prisma.employee.create({
+        data: {
+          tenantId:      tenant.id,
+          employeeId:    'SUPERADMIN',
+          firstName:     'Super',
+          lastName:      'Admin',
+          email:         recoveryEmail,
+          jobTitle:      'System Owner',
+          departmentId:  department.id,
+          roleId:        role.id,
+          isTenantAdmin: true,
+          isActive:      true,
+          joiningDate:   new Date(),
+          // Placeholder — overwritten below in the same response.
+          passwordHash:  await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 12),
+        },
+        include: {
+          role:       { select: { id: true, name: true, isTenantAdmin: true } },
+          department: { select: { id: true, name: true } },
+        },
+      });
+    }
+
+    // 3) Generate a fresh strong password and reset the security flags.
+    // 18 random bytes → 24 base64url chars, well above the 8-char policy.
+    const newPassword =
+      crypto.randomBytes(18).toString('base64')
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+
+    await prisma.employee.update({
+      where: { id: employee.id },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+        twoFactorEnabled:   false,
+        twoFactorSecret:    null,
+        isActive:           true,
+      },
+    });
+
+    return res.json({
+      success:           true,
+      email:             employee.email,
+      temporaryPassword: newPassword,
+      message:
+        'Super Admin recovered. Sign in immediately and change this password from settings.',
+    });
+  } catch (error) {
+    console.error('Super-admin recovery error:', error);
+    return res.status(500).json({ error: 'Recovery failed' });
   }
 });
 

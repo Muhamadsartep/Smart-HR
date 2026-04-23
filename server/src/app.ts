@@ -8,7 +8,7 @@ import path from 'path';
 
 import { requireAuth } from './middleware/auth';
 import { csrfProtection, issueCsrfToken } from './middleware/csrf';
-import { apiLimiter, loginLimiter, sensitiveAuthLimiter } from './middleware/rateLimit';
+import { apiLimiter, loginLimiter, sensitiveAuthLimiter, recoveryLimiter } from './middleware/rateLimit';
 
 import departmentRoutes from './routes/departments';
 import employeeRoutes from './routes/employees';
@@ -88,6 +88,9 @@ app.use('/api/auth/2fa/verify', loginLimiter);
 // authenticated, but still benefits from the sensitive-auth limiter to
 // stop pathological retry loops or scripted abuse.
 app.use('/api/auth/2fa/enable', sensitiveAuthLimiter);
+// Break-glass Super Admin recovery — VERY tight rate limit. Header-auth'd
+// by RECOVERY_KEY but rate-limit by IP regardless to defeat brute force.
+app.use('/api/auth/super-admin-recovery', recoveryLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/tenant', tenantSettingsRoutes);
 

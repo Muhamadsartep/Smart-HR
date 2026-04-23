@@ -17,6 +17,7 @@ import { useAuth } from './contexts/AuthContext';
 import lazyWithRetry from './utils/lazyWithRetry';
 
 const Login               = lazyWithRetry(() => import('./pages/Login'));
+const SuperAdminLogin      = lazyWithRetry(() => import('./pages/super-admin/SuperAdminLogin'));
 const Dashboard           = lazyWithRetry(() => import('./pages/Dashboard'));
 const StaffDashboard      = lazyWithRetry(() => import('./pages/staff/StaffDashboard'));
 const StaffDirectory      = lazyWithRetry(() => import('./pages/StaffDirectory'));
@@ -92,6 +93,7 @@ function AppRoutes() {
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/super-admin" element={<SuperAdminLogin />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
         </Suspense>
@@ -104,6 +106,8 @@ function AppRoutes() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/login" element={<Navigate to="/" replace />} />
+          {/* Already-authenticated visits to /super-admin land in the app */}
+          <Route path="/super-admin" element={<Navigate to="/" replace />} />
 
           <Route path="/" element={<MainLayout />}>
             <Route index element={<DashboardRouter />} />

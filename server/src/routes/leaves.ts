@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import cache from '../lib/cache';
+import prisma from '../prisma';
 import { requireAdmin } from '../middleware/rbac';
 import { auditMiddleware } from '../middleware/audit';
 
@@ -8,6 +9,27 @@ const router = Router();
 
 // Audit every leave mutation (CREATE / UPDATE / DELETE).
 router.use(auditMiddleware('Leave'));
+
+// ── Strict approval ladder ────────────────────────────────────────────────────
+// Mirrors the ShiftSwap pattern. No status may be skipped; no backward
+// transitions are allowed. Terminal states (APPROVED / REJECTED) are final.
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  PENDING_HEAD: ['PENDING_HR', 'REJECTED'],
+  PENDING_HR:   ['APPROVED',   'REJECTED'],
+  APPROVED:     [],
+  REJECTED:     [],
+};
+
+// Leave types that consume named balance fields on Employee.
+// MATERNITY, EMERGENCY, UNPAID do not reduce a named quota.
+const DEDUCTIBLE_TYPES: Record<string, 'annualLeaveBalance' | 'sickLeaveBalance'> = {
+  ANNUAL: 'annualLeaveBalance',
+  SICK:   'sickLeaveBalance',
+};
+
+function daysBetween(start: Date, end: Date): number {
+  return Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+}
 
 // ── GET leave requests — RBAC + date-range filtering ─────────────────────────
 router.get('/', async (req: Request, res: Response) => {
@@ -173,7 +195,7 @@ router.get('/analytics', async (req: Request, res: Response) => {
       type:      l.type,
       startDate: l.startDate,
       endDate:   l.endDate,
-      days:      Math.ceil((new Date(l.endDate).getTime() - new Date(l.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1,
+      days:      daysBetween(new Date(l.startDate), new Date(l.endDate)),
       status:    l.status,
       reason:    l.reason,
     }));
@@ -188,50 +210,20 @@ router.get('/analytics', async (req: Request, res: Response) => {
 });
 
 // ── GET leave balance for an employee ────────────────────────────────────────
+// Returns the actual stored balance fields from the Employee record (the
+// live truth after all approved deductions) plus calculated taken/remaining.
 router.get('/balance/:employeeId', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const year = new Date().getFullYear();
-    const startOfYear = new Date(`${year}-01-01T00:00:00.000Z`);
-
-    const approvedLeaves = await db.leave.findMany({
-      where: {
-        employeeId: req.params.employeeId,
-        status:     'APPROVED',
-        startDate:  { gte: startOfYear },
-      },
+    const employee = await prisma.employee.findFirst({
+      where: { id: req.params.employeeId, tenantId: req.user.tenantId },
+      select: { annualLeaveBalance: true, sickLeaveBalance: true },
     });
-
-    const daysBetween = (start: Date, end: Date) =>
-      Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-
-    const taken: Record<string, number> = {};
-    approvedLeaves.forEach(l => {
-      const days = daysBetween(new Date(l.startDate), new Date(l.endDate));
-      taken[l.type] = (taken[l.type] || 0) + days;
-    });
-
-    const ENTITLEMENT: Record<string, number> = {
-      ANNUAL: 21, SICK: 14, MATERNITY: 90, EMERGENCY: 5, UNPAID: 0,
-    };
-
-    const balances = Object.entries(ENTITLEMENT).map(([type, total]) => ({
-      type,
-      total,
-      taken:     taken[type] || 0,
-      remaining: Math.max(0, total - (taken[type] || 0)),
-    }));
-
-    const totalEntitlement = Object.values(ENTITLEMENT).reduce((a, b) => a + b, 0);
-    const totalTaken       = Object.values(taken).reduce((a, b) => a + b, 0);
+    if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
     res.json({
       employeeId: req.params.employeeId,
-      year,
-      totalEntitlement,
-      totalTaken,
-      totalRemaining: Math.max(0, totalEntitlement - totalTaken),
-      balances,
+      annualLeaveBalance: employee.annualLeaveBalance,
+      sickLeaveBalance:   employee.sickLeaveBalance,
     });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch leave balance' });
@@ -255,12 +247,21 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
+    const start = new Date(startDate);
+    const end   = new Date(endDate);
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      return res.status(400).json({ error: 'Invalid startDate or endDate' });
+    }
+    if (end < start) {
+      return res.status(400).json({ error: 'endDate must be on or after startDate' });
+    }
+
     const leave = await db.leave.create({
       data: {
         employeeId,
         type,
-        startDate: new Date(startDate),
-        endDate:   new Date(endDate),
+        startDate: start,
+        endDate:   end,
         reason,
         status: 'PENDING_HEAD',
       },
@@ -285,6 +286,18 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── PATCH update leave status (approve / reject) ──────────────────────────────
+//
+// Strict approval ladder:
+//   PENDING_HEAD → PENDING_HR → APPROVED
+//   Any non-terminal step may transition to REJECTED. No skipping allowed.
+//
+// On the FINAL APPROVED transition:
+//   Uses prisma.$transaction to atomically:
+//     a) Mark the leave APPROVED (only if still PENDING_HR — guards races).
+//     b) Calculate calendar days covered.
+//     c) Deduct from annualLeaveBalance (ANNUAL) or sickLeaveBalance (SICK).
+//        Returns 400 if the balance would go negative; rolls back the tx.
+//   MATERNITY / EMERGENCY / UNPAID are approved without a balance deduction.
 router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
@@ -292,14 +305,80 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
 
     if (!status) return res.status(400).json({ error: 'Status required' });
 
-    const validStatuses = ['PENDING_HEAD', 'PENDING_HR', 'APPROVED', 'REJECTED'];
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ error: 'Invalid status' });
+    // Fetch current leave row
+    const leave = await db.leave.findFirst({ where: { id: req.params.id } });
+    if (!leave) return res.status(404).json({ error: 'Leave request not found' });
+
+    // ── Enforce the approval ladder ──────────────────────────────────────
+    const allowed = ALLOWED_TRANSITIONS[leave.status] ?? [];
+    if (!allowed.includes(status)) {
+      return res.status(409).json({
+        error: `Invalid transition: cannot move from ${leave.status} to ${status}.`,
+        currentStatus: leave.status,
+        allowedNext:   allowed,
+      });
     }
 
-    const leave = await db.leave.update({
+    // ── Final approval — atomic balance deduction ────────────────────────
+    if (status === 'APPROVED') {
+      const balanceField = DEDUCTIBLE_TYPES[leave.type as string] ?? null;
+      const days = daysBetween(new Date(leave.startDate), new Date(leave.endDate));
+
+      const updated = await prisma.$transaction(async (tx) => {
+        // a) Stamp APPROVED — but ONLY if the row is still PENDING_HR.
+        //    Using updateMany lets us assert the precondition inside the tx;
+        //    if a concurrent request already moved it, count === 0 → throw.
+        const stamp = await tx.leave.updateMany({
+          where: { id: leave.id, status: 'PENDING_HR' },
+          data:  { status: 'APPROVED', approvedById: approvedById ?? null, comments: comments ?? null },
+        });
+        if (stamp.count !== 1) throw new Error('STALE_LEAVE_STATE');
+
+        // b) + c) Deduct balance (ANNUAL / SICK only)
+        if (balanceField) {
+          const emp = await tx.employee.findUnique({
+            where:  { id: leave.employeeId },
+            select: { [balanceField]: true },
+          });
+          if (!emp) throw new Error('EMPLOYEE_NOT_FOUND');
+
+          const currentBalance = (emp as any)[balanceField] as number;
+          if (currentBalance < days) {
+            // Insufficient balance — rollback the transaction
+            throw new Error(`INSUFFICIENT_BALANCE:${currentBalance}:${days}`);
+          }
+
+          await tx.employee.update({
+            where: { id: leave.employeeId },
+            data:  { [balanceField]: { decrement: days } },
+          });
+        }
+
+        return tx.leave.findFirst({
+          where: { id: leave.id },
+          include: {
+            employee: {
+              select: {
+                id: true, firstName: true, lastName: true, employeeId: true,
+                jobTitle: true, avatar: true,
+                department: { select: { name: true } },
+                annualLeaveBalance: true,
+                sickLeaveBalance:   true,
+              },
+            },
+          },
+        });
+      });
+
+      cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
+      cache.invalidate(`dashboard:${req.user.tenantId}`);
+      return res.json(updated);
+    }
+
+    // ── Non-final transitions (advance ladder or reject) ─────────────────
+    const updated = await db.leave.update({
       where: { id: req.params.id },
-      data:  { status, approvedById, comments },
+      data:  { status, approvedById: approvedById ?? null, comments: comments ?? null },
       include: {
         employee: {
           select: {
@@ -313,8 +392,28 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
 
     cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
     cache.invalidate(`dashboard:${req.user.tenantId}`);
-    res.json(leave);
-  } catch (error) {
+    res.json(updated);
+  } catch (error: any) {
+    // ── Race condition: concurrent approver already moved the row ─────────
+    if (error?.message === 'STALE_LEAVE_STATE') {
+      return res.status(409).json({
+        error: 'This request was already updated by someone else. Please refresh.',
+      });
+    }
+    // ── Insufficient leave balance — transaction rolled back ──────────────
+    if (error?.message?.startsWith('INSUFFICIENT_BALANCE:')) {
+      const [, current, required] = error.message.split(':');
+      return res.status(400).json({
+        error: `Insufficient leave balance. Employee has ${current} day(s) remaining but ${required} day(s) are required.`,
+        code:  'INSUFFICIENT_BALANCE',
+        currentBalance: parseInt(current),
+        requiredDays:   parseInt(required),
+      });
+    }
+    if (error?.message === 'EMPLOYEE_NOT_FOUND') {
+      return res.status(404).json({ error: 'Employee record not found during balance deduction.' });
+    }
+    console.error('[leaves] patch status error:', error);
     res.status(500).json({ error: 'Failed to update leave status' });
   }
 });

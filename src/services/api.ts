@@ -356,11 +356,8 @@ export const leavesApi = {
   getBalance: (employeeId: string) =>
     request<{
       employeeId: string;
-      year: number;
-      totalEntitlement: number;
-      totalTaken: number;
-      totalRemaining: number;
-      balances: Array<{ type: string; total: number; taken: number; remaining: number }>;
+      annualLeaveBalance: number;
+      sickLeaveBalance: number;
     }>(`/leaves/balance/${employeeId}`),
   create: (data: {
     employeeId: string;

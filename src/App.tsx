@@ -40,6 +40,7 @@ const AccessControl       = lazyWithRetry(() => import('./pages/AccessControl'))
 const LeaveManagement     = lazyWithRetry(() => import('./pages/staff/LeaveManagement'));
 const LeaveDashboard      = lazyWithRetry(() => import('./pages/LeaveDashboard'));
 const LeaveAnalytics      = lazyWithRetry(() => import('./pages/LeaveAnalytics'));
+const Leaves              = lazyWithRetry(() => import('./pages/Leaves'));
 const StaffProfile        = lazyWithRetry(() => import('./pages/staff/StaffProfile'));
 const Compliance          = lazyWithRetry(() => import('./pages/Compliance'));
 const ShiftManagement     = lazyWithRetry(() => import('./pages/ShiftManagement'));
@@ -183,6 +184,9 @@ function AppRoutes() {
             } />
             <Route path="leave-analytics" element={
               <FeatureGuard feature="leave"><ProtectedRoute permission="leave:view" pageKey="leave-analytics"><LeaveAnalytics /></ProtectedRoute></FeatureGuard>
+            } />
+            <Route path="leaves" element={
+              <FeatureGuard feature="leave"><ProtectedRoute permission="leave:request" pageKey="leaves"><Leaves /></ProtectedRoute></FeatureGuard>
             } />
             <Route path="profile" element={
               <ProtectedRoute pageKey="profile"><StaffProfile /></ProtectedRoute>

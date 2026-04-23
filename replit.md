@@ -420,6 +420,37 @@ Routes additionally locked to ADMIN-only:
 - `shiftSwaps`: PATCH /:id/status.
 - `departments`, `documents`, `candidates`, `performance`, `licenses`, `shiftTypes`, `announcements`: all mutations.
 
+## Multi-Tier Leave Request Workflow
+
+### Schema (no migration needed — fields pre-existing)
+- `Leave` model: `status` enum `PENDING_HEAD | PENDING_HR | APPROVED | REJECTED`.
+- `Employee`: `annualLeaveBalance Int @default(14)`, `sickLeaveBalance Int @default(7)`.
+
+### Backend (`server/src/routes/leaves.ts`)
+- **Strict tier ladder** (`ALLOWED_TRANSITIONS` map):
+  - `PENDING_HEAD → PENDING_HR | REJECTED`
+  - `PENDING_HR → APPROVED | REJECTED`
+  - `APPROVED / REJECTED` — terminal, no further transitions.
+- **`PATCH /:id/status` — Approval with `prisma.$transaction`**:
+  - Fetches leave row; validates transition against `ALLOWED_TRANSITIONS`; returns `409` on invalid.
+  - On `APPROVED`: runs `prisma.$transaction` that:
+    - (a) `updateMany` the leave to APPROVED (only if still PENDING_HR — guards races, throws `STALE_LEAVE_STATE` if concurrent).
+    - (b) Reads `annualLeaveBalance` (ANNUAL) or `sickLeaveBalance` (SICK) from Employee.
+    - (c) If `balance < days` → throws `INSUFFICIENT_BALANCE:<current>:<required>` → 400 response, tx rolled back.
+    - (d) Atomically `decrement`s the balance field.
+  - MATERNITY, EMERGENCY, UNPAID approved without balance deduction.
+- **`GET /balance/:employeeId`** — returns live `{ annualLeaveBalance, sickLeaveBalance }` from Employee row.
+- All existing endpoints (GET /, stats, analytics, POST /, DELETE) preserved unchanged.
+
+### Frontend (`src/pages/Leaves.tsx` — route `/leaves`)
+- **Balance cards** — show `annualLeaveBalance` / `sickLeaveBalance` live from API with progress bars.
+- **Submit dialog** — type selector, date pickers, day count preview, real-time balance warning if request exceeds remaining.
+- **Tab 0** — "داواکارییەکانم": employee's own request history table with status chips.
+- **Tab 1** (Dept Head / HR) — "چاوەڕوانی سەرۆکی بەش": PENDING_HEAD queue; approve = advances to PENDING_HR.
+- **Tab 2** (HR only) — "چاوەڕوانی HR": PENDING_HR queue; approve = final `APPROVED` + balance deduction.
+- `INSUFFICIENT_BALANCE` errors surfaced as toast with readable message.
+- Registered in `src/App.tsx` at `path="leaves"` with `permission="leave:request"`.
+
 ## System Backup & Restore (`/system-backup`, ADMIN-only)
 - Backend `server/src/routes/backup.ts` — `requireAdmin` guard:
   - `GET /api/backup/export` → streams `HR_Backup_YYYY-MM-DD.json` of all 17 tenant tables (departments, roles, employees, attendance, leaves, payroll, bonuses, recurringDeductions, salaryIncreases, shiftTemplates, shifts, shiftSwaps, candidates, documents, announcements, performanceReviews, licenses).

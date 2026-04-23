@@ -12,6 +12,7 @@ import { LeaveProvider } from './contexts/LeaveContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { ConfirmProvider } from './contexts/ConfirmContext';
 import { Toaster } from 'sonner';
+import LoadingOverlay from './components/ui/LoadingOverlay';
 import ProtectedRoute from './components/ProtectedRoute';
 import FeatureGuard from './components/FeatureGuard';
 import { RouteErrorBoundary } from './components/ErrorBoundary';
@@ -278,6 +279,7 @@ export default function App() {
                       },
                     }}
                   />
+                  <LoadingOverlay />
                 </ConfirmProvider>
               </NotificationProvider>
             </LeaveProvider>

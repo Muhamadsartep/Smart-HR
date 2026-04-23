@@ -420,6 +420,48 @@ Routes additionally locked to ADMIN-only:
 - `shiftSwaps`: PATCH /:id/status.
 - `departments`, `documents`, `candidates`, `performance`, `licenses`, `shiftTypes`, `announcements`: all mutations.
 
+## UX Enhancement — Bilingual Notifications & Global Loading Overlay
+
+### Notification System (`src/lib/toast.ts`)
+- Built on **sonner** (already installed; no `react-hot-toast` added — avoids duplicate library).
+- Exports `toast` object with five methods:
+  - `toast.success(msg?)` — green styled toast (3.5 s).
+  - `toast.error(msg?)` — red styled toast (4.5 s).
+  - `toast.deleted(msg?)` — amber styled toast (3 s).
+  - `toast.info(msg)` — blue styled toast.
+  - **`toast.show(type, ku, en?)`** — bilingual toast: formats message as `"Kurdish / English"` and delegates to the appropriate method above.
+- All toasts use Vazirmatn RTL font and border-coloured backgrounds consistent with the app design.
+
+### Global Loading Overlay
+- **`src/services/loadingStore.ts`** — tiny reference-counted pub/sub store (pattern mirrors `maintenanceStore`).
+  - `loadingStore.show()` / `loadingStore.hide()` — reference-counted; nested calls resolve correctly.
+  - `loadingStore.reset()` — force-clears for error recovery.
+  - `withLoading(fn)` — convenience async wrapper exported from same file.
+- **`src/components/ui/LoadingOverlay.tsx`** — subscribed to `loadingStore`. Renders:
+  - Full-screen backdrop (`rgba(0,0,0,0.35)` + `backdrop-filter: blur(6px)`).
+  - Glass card (`rgba(255,255,255,0.93)` + blur) with animated entrance via `motion`.
+  - `CircularProgress` (indigo, `drop-shadow` glow) + static track ring.
+  - Kurdish text **"تکایە چاوەڕوان بن..."** with three animated pulsing dots.
+  - `AnimatePresence` fade-in/out so it never flashes abruptly.
+- **Registered in `src/App.tsx`** — `<LoadingOverlay />` placed alongside `<Toaster />` outside the router so it is always available regardless of route.
+
+### Integration Points
+
+| Flow | Loading Overlay | Error Toast | Success Toast |
+|------|----------------|-------------|---------------|
+| **Login** (`Login.tsx` `handleSubmit`) | ✅ `loadingStore.show/hide` | ✅ `toast.show('error', msg, 'Login failed')` | — (navigate) |
+| **Password change** (`Login.tsx` `handleChangeInitialPassword`) | ✅ | ✅ `toast.show('error', msg, 'Password change failed')` | — (navigate) |
+| **2FA verify** (`Login.tsx` `handleVerify2Fa`) | ✅ | ✅ `toast.show('error', msg, 'Invalid 2FA code')` | — (navigate) |
+| **2FA setup** (`Settings.tsx` `handleStart2FaSetup`) | ✅ | ✅ `libToast.show('error', ...)` | — |
+| **2FA enable** (`Settings.tsx` `handleConfirm2Fa`) | ✅ | ✅ | ✅ `libToast.show('success', ..., '2FA enabled successfully')` |
+| **Shift Swap approve/reject** (`ShiftSwaps.tsx`) | — (per-row button spinner already present) | ✅ bilingual | ✅ bilingual |
+| **Leave request submit** (`Leaves.tsx`) | — (React Query `isPending`) | ✅ bilingual | ✅ bilingual |
+| **Leave approve/advance/reject** (`Leaves.tsx`) | — | ✅ bilingual incl. INSUFFICIENT_BALANCE | ✅ bilingual |
+
+### Leaf Changes
+- `ShiftSwaps.tsx` — switched `import { toast } from 'sonner'` → `import { toast } from '../lib/toast'` so all calls get the styled, RTL-aware wrappers. All `act()` and `respondAsColleague()` calls updated to `toast.show()` bilingual format.
+- `Leaves.tsx` — removed local MUI `Snackbar` + `snack` state + local `toast()` shadow function; now uses `libToast.show()` with bilingual strings everywhere.
+
 ## Multi-Tier Leave Request Workflow
 
 ### Schema (no migration needed — fields pre-existing)

@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { toast as libToast } from '../lib/toast';
+import { loadingStore } from '../services/loadingStore';
 import {
   Box,
   Typography,
@@ -121,6 +123,7 @@ export default function Settings() {
   const handleStart2FaSetup = async () => {
     setTwoFaBusy(true);
     setTwoFaError('');
+    loadingStore.show();
     try {
       const { qrDataUrl, secret, otpauthUrl } = await authApi.generate2Fa();
       setTwoFaQr(qrDataUrl);
@@ -128,9 +131,10 @@ export default function Settings() {
       setTwoFaOtpauthUrl(otpauthUrl);
       setSetupOpen(true);
     } catch (err: any) {
-      setSnackbar({ open: true, message: `هەڵە: ${err.message}` });
+      libToast.show('error', `هەڵە: ${err.message}`, '2FA setup failed');
     } finally {
       setTwoFaBusy(false);
+      loadingStore.hide();
     }
   };
 
@@ -141,6 +145,7 @@ export default function Settings() {
     }
     setTwoFaBusy(true);
     setTwoFaError('');
+    loadingStore.show();
     try {
       await authApi.enable2Fa(twoFaCode);
       // Refresh user so `twoFactorEnabled` flips to true everywhere.
@@ -155,11 +160,13 @@ export default function Settings() {
         copiedTimerRef.current = null;
       }
       setTwoFaCode('');
-      setSnackbar({ open: true, message: 'پشتڕاستکردنەوەی دوو هەنگاوی چالاککرا!' });
+      libToast.show('success', 'پشتڕاستکردنەوەی دوو هەنگاوی چالاککرا!', '2FA enabled successfully');
     } catch (err: any) {
       setTwoFaError(err.message || 'پشتڕاستکردنەوە سەرکەوتوو نەبوو.');
+      libToast.show('error', err.message || 'پشتڕاستکردنەوە سەرکەوتوو نەبوو.', '2FA verification failed');
     } finally {
       setTwoFaBusy(false);
+      loadingStore.hide();
     }
   };
 

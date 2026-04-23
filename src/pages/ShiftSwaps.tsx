@@ -10,7 +10,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { shiftSwapsApi } from '../services/api';
-import { toast } from 'sonner';
+import { toast } from '../lib/toast';
 import { useNotifications } from '../contexts/NotificationContext';
 
 const MotionBox = motion.create(Box);
@@ -289,7 +289,7 @@ export default function ShiftSwaps() {
     try {
       await shiftSwapsApi.respondAsColleague(id, action, rejectionReason);
       if (action === 'ACCEPT') {
-        toast.success('داواکاری قبووڵکرا و بۆ سەرپەرشتیار نێردرا');
+        toast.show('success', 'داواکاری قبووڵکرا و بۆ سەرپەرشتیار نێردرا', 'Request accepted & forwarded');
         addNotification({
           title: 'داواکاری قبووڵکرا',
           message: 'تۆ داواکاری گۆڕینەوەی شفت قبووڵکرد و بۆ قۆناغی داهاتوو نێردرا.',
@@ -297,9 +297,9 @@ export default function ShiftSwaps() {
           link: '/shift-swaps',
         });
       } else {
-        toast.error('داواکاری ڕەتکرایەوە');
+        toast.show('error', 'داواکاری ڕەتکرایەوە', 'Request rejected');
         addNotification({
-          title: '❌ داواکاری ڕەتکرایەوە',
+          title: 'داواکاری ڕەتکرایەوە',
           message: 'تۆ داواکاری گۆڕینەوەی شفتت ڕەتکردەوە.',
           type: 'error',
           link: '/shift-swaps',
@@ -307,7 +307,7 @@ export default function ShiftSwaps() {
       }
       await load();
     } catch (err: any) {
-      toast.error(err?.message || 'کارپێکردن سەرکەوتوو نەبوو');
+      toast.show('error', err?.message || 'کارپێکردن سەرکەوتوو نەبوو', 'Action failed');
     } finally {
       setLoadingId('');
     }
@@ -318,23 +318,23 @@ export default function ShiftSwaps() {
     try {
       await shiftSwapsApi.updateStatus(id, status, rejectionReason);
       if (status === 'APPROVED') {
-        toast.success('گۆڕینەوە پەسەندکرا — خشتەکان نوێکرایەوە!');
+        toast.show('success', 'گۆڕینەوە پەسەندکرا — خشتەکان نوێکرایەوە!', 'Swap approved — schedules updated');
         addNotification({
-          title: '✅ گۆڕینەوەی شفت پەسەندکرا',
+          title: 'گۆڕینەوەی شفت پەسەندکرا',
           message: 'داواکاری گۆڕینەوەی شفت کۆتایی پەسەندکرا و خشتەکان نوێکرایەوە.',
           type: 'success',
           link: '/shift-swaps',
         });
       } else if (status === 'REJECTED') {
-        toast.error('داواکاری ڕەتکرایەوە');
+        toast.show('error', 'داواکاری ڕەتکرایەوە', 'Request rejected');
         addNotification({
-          title: '❌ داواکاری ڕەتکرایەوە',
+          title: 'داواکاری ڕەتکرایەوە',
           message: 'داواکاری گۆڕینەوەی شفت ڕەتکرایەوە.',
           type: 'error',
           link: '/shift-swaps',
         });
       } else {
-        toast.success('داواکاری پەسەندکرا و بۆ پێشکەوتراوە');
+        toast.show('success', 'داواکاری پەسەندکرا و بۆ پێشکەوتراوە', 'Request advanced');
         addNotification({
           title: 'داواکاری پەسەندکرا',
           message: 'داواکاری گۆڕینەوەی شفت پەسەندکرا و بۆ قۆناغی داهاتوو نێردراوە.',
@@ -344,7 +344,7 @@ export default function ShiftSwaps() {
       }
       await load();
     } catch {
-      toast.error('کارپێکردن سەرکەوتوو نەبوو');
+      toast.show('error', 'کارپێکردن سەرکەوتوو نەبوو', 'Action failed');
     } finally {
       setLoadingId('');
     }

@@ -36,4 +36,26 @@ function info(message: string) {
   });
 }
 
-export const toast = { success, error, deleted, info };
+/**
+ * Bilingual toast — shows Kurdish text with an English label appended.
+ *
+ * Examples:
+ *   showToast('success', 'کارمەند زیادکرا', 'Employee added')
+ *   → "کارمەند زیادکرا / Employee added"
+ *
+ *   showToast('error', 'هەڵەیەک ڕوویدا')
+ *   → "هەڵەیەک ڕوویدا" (Kurdish only, en is optional)
+ */
+function showToast(
+  type: 'success' | 'error' | 'info' | 'deleted',
+  ku: string,
+  en?: string,
+) {
+  const msg = en ? `${ku} / ${en}` : ku;
+  if (type === 'success') success(msg);
+  else if (type === 'error') error(msg);
+  else if (type === 'deleted') deleted(msg);
+  else info(msg);
+}
+
+export const toast = { success, error, deleted, info, show: showToast };

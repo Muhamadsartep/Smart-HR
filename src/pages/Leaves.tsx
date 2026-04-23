@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, Button, Chip, Avatar,
-  Tab, Tabs, TextField, MenuItem, Alert, Snackbar, CircularProgress,
+  Tab, Tabs, TextField, MenuItem, Alert, CircularProgress,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Paper, Stack, Divider, Tooltip, LinearProgress, Dialog,
   DialogTitle, DialogContent, DialogActions, IconButton,
@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useLeave } from '../contexts/LeaveContext';
 import { leavesApi } from '../services/api';
+import { toast as libToast } from '../lib/toast';
 import AnimatedState from '../components/AnimatedState';
 import emptyImg from '@assets/empty.png';
 
@@ -229,10 +230,7 @@ export default function Leaves() {
   }, [startDate, endDate]);
   const dateError = startDate !== '' && endDate !== '' && new Date(endDate) < new Date(startDate);
 
-  // ── Snackbar ──────────────────────────────────────────────────────────────
-  const [snack, setSnack] = useState({ open: false, msg: '', severity: 'success' as 'success' | 'error' });
-  const toast = (msg: string, severity: 'success' | 'error' = 'success') =>
-    setSnack({ open: true, msg, severity });
+  // ── Toast helpers (bilingual, delegates to lib/toast) ────────────────────
 
   // ── Balance query ─────────────────────────────────────────────────────────
   const { data: balance, isLoading: balanceLoading } = useQuery({
@@ -252,13 +250,13 @@ export default function Leaves() {
       reason,
     }),
     onSuccess: () => {
-      toast('داواکاری مۆڵەت نێردرا.');
+      libToast.show('success', 'داواکاری مۆڵەت نێردرا.', 'Leave request submitted');
       setFormOpen(false);
       setLeaveType('ANNUAL'); setStartDate(''); setEndDate(''); setReason('');
       queryClient.invalidateQueries({ queryKey: ['leave-balance', user?.id] });
     },
     onError: (err: any) => {
-      toast(err?.message || 'هەڵەیەک ڕوویدا.', 'error');
+      libToast.show('error', err?.message || 'هەڵەیەک ڕوویدا.', 'Error occurred');
     },
   });
 
@@ -273,16 +271,22 @@ export default function Leaves() {
     setActionLoadingId(leaveId);
     try {
       await updateLeaveStatus(leaveId, nextStatus as any, { approvedById: user?.id });
-      toast(nextStatus === 'REJECTED' ? 'داواکاری ڕەتکرایەوە.' : 'داواکاری پێشکەوت.');
+      if (nextStatus === 'REJECTED') {
+        libToast.show('error', 'داواکاری ڕەتکرایەوە.', 'Request rejected');
+      } else if (nextStatus === 'APPROVED') {
+        libToast.show('success', 'داواکاری پەسەندکرا و مۆڵەت کەمکرایەوە.', 'Request approved');
+      } else {
+        libToast.show('success', 'داواکاری پێشکەوت.', 'Request advanced');
+      }
       queryClient.invalidateQueries({ queryKey: ['leave-balance'] });
     } catch (err: any) {
       const msg = err?.message || '';
       if (msg.includes('INSUFFICIENT_BALANCE') || err?.code === 'INSUFFICIENT_BALANCE') {
-        toast(`موازنەی مۆڵەت ناکافییە. ${err?.message || ''}`, 'error');
+        libToast.show('error', `موازنەی مۆڵەت ناکافییە. ${err?.message || ''}`, 'Insufficient leave balance');
       } else if (msg.includes('Invalid transition')) {
-        toast('ئەم گواستنەوەیە ڕێگە پێنەدراوە لەگەڵ حالەتی ئێستا.', 'error');
+        libToast.show('error', 'ئەم گواستنەوەیە ڕێگە پێنەدراوە لەگەڵ حالەتی ئێستا.', 'Invalid state transition');
       } else {
-        toast('هەڵەیەک ڕوویدا. دووبارە هەوڵبدەرەوە.', 'error');
+        libToast.show('error', 'هەڵەیەک ڕوویدا. دووبارە هەوڵبدەرەوە.', 'Error occurred');
       }
     } finally {
       setActionLoadingId(null);
@@ -696,21 +700,6 @@ export default function Leaves() {
         </DialogActions>
       </Dialog>
 
-      {/* ── Snackbar ────────────────────────────────────────────────────── */}
-      <Snackbar
-        open={snack.open}
-        autoHideDuration={4500}
-        onClose={() => setSnack(s => ({ ...s, open: false }))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert
-          onClose={() => setSnack(s => ({ ...s, open: false }))}
-          severity={snack.severity}
-          sx={{ borderRadius: 2, fontWeight: 600 }}
-        >
-          {snack.msg}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 }

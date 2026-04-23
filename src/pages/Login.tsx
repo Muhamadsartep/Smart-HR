@@ -8,6 +8,8 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { Eye, EyeOff, Mail, ArrowRight, CheckCircle, ShieldCheck, ArrowLeft, KeyRound } from 'lucide-react';
 import { motion } from 'motion/react';
+import { loadingStore } from '../services/loadingStore';
+import { toast } from '../lib/toast';
 
 const MotionBox = motion.create(Box);
 
@@ -54,6 +56,7 @@ export default function Login() {
     }
     setLoading(true);
     setError('');
+    loadingStore.show();
     try {
       const result: any = await login(email.trim(), password);
       if (!result.ok && result.requirePasswordChange) {
@@ -65,9 +68,12 @@ export default function Login() {
       }
       // else: fully signed in — auth context will navigate via app router.
     } catch (err: any) {
-      setError(err.message || 'چوونەژوورەوە سەرکەوتوو نەبوو. تکایە دووبارە هەوڵبدەرەوە.');
+      const msg = err.message || 'چوونەژوورەوە سەرکەوتوو نەبوو. تکایە دووبارە هەوڵبدەرەوە.';
+      setError(msg);
+      toast.show('error', msg, 'Login failed');
     } finally {
       setLoading(false);
+      loadingStore.hide();
     }
   };
 
@@ -87,6 +93,7 @@ export default function Login() {
     }
     setLoading(true);
     setError('');
+    loadingStore.show();
     try {
       const result = await changeInitialPassword(tempToken, newPassword);
       // If the account also has 2FA enabled, the server returned a fresh
@@ -102,9 +109,12 @@ export default function Login() {
       // Success — auth context now has the user; the app router will
       // redirect to the dashboard automatically.
     } catch (err: any) {
-      setError(err.message || 'گۆڕینی وشەی نهێنی سەرکەوتوو نەبوو.');
+      const msg = err.message || 'گۆڕینی وشەی نهێنی سەرکەوتوو نەبوو.';
+      setError(msg);
+      toast.show('error', msg, 'Password change failed');
     } finally {
       setLoading(false);
+      loadingStore.hide();
     }
   };
 
@@ -116,12 +126,16 @@ export default function Login() {
     }
     setLoading(true);
     setError('');
+    loadingStore.show();
     try {
       await verify2Fa(tempToken, totpCode);
     } catch (err: any) {
-      setError(err.message || 'کۆدەکە هەڵەیە. تکایە دووبارە هەوڵبدەرەوە.');
+      const msg = err.message || 'کۆدەکە هەڵەیە. تکایە دووبارە هەوڵبدەرەوە.';
+      setError(msg);
+      toast.show('error', msg, 'Invalid 2FA code');
     } finally {
       setLoading(false);
+      loadingStore.hide();
     }
   };
 

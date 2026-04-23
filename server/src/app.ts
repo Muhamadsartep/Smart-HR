@@ -28,6 +28,8 @@ import licensesRoutes from './routes/licenses';
 import shiftTypesRoutes from './routes/shiftTypes';
 import shiftSwapsRoutes from './routes/shiftSwaps';
 import superAdminRoutes from './routes/super-admin';
+import systemRoutes from './routes/system';
+import { maintenanceGuard } from './middleware/maintenance';
 import tenantSettingsRoutes from './routes/tenant-settings';
 import rolesRoutes from './routes/roles';
 import backupRoutes from './routes/backup';
@@ -91,6 +93,11 @@ app.use('/api/auth/2fa/enable', sensitiveAuthLimiter);
 // Break-glass Super Admin recovery — VERY tight rate limit. Header-auth'd
 // by RECOVERY_KEY but rate-limit by IP regardless to defeat brute force.
 app.use('/api/auth/super-admin-recovery', recoveryLimiter);
+// Global kill-switch — runs BEFORE auth so logged-out users hit 503 too.
+// Itself short-circuits early on its exempt list (login, recovery, /system/maintenance, …).
+app.use('/api', maintenanceGuard);
+// /api/system/maintenance — read is public, POST is super-admin gated.
+app.use('/api/system', systemRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/tenant', tenantSettingsRoutes);
 

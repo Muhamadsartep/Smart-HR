@@ -9,10 +9,30 @@
  *     `X-CSRF-Token` header (double-submit CSRF protection).
  */
 
+import { maintenanceStore } from './maintenanceStore';
+
 const API_BASE = '/api';
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * Inspect a response for the kill-switch signal. Any 503 with
+ * `{ maintenance: true }` flips the global store, which causes App.tsx
+ * to unmount the app and render <MaintenanceScreen />. Cloned so the
+ * caller can still consume the body normally.
+ */
+async function detectMaintenance(res: Response): Promise<boolean> {
+  if (res.status !== 503) return false;
+  try {
+    const body = await res.clone().json();
+    if (body && body.maintenance === true) {
+      maintenanceStore.set(true);
+      return true;
+    }
+  } catch { /* not JSON — ignore */ }
+  return false;
+}
 
 // ─────────────────────────────────────────────────
 // CSRF token helpers
@@ -159,6 +179,7 @@ async function request<T>(
   }
 
   if (!res.ok) {
+    await detectMaintenance(res);
     throw await buildApiError(res);
   }
 
@@ -188,10 +209,22 @@ export async function requestFormData<T>(
     throw new ApiError(translateError(e?.message, 0), 0, [], e?.message || 'Network Error');
   }
   if (!res.ok) {
+    await detectMaintenance(res);
     throw await buildApiError(res);
   }
   return res.json();
 }
+
+// ─────────────────────────────────────────────────
+// System (maintenance / kill-switch)
+// ─────────────────────────────────────────────────
+export const systemApi = {
+  getMaintenance: () => request<{ enabled: boolean }>('/system/maintenance'),
+  setMaintenance: (enabled: boolean) =>
+    request<{ enabled: boolean; updatedAt: string }>('/system/maintenance', {
+      method: 'POST', body: JSON.stringify({ enabled }),
+    }),
+};
 
 // ─────────────────────────────────────────────────
 // Departments

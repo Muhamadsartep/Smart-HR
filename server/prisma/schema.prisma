@@ -7,6 +7,16 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ── Global, single-row system settings ───────────────────────────────────────
+// Single record convention: id is always 'global'. Used by the Super-Admin
+// kill-switch (maintenance mode) and any other future system-wide flags.
+model SystemSettings {
+  id                String   @id @default("global")
+  isMaintenanceMode Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
+  updatedBy         String?
+}
+
 model Tenant {
   id                  String               @id @default(cuid())
   name                String

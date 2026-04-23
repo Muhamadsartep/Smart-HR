@@ -1,4 +1,7 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import MaintenanceScreen from './components/MaintenanceScreen';
+import { maintenanceStore } from './services/maintenanceStore';
+import { systemApi } from './services/api';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { CssBaseline, CircularProgress, Box } from '@mui/material';
 import { ThemeModeProvider } from './contexts/ThemeContext';
@@ -18,6 +21,7 @@ import lazyWithRetry from './utils/lazyWithRetry';
 
 const Login               = lazyWithRetry(() => import('./pages/Login'));
 const SuperAdminLogin      = lazyWithRetry(() => import('./pages/super-admin/SuperAdminLogin'));
+const SuperAdminDashboard  = lazyWithRetry(() => import('./pages/super-admin/SuperAdminDashboard'));
 const Dashboard           = lazyWithRetry(() => import('./pages/Dashboard'));
 const StaffDashboard      = lazyWithRetry(() => import('./pages/staff/StaffDashboard'));
 const StaffDirectory      = lazyWithRetry(() => import('./pages/StaffDirectory'));
@@ -84,6 +88,15 @@ function AttendanceRouter() {
   return <Attendance />;
 }
 
+// Gate the master console strictly behind platform-admin status. Tenant
+// admins are bounced to the regular app — they should never even see the
+// kill-switch UI (and the backend would reject their POST anyway).
+function SuperAdminGuard() {
+  const { user } = useAuth();
+  if (!user?.isPlatformAdmin) return <Navigate to="/" replace />;
+  return <SuperAdminDashboard />;
+}
+
 function AppRoutes() {
   const { isAuthenticated } = useAuth();
 
@@ -106,8 +119,9 @@ function AppRoutes() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/login" element={<Navigate to="/" replace />} />
-          {/* Already-authenticated visits to /super-admin land in the app */}
-          <Route path="/super-admin" element={<Navigate to="/" replace />} />
+          {/* Authenticated /super-admin: render the master console for
+              platform admins, otherwise bounce to the regular app. */}
+          <Route path="/super-admin" element={<SuperAdminGuard />} />
 
           <Route path="/" element={<MainLayout />}>
             <Route index element={<DashboardRouter />} />
@@ -203,6 +217,36 @@ function AppRoutes() {
   );
 }
 
+/**
+ * Top-level kill-switch gate. Subscribes to the maintenance store (flipped
+ * by the api.ts interceptor on any 503 + maintenance:true) AND polls the
+ * public /system/maintenance endpoint at boot + every 30s so an off-app
+ * change is reflected without needing a failing request first.
+ */
+function KillSwitchGate({ children }: { children: React.ReactNode }) {
+  const [on, setOn] = useState(maintenanceStore.get());
+  useEffect(() => maintenanceStore.subscribe(setOn), []);
+  useEffect(() => {
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const r = await systemApi.getMaintenance();
+        if (!cancelled) maintenanceStore.set(!!r.enabled);
+      } catch { /* fail-open */ }
+    };
+    void tick();
+    const id = window.setInterval(tick, 30_000);
+    return () => { cancelled = true; window.clearInterval(id); };
+  }, []);
+
+  // Even when on, allow the super-admin login page to render so the admin
+  // can still sign in and turn the switch back off.
+  if (on && !window.location.pathname.startsWith('/super-admin')) {
+    return <MaintenanceScreen />;
+  }
+  return <>{children}</>;
+}
+
 export default function App() {
   return (
     <LanguageProvider>
@@ -214,7 +258,9 @@ export default function App() {
               <NotificationProvider>
                 <ConfirmProvider>
                   <BrowserRouter>
-                    <AppRoutes />
+                    <KillSwitchGate>
+                      <AppRoutes />
+                    </KillSwitchGate>
                   </BrowserRouter>
                   <Toaster
                     position="top-center"

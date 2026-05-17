@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box, Typography, Grid, Card, CardContent, Button, Chip, LinearProgress,
   IconButton, Dialog, DialogTitle, DialogContent, DialogActions, TextField,
-  Skeleton, Tooltip, MenuItem, Avatar, Divider
+  Skeleton, Tooltip, MenuItem, Avatar, Divider, Alert
 } from '@mui/material';
 import { Building2, Users, Plus, Briefcase, BarChart3, Layers, Cog, X, Trash2, RefreshCw, Crown, Mail } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -383,7 +383,7 @@ export default function Departments() {
       >
         {detailDept && (() => {
           const { color, icon } = getDeptStyle(detailDept.name, detailDept.code);
-          const staffCount = detailDept.employees?.length ?? detailDept._count?.employees ?? 0;
+          const staffCount = detailDept._count?.employees ?? 0;
           return (
             <>
               <DialogTitle sx={{ p: 0 }}>

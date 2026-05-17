@@ -4,6 +4,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import jwt from 'jsonwebtoken';
+import cache, { CacheKeys } from '../lib/cache';
 import prisma from '../prisma';
 import { createTenantPrisma } from '../lib/prismaWithTenant';
 import { filterAllowedPages } from '../config/featurePermissions';
@@ -197,6 +198,7 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
       },
     });
 
+    cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.status(201).json(employee);
   } catch (error: any) {
     if (error.code === 'P2002') {
@@ -222,7 +224,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
     let {
       firstName, lastName, email, phone, gender, address,
       roleId, jobTitle, employmentType, status,
-      departmentId, baseSalary, experience,
+      departmentId, baseSalary, experience, password
     } = req.body;
 
     if (!isAdmin) {
@@ -235,6 +237,12 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
       experience = undefined;
     }
 
+    // Hash the password if provided (10 rounds as per security requirement)
+    let passwordHash: string | undefined = undefined;
+    if (password && password.trim() !== '') {
+      passwordHash = await bcrypt.hash(password, 10);
+    }
+
     const employee = await db.employee.update({
       where: { id: req.params.id },
       data: {
@@ -244,6 +252,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
         roleId, jobTitle, employmentType, status, departmentId,
         baseSalary: baseSalary ? parseFloat(baseSalary) : undefined,
         experience,
+        passwordHash,
       },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },
@@ -251,6 +260,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
       },
     });
 
+    cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.json(employee);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update employee' });
@@ -266,6 +276,7 @@ router.patch('/:id/archive', requireAdmin, async (req: Request, res: Response) =
       data:  { isActive: false },
       include: { department: { select: { id: true, name: true } } },
     });
+    cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.json({ success: true, employee });
   } catch (error) {
     res.status(500).json({ error: 'Failed to archive employee' });
@@ -281,6 +292,7 @@ router.patch('/:id/restore', requireAdmin, async (req: Request, res: Response) =
       data:  { isActive: true },
       include: { department: { select: { id: true, name: true } } },
     });
+    cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.json({ success: true, employee });
   } catch (error) {
     res.status(500).json({ error: 'Failed to restore employee' });

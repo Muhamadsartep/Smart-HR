@@ -19,6 +19,7 @@ import { RouteErrorBoundary } from './components/ErrorBoundary';
 import MainLayout from './layouts/MainLayout';
 import { useAuth } from './contexts/AuthContext';
 import lazyWithRetry from './utils/lazyWithRetry';
+import SplashScreen from './components/SplashScreen';
 
 const Login               = lazyWithRetry(() => import('./pages/Login'));
 const SuperAdminLogin      = lazyWithRetry(() => import('./pages/super-admin/SuperAdminLogin'));
@@ -68,25 +69,30 @@ function PageLoader() {
 
 function DashboardRouter() {
   const { user } = useAuth();
-  if (user?.roleName === 'STAFF') return <StaffDashboard />;
+  const role = user?.role || user?.roleName || '';
+  const isStaff = role === 'STAFF';
+  if (isStaff) return <StaffDashboard />;
   return <Dashboard />;
 }
 
 function PayrollRouter() {
   const { user } = useAuth();
-  if (user?.roleName === 'STAFF') return <StaffPayroll />;
+  const isPersonalView = ['STAFF', 'MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
+  if (isPersonalView && !window.location.search.includes('view=team')) return <StaffPayroll />;
   return <Payroll />;
 }
 
 function ScheduleRouter() {
   const { user } = useAuth();
-  if (user?.roleName === 'STAFF') return <StaffSchedule />;
+  const isPersonalView = ['STAFF', 'MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
+  if (isPersonalView && !window.location.search.includes('view=team')) return <StaffSchedule />;
   return <ShiftRoster />;
 }
 
 function AttendanceRouter() {
   const { user } = useAuth();
-  if (user?.roleName === 'STAFF') return <StaffAttendance />;
+  const isPersonalView = ['STAFF', 'MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
+  if (isPersonalView && !window.location.search.includes('view=team')) return <StaffAttendance />;
   return <Attendance />;
 }
 
@@ -253,6 +259,17 @@ function KillSwitchGate({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowSplash(false), 1200);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (showSplash) {
+    return <SplashScreen />;
+  }
+
   return (
     <LanguageProvider>
       <ThemeModeProvider>

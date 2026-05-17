@@ -48,7 +48,7 @@ app.use(helmet({
 // Trust the platform proxy so rate-limit sees the real client IP
 app.set('trust proxy', 1);
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: ['http://localhost:5000', 'http://10.0.0.2:5000'], credentials: true }));
 app.use(compression());
 app.use(cookieParser()); // populates req.cookies — required by auth + CSRF
 app.use(express.json({ limit: '10mb' }));

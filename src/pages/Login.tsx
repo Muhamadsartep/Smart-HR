@@ -295,21 +295,9 @@ export default function Login() {
               textShadow: '0 2px 20px rgba(0,0,0,0.4)',
             }}
           >
-            Shahd HR System
+            AL-Shahd HR
           </Typography>
-          <Typography
-            sx={{
-              fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-              fontSize: '0.95rem',
-              color: 'rgba(255,255,255,0.68)',
-              fontWeight: 400,
-              lineHeight: 1.7,
-              maxWidth: 340,
-              direction: 'rtl',
-            }}
-          >
-            سیستەمی پیشەسازی بەڕێوەبردنی کارمەند و مووچە — یەکەمین هەنگاوت بۆ خزمەتگوزاریی باشتر.
-          </Typography>
+
 
           {/* Divider */}
           <Box
@@ -338,19 +326,16 @@ export default function Login() {
           </Box>
         </Box>
 
-        {/* Bottom copyright */}
+        {/* Bottom footer */}
         <Box
           sx={{
             position: 'absolute', bottom: 0, left: 0, right: 0,
             px: { md: 4, lg: 6 }, py: 2.5,
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
             borderTop: '1px solid rgba(255,255,255,0.1)',
             zIndex: 2,
           }}
         >
-          <Typography sx={{ fontSize: '0.63rem', color: 'rgba(255,255,255,0.3)', fontWeight: 400 }}>
-            © 2025 Shahd HR System — Muhammad IT
-          </Typography>
           <Box sx={{
             display: 'flex', alignItems: 'center', gap: 0.65,
             px: 1.25, py: 0.45, borderRadius: '20px',
@@ -459,17 +444,7 @@ export default function Login() {
               >
                 چوونەژوورەوە
               </Typography>
-              <Typography
-                sx={{
-                  fontSize: '1.05rem',
-                  color: 'rgba(203,213,225,0.7)',
-                  fontWeight: 400,
-                  lineHeight: 1.6,
-                  fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                }}
-              >
-                تکایە ئیمەیڵ و وشەی نهێنیت بنووسە
-              </Typography>
+
             </Box>
 
             {/* ── Error ── */}

@@ -158,8 +158,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
           }}
         />
 
-        <Typography variant="h6" sx={{ display: { xs: 'block', sm: 'none' }, fontWeight: 700, color: 'text.primary', fontSize: '0.9rem' }}>
-          {'HRIS'}
+        <Typography variant="h6" sx={{ display: { xs: 'block', sm: 'none' }, fontWeight: 900, color: 'primary.main', fontSize: '1rem', letterSpacing: '-0.02em' }}>
+          AL-SHAHD
         </Typography>
       </Box>
 

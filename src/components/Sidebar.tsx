@@ -101,7 +101,15 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     {
       titleKey: 'menuOverview',
       items: [
-        { text: 'داشبۆرد', key: 'dashboard', pageKey: 'dashboard', featureKey: 'dashboard', permission: 'dashboard:view', icon: <LayoutDashboard size={18} />, path: '/', iconColor: '#3B82F6' },
+        { text: 'داشبۆردی بەڕێوەبردن', key: 'managementDashboard', adminOnly: true, icon: <PieChart size={18} />, path: '/', iconColor: '#F59E0B' },
+      ],
+    },
+    {
+      titleKey: 'mySection',
+      items: [
+        { text: 'ئامادەبوونی من', key: 'attendance', pageKey: 'attendance', icon: <Clock size={18} />, path: '/attendance', iconColor: '#3B82F6' },
+        { text: 'خشتەی من', key: 'roster', pageKey: 'roster', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#8B5CF6' },
+        { text: 'داواکاری مۆڵەت', key: 'applyLeave', pageKey: 'leave', featureKey: 'leave_requests', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
       ],
     },
     {
@@ -109,7 +117,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       items: [
         { text: 'زیادکردنی کارمەند', key: 'addEmployee', pageKey: 'staff', featureKey: 'staff_add', permission: 'staff:create', icon: <PlusCircle size={18} />, path: '/staff/add', iconColor: '#10B981' },
         { text: 'لیستی کارمەندان', key: 'employeeList', pageKey: 'staff', featureKey: 'staff_list', permission: 'staff:view', icon: <Users size={18} />, path: '/staff', iconColor: '#3B82F6' },
-        { text: 'پاڵپشتی', key: 'recruitment', pageKey: 'recruitment', featureKey: 'recruitment', permission: 'recruitment:view', icon: <Briefcase size={18} />, path: '/recruitment', iconColor: '#8B5CF6' },
+        { text: 'چاوپێکەوتنەکان', key: 'recruitment', pageKey: 'recruitment', featureKey: 'recruitment', permission: 'recruitment:view', icon: <Briefcase size={18} />, path: '/recruitment', iconColor: '#8B5CF6' },
         { text: 'پابەندبوون و مۆڵەتنامەکان', key: 'compliance', pageKey: 'compliance', featureKey: 'compliance', permission: 'compliance:view', icon: <ClipboardList size={18} />, path: '/compliance', iconColor: '#EF4444' },
         { text: 'بەشەکان', key: 'departments', pageKey: 'departments', featureKey: 'departments', permission: 'departments:view', icon: <Building2 size={18} />, path: '/departments', iconColor: '#8B5CF6' },
         { text: 'ڕاپۆرتەکان', key: 'reports', pageKey: 'reports', featureKey: 'reports', permission: 'reports:view', icon: <BarChart3 size={18} />, path: '/reports', iconColor: '#06B6D4' },
@@ -124,11 +132,10 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
       items: [
         { text: 'بەڕێوەبردنی شفتەکان', key: 'shiftManagement', pageKey: 'shifts', featureKey: 'shifts', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
         { text: 'گۆڕینەوەی شفتەکان', key: 'shiftSwaps', pageKey: 'shift-swaps', featureKey: 'shifts', permission: 'shifts:view', icon: <ArrowLeftRight size={18} />, path: '/shift-swaps', iconColor: '#8B5CF6' },
-        { text: 'ئامادەبوون', key: 'attendance', pageKey: 'attendance', featureKey: 'attendance_log', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance', iconColor: '#10B981' },
+        { text: 'ئامادەبوونی تیم', key: 'attendance', pageKey: 'attendance', featureKey: 'attendance_log', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance?view=team', iconColor: '#10B981' },
         { text: 'ئۆتۆماتیک', key: 'attendanceAutomation', pageKey: 'attendance-automation', featureKey: 'attendance_auto', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
-        { text: 'خشتەکان', key: 'schedules', pageKey: 'roster', featureKey: 'schedules', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#3B82F6' },
+        { text: 'خشتەی گشتی', key: 'schedules', pageKey: 'roster', featureKey: 'schedules', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster?view=team', iconColor: '#3B82F6' },
         { text: 'داشبۆردی مۆڵەت', key: 'leaveDashboard', pageKey: 'leave-dashboard', featureKey: 'leave_dashboard', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
-        { text: 'داواکاری مۆڵەت', key: 'applyLeave', pageKey: 'leave', featureKey: 'leave_requests', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
       ],
     },
     {
@@ -226,18 +233,14 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
             width: isCollapsed ? 36 : 'auto',
             height: isCollapsed ? 36 : 48,
             overflow: 'hidden',
+            bgcolor: 'primary.main',
+            color: 'white',
+            borderRadius: 1,
+            fontWeight: 'bold',
+            fontSize: isCollapsed ? '1rem' : '1.5rem',
+            px: isCollapsed ? 0 : 2,
           }}>
-            <img
-              src="/assist/logo.png"
-              alt="High Q Hospitals"
-              style={{
-                height: isCollapsed ? 32 : 48,
-                width: 'auto',
-                maxWidth: isCollapsed ? 36 : 140,
-                objectFit: 'contain',
-                display: 'block',
-              }}
-            />
+            {isCollapsed ? 'AL' : 'AL-SHAHD'}
           </Box>
 
           {!isCollapsed && (
@@ -249,7 +252,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 color: isDark ? '#F1F5F9' : '#111827',
                 whiteSpace: 'nowrap',
               }}>
-                High Q Hospitals
+                AL-SHAHD
               </Typography>
               <Typography sx={{
                 fontSize: '0.65rem',
@@ -257,7 +260,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                 color: isDark ? '#64748B' : '#9CA3AF',
                 whiteSpace: 'nowrap',
               }}>
-                Shahd HR System
+                AL-SHAHD HR
               </Typography>
             </Box>
           )}

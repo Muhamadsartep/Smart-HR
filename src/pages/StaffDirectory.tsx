@@ -139,8 +139,10 @@ export default function StaffDirectory() {
   }, [employeesQuery.data]);
 
   // ── Mutations ─────────────────────────────────────────────────
-  const invalidateEmployees = () =>
+  const invalidateEmployees = () => {
     queryClient.invalidateQueries({ queryKey: ['employees'] });
+    queryClient.invalidateQueries({ queryKey: ['departments'] });
+  };
 
   const archiveMutation = useMutation({
     mutationFn: (id: string) => employeesApi.archive(id),
@@ -779,6 +781,8 @@ export default function StaffDirectory() {
           </Button>
         </DialogActions>
       </Dialog>
+
+
     </Box>
   );
 }

@@ -138,10 +138,18 @@ export default function AccessControl() {
           email: form.email.trim(),
           roleId: form.roleId || undefined,
           departmentId: form.departmentId,
+          password: form.password,
         };
-        if (form.password && form.password.length >= 6) {
-          payload.password = form.password;
+
+        // If the user leaves it blank or too short, delete the password key before sending
+        if (!payload.password || payload.password.trim() === '') {
+          delete payload.password;
+        } else if (payload.password.length < 6) {
+          setFormError('Password must be at least 6 characters.');
+          setSubmitting(false);
+          return;
         }
+
         await employeesApi.update(editingUser.id, payload);
         showSnackbar('User updated successfully', 'success');
       } else {

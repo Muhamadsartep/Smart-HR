@@ -18,7 +18,7 @@ export default defineConfig(({mode}) => {
           short_name: 'HRIS',
           description: 'Multi-Tenant HR & Payroll Management System',
           theme_color: '#0f172a',
-          background_color: '#0f172a',
+          background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait',
           scope: '/',
@@ -30,6 +30,7 @@ export default defineConfig(({mode}) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg}'],
+          maximumFileSizeToCacheInBytes: 10485760, // 10MB
           runtimeCaching: [
             {
               urlPattern: /^https?:\/\/.*\/api\/.*/,

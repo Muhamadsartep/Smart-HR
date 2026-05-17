@@ -88,6 +88,8 @@ export default function StaffDashboard() {
   const border  = isDark ? 'rgba(255,255,255,0.08)' : '#e8edf3';
   const divider = isDark ? 'rgba(255,255,255,0.04)' : '#f5f7fa';
 
+  const isManagement = ['MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
+
   // ── Upcoming shift ─────────────────────────────────────────────
   const [upcomingData, setUpcomingData] = useState<{ shift: any; template: any | null } | null | undefined>(undefined);
   const [shiftLoading, setShiftLoading] = useState(true);
@@ -136,6 +138,24 @@ export default function StaffDashboard() {
 
   return (
     <Box sx={{ pb: { xs: 2, md: 0 } }}>
+      {isManagement && (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
+          <Chip
+            label="چوون بۆ داشبۆردی بەڕێوەبردن"
+            icon={<ArrowLeft size={16} />}
+            onClick={() => navigate('/?view=team')}
+            sx={{
+              fontWeight: 700,
+              bgcolor: alpha('#2563eb', 0.1),
+              color: '#2563eb',
+              cursor: 'pointer',
+              '&:hover': { bgcolor: alpha('#2563eb', 0.2) },
+              border: 'none',
+              px: 1,
+            }}
+          />
+        </Box>
+      )}
 
       {/* ── Mobile Greeting Banner ────────────────────────────── */}
       <Box sx={{ mb: 2.5, display: { xs: 'block', md: 'none' } }}>

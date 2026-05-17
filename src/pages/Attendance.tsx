@@ -18,7 +18,11 @@ import { format } from 'date-fns';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { attendanceApi, departmentsApi, employeesApi } from '../services/api';
+
+const fmtBaghdadDate = (isoStr: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(isoStr));
+const fmtBaghdadTime = (isoStr: string, hour12 = false) => new Intl.DateTimeFormat(hour12 ? 'en-US' : 'en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12 }).format(new Date(isoStr));
 
 const containerVariants: any = {
   hidden: { opacity: 0 },
@@ -95,6 +99,8 @@ export default function Attendance() {
   const { mode } = useThemeMode();
   const { t } = useLanguage();
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   // Clock-in modal
   const [clockInOpen, setClockInOpen] = useState(false);
@@ -113,8 +119,8 @@ export default function Attendance() {
   const [loading, setLoading]               = useState(true);
 
   // Filters
-  const [startDate,    setStartDate]    = useState('');
-  const [endDate,      setEndDate]      = useState('');
+  const [startDate,    setStartDate]    = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }));
+  const [endDate,      setEndDate]      = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }));
   const [departmentId, setDepartmentId] = useState('');
   const [employeeFilter, setEmployeeFilter] = useState<any | null>(null);
   const [statusFilter, setStatusFilter] = useState('All');
@@ -296,9 +302,9 @@ export default function Attendance() {
       body: filteredData.map(row => [
         `${row.employee?.firstName} ${row.employee?.lastName}`,
         row.employee?.department?.name || '—',
-        format(new Date(row.date), 'MMM d, yyyy'),
-        row.checkIn  ? format(new Date(row.checkIn),  'hh:mm a') : '—',
-        row.checkOut ? format(new Date(row.checkOut), 'hh:mm a') : '—',
+        fmtBaghdadDate(row.date),
+        row.checkIn  ? fmtBaghdadTime(row.checkIn, true) : '—',
+        row.checkOut ? fmtBaghdadTime(row.checkOut, true) : '—',
         row.hoursWorked ? `${row.hoursWorked}h` : '—',
         row.status?.replace('_', ' '),
       ]),
@@ -333,7 +339,15 @@ export default function Attendance() {
             </Typography>
             <Typography variant="body1" color="text.secondary">{t('trackAttendance')}</Typography>
           </Box>
-          <Box sx={{ display: 'flex', gap: 2 }}>
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            <Button
+              variant="text"
+              startIcon={<Clock size={18} />}
+              onClick={() => navigate('/attendance')}
+              sx={{ fontWeight: 700, color: '#3B82F6', mr: 1 }}
+            >
+              ئامادەبوونی من
+            </Button>
             <MagneticButton variant="outlined" startIcon={<Download size={18} />} onClick={handleDownloadPDF}>
               {t('exportReport')}
             </MagneticButton>
@@ -736,11 +750,11 @@ export default function Attendance() {
                           </Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
-                          <Typography variant="body2">{format(new Date(row.date), 'MMM d, yyyy')}</Typography>
+                          <Typography variant="body2">{fmtBaghdadDate(row.date)}</Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {row.checkIn ? format(new Date(row.checkIn), 'HH:mm') : '—'}
+                            {row.checkIn ? fmtBaghdadTime(row.checkIn) : '—'}
                             {row.lateMinutes > 10 && (
                               <Typography component="span" variant="caption" sx={{ color: 'warning.main', ms: 1 }}>
                                 (+{row.lateMinutes}m)
@@ -750,7 +764,7 @@ export default function Attendance() {
                         </td>
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2">
-                            {row.checkOut ? format(new Date(row.checkOut), 'HH:mm') : '—'}
+                            {row.checkOut ? fmtBaghdadTime(row.checkOut) : '—'}
                           </Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>

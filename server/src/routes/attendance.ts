@@ -147,14 +147,14 @@ router.post('/clock-in', async (req: Request, res: Response) => {
     const { shiftType = 'DAY', notes, userLatitude, userLongitude } = req.body;
     let { employeeId } = req.body;
 
-    if (!req.user.isTenantAdmin) {
+    if (!employeeId || !req.user.isTenantAdmin) {
       employeeId = req.user.id;
     }
-    if (!employeeId) return res.status(400).json({ error: 'employeeId required' });
+
 
     const now = new Date();
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
+    const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }); // YYYY-MM-DD
+    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
     // Fetch geofence settings (cached) and today's record in parallel
     const geofenceCacheKey = CacheKeys.geofence(req.user.tenantId);
@@ -173,35 +173,31 @@ router.post('/clock-in', async (req: Request, res: Response) => {
       db.attendance.findFirst({ where: { employeeId, date: today } }),
     ]);
 
-    // ── Strict geofence validation — ALWAYS enforced ─────────────────────────
-    // Uses the tenant-configured GPS centre + radius when available, and falls
-    // back to the hardcoded GMC coordinates when the tenant hasn't set them yet.
-    // Coordinates are REQUIRED in every clock-in request — no bypass is possible.
-    if (userLatitude == null || userLongitude == null) {
-      return res.status(400).json({
-        error: 'پێویستە شوێنگەی GPS بنێریت. تکایە ڕێگە بە لۆکەیشن بدەیت لە تەلەفۆنەکەت.',
-      });
-    }
+    // ── IP & GPS Fallback Validation ─────────────────────────
+    const clientIp = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'];
+    const isHospitalWifi = typeof clientIp === 'string' && clientIp.includes('62.201.232.100');
 
-    const lat = Number(userLatitude);
-    const lon = Number(userLongitude);
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
-        !Number.isFinite(lon) || lon < -180 || lon > 180) {
-      return res.status(400).json({ error: 'شوێنگەی نێردراو هەڵەیە.' });
-    }
+    if (!isHospitalWifi) {
+      if (userLatitude == null || userLongitude == null) {
+        return res.status(403).json({ error: 'REQUIRE_GPS' });
+      }
 
-    // Effective geofence: prefer tenant-configured values, fall back to GMC defaults.
-    const effectiveLat    = (tenant?.latitude    != null) ? tenant.latitude    : GMC_LAT;
-    const effectiveLon    = (tenant?.longitude   != null) ? tenant.longitude   : GMC_LNG;
-    const effectiveRadius = (tenant?.attendanceRadius != null) ? tenant.attendanceRadius : MAX_RADIUS_METERS;
+      const lat = Number(userLatitude);
+      const lon = Number(userLongitude);
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+          !Number.isFinite(lon) || lon < -180 || lon > 180) {
+        return res.status(400).json({ error: 'شوێنگەی نێردراو هەڵەیە.' });
+      }
 
-    const distance = haversineDistance(lat, lon, effectiveLat, effectiveLon);
-    if (distance > effectiveRadius) {
-      return res.status(403).json({
-        error: 'ناتوانیت دەوام دەستپێبکەیت. تۆ لە دەرەوەی نەخۆشخانەیت!',
-        distance: Math.round(distance),
-        radius:   effectiveRadius,
-      });
+      // Exact coordinates as requested by user
+      const distance = haversineDistance(lat, lon, 34.614154, 45.3106764);
+      if (distance > 100) {
+        return res.status(403).json({
+          error: 'تۆ لە دەرەوەی نەخۆشخانەیت، ناتوانیت خۆت تۆمار بکەیت.',
+          distance: Math.round(distance),
+          radius: 100,
+        });
+      }
     }
 
     if (existing?.checkIn) {
@@ -209,8 +205,7 @@ router.post('/clock-in', async (req: Request, res: Response) => {
     }
 
     const shiftStartHour = shiftType === 'NIGHT' ? 20 : 8;
-    const shiftStart = new Date(now);
-    shiftStart.setHours(shiftStartHour, 0, 0, 0);
+    const shiftStart = new Date(`${baghdadDateStr}T${shiftStartHour.toString().padStart(2, '0')}:00:00.000+03:00`);
 
     const lateMs = now.getTime() - shiftStart.getTime();
     const lateMinutes = Math.max(0, Math.floor(lateMs / 60000));
@@ -260,14 +255,14 @@ router.post('/clock-out', async (req: Request, res: Response) => {
     const db = createTenantPrisma(req.user.tenantId);
     let { employeeId } = req.body;
 
-    if (!req.user.isTenantAdmin) {
+    if (!employeeId || !req.user.isTenantAdmin) {
       employeeId = req.user.id;
     }
-    if (!employeeId) return res.status(400).json({ error: 'employeeId required' });
+
 
     const now = new Date();
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
+    const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
     const existing = await db.attendance.findFirst({
       where: { employeeId, date: today },

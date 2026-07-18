@@ -1,9 +1,9 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
-import { requireTenantAdmin } from '../middleware/auth';
-import cache, { CacheKeys, CacheTTL } from '../lib/cache';
-import prisma from '../prisma';
-import { filterAllowedPermissions } from '../config/featurePermissions';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import { requireTenantAdmin } from '../middleware/auth.js';
+import cache, { CacheKeys, CacheTTL } from '../lib/cache.js';
+import prisma from '../prisma.js';
+import { filterAllowedPermissions } from '../config/featurePermissions.js';
 
 const router = Router();
 
@@ -60,7 +60,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const role = await db.role.findFirst({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       include: {
         _count: { select: { employees: true } },
         employees: {
@@ -125,7 +125,7 @@ router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
         permissions: allowedPerms,
         isTenantAdmin: isTenantAdmin === true,
         isDefault: false,
-      },
+      } as any,
     });
 
     cache.invalidate(CacheKeys.roles(req.user.tenantId));
@@ -145,7 +145,7 @@ router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
     const db = createTenantPrisma(req.user.tenantId);
     const { name, permissions, isTenantAdmin } = req.body;
 
-    const existing = await db.role.findFirst({ where: { id: req.params.id } });
+    const existing = await db.role.findFirst({ where: { id: String(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Role not found' });
 
     const data: any = {};
@@ -189,7 +189,7 @@ router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
     }
 
     const role = await db.role.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data,
       include: { _count: { select: { employees: true } } },
     });
@@ -210,7 +210,7 @@ router.delete('/:id', requireTenantAdmin, async (req: Request, res: Response) =>
     const db = createTenantPrisma(req.user.tenantId);
 
     const role = await db.role.findFirst({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       include: { _count: { select: { employees: true } } },
     });
     if (!role) return res.status(404).json({ error: 'Role not found' });
@@ -227,7 +227,7 @@ router.delete('/:id', requireTenantAdmin, async (req: Request, res: Response) =>
       });
     }
 
-    await db.role.delete({ where: { id: req.params.id } });
+    await db.role.delete({ where: { id: String(req.params.id) } });
     cache.invalidate(CacheKeys.roles(req.user.tenantId));
     res.json({ success: true, message: `Role "${role.name}" deleted` });
   } catch (error) {

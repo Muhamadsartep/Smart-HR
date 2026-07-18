@@ -110,9 +110,7 @@ model Employee {
   experience          Int                  @default(0)
   annualLeaveBalance  Int                  @default(14)
   sickLeaveBalance    Int                  @default(7)
-  allowedPages        String[]             @default([])
   isActive            Boolean              @default(true)
-  isTenantAdmin       Boolean              @default(false)
   passwordHash        String?
   // When true, the user must change their password on next login. Set
   // automatically for all admin-created accounts; cleared by /change-password.
@@ -123,6 +121,11 @@ model Employee {
   // populated only while `twoFactorEnabled = true` (cleared on disable).
   twoFactorSecret     String?
   twoFactorEnabled    Boolean              @default(false)
+  // Unified per-employee permission set. Stores explicit `page:*` and `action:*`
+  // strings assigned by an admin via the Permissions UI. This is the sole
+  // runtime source of truth for both page-access and action-level access checks.
+  // SUPER_ADMIN bypasses this field entirely.
+  permissions         String[]             @default([])
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   announcements       Announcement[]
@@ -167,9 +170,9 @@ model Attendance {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   employee     Employee         @relation(fields: [employeeId], references: [id])
-  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant       Tenant           @relation(fields: [tenantId], references: [id])
 
-  @@unique([tenantId, employeeId, date])
+  @@index([tenantId, employeeId, date])
   @@index([tenantId])
   @@index([tenantId, date])
   @@index([tenantId, employeeId])
@@ -189,7 +192,7 @@ model Leave {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   employee     Employee    @relation(fields: [employeeId], references: [id])
-  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
   @@index([tenantId, employeeId])
@@ -219,7 +222,7 @@ model Payroll {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
   employee            Employee      @relation(fields: [employeeId], references: [id])
-  tenant              Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant              Tenant        @relation(fields: [tenantId], references: [id])
 
   @@unique([tenantId, employeeId, periodMonth, periodYear])
   @@index([tenantId])
@@ -452,10 +455,12 @@ enum EmployeeStatus {
 
 enum AttendanceStatus {
   ON_TIME
+  EARLY
   LATE
   ABSENT
   EARLY_LEAVE
   DAY_OFF
+  COMPLETED
 }
 
 enum ShiftType {
@@ -520,7 +525,7 @@ model AuditLog {
   statusCode Int?
   createdAt  DateTime      @default(now())
 
-  tenant     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
   user       Employee?     @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])

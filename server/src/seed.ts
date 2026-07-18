@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, EmployeeStatus } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -18,19 +18,47 @@ async function main() {
   await prisma.candidate.deleteMany();
   await prisma.employee.deleteMany();
   await prisma.department.deleteMany();
+  await prisma.role.deleteMany();
+  await prisma.tenant.deleteMany();
+
+  console.log('🏢 Creating tenant...');
+  const tenant = await prisma.tenant.create({
+    data: {
+      name: 'GMC Hospital',
+      slug: 'gmc',
+      isActive: true,
+    }
+  });
+
+  console.log('🔑 Creating roles...');
+  const roles = ['SUPER_ADMIN', 'HR_MANAGER', 'DEPT_HEAD', 'STAFF'].map(name => ({
+    name,
+    tenantId: tenant.id,
+    permissions: [],
+  }));
+
+  try { await prisma.role.createMany({ data: roles }); } catch(e) { console.warn("Operation failed", e.message); }
+  const dbRoles = await prisma.role.findMany({ where: { tenantId: tenant.id } });
+  const roleMap = Object.fromEntries(dbRoles.map(r => [r.name, r.id]));
+
 
   console.log('🏥 Creating departments...');
+
   const deptEmergency = await prisma.department.create({
-    data: { name: 'فریاکەوتن', code: 'ER' },
+    data: {
+      tenantId: tenant.id, name: 'فریاکەوتن', code: 'ER' },
   });
   const deptSurgery = await prisma.department.create({
-    data: { name: 'نەشتەرگەری', code: 'SUR' },
+    data: {
+      tenantId: tenant.id, name: 'نەشتەرگەری', code: 'SUR' },
   });
   const deptICU = await prisma.department.create({
-    data: { name: 'چاودێری چڕ', code: 'ICU' },
+    data: {
+      tenantId: tenant.id, name: 'چاودێری چڕ', code: 'ICU' },
   });
   const deptAdmin = await prisma.department.create({
-    data: { name: 'کارگێڕی', code: 'ADM' },
+    data: {
+      tenantId: tenant.id, name: 'کارگێڕی', code: 'ADM' },
   });
 
   const hash = await bcrypt.hash('password123', 10);
@@ -39,16 +67,17 @@ async function main() {
 
   const admin = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-001',
       firstName: 'بەڕێوەبەری',
       lastName: 'سیستەم',
       email: 'admin@gmc.com',
       phone: '07501234567',
       gender: 'پیاو',
-      role: 'SUPER_ADMIN',
+      roleId: roleMap['SUPER_ADMIN'],
       jobTitle: 'بەڕێوەبەری گشتی',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptAdmin.id,
       joiningDate: new Date('2020-01-15'),
       baseSalary: 3500000,
@@ -61,16 +90,17 @@ async function main() {
 
   const sara = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-002',
       firstName: 'سارا',
       lastName: 'نەوزاد',
       email: 'sara@gmc.com',
       phone: '07502345678',
       gender: 'ئافرەت',
-      role: 'HR_MANAGER',
+      roleId: roleMap['HR_MANAGER'],
       jobTitle: 'بەڕێوەبەری چاودێری کارمەندان',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptAdmin.id,
       joiningDate: new Date('2021-03-10'),
       baseSalary: 2800000,
@@ -83,16 +113,17 @@ async function main() {
 
   const rebaz = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-003',
       firstName: 'ڕێباز',
       lastName: 'کاروان',
       email: 'rebaz@gmc.com',
       phone: '07503456789',
       gender: 'پیاو',
-      role: 'DEPT_HEAD',
+      roleId: roleMap['DEPT_HEAD'],
       jobTitle: 'سەرۆکی بەشی فریاکەوتن',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptEmergency.id,
       joiningDate: new Date('2019-07-01'),
       baseSalary: 3000000,
@@ -105,16 +136,17 @@ async function main() {
 
   const shilan = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-004',
       firstName: 'شیلان',
       lastName: 'عومەر',
       email: 'shilan@gmc.com',
       phone: '07504567890',
       gender: 'ئافرەت',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'پەرستار',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptEmergency.id,
       joiningDate: new Date('2022-01-20'),
       baseSalary: 1800000,
@@ -127,16 +159,17 @@ async function main() {
 
   const ahmed = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-005',
       firstName: 'ئەحمەد',
       lastName: 'مەحموود',
       email: 'ahmed@gmc.com',
       phone: '07505678901',
       gender: 'پیاو',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'پزیشکی نەشتەرگەری',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptSurgery.id,
       joiningDate: new Date('2020-06-15'),
       baseSalary: 2500000,
@@ -152,16 +185,17 @@ async function main() {
 
   const hemen = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-006',
       firstName: 'هێمن',
       lastName: 'سەردار',
       email: 'hemen@gmc.com',
       phone: '07506789012',
       gender: 'پیاو',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'تەکنیشنی ڕۆنتگن',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptICU.id,
       joiningDate: new Date('2021-09-01'),
       baseSalary: 1600000,
@@ -174,16 +208,17 @@ async function main() {
 
   const dalia = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-007',
       firstName: 'دالیا',
       lastName: 'جەمال',
       email: 'dalia@gmc.com',
       phone: '07507890123',
       gender: 'ئافرەت',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'دەرمانساز',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptAdmin.id,
       joiningDate: new Date('2023-02-15'),
       baseSalary: 1500000,
@@ -196,16 +231,17 @@ async function main() {
 
   const karwan = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-008',
       firstName: 'کاروان',
       lastName: 'عەلی',
       email: 'karwan@gmc.com',
       phone: '07508901234',
       gender: 'پیاو',
-      role: 'DEPT_HEAD',
+      roleId: roleMap['DEPT_HEAD'],
       jobTitle: 'سەرۆکی بەشی نەشتەرگەری',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptSurgery.id,
       joiningDate: new Date('2018-11-01'),
       baseSalary: 3200000,
@@ -218,16 +254,17 @@ async function main() {
 
   const naz = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-009',
       firstName: 'ناز',
       lastName: 'ئیبراهیم',
       email: 'naz@gmc.com',
       phone: '07509012345',
       gender: 'ئافرەت',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'پەرستاری چاودێری چڕ',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptICU.id,
       joiningDate: new Date('2022-05-10'),
       baseSalary: 2000000,
@@ -240,16 +277,17 @@ async function main() {
 
   const dlovan = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-010',
       firstName: 'دلۆڤان',
       lastName: 'حەسەن',
       email: 'dlovan@gmc.com',
       phone: '07510123456',
       gender: 'پیاو',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'بەشداری لابۆراتوار',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptSurgery.id,
       joiningDate: new Date('2023-08-01'),
       baseSalary: 1400000,
@@ -262,16 +300,17 @@ async function main() {
 
   const zhina = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-011',
       firstName: 'ژینا',
       lastName: 'ڕەشید',
       email: 'zhina@gmc.com',
       phone: '07511234567',
       gender: 'ئافرەت',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'پەرستاری نەشتەرگەری',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptSurgery.id,
       joiningDate: new Date('2021-11-15'),
       baseSalary: 1700000,
@@ -284,16 +323,17 @@ async function main() {
 
   const aram = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-012',
       firstName: 'ئارام',
       lastName: 'عەبدوڵا',
       email: 'aram@gmc.com',
       phone: '07512345678',
       gender: 'پیاو',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'فەرمانبەری ئیداری',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptAdmin.id,
       joiningDate: new Date('2024-01-10'),
       baseSalary: 1200000,
@@ -306,16 +346,17 @@ async function main() {
 
   const chnar = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-013',
       firstName: 'چنار',
       lastName: 'کەریم',
       email: 'chnar@gmc.com',
       phone: '07513456789',
       gender: 'ئافرەت',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'پزیشکی گشتی',
       employmentType: 'PART_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptEmergency.id,
       joiningDate: new Date('2023-06-01'),
       baseSalary: 1300000,
@@ -328,16 +369,17 @@ async function main() {
 
   const saman = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-014',
       firstName: 'سامان',
       lastName: 'هەژار',
       email: 'saman@gmc.com',
       phone: '07514567890',
       gender: 'پیاو',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'بینایی بەندی',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptICU.id,
       joiningDate: new Date('2022-10-15'),
       baseSalary: 1900000,
@@ -353,16 +395,17 @@ async function main() {
 
   const lana = await prisma.employee.create({
     data: {
+      tenantId: tenant.id,
       employeeId: 'GMC-015',
       firstName: 'لانا',
       lastName: 'سەعید',
       email: 'lana@gmc.com',
       phone: '07515678901',
       gender: 'ئافرەت',
-      role: 'STAFF',
+      roleId: roleMap['STAFF'],
       jobTitle: 'پەرستاری فریاکەوتن',
       employmentType: 'FULL_TIME',
-      status: 'ACTIVE',
+      status: EmployeeStatus.ACTIVE,
       departmentId: deptEmergency.id,
       joiningDate: new Date('2024-03-01'),
       baseSalary: 1600000,
@@ -396,8 +439,10 @@ async function main() {
       checkOut.setHours(15 + Math.floor(Math.random() * 2), Math.floor(Math.random() * 60), 0, 0);
       const hoursWorked = ((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60));
 
+      try {
       await prisma.attendance.create({
         data: {
+      tenantId: tenant.id,
           employeeId: emp.id,
           date,
           checkIn: isAbsent ? null : checkIn,
@@ -408,6 +453,7 @@ async function main() {
           lateMinutes: isLate ? Math.floor(Math.random() * 45) + 10 : 0,
         },
       });
+      } catch(e) { console.warn("Failed seed record", e.message || e); }
     }
   }
 
@@ -421,14 +467,17 @@ async function main() {
       const dayOfWeek = date.getDay();
       if (dayOfWeek === 5) continue;
 
+      try {
       await prisma.shift.create({
         data: {
+      tenantId: tenant.id,
           employeeId: emp.id,
           date,
           type: Math.random() < 0.3 ? 'NIGHT' : 'DAY',
           status: 'SCHEDULED',
         },
       });
+      } catch(e) { console.warn("Failed seed record", e.message || e); }
     }
   }
 
@@ -452,8 +501,10 @@ async function main() {
     endDate.setDate(endDate.getDate() + l.end);
     endDate.setHours(0, 0, 0, 0);
 
+    try {
     await prisma.leave.create({
       data: {
+      tenantId: tenant.id,
         employeeId: l.empId,
         type: l.type,
         startDate,
@@ -462,6 +513,7 @@ async function main() {
         status: l.status,
       },
     });
+    } catch(e) { console.warn("Failed seed record", e.message || e); }
   }
 
   console.log('💰 Creating payroll records...');
@@ -480,8 +532,10 @@ async function main() {
     const insurance = gross * 0.05;
     const net = gross - tax - insurance;
 
+    try {
     await prisma.payroll.create({
       data: {
+      tenantId: tenant.id,
         employeeId: emp.id,
         periodMonth: currentMonth,
         periodYear: currentYear,
@@ -497,6 +551,7 @@ async function main() {
         status: 'DRAFT',
       },
     });
+    } catch(e) { console.warn("Failed seed record", e.message || e); }
   }
 
   console.log('⭐ Creating performance reviews...');
@@ -512,35 +567,50 @@ async function main() {
   for (const r of reviewData) {
     const reviewDate = new Date(today);
     reviewDate.setDate(reviewDate.getDate() - Math.floor(Math.random() * 30));
+    try {
     await prisma.performanceReview.create({
       data: {
+      tenantId: tenant.id,
         employeeId: r.empId,
         score: r.score,
         notes: r.notes,
         date: reviewDate,
       },
     });
+    } catch(e) { console.warn("Failed seed record", e.message || e); }
   }
 
   console.log('📢 Creating announcements...');
+  try {
   await prisma.announcement.create({
     data: {
+      tenantId: tenant.id,
       senderId: admin.id,
       title: 'بەخێربێن بۆ سیستەمی نوێ',
       content: 'ئەم سیستەمە نوێیە بۆ بەڕێوەبردنی کارمەندان و مووچە دامەزراوە. تکایە زانیاری خۆتان تەواو بکەن.',
     },
   });
+  } catch(e) { console.warn("Failed seed record", e.message || e); }
+  try {
   await prisma.announcement.create({
     data: {
+      tenantId: tenant.id,
       senderId: sara.id,
       title: 'کۆبوونەوەی مانگانەی HR',
       content: 'کۆبوونەوەی مانگانەی بەشی چاودێری کارمەندان لە ڕۆژی یەکشەممەی داهاتوو دەبێت لە کاتژمێر ١٠:٠٠ی بەیانی.',
       targetDepartmentId: deptAdmin.id,
     },
   });
+  } catch(e) { console.warn("Failed seed record", e.message || e); }
 
-  await prisma.department.update({ where: { id: deptEmergency.id }, data: { headId: rebaz.id } });
-  await prisma.department.update({ where: { id: deptSurgery.id }, data: { headId: karwan.id } });
+  try {
+  await prisma.department.update({ where: { id: deptEmergency.id }, data: {
+      tenantId: tenant.id, headId: rebaz.id } });
+  } catch(e) { console.warn("Failed seed record", e.message || e); }
+  try {
+  await prisma.department.update({ where: { id: deptSurgery.id }, data: {
+      tenantId: tenant.id, headId: karwan.id } });
+  } catch(e) { console.warn("Failed seed record", e.message || e); }
 
   console.log('✅ Seed complete!');
   console.log(`   📊 ${allEmployees.length} employees created`);

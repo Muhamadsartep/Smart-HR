@@ -44,16 +44,37 @@ function fmtLogDate(dt: string | Date) {
   return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baghdad', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(dt));
 }
 
-function dbStatusToKu(status: string) {
-  if (status === 'ON_TIME') return 'بە کات';
-  if (status === 'LATE')    return 'درەنگ';
+function dbStatusToKu(status: string, hoursWorked?: number | null) {
+  if (status === 'COMPLETED') return 'کاتەکەی تەواو کردووە';
+  if (status === 'EARLY_LEAVE') return 'زوو ڕۆیشتووە';
+  if (status === 'ABSENT') return 'نەهاتووە';
+  if (status === 'PRESENT' || status === 'ON_TIME') return 'لە دەوامە';
+  if (status === 'LATE') return 'درەنگ';
+  if (status === 'EARLY') return 'زوو هاتووە';
+  
+  if (hoursWorked && hoursWorked > 0) {
+    return 'لە دەوامە';
+  }
   return 'نەهاتووە';
 }
 
-function dbStatusColor(status: string) {
-  if (status === 'ON_TIME') return { bg: 'rgba(220,252,231,0.8)', border: 'rgba(134,239,172,0.5)', text: '#059669' };
-  if (status === 'LATE')    return { bg: 'rgba(254,243,199,0.8)', border: 'rgba(253,230,138,0.5)', text: '#d97706' };
-  return { bg: 'rgba(254,226,226,0.8)', border: 'rgba(252,165,165,0.5)', text: '#dc2626' };
+function dbStatusColor(status: string, hoursWorked?: number | null) {
+  const green = { bg: 'rgba(220,252,231,0.8)', border: 'rgba(134,239,172,0.5)', text: '#059669' };
+  const yellow = { bg: 'rgba(254,243,199,0.8)', border: 'rgba(253,230,138,0.5)', text: '#d97706' };
+  const blue = { bg: 'rgba(224,242,254,0.8)', border: 'rgba(186,230,253,0.5)', text: '#0284c7' };
+  const red = { bg: 'rgba(254,226,226,0.8)', border: 'rgba(252,165,165,0.5)', text: '#dc2626' };
+
+  if (status === 'COMPLETED') return green;
+  if (status === 'PRESENT' || status === 'ON_TIME') return green;
+  if (status === 'EARLY_LEAVE') return yellow; // Yellow/Amber for early departure warning
+  if (status === 'LATE') return yellow;
+  if (status === 'EARLY') return green;
+  if (status === 'ABSENT') return red;
+
+  if (hoursWorked && hoursWorked > 0) {
+    return green;
+  }
+  return red;
 }
 
 export default function StaffAttendance() {
@@ -384,7 +405,7 @@ export default function StaffAttendance() {
           </Box>
         ) : (
           recentLogs.map((log, idx) => {
-            const colors = dbStatusColor(log.status);
+            const colors = dbStatusColor(log.status, log.hoursWorked);
             const isIssue = log.status === 'LATE' || log.status === 'ABSENT';
             const docUploaded = uploadedIds.has(log.id);
             return (
@@ -416,7 +437,7 @@ export default function StaffAttendance() {
                   )}
                   <Box sx={{ px: 1.2, py: 0.4, borderRadius: 99, bgcolor: colors.bg, border: `1px solid ${colors.border}` }}>
                     <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 10, color: colors.text }}>
-                      {dbStatusToKu(log.status)}
+                      {dbStatusToKu(log.status, log.hoursWorked)}
                     </Typography>
                   </Box>
                 </Box>

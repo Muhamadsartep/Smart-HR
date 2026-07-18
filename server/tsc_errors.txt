@@ -1,0 +1,1 @@
+﻿src/routes/employees.ts(83,11): error TS2353: Object literal may only specify known properties, and 'isTenantAdmin' does not exist in type 'EmployeeSelect<InternalArgs & { result: {}; model: {}; query: {}; client: {}; }>'.

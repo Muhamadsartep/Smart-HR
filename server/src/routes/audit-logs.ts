@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { requireAdmin } from '../middleware/rbac';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { requireAdmin } from '../middleware/rbac.js';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 

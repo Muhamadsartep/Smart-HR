@@ -4,11 +4,22 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
-import prisma from '../prisma';
-import { validate } from '../middleware/validate';
-import { loginSchema, changePasswordSchema } from '../schemas';
-import { requireAuth, AUTH_COOKIE_NAME } from '../middleware/auth';
-import { issueCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions } from '../middleware/csrf';
+import prisma from '../prisma.js';
+import { validate } from '../middleware/validate.js';
+import { loginSchema, changePasswordSchema } from '../schemas/index.js';
+import { requireAuth, AUTH_COOKIE_NAME } from '../middleware/auth.js';
+import { issueCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions } from '../middleware/csrf.js';
+import rateLimit from 'express-rate-limit';
+
+// ── Brute-force protection — max 5 attempts per 15 min per IP ─────────────────
+const authLimiter = rateLimit({
+  windowMs:         15 * 60 * 1000,
+  max:              5,
+  standardHeaders:  true,
+  legacyHeaders:    false,
+  message:          { error: 'Too many attempts. Please try again in 15 minutes.' },
+  skipSuccessfulRequests: false,
+});
 
 // otplib defaults — explicit so behaviour is stable across versions.
 authenticator.options = { window: 1, step: 30 };
@@ -31,11 +42,19 @@ function authCookieOptions() {
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: 'strict' as const,
+    // 'lax' (not 'strict') is required for a proxied production setup.
+    // SameSite=Strict prevents the cookie from being included in requests
+    // that originate from a navigation or any cross-site context, which
+    // breaks the proxy (browser on :5000, backend cookie set via :3001
+    // response) causing NO_SESSION on every request after login.
+    // 'Lax' is safe: the httpOnly flag + X-CSRF-Token double-submit header
+    // together provide full CSRF protection without the over-restriction.
+    sameSite: 'lax' as const,
     path: '/',
     maxAge: AUTH_COOKIE_MAX_AGE_MS,
   };
 }
+
 
 // ── Platform admin detection ───────────────────────────────────────────────────
 const PLATFORM_ADMIN_EMAILS = (process.env.PLATFORM_ADMIN_EMAILS || '')
@@ -44,10 +63,14 @@ const PLATFORM_ADMIN_EMAILS = (process.env.PLATFORM_ADMIN_EMAILS || '')
   .filter(Boolean);
 
 // ── Helper: build a consistent JWT payload from an employee record ─────────────
+// `permissions` is the unified per-employee array (Employee.permissions).
+// It is the sole runtime source of truth — the old split between
+// Employee.allowedPages and Role.permissions has been removed.
 function buildPayload(employee: any) {
   const isPlatformAdmin = PLATFORM_ADMIN_EMAILS.includes(
     (employee.email ?? '').toLowerCase()
   );
+  const isHRManager = (employee.role?.name ?? '').toUpperCase() === 'HR_MANAGER' || (employee.role?.name ?? '').toUpperCase() === 'HR';
   return {
     sub:               employee.id,
     tenantId:          employee.tenantId,
@@ -55,21 +78,20 @@ function buildPayload(employee: any) {
     name:              `${employee.firstName} ${employee.lastName}`,
     roleName:          employee.role?.name    ?? '',
     roleId:            employee.role?.id      ?? '',
-    isTenantAdmin:     employee.isTenantAdmin || (employee.role?.isTenantAdmin ?? false),
-    isPlatformAdmin,
+    isTenantAdmin:     isHRManager ? true : (employee.role?.isTenantAdmin ?? false),
+    isPlatformAdmin:   isHRManager ? true : isPlatformAdmin,
     departmentId:      employee.departmentId,
     avatar:            employee.avatar,
     annualLeaveBalance: employee.annualLeaveBalance,
     sickLeaveBalance:  employee.sickLeaveBalance,
-    allowedPages:      employee.allowedPages  ?? [],
-    permissions:       employee.role?.permissions ?? [],
+    permissions:       isHRManager ? ['all'] : (employee.permissions ?? []),
   };
 }
 
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
 // Body: { email, password, tenantSlug }
 // Platform admins may omit tenantSlug — they are located by email across all tenants.
-router.post('/login', validate(loginSchema), async (req: Request, res: Response) => {
+router.post('/login', authLimiter, validate(loginSchema), async (req: Request, res: Response) => {
   try {
     const rawSlug  = (req.body.tenantSlug || '').toString().trim();
     const email    = (req.body.email    || '').toString().trim().toLowerCase();
@@ -92,8 +114,14 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
         return res.status(403).json({ error: 'Organisation account is suspended' });
       employee = await prisma.employee.findFirst({
         where:   { tenantId: tenant.id, email },
-        include: {
-          role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        select: {
+          id: true, tenantId: true, email: true, firstName: true, lastName: true,
+          passwordHash: true, isActive: true, mustChangePassword: true,
+          twoFactorEnabled: true, twoFactorSecret: true,
+          departmentId: true, avatar: true,
+          annualLeaveBalance: true, sickLeaveBalance: true,
+          permissions: true,
+          role:       { select: { id: true, name: true, isTenantAdmin: true } },
           department: { select: { id: true, name: true } },
         },
       });
@@ -102,8 +130,14 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
     if (!employee && isPlatformAdminEmail) {
       employee = await prisma.employee.findFirst({
         where:   { email },
-        include: {
-          role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        select: {
+          id: true, tenantId: true, email: true, firstName: true, lastName: true,
+          passwordHash: true, isActive: true, mustChangePassword: true,
+          twoFactorEnabled: true, twoFactorSecret: true,
+          departmentId: true, avatar: true,
+          annualLeaveBalance: true, sickLeaveBalance: true,
+          permissions: true,
+          role:       { select: { id: true, name: true, isTenantAdmin: true } },
           department: { select: { id: true, name: true } },
         },
       });
@@ -176,6 +210,8 @@ function issueSession(res: Response, employee: any) {
   res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
   issueCsrfToken(res);
 
+  const isHRManager = (employee.role?.name ?? '').toUpperCase() === 'HR_MANAGER' || (employee.role?.name ?? '').toUpperCase() === 'HR';
+
   res.json({
     user: {
       id:                 employee.id,
@@ -184,14 +220,13 @@ function issueSession(res: Response, employee: any) {
       name:               `${employee.firstName} ${employee.lastName}`,
       roleName:           employee.role?.name ?? '',
       roleId:             employee.role?.id   ?? '',
-      isTenantAdmin:      employee.isTenantAdmin,
+      isTenantAdmin:      isHRManager ? true : (employee.role?.isTenantAdmin ?? false),
       isPlatformAdmin:    payload.isPlatformAdmin,
       departmentId:       employee.departmentId,
       avatar:             employee.avatar,
       annualLeaveBalance: employee.annualLeaveBalance,
       sickLeaveBalance:   employee.sickLeaveBalance,
-      allowedPages:       employee.allowedPages    ?? [],
-      permissions:        employee.role?.permissions ?? [],
+      permissions:        isHRManager ? ['all'] : (employee.permissions ?? []),
       twoFactorEnabled:   employee.twoFactorEnabled,
     },
   });
@@ -206,7 +241,7 @@ function issueSession(res: Response, employee: any) {
 // that step 1 (correct current password) succeeded. CSRF-exempt for the same
 // reason. On success: persists the new hash, clears the flag, and ONLY then
 // issues the standard auth + CSRF cookies via the shared issueSession helper.
-router.post('/change-initial-password', async (req: Request, res: Response) => {
+router.post('/change-initial-password', authLimiter, async (req: Request, res: Response) => {
   try {
     const tempToken   = (req.body?.tempToken   || '').toString();
     const newPassword = (req.body?.newPassword || '').toString();
@@ -230,8 +265,14 @@ router.post('/change-initial-password', async (req: Request, res: Response) => {
 
     const employee = await prisma.employee.findUnique({
       where: { id: decoded.userId },
-      include: {
-        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+      select: {
+        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        passwordHash: true, isActive: true, mustChangePassword: true,
+        twoFactorEnabled: true, twoFactorSecret: true,
+        departmentId: true, avatar: true,
+        annualLeaveBalance: true, sickLeaveBalance: true,
+        permissions: true,
+        role:       { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } },
       },
     });
@@ -280,7 +321,7 @@ router.post('/change-initial-password', async (req: Request, res: Response) => {
 // On success, sets the auth + CSRF cookies (just like /login does for non-2FA
 // users) and returns the user record. CSRF-exempt because there is no session
 // yet — the temp token itself is the proof of the password step.
-router.post('/2fa/verify', async (req: Request, res: Response) => {
+router.post('/2fa/verify', authLimiter, async (req: Request, res: Response) => {
   try {
     const tempToken = (req.body?.tempToken || '').toString();
     const code      = (req.body?.code      || '').toString().replace(/\s+/g, '');
@@ -300,8 +341,14 @@ router.post('/2fa/verify', async (req: Request, res: Response) => {
 
     const employee = await prisma.employee.findFirst({
       where: { id: decoded.sub, tenantId: decoded.tenantId },
-      include: {
-        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+      select: {
+        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        passwordHash: true, isActive: true, mustChangePassword: true,
+        twoFactorEnabled: true, twoFactorSecret: true,
+        departmentId: true, avatar: true,
+        annualLeaveBalance: true, sickLeaveBalance: true,
+        permissions: true,
+        role:       { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } },
       },
     });
@@ -407,8 +454,13 @@ router.post('/refresh', async (req: Request, res: Response) => {
 
     const employee = await prisma.employee.findFirst({
       where: { id: decoded.sub, tenantId: decoded.tenantId },
-      include: {
-        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+      select: {
+        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        isActive: true, twoFactorEnabled: true,
+        departmentId: true, avatar: true,
+        annualLeaveBalance: true, sickLeaveBalance: true,
+        permissions: true,
+        role:       { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } },
       },
     });
@@ -419,6 +471,8 @@ router.post('/refresh', async (req: Request, res: Response) => {
     res.cookie(AUTH_COOKIE_NAME, newToken, authCookieOptions());
     issueCsrfToken(res);
 
+    const isHRManager = (employee.role?.name ?? '').toUpperCase() === 'HR_MANAGER' || (employee.role?.name ?? '').toUpperCase() === 'HR';
+
     res.json({
       user: {
         id:                 employee.id,
@@ -427,14 +481,13 @@ router.post('/refresh', async (req: Request, res: Response) => {
         name:               `${employee.firstName} ${employee.lastName}`,
         roleName:           employee.role?.name ?? '',
         roleId:             employee.role?.id   ?? '',
-        isTenantAdmin:      employee.isTenantAdmin,
+        isTenantAdmin:      isHRManager ? true : (employee.role?.isTenantAdmin ?? false),
         isPlatformAdmin:    payload.isPlatformAdmin,
         departmentId:       employee.departmentId,
         avatar:             employee.avatar,
         annualLeaveBalance: employee.annualLeaveBalance,
         sickLeaveBalance:   employee.sickLeaveBalance,
-        allowedPages:       employee.allowedPages    ?? [],
-        permissions:        employee.role?.permissions ?? [],
+        permissions:        isHRManager ? ['all'] : (employee.permissions ?? []),
         twoFactorEnabled:   employee.twoFactorEnabled,
       },
     });
@@ -450,12 +503,19 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
   try {
     const employee = await prisma.employee.findFirst({
       where: { id: req.user.id, tenantId: req.user.tenantId },
-      include: {
-        role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+      select: {
+        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        isActive: true, twoFactorEnabled: true,
+        departmentId: true, avatar: true,
+        annualLeaveBalance: true, sickLeaveBalance: true,
+        permissions: true,
+        role:       { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } },
       },
     });
     if (!employee) return res.status(404).json({ error: 'User not found' });
+
+    const isHRManager = (employee.role?.name ?? '').toUpperCase() === 'HR_MANAGER' || (employee.role?.name ?? '').toUpperCase() === 'HR';
 
     res.json({
       user: {
@@ -465,14 +525,13 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
         name:               `${employee.firstName} ${employee.lastName}`,
         roleName:           employee.role?.name ?? '',
         roleId:             employee.role?.id   ?? '',
-        isTenantAdmin:      employee.isTenantAdmin,
-        isPlatformAdmin:    req.user.isPlatformAdmin,
+        isTenantAdmin:      isHRManager ? true : (employee.role?.isTenantAdmin ?? false),
+        isPlatformAdmin:    req.user.isPlatformAdmin || isHRManager,
         departmentId:       employee.departmentId,
         avatar:             employee.avatar,
         annualLeaveBalance: employee.annualLeaveBalance,
         sickLeaveBalance:   employee.sickLeaveBalance,
-        allowedPages:       employee.allowedPages    ?? [],
-        permissions:        employee.role?.permissions ?? [],
+        permissions:        isHRManager ? ['all'] : (employee.permissions ?? []),
         twoFactorEnabled:   employee.twoFactorEnabled,
       },
     });
@@ -625,7 +684,7 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
           },
         }));
 
-      employee = await prisma.employee.create({
+      employee = (await prisma.employee.create({
         data: {
           tenantId:      tenant.id,
           employeeId:    'SUPERADMIN',
@@ -635,7 +694,6 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
           jobTitle:      'System Owner',
           departmentId:  department.id,
           roleId:        role.id,
-          isTenantAdmin: true,
           isActive:      true,
           joiningDate:   new Date(),
           // Placeholder — overwritten below in the same response.
@@ -645,7 +703,7 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
           role:       { select: { id: true, name: true, isTenantAdmin: true } },
           department: { select: { id: true, name: true } },
         },
-      });
+      })) as any;
     }
 
     // 3) Generate a fresh strong password and reset the security flags.

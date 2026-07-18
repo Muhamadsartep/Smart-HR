@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
-import { requireAdmin } from '../middleware/rbac';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
-import cache, { CacheKeys, CacheTTL } from '../lib/cache';
+import { requireAdmin } from '../middleware/rbac.js';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import cache, { CacheKeys, CacheTTL } from '../lib/cache.js';
 
 const router = Router();
 
@@ -41,7 +41,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const dept = await db.department.findFirst({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       include: {
         _count: { select: { employees: true } },
         employees: {
@@ -67,7 +67,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
     const db = createTenantPrisma(req.user.tenantId);
     const { name, code, headId } = req.body;
     if (!name || !code) return res.status(400).json({ error: 'Name and code required' });
-    const dept = await db.department.create({ data: { name, code, headId } });
+    const dept = await db.department.create({ data: { name, code, headId } as any });
     cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.status(201).json(dept);
   } catch (error: any) {
@@ -83,7 +83,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
     const db = createTenantPrisma(req.user.tenantId);
     const { name, code, headId } = req.body;
     const dept = await db.department.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data:  { name, code, headId },
     });
     cache.invalidate(CacheKeys.departments(req.user.tenantId));
@@ -96,7 +96,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    await db.department.delete({ where: { id: req.params.id } });
+    await db.department.delete({ where: { id: String(req.params.id) } });
     cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.json({ success: true });
   } catch (error) {

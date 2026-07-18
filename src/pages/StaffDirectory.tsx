@@ -49,6 +49,7 @@ export default function StaffDirectory() {
   const navigate = useNavigate();
   const { t } = useLanguage();
   const { user } = useAuth();
+  const isDeptHead = user?.role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
@@ -111,7 +112,10 @@ export default function StaffDirectory() {
   // Map server rows → display rows. Memoized so we don't rebuild on every render.
   const staffRows: any[] = useMemo(() => {
     const data = employeesQuery.data || [];
-    return data.map((e: any) => ({
+    const filteredData = isDeptHead && user?.departmentId
+      ? data.filter((e: any) => e.departmentId === user.departmentId)
+      : data;
+    return filteredData.map((e: any) => ({
       id:             e.id,
       dbId:           e.id,
       name:           `${e.firstName} ${e.lastName}`,
@@ -136,7 +140,7 @@ export default function StaffDirectory() {
       phone:          e.phone          || '',
       gender:         e.gender         || '',
     }));
-  }, [employeesQuery.data]);
+  }, [employeesQuery.data, isDeptHead, user?.departmentId]);
 
   // ── Mutations ─────────────────────────────────────────────────
   const invalidateEmployees = () => {
@@ -640,6 +644,7 @@ export default function StaffDirectory() {
                 value={editForm.departmentId}
                 onChange={e => setEditForm(f => ({ ...f, departmentId: e.target.value }))}
                 size="small"
+                disabled={isDeptHead}
               >
                 {departments.map(d => (
                   <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>

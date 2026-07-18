@@ -1,4 +1,4 @@
-import prisma from '../prisma';
+import prisma from '../prisma.js';
 
 /**
  * Models that carry a tenantId and must be scoped.

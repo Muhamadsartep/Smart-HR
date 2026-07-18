@@ -7,7 +7,7 @@
  *   - Tenant geofence settings           (TTL: 10 min)
  *
  * Usage:
- *   import cache from '../lib/cache';
+ *   import cache from '../lib/cache.js';
  *
  *   // read
  *   const hit = cache.get<Department[]>('departments:tenantId');

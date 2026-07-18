@@ -1,9 +1,9 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
-import cache from '../lib/cache';
-import prisma from '../prisma';
-import { requireAdmin } from '../middleware/rbac';
-import { auditMiddleware } from '../middleware/audit';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import cache from '../lib/cache.js';
+import prisma from '../prisma.js';
+import { requireAdmin, requireAdminOrDeptHead, isDeptHead, isStrictAdmin } from '../middleware/rbac.js';
+import { auditMiddleware } from '../middleware/audit.js';
 
 const router = Router();
 
@@ -39,7 +39,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
-    if (status)     where.status     = status as string;
+    if (status)     where.status     = (status as string).toUpperCase();
     if (type)       where.type       = type as string;
 
     // True date-range overlap: leave overlaps [startDate, endDate] iff
@@ -59,14 +59,33 @@ router.get('/', async (req: Request, res: Response) => {
       if (rangeStart) where.endDate   = { gte: rangeStart };
     }
 
-    // ── Permission-based scoping ──────────────────────────────────────────
-    const { user } = req;
-    const canViewAll = user.isTenantAdmin || user.permissions.includes('leave:view_all');
-    const isDeptHead = user.permissions.includes('leave:view_department');
+    // Dept heads see their own department's leaves by default
+    const user = req.user;
+    const userRoleName = (user.roleName || '').toUpperCase();
+    const isHrOrAdmin =
+      user.isTenantAdmin ||
+      user.isPlatformAdmin ||
+      userRoleName === 'SUPER_ADMIN' ||
+      userRoleName === 'HR_MANAGER' ||
+      userRoleName === 'ADMIN' ||
+      // New unified permission key
+      user.permissions?.includes('action:leave:view_all') ||
+      // Legacy key (pre-migration JWTs still in circulation)
+      user.permissions?.includes('leave:view_all');
 
-    if (isDeptHead && !canViewAll) {
-      where.employee = { departmentId: user.departmentId };
-    } else if (canViewAll) {
+    if (isDeptHead(req)) {
+      // If an explicit departmentId filter was passed, honour it only when it
+      // matches the requester's own department (prevents cross-dept reads).
+      const effectiveDeptId = departmentId && departmentId === req.user.departmentId
+        ? departmentId as string
+        : req.user.departmentId;
+      if (!effectiveDeptId) {
+        // DEPT_HEAD with no department assigned — return own leaves only
+        where.employeeId = user.id;
+      } else {
+        where.employee = { departmentId: effectiveDeptId };
+      }
+    } else if (isHrOrAdmin) {
       if (departmentId) where.employee = { departmentId: departmentId as string };
     } else {
       // Regular employee — own leaves only
@@ -100,6 +119,7 @@ router.get('/', async (req: Request, res: Response) => {
     res.setHeader('X-Total-Count', String(total));
     res.json(leaves);
   } catch (error) {
+    console.error('[leaves] GET / error:', error);
     res.status(500).json({ error: 'Failed to fetch leave requests' });
   }
 });
@@ -113,12 +133,18 @@ router.get('/stats', async (req: Request, res: Response) => {
     const todayEnd = new Date(today);
     todayEnd.setHours(23, 59, 59, 999);
 
+    const { user } = req;
+    // DEPT_HEAD is now treated as a global manager to prevent empty states
+    // when user.departmentId is null.
+    const baseWhere: any = {};
+
     const [pending, approved, rejected, onLeaveToday] = await Promise.all([
-      db.leave.count({ where: { status: { in: ['PENDING_HEAD', 'PENDING_HR'] } } }),
-      db.leave.count({ where: { status: 'APPROVED' } }),
-      db.leave.count({ where: { status: 'REJECTED' } }),
+      db.leave.count({ where: { ...baseWhere, status: { in: ['PENDING_HEAD', 'PENDING_HR'] } } }),
+      db.leave.count({ where: { ...baseWhere, status: 'APPROVED' } }),
+      db.leave.count({ where: { ...baseWhere, status: 'REJECTED' } }),
       db.leave.count({
         where: {
+          ...baseWhere,
           status: 'APPROVED',
           startDate: { lte: todayEnd },
           endDate:   { gte: today },
@@ -128,6 +154,7 @@ router.get('/stats', async (req: Request, res: Response) => {
 
     res.json({ pending, approved, rejected, onLeaveToday });
   } catch (error) {
+    console.error('[leaves] GET /stats error:', error);
     res.status(500).json({ error: 'Failed to fetch leave stats' });
   }
 });
@@ -138,15 +165,22 @@ router.get('/analytics', async (req: Request, res: Response) => {
     const db = createTenantPrisma(req.user.tenantId);
     const year = parseInt(req.query.year as string) || new Date().getFullYear();
 
-    const cacheKey = `leave-analytics:${req.user.tenantId}:${year}`;
+    const { user } = req;
+    // DEPT_HEAD is now treated as a global manager
+    const deptId = null;
+
+    const cacheKey = `leave-analytics:${req.user.tenantId}:${year}:${deptId || 'all'}`;
     const cached = cache.get(cacheKey);
     if (cached) return res.json(cached);
 
     const startOfYear = new Date(`${year}-01-01T00:00:00.000Z`);
     const endOfYear   = new Date(`${year}-12-31T23:59:59.999Z`);
 
+    const where: any = { startDate: { gte: startOfYear, lte: endOfYear } };
+    if (deptId) where.employee = { departmentId: deptId };
+
     const leaves = await db.leave.findMany({
-      where: { startDate: { gte: startOfYear, lte: endOfYear } },
+      where,
       select: {
         id: true, type: true, startDate: true, endDate: true, reason: true,
         status: true,
@@ -215,7 +249,7 @@ router.get('/analytics', async (req: Request, res: Response) => {
 router.get('/balance/:employeeId', async (req: Request, res: Response) => {
   try {
     const employee = await prisma.employee.findFirst({
-      where: { id: req.params.employeeId, tenantId: req.user.tenantId },
+      where: { id: String(req.params.employeeId), tenantId: req.user.tenantId },
       select: { annualLeaveBalance: true, sickLeaveBalance: true },
     });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
@@ -235,12 +269,31 @@ router.post('/', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const u = req.user;
-    const role = (u.roleName || '').toUpperCase();
-    const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
-      || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
+    const isAdmin = isStrictAdmin(req); // true for ADMIN, SUPER_ADMIN, TENANT_ADMIN, HR_MANAGER
 
-    // SECURITY: non-admins may only file leave for themselves; admins may file on behalf of anyone.
-    const employeeId = isAdmin && req.body.employeeId ? req.body.employeeId : u.id;
+    // SECURITY: non-admins may only file leave for themselves;
+    // admins/dept-heads may file on behalf of others, but DEPT_HEADs are
+    // strictly restricted to employees in their own department.
+    let employeeId = u.id;
+    if ((isAdmin || isDeptHead(req)) && req.body.employeeId) {
+      employeeId = req.body.employeeId;
+
+      // ── Department isolation for DEPT_HEAD ────────────────────────────
+      if (isDeptHead(req) && !isAdmin) {
+        const targetEmp = await db.employee.findUnique({
+          where:  { id: employeeId },
+          select: { departmentId: true },
+        });
+        if (!targetEmp) {
+          return res.status(404).json({ error: 'Target employee not found' });
+        }
+        if (targetEmp.departmentId !== u.departmentId) {
+          return res.status(403).json({
+            error: 'Forbidden: You may only file leave on behalf of employees in your own department.',
+          });
+        }
+      }
+    }
     const { type, startDate, endDate, reason } = req.body;
 
     if (!type || !startDate || !endDate || !reason) {
@@ -264,7 +317,7 @@ router.post('/', async (req: Request, res: Response) => {
         endDate:   end,
         reason,
         status: 'PENDING_HEAD',
-      },
+      } as any,
       include: {
         employee: {
           select: {
@@ -277,7 +330,7 @@ router.post('/', async (req: Request, res: Response) => {
     });
 
     cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
-    cache.invalidate(`dashboard:${req.user.tenantId}`);
+    cache.invalidatePrefix(`dashboard:${req.user.tenantId}`);
     res.status(201).json(leave);
   } catch (error) {
     console.error(error);
@@ -298,16 +351,61 @@ router.post('/', async (req: Request, res: Response) => {
 //     c) Deduct from annualLeaveBalance (ANNUAL) or sickLeaveBalance (SICK).
 //        Returns 400 if the balance would go negative; rolls back the tx.
 //   MATERNITY / EMERGENCY / UNPAID are approved without a balance deduction.
-router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
+router.patch('/:id/status', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { status, approvedById, comments } = req.body;
 
     if (!status) return res.status(400).json({ error: 'Status required' });
 
-    // Fetch current leave row
-    const leave = await db.leave.findFirst({ where: { id: req.params.id } });
+    // Fetch current leave row — include the employee's role so we can check
+    // if the requester is a DEPT_HEAD trying to approve another DEPT_HEAD's leave.
+    const leave = await db.leave.findFirst({
+      where: { id: String(req.params.id) },
+      include: {
+        employee: {
+          include: { role: true },
+        },
+      },
+    });
     if (!leave) return res.status(404).json({ error: 'Leave request not found' });
+
+    // ── RBAC / Permissions Check ──────────────────────────────────────────
+    const u = req.user;
+    const isAdmin = isStrictAdmin(req); // true for ADMIN, SUPER_ADMIN, TENANT_ADMIN, HR_MANAGER
+
+    const isHeadRole = isDeptHead(req);
+
+    if (!isAdmin && !isHeadRole) {
+      return res.status(403).json({ error: 'Forbidden: this action requires admin or department head privileges.' });
+    }
+
+    // ── DEPT_HEAD cannot approve/reject another DEPT_HEAD's leave ─────────
+    // Only ADMIN / HR_MANAGER (isStrictAdmin) may act on a DEPT_HEAD's request.
+    // This prevents peer-level approvals between department heads.
+    if (!isAdmin && isHeadRole) {
+      const targetRoleName = ((leave.employee as any).role?.name || '').toUpperCase();
+      const isDeptHeadLeave = targetRoleName === 'DEPT_HEAD' || targetRoleName === 'DEPARTMENT_HEAD';
+      if (isDeptHeadLeave) {
+        return res.status(403).json({
+          error: 'Forbidden: Only ADMIN or HR_MANAGER can approve or reject a Department Head\'s leave request.',
+        });
+      }
+    }
+
+    // ── Department isolation for DEPT_HEAD ───────────────────────────────
+    // A department head may only approve/reject leaves for employees in
+    // their own department. Admins are exempt from this check.
+    if (isHeadRole && !isAdmin) {
+      if (!u.departmentId) {
+        return res.status(403).json({ error: 'Forbidden: Your account has no department assigned.' });
+      }
+      if (leave.employee.departmentId !== u.departmentId) {
+        return res.status(403).json({
+          error: 'Forbidden: You may only approve or reject leave requests for employees in your own department.',
+        });
+      }
+    }
 
     // ── Enforce the approval ladder ──────────────────────────────────────
     const allowed = ALLOWED_TRANSITIONS[leave.status] ?? [];
@@ -377,7 +475,7 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
 
     // ── Non-final transitions (advance ladder or reject) ─────────────────
     const updated = await db.leave.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data:  { status, approvedById: approvedById ?? null, comments: comments ?? null },
       include: {
         employee: {
@@ -422,7 +520,7 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    await db.leave.delete({ where: { id: req.params.id } });
+    await db.leave.delete({ where: { id: String(req.params.id) } });
     cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
     cache.invalidate(`dashboard:${req.user.tenantId}`);
     res.json({ success: true });

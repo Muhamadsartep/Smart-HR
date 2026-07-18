@@ -639,6 +639,11 @@ export const translations = {
     week: "Week",
     scheduleShift: "Schedule Shift",
     staffCapacity: "Staff Capacity",
+    roster: "Roster",
+    printSettings: "Print Settings",
+    systemBackup: "System Backup",
+    myProfile: "My Profile",
+    submittedToHR: "Submitted to HR",
   },
   ku: {
     dashboard: "داشبۆرد",
@@ -1280,6 +1285,11 @@ export const translations = {
     messagePlaceholder: "بۆ نموونە: مووچەکانی ئەم مانگە ئامادەن بۆ وەرگرتن...",
     activeLabel: "چالاک",
     deleteReview: "سڕینەوەی هەڵسەنگاندن",
+    roster: "خشتەی کار",
+    printSettings: "ڕێکخستنی چاپ",
+    systemBackup: "پاشەکەوتی سیستەم",
+    myProfile: "پڕۆفایلی من",
+    submittedToHR: "نێردرا بۆ HR",
   },
 };
 

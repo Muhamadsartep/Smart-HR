@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { requireAdmin } from '../middleware/rbac';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { requireAdmin } from '../middleware/rbac.js';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 
@@ -21,7 +21,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     // Seed defaults on first run for this tenant
     if (templates.length === 0) {
-      await db.shiftTemplate.createMany({ data: DEFAULT_TEMPLATES });
+      await db.shiftTemplate.createMany({ data: DEFAULT_TEMPLATES as any });
       templates = await db.shiftTemplate.findMany({
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
       });
@@ -57,7 +57,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
         color:     color   || '#6366f1',
         bgColor:   bgColor || '#eef2ff',
         isDefault: false,
-      },
+      } as any,
     });
     res.status(201).json(template);
   } catch (error: any) {
@@ -73,10 +73,10 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const template = await db.shiftTemplate.findFirst({ where: { id: req.params.id } });
+    const template = await db.shiftTemplate.findFirst({ where: { id: String(req.params.id) } });
     if (!template) return res.status(404).json({ error: 'Not found' });
 
-    await db.shiftTemplate.delete({ where: { id: req.params.id } });
+    await db.shiftTemplate.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     console.error(error);

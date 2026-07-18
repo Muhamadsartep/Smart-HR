@@ -68,7 +68,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
     }
   };
 
-  const roleInfo = ROLE_LABELS[user?.role ?? ''] ?? ROLE_LABELS.STAFF;
+  const safeRole = typeof user?.role === 'string' ? user.role : (user?.role as any)?.name;
+  const roleInfo = ROLE_LABELS[user?.roleName || safeRole || ''] ?? ROLE_LABELS.STAFF;
   const initials = user?.name ? user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : '?';
 
   const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';

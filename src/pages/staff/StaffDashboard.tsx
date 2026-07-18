@@ -62,7 +62,7 @@ function getGreeting(): { text: string; emoji: string } {
 // ── Attendance status helpers ─────────────────────────────────────
 function attendanceStatus(status: string): { label: string; color: string; bg: string; Icon: any } {
   const s = (status || '').toUpperCase();
-  if (s === 'ON_TIME')  return { label: 'بەکاتەوە',   color: '#059669', bg: '#d1fae5', Icon: CheckCircle2 };
+  if (s === 'ON_TIME')  return { label: 'لەدەوامە',   color: '#059669', bg: '#d1fae5', Icon: CheckCircle2 };
   if (s === 'LATE')     return { label: 'درەنگ',      color: '#d97706', bg: '#fef3c7', Icon: AlertCircle  };
   if (s === 'ABSENT')   return { label: 'نەهاتوو',    color: '#dc2626', bg: '#fee2e2', Icon: XCircle      };
   if (s === 'ON_LEAVE') return { label: 'مۆڵەتدارە', color: '#7c3aed', bg: '#ede9fe', Icon: Umbrella     };

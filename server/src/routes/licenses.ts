@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { requireAdmin } from '../middleware/rbac';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { requireAdmin } from '../middleware/rbac.js';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 
@@ -57,7 +57,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
         expiryDate:       new Date(expiryDate),
         notes:            notes       || null,
         documentUrl:      documentUrl || null,
-      },
+      } as any,
       include: { employee: { select: EMPLOYEE_SELECT } },
     });
 
@@ -71,7 +71,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    await db.license.delete({ where: { id: req.params.id } });
+    await db.license.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'License deleted' });
   } catch {
     res.status(500).json({ error: 'Failed to delete license' });

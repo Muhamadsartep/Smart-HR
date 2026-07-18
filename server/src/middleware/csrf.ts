@@ -53,7 +53,8 @@ export function csrfCookieOptions() {
   return {
     httpOnly: false, // intentionally readable by JS for double-submit
     secure: isProd,
-    sameSite: 'strict' as const,
+    // 'lax' required for proxied setup — see auth.ts authCookieOptions().
+    sameSite: 'lax' as const,
     path: '/',
     maxAge: ONE_DAY_MS,
   };

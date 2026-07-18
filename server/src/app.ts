@@ -6,34 +6,39 @@ import cookieParser from 'cookie-parser';
 import 'dotenv/config';
 import path from 'path';
 
-import { requireAuth } from './middleware/auth';
-import { csrfProtection, issueCsrfToken } from './middleware/csrf';
-import { apiLimiter, loginLimiter, sensitiveAuthLimiter, recoveryLimiter } from './middleware/rateLimit';
+import { requireAuth } from './middleware/auth.js';
+import { csrfProtection, issueCsrfToken } from './middleware/csrf.js';
+import { apiLimiter, loginLimiter, sensitiveAuthLimiter, recoveryLimiter } from './middleware/rateLimit.js';
 
-import departmentRoutes from './routes/departments';
-import employeeRoutes from './routes/employees';
-import attendanceRoutes from './routes/attendance';
-import payrollRoutes from './routes/payroll';
-import leaveRoutes from './routes/leaves';
-import payrollAdjustmentsRoutes from './routes/payrollAdjustments';
-import authRoutes from './routes/auth';
-import documentRoutes from './routes/documents';
-import candidateRoutes from './routes/candidates';
-import shiftsRoutes from './routes/shifts';
-import performanceRoutes from './routes/performance';
-import reportsRoutes from './routes/reports';
-import announcementsRoutes from './routes/announcements';
-import dashboardRoutes from './routes/dashboard';
-import licensesRoutes from './routes/licenses';
-import shiftTypesRoutes from './routes/shiftTypes';
-import shiftSwapsRoutes from './routes/shiftSwaps';
-import superAdminRoutes from './routes/super-admin';
-import systemRoutes from './routes/system';
-import { maintenanceGuard } from './middleware/maintenance';
-import tenantSettingsRoutes from './routes/tenant-settings';
-import rolesRoutes from './routes/roles';
-import backupRoutes from './routes/backup';
-import auditLogsRoutes from './routes/audit-logs';
+import departmentRoutes from './routes/departments.js';
+import employeeRoutes from './routes/employees.js';
+import attendanceRoutes from './routes/attendance.js';
+import payrollRoutes from './routes/payroll.js';
+import leaveRoutes from './routes/leaves.js';
+import payrollAdjustmentsRoutes from './routes/payrollAdjustments.js';
+import authRoutes from './routes/auth.js';
+import documentRoutes from './routes/documents.js';
+import candidateRoutes from './routes/candidates.js';
+import shiftsRoutes from './routes/shifts.js';
+import performanceRoutes from './routes/performance.js';
+import reportsRoutes from './routes/reports.js';
+import announcementsRoutes from './routes/announcements.js';
+import dashboardRoutes from './routes/dashboard.js';
+import licensesRoutes from './routes/licenses.js';
+import shiftTypesRoutes from './routes/shiftTypes.js';
+import shiftSwapsRoutes from './routes/shiftSwaps.js';
+import superAdminRoutes from './routes/super-admin.js';
+import systemRoutes from './routes/system.js';
+import { maintenanceGuard } from './middleware/maintenance.js';
+import tenantSettingsRoutes from './routes/tenant-settings.js';
+import rolesRoutes from './routes/roles.js';
+import backupRoutes from './routes/backup.js';
+import auditLogsRoutes from './routes/audit-logs.js';
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
 
 const app = express();
 
@@ -48,7 +53,18 @@ app.use(helmet({
 // Trust the platform proxy so rate-limit sees the real client IP
 app.set('trust proxy', 1);
 
-app.use(cors({ origin: ['http://localhost:5000', 'http://10.0.0.2:5000'], credentials: true }));
+app.use(cors({ 
+  origin: [
+    'http://localhost:5000', 
+    'http://10.0.0.2:5000', 
+    'http://localhost:3000',
+    'https://gmc-kalar.com',
+    'https://www.gmc-kalar.com',
+    'http://gmc-kalar.com',
+    'http://www.gmc-kalar.com'
+  ], 
+  credentials: true 
+}));
 app.use(compression());
 app.use(cookieParser()); // populates req.cookies — required by auth + CSRF
 app.use(express.json({ limit: '10mb' }));
@@ -129,8 +145,28 @@ app.use('/api/shift-swaps', shiftSwapsRoutes);
 app.use('/api/backup', backupRoutes);
 app.use('/api/audit-logs', auditLogsRoutes);
 
-app.use((req, res) => {
-  res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: `API Route ${req.method} ${req.path} not found` });
+});
+
+// ── SPA Serving & Routing Fallback ─────────────────────────────────────────────
+const distPath = path.join(__dirname, '../../../dist');
+
+app.use(express.static(distPath, {
+  setHeaders: (res, filePath) => {
+    if (filePath.match(/\.(js|css|woff|woff2|ttf|eot|png|jpg|jpeg|gif|ico|svg)$/)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (filePath.match(/(index\.html|sw\.js|version\.json|workbox-.*\.js)$/)) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+      res.setHeader('Expires', '0');
+    }
+  }
+}));
+
+app.get(/.*/, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+  res.setHeader('Expires', '0');
+  res.sendFile(path.join(distPath, 'index.html'));
 });
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

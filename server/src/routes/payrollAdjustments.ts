@@ -1,30 +1,29 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../prisma';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
-import { requireAdmin } from '../middleware/rbac';
+import prisma from '../prisma.js';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import { requireStrictAdmin, isStrictAdmin } from '../middleware/rbac.js';
 
 const router = Router();
 
 // Every mutation in this router (bonuses / deductions / salary increases) is
-// strictly limited to ADMIN — they directly affect employee compensation.
+// strictly limited to SUPER_ADMIN — HR_MANAGER is explicitly excluded because
+// these operations directly affect employee compensation.
 router.use((req, res, next) => {
   if (req.method === 'GET') return next();
-  return requireAdmin(req, res, next);
+  return requireStrictAdmin(req, res, next);
 });
 
 /**
  * GET-side guard: GET routes expose sensitive compensation data.
- * Non-admins may only ever read their OWN records — we coerce
- * `req.query.employeeId` to `req.user.id` regardless of input.
+ * SUPER_ADMIN / ADMIN / TENANT_ADMIN → unrestricted (all employees).
+ * Everyone else (including HR_MANAGER) → own records only.
  */
 router.use((req, _res, next) => {
   if (req.method !== 'GET') return next();
-  const u = req.user;
-  const role = (u.roleName || '').toUpperCase();
-  const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
-    || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
-  if (!isAdmin) {
-    (req.query as any).employeeId = u.id;
+  if (!isStrictAdmin(req)) {
+    // HR_MANAGER, DEPT_HEAD, STAFF, ACCOUNTING all fall here —
+    // coerce to their own records only.
+    (req.query as any).employeeId = req.user.id;
   }
   next();
 });
@@ -59,7 +58,7 @@ router.post('/bonuses', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Missing required fields: employeeId, amount, reason, date' });
     }
     const bonus = await db.bonus.create({
-      data: { employeeId, amount: parseFloat(amount), reason, date: new Date(date) },
+      data: { employeeId, amount: parseFloat(amount), reason, date: new Date(date) } as any,
     });
     res.status(201).json(bonus);
   } catch (error) {
@@ -71,7 +70,7 @@ router.post('/bonuses', async (req: Request, res: Response) => {
 router.delete('/bonuses/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    await db.bonus.delete({ where: { id: req.params.id } });
+    await db.bonus.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete bonus' });
@@ -108,7 +107,7 @@ router.post('/deductions', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Missing required fields: employeeId, name, amount' });
     }
     const deduction = await db.recurringDeduction.create({
-      data: { employeeId, name, amount: parseFloat(amount), active: true },
+      data: { employeeId, name, amount: parseFloat(amount), active: true } as any,
     });
     res.status(201).json(deduction);
   } catch (error) {
@@ -120,11 +119,11 @@ router.post('/deductions', async (req: Request, res: Response) => {
 router.patch('/deductions/:id/toggle', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const existing = await db.recurringDeduction.findFirst({ where: { id: req.params.id } });
+    const existing = await db.recurringDeduction.findFirst({ where: { id: String(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Deduction not found' });
 
     const updated = await db.recurringDeduction.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data:  { active: !existing.active },
     });
     res.json(updated);
@@ -136,7 +135,7 @@ router.patch('/deductions/:id/toggle', async (req: Request, res: Response) => {
 router.delete('/deductions/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    await db.recurringDeduction.delete({ where: { id: req.params.id } });
+    await db.recurringDeduction.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete deduction' });
@@ -169,7 +168,9 @@ router.post('/salary-increases', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, oldSalary, newSalary, effectiveDate, reason } = req.body;
-    if (!employeeId || !oldSalary || !newSalary || !effectiveDate || !reason) {
+    // Use explicit null/undefined checks for numeric fields — `!oldSalary` would
+    // incorrectly treat 0 as missing, blocking an employee's first salary assignment.
+    if (!employeeId || oldSalary == null || newSalary == null || !effectiveDate || !reason) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
@@ -188,7 +189,7 @@ router.post('/salary-increases', async (req: Request, res: Response) => {
           newSalary: newSalaryNum,
           effectiveDate: new Date(effectiveDate),
           reason,
-        },
+        } as any,
       }),
       db.employee.update({
         where: { id: employeeId },
@@ -209,7 +210,7 @@ router.delete('/salary-increases/:id', async (req: Request, res: Response) => {
 
     // Tenant-scoped lookup
     const increase = await db.salaryIncrease.findFirst({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
     });
     if (!increase) {
       return res.status(404).json({ error: 'Salary increase not found' });

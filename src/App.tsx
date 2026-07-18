@@ -77,8 +77,8 @@ function DashboardRouter() {
 
 function PayrollRouter() {
   const { user } = useAuth();
-  const isPersonalView = ['STAFF', 'MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
-  if (isPersonalView && !window.location.search.includes('view=team')) return <StaffPayroll />;
+  const isStaff = user?.role === 'STAFF' || user?.roleName === 'STAFF';
+  if (isStaff) return <StaffPayroll />;
   return <Payroll />;
 }
 
@@ -174,8 +174,11 @@ function AppRoutes() {
             <Route path="payroll" element={
               <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:view" pageKey="payroll"><PayrollRouter /></ProtectedRoute></FeatureGuard>
             } />
+            <Route path="payroll/:employeeId" element={
+              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:view" pageKey="payroll"><StaffPayroll /></ProtectedRoute></FeatureGuard>
+            } />
             <Route path="payroll/adjustments" element={
-              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments"><PayrollAdjustments /></ProtectedRoute></FeatureGuard>
+              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments" allowedRoles={['HR_MANAGER', 'HR']}><PayrollAdjustments /></ProtectedRoute></FeatureGuard>
             } />
             <Route path="compliance" element={
               <FeatureGuard feature="compliance"><ProtectedRoute permission="compliance:view" pageKey="compliance"><Compliance /></ProtectedRoute></FeatureGuard>
@@ -184,7 +187,7 @@ function AppRoutes() {
               <FeatureGuard feature="recruitment"><ProtectedRoute permission="recruitment:view" pageKey="recruitment"><Recruitment /></ProtectedRoute></FeatureGuard>
             } />
             <Route path="leave" element={
-              <FeatureGuard feature="leave"><ProtectedRoute permission="leave:request" pageKey="leave"><LeaveManagement /></ProtectedRoute></FeatureGuard>
+              <FeatureGuard feature="leave"><ProtectedRoute permission="leave:request" pageKey="leave"><Leaves /></ProtectedRoute></FeatureGuard>
             } />
             <Route path="leave-dashboard" element={
               <FeatureGuard feature="leave"><ProtectedRoute permission="leave:view" pageKey="leave-dashboard"><LeaveDashboard /></ProtectedRoute></FeatureGuard>
@@ -236,7 +239,7 @@ function AppRoutes() {
  */
 function KillSwitchGate({ children }: { children: React.ReactNode }) {
   const [on, setOn] = useState(maintenanceStore.get());
-  useEffect(() => maintenanceStore.subscribe(setOn), []);
+  useEffect(() => { maintenanceStore.subscribe(setOn); }, []);
   useEffect(() => {
     let cancelled = false;
     const tick = async () => {
@@ -255,6 +258,56 @@ function KillSwitchGate({ children }: { children: React.ReactNode }) {
   if (on && !window.location.pathname.startsWith('/super-admin')) {
     return <MaintenanceScreen />;
   }
+  return <>{children}</>;
+}
+
+const CLIENT_VERSION = '1.0.1';
+
+function ForceUpdateGate({ children }: { children: React.ReactNode }) {
+  useEffect(() => {
+    const checkVersion = async () => {
+      try {
+        const response = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.version && data.version !== CLIENT_VERSION) {
+            console.log(`Version mismatch! Client: ${CLIENT_VERSION}, Server: ${data.version}. Forcing update...`);
+            
+            // Unregister all Service Workers to kill PWA caching
+            if ('serviceWorker' in navigator) {
+              const registrations = await navigator.serviceWorker.getRegistrations();
+              for (const registration of registrations) {
+                await registration.unregister();
+              }
+            }
+            
+            // Clear CacheStorage
+            if ('caches' in window) {
+              const keys = await caches.keys();
+              for (const key of keys) {
+                await caches.delete(key);
+              }
+            }
+
+            // Clear localStorage and sessionStorage to ensure a clean state
+            localStorage.clear();
+            sessionStorage.clear();
+
+            // Force hard reload (passing true is deprecated but some legacy browsers still respect it)
+            window.location.reload(true as any);
+          }
+        }
+      } catch (e) {
+        console.error('Failed to check version:', e);
+      }
+    };
+    
+    checkVersion();
+    // Also check version every hour if app stays open
+    const interval = setInterval(checkVersion, 60 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
   return <>{children}</>;
 }
 
@@ -281,7 +334,9 @@ export default function App() {
                 <ConfirmProvider>
                   <BrowserRouter>
                     <KillSwitchGate>
-                      <AppRoutes />
+                      <ForceUpdateGate>
+                        <AppRoutes />
+                      </ForceUpdateGate>
                     </KillSwitchGate>
                   </BrowserRouter>
                   <Toaster

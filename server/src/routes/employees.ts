@@ -1,17 +1,22 @@
 import { Router, Request, Response } from 'express';
+import { EmployeeStatus } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 import jwt from 'jsonwebtoken';
-import cache, { CacheKeys } from '../lib/cache';
-import prisma from '../prisma';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
-import { filterAllowedPages } from '../config/featurePermissions';
-import { requireAdmin, requireSelfOrAdmin } from '../middleware/rbac';
-import { validate } from '../middleware/validate';
-import { auditMiddleware } from '../middleware/audit';
-import { createEmployeeSchema, updateEmployeeSchema } from '../schemas';
+import cache, { CacheKeys } from '../lib/cache.js';
+import prisma from '../prisma.js';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import { filterAllowedPages } from '../config/featurePermissions.js';
+import { requireAdmin, requireSelfOrAdmin } from '../middleware/rbac.js';
+import { validate } from '../middleware/validate.js';
+import { auditMiddleware } from '../middleware/audit.js';
+import { createEmployeeSchema, updateEmployeeSchema } from '../schemas/index.js';
 
 const router = Router();
 
@@ -46,8 +51,8 @@ router.get('/', async (req: Request, res: Response) => {
     const db = createTenantPrisma(req.user.tenantId);
     const { search, department, status, roleId, archived } = req.query;
 
-    const limit  = Math.min(parseInt(req.query.limit  as string) || 50, 200);
-    const offset = Math.max(parseInt(req.query.offset as string) || 0,  0);
+    const limit  = req.query.limit ? Math.min(parseInt(req.query.limit as string), 200) : undefined;
+    const offset = req.query.offset ? Math.max(parseInt(req.query.offset as string), 0) : 0;
 
     const where: any = {
       isActive: archived === 'true' ? false : true,
@@ -60,8 +65,13 @@ router.get('/', async (req: Request, res: Response) => {
         { employeeId:{ contains: search as string, mode: 'insensitive' } },
       ];
     }
-    if (department) where.departmentId = department as string;
-    if (status)     where.status       = status as string;
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead) {
+      where.departmentId = req.user.departmentId;
+    } else if (department) {
+      where.departmentId = department as string;
+    }
+    if (status)     where.status       = (status as string).toUpperCase() as EmployeeStatus;
     if (roleId)     where.roleId       = roleId as string;
 
     const [employees, total] = await Promise.all([
@@ -74,9 +84,9 @@ router.get('/', async (req: Request, res: Response) => {
           departmentId: true, joiningDate: true, baseSalary: true,
           employeeId: true, experience: true, avatar: true,
           annualLeaveBalance: true, sickLeaveBalance: true,
-          allowedPages: true, isTenantAdmin: true,
+          permissions: true,
           licenseNumber: true, issuingAuthority: true, licenseExpiryDate: true,
-          role:       { select: { id: true, name: true, permissions: true } },
+          role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
           department: { select: { id: true, name: true } },
         },
         orderBy: { firstName: 'asc' },
@@ -87,9 +97,14 @@ router.get('/', async (req: Request, res: Response) => {
     ]);
 
     res.setHeader('X-Total-Count', String(total));
-    res.setHeader('X-Limit',       String(limit));
+    res.setHeader('X-Limit',       String(limit || 0));
     res.setHeader('X-Offset',      String(offset));
-    res.json(employees);
+    
+    if (req.query.format === 'paginated') {
+      res.json({ data: employees, totalCount: total });
+    } else {
+      res.json(employees);
+    }
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch employees' });
   }
@@ -100,13 +115,17 @@ router.get('/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const employee = await db.employee.findFirst({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },
         department: true,
       },
     });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead && employee.departmentId !== req.user.departmentId) {
+      return res.status(403).json({ error: 'Forbidden: You only have access to your own department.' });
+    }
     res.json(employee);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch employee' });
@@ -127,6 +146,10 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
       avatar,
     } = req.body;
 
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead && departmentId !== req.user.departmentId) {
+      return res.status(403).json({ error: 'Forbidden: You can only create employees in your own department.' });
+    }
     const missing: string[] = [];
     if (!firstName)    missing.push('firstName');
     if (!lastName)     missing.push('lastName');
@@ -166,7 +189,7 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
       ? parseFloat(baseSalary)
       : 0;
 
-    const employee = await db.employee.create({
+    const employee = await (db.employee as any).create({
       data: {
         firstName, lastName,
         email: email.toLowerCase().trim(),
@@ -213,6 +236,17 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
 router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead) {
+      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
+      if (targetEmp.departmentId !== req.user.departmentId) {
+        return res.status(403).json({ error: 'Forbidden: You cannot modify employees from other departments.' });
+      }
+      if (req.body.departmentId && req.body.departmentId !== req.user.departmentId) {
+        return res.status(403).json({ error: 'Forbidden: You cannot assign employees to other departments.' });
+      }
+    }
 
     // Privilege-escalation guard: non-admins editing their own profile may NOT
     // change role, status, department, salary, jobTitle, employmentType, or experience.
@@ -244,7 +278,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
     }
 
     const employee = await db.employee.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data: {
         firstName, lastName,
         email: email ? email.toLowerCase().trim() : undefined,
@@ -271,8 +305,16 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
 router.patch('/:id/archive', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead) {
+      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
+      if (targetEmp.departmentId !== req.user.departmentId) {
+        return res.status(403).json({ error: 'Forbidden: You cannot archive employees from other departments.' });
+      }
+    }
     const employee = await db.employee.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data:  { isActive: false },
       include: { department: { select: { id: true, name: true } } },
     });
@@ -287,8 +329,16 @@ router.patch('/:id/archive', requireAdmin, async (req: Request, res: Response) =
 router.patch('/:id/restore', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead) {
+      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
+      if (targetEmp.departmentId !== req.user.departmentId) {
+        return res.status(403).json({ error: 'Forbidden: You cannot restore employees from other departments.' });
+      }
+    }
     const employee = await db.employee.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data:  { isActive: true },
       include: { department: { select: { id: true, name: true } } },
     });
@@ -303,7 +353,19 @@ router.patch('/:id/restore', requireAdmin, async (req: Request, res: Response) =
 router.patch('/:id/avatar', requireSelfOrAdmin('id'), uploadAvatar.single('avatar'), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    const { id } = req.params;
+    const id = String(req.params.id);
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead) {
+      const targetEmp = await db.employee.findUnique({ where: { id } });
+      if (!targetEmp) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(404).json({ error: 'Employee not found' });
+      }
+      if (targetEmp.departmentId !== req.user.departmentId) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(403).json({ error: 'Forbidden: You cannot modify employees from other departments.' });
+      }
+    }
 
     const isOwner = req.user.id === id;
     const isAdmin = req.user.isTenantAdmin;
@@ -354,6 +416,14 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
     }
 
     const db = createTenantPrisma(req.user.tenantId);
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead) {
+      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
+      if (targetEmp.departmentId !== req.user.departmentId) {
+        return res.status(403).json({ error: 'Forbidden: You cannot modify employees from other departments.' });
+      }
+    }
 
     // Resolve role: by ID first, otherwise by name (case-insensitive)
     const role = roleId
@@ -370,8 +440,8 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
       });
     }
 
-    const employee = await db.employee.update({
-      where: { id: req.params.id },
+    const employee = await (db.employee as any).update({
+      where: { id: String(req.params.id) },
       data:  { roleId: role.id },
       select: {
         id: true, firstName: true, lastName: true, email: true, jobTitle: true,
@@ -391,41 +461,49 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-// ── PATCH page-access — tenant admin only ─────────────────────────────────────
-router.patch('/:id/page-access', requireAdmin, async (req: Request, res: Response) => {
+// ── PUT permissions — tenant admin only ───────────────────────────────────────
+router.put('/:id/permissions', requireAdmin, async (req: Request, res: Response) => {
   try {
     if (!req.user.isTenantAdmin) {
-      return res.status(403).json({ error: 'Forbidden: only tenant administrators may update page access' });
+      return res.status(403).json({ error: 'Forbidden: only tenant administrators may update permissions' });
     }
 
-    const { allowedPages } = req.body as { allowedPages: string[] };
-    if (!Array.isArray(allowedPages)) {
-      return res.status(400).json({ error: 'allowedPages must be an array of strings' });
+    const { permissions } = req.body as { permissions: string[] };
+    if (!Array.isArray(permissions)) {
+      return res.status(400).json({ error: 'permissions must be an array of strings' });
     }
 
-    // ── Feature-gate: strip page keys for disabled modules ────────────────────
+    // ── Feature-gate: filter permissions based on disabled modules ────────────
     const tenant = await prisma.tenant.findUnique({
       where: { id: req.user.tenantId },
       select: { enabledFeatures: true },
     });
     const enabledFeatures = tenant?.enabledFeatures ?? [];
-    const safePages = filterAllowedPages(allowedPages, enabledFeatures);
 
-    const disallowedPages = allowedPages.filter(p => !safePages.includes(p));
-    if (disallowedPages.length > 0) {
-      return res.status(403).json({
-        error: 'Cannot grant access to pages for modules that are not subscribed by your organisation.',
-        disallowedPages,
-      });
-    }
+    const filteredPermissions = permissions.filter(p => {
+      if (p.startsWith('page:')) {
+        const pageKey = p.split(':')[1];
+        const allowed = filterAllowedPages([pageKey], enabledFeatures);
+        return allowed.length > 0;
+      }
+      return true;
+    });
 
     const db = createTenantPrisma(req.user.tenantId);
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead) {
+      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
+      if (targetEmp.departmentId !== req.user.departmentId) {
+        return res.status(403).json({ error: 'Forbidden: You cannot modify employees from other departments.' });
+      }
+    }
     const employee = await db.employee.update({
-      where: { id: req.params.id },
-      data:  { allowedPages: safePages },
+      where: { id: String(req.params.id) },
+      data:  { permissions: filteredPermissions },
       select: {
         id: true, firstName: true, lastName: true, email: true,
-        allowedPages: true,
+        permissions: true,
         role: { select: { id: true, name: true } },
       },
     });
@@ -433,7 +511,7 @@ router.patch('/:id/page-access', requireAdmin, async (req: Request, res: Respons
     res.json({ success: true, employee });
   } catch (error: any) {
     if (error?.code === 'P2025') return res.status(404).json({ error: 'Employee not found' });
-    res.status(500).json({ error: 'Failed to update page access' });
+    res.status(500).json({ error: 'Failed to update permissions' });
   }
 });
 
@@ -441,7 +519,15 @@ router.patch('/:id/page-access', requireAdmin, async (req: Request, res: Respons
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    await db.employee.delete({ where: { id: req.params.id } });
+    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
+    if (isDeptHead) {
+      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
+      if (targetEmp.departmentId !== req.user.departmentId) {
+        return res.status(403).json({ error: 'Forbidden: You cannot delete employees from other departments.' });
+      }
+    }
+    await db.employee.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete employee' });

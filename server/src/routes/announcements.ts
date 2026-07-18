@@ -1,9 +1,14 @@
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
-import { requireAdmin } from '../middleware/rbac';
+import { requireAdmin } from '../middleware/rbac.js';
 import fs from 'fs';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
 
 const router = Router();
 
@@ -110,7 +115,7 @@ router.post('/', requireAdmin, upload.single('image'), async (req: Request, res:
         content:  content.trim(),
         imageUrl,
         targetDepartmentId: targetDepartmentId || null,
-      },
+      } as any,
       include: {
         sender: {
           select: {
@@ -139,13 +144,13 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
     }
 
     const db = createTenantPrisma(user.tenantId);
-    const existing = await db.announcement.findFirst({ where: { id: req.params.id } });
+    const existing = await db.announcement.findFirst({ where: { id: String(req.params.id) } });
     if (existing?.imageUrl) {
       const filePath = path.join(__dirname, '../../../', existing.imageUrl);
       fs.unlink(filePath, () => {});
     }
 
-    await db.announcement.delete({ where: { id: req.params.id } });
+    await db.announcement.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete announcement' });

@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import prisma from '../prisma';
+import prisma from '../prisma.js';
 
 // Re-evaluated once at startup from the live env-var.  Any email in this set
 // is treated as a platform admin regardless of what the JWT claim says, so
@@ -28,10 +28,11 @@ export interface AuthUser {
   name: string;
   roleName: string;
   roleId: string;
+  role: string;
   isTenantAdmin: boolean;
   isPlatformAdmin: boolean;
   departmentId?: string;
-  allowedPages: string[];
+  /** Unified permission set: `page:*` + `action:*` strings. Source of truth. */
   permissions: string[];
 }
 
@@ -73,9 +74,6 @@ export const AUTH_COOKIE_NAME = 'auth_token';
 
 // ── Core auth middleware — verify JWT from cookie, attach req.user ───────────
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
-  // JWT now lives in an httpOnly cookie set at login. We no longer accept
-  // Authorization: Bearer headers from the client — the SPA cannot read or
-  // write them, which closes the XSS-token-theft attack surface.
   const token = (req as any).cookies?.[AUTH_COOKIE_NAME] as string | undefined;
 
   if (!token) {
@@ -94,15 +92,10 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
     }
 
-    // Re-evaluate isPlatformAdmin against the live env-var.  A token issued
-    // before PLATFORM_ADMIN_EMAILS was configured may carry isPlatformAdmin=false
-    // even for a legitimate platform admin — the email check is the tie-breaker.
     const isPlatformAdmin =
       payload.isPlatformAdmin === true ||
       PLATFORM_ADMIN_SET.has((payload.email ?? '').toLowerCase());
 
-    // Platform admins are never blocked by their tenant's active status.
-    // They must always be able to access the system to fix suspended tenants.
     if (!isPlatformAdmin) {
       const active = await isTenantActive(payload.tenantId);
       if (!active) {
@@ -119,10 +112,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       name:            payload.name,
       roleName:        payload.roleName      ?? '',
       roleId:          payload.roleId        ?? '',
+      role:            payload.roleName      ?? '',
       isTenantAdmin:   payload.isTenantAdmin  ?? false,
       isPlatformAdmin,
       departmentId:    payload.departmentId,
-      allowedPages:    payload.allowedPages   ?? [],
+      // Unified permission array read from the JWT claim (written at login/me).
       permissions:     payload.permissions    ?? [],
     };
 
@@ -145,13 +139,39 @@ export function requireTenantAdmin(req: Request, res: Response, next: NextFuncti
   next();
 }
 
-// ── Guard: check a specific permission key ────────────────────────────────────
-export function requirePermission(permission: string) {
+// ── requirePermission — strict string-based permission gate ──────────────────
+//
+// Rules (first match wins):
+//   1. SUPER_ADMIN role        → always bypass (unconditional access)
+//   2. isTenantAdmin flag      → bypass (tenant owner)
+//   3. isPlatformAdmin flag    → bypass (cross-tenant platform admin)
+//   4. permissions includes(p) → pass
+//   5. everything else         → 403 Forbidden, no exceptions
+//
+// Usage:
+//   router.post('/', requirePermission('action:shifts:create'), handler);
+//   router.get('/',  requirePermission('page:shifts'),          handler);
+export function requirePermission(requiredPermission: string) {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (req.user?.isTenantAdmin) return next();
-    if (req.user?.permissions?.includes(permission)) return next();
+    const u = req.user;
+    if (!u) return res.status(401).json({ error: 'Not authenticated.' });
+
+    // Rule 1 — SUPER_ADMIN bypasses all permission checks
+    const roleName = (u.roleName || u.role || '').toUpperCase();
+    if (roleName === 'SUPER_ADMIN') return next();
+
+    // Rule 2 & 3 — tenant/platform admins bypass
+    if (u.isTenantAdmin || u.isPlatformAdmin) return next();
+
+    // Rule 4 — explicit permission check
+    if (Array.isArray(u.permissions) && u.permissions.includes(requiredPermission)) {
+      return next();
+    }
+
+    // Rule 5 — deny
     return res.status(403).json({
-      error: `Forbidden: '${permission}' permission required.`,
+      error: `Forbidden: '${requiredPermission}' permission required.`,
+      code:  'PERMISSION_DENIED',
     });
   };
 }

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   Box, Typography, Card, CardContent, Grid, Button, Chip, Avatar,
   Tab, Tabs, TextField, MenuItem, Alert, CircularProgress,
@@ -7,17 +7,16 @@ import {
   DialogTitle, DialogContent, DialogActions, IconButton,
 } from '@mui/material';
 import { motion, AnimatePresence } from 'motion/react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Calendar, Clock, CheckCircle, XCircle, Plus, Umbrella,
   Stethoscope, AlertTriangle, Info, ChevronDown, X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { useLeave } from '../contexts/LeaveContext';
-import { leavesApi } from '../services/api';
 import { toast as libToast } from '../lib/toast';
 import AnimatedState from '../components/AnimatedState';
 import emptyImg from '@assets/empty.png';
+import { useLeavesData } from '../hooks/useLeavesData';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -95,17 +94,31 @@ function BalanceCard({
 
 // ── Leave Row ─────────────────────────────────────────────────────────────────
 function LeaveRow({
-  leave, showEmployee = false, onApprove, onReject, actionLoadingId,
+  leave, showEmployee = false, onApprove, onReject, actionLoadingId, viewerIsAdmin = true,
 }: {
   leave: any;
   showEmployee?: boolean;
   onApprove?: (leave: any) => void;
   onReject?: (leave: any) => void;
   actionLoadingId?: string | null;
+  /** Pass false when the viewer is a DEPT_HEAD (not HR/Admin). Hides action
+   *  buttons for leaves submitted by other Dept Heads (peer-approval blocked). */
+  viewerIsAdmin?: boolean;
 }) {
   const sc = statusColor(leave.status);
   const days = daysBetween(leave.startDate, leave.endDate);
   const isLoading = actionLoadingId === leave.id;
+
+  // Determine if the target employee is themselves a DEPT_HEAD.
+  // The backend blocks peer-approval; the frontend mirrors this for UX clarity.
+  const targetRoleName = (
+    leave.employee?.role?.name ||
+    leave.employee?.roleName ||
+    ''
+  ).toUpperCase();
+  const targetIsDeptHead = targetRoleName === 'DEPT_HEAD' || targetRoleName === 'DEPARTMENT_HEAD';
+  // A non-admin viewer (DEPT_HEAD themselves) cannot approve/reject peer DEPT_HEAD leaves.
+  const actionsBlocked = !viewerIsAdmin && targetIsDeptHead;
 
   return (
     <TableRow hover sx={{ '&:last-child td': { border: 0 } }}>
@@ -149,7 +162,21 @@ function LeaveRow({
       </TableCell>
       {(onApprove || onReject) && (
         <TableCell align="right">
-          {leave.status !== 'APPROVED' && leave.status !== 'REJECTED' ? (
+          {actionsBlocked ? (
+            // Viewer is a DEPT_HEAD; target is also a DEPT_HEAD — peer approval blocked.
+            <Tooltip title="تەنها ADMIN یان HR_MANAGER دەتوانن مۆڵەتی سەرۆکی بەش پەسەند بکەن">
+              <Chip
+                label="دەسەڵات نییە"
+                size="small"
+                sx={{
+                  fontSize: 11, fontWeight: 700,
+                  bgcolor: 'rgba(148,163,184,0.15)',
+                  color: 'text.disabled',
+                  border: '1px solid rgba(148,163,184,0.3)',
+                }}
+              />
+            </Tooltip>
+          ) : leave.status !== 'APPROVED' && leave.status !== 'REJECTED' ? (
             <Stack direction="row" spacing={1} justifyContent="flex-end">
               {onApprove && (
                 <Tooltip title="پێشکەوتن / پەسەندکردن">
@@ -198,79 +225,67 @@ function LeaveRow({
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function Leaves() {
   const { user } = useAuth();
-  const { leaveRequests, loading: leavesLoading, addLeaveRequest, updateLeaveStatus, refresh } = useLeave();
   const queryClient = useQueryClient();
 
-  // ── RBAC ─────────────────────────────────────────────────────────────────
-  const isDeptHead = (user?.roleName || '').toUpperCase() === 'DEPT_HEAD'
-    || (user?.permissions || []).includes('leave:view_department');
-  const isHR = user?.isTenantAdmin
-    || ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'TENANT_ADMIN'].includes((user?.roleName || '').toUpperCase())
-    || (user?.permissions || []).includes('leave:view_all');
-  const canApproveHead = isDeptHead || isHR;
-  const canApproveHR   = isHR;
+  // ── Pagination state ──────────────────────────────────────────────────────
+  const [myPage,   setMyPage]   = useState(0);
+  const [teamPage, setTeamPage] = useState(0);
+
+  // ── Data layer (React Query — no manual useEffect, no LeaveContext) ───────
+  const {
+    isHR, isDeptHead, canApproveHead, canApproveHR,
+    myLeaves, myLeavesLoading,
+    pendingHead, pendingHR, teamLeavesLoading,
+    balance, balanceLoading,
+    submitMutation: hookSubmit,
+    decisionMutation,
+  } = useLeavesData({ myPage, teamPage });
 
   // ── Tab state ─────────────────────────────────────────────────────────────
-  const tabCount = 1 + (canApproveHead ? 1 : 0) + (canApproveHR ? 1 : 0);
   const TAB_DEPT = canApproveHead ? 1 : -1;
   const TAB_HR   = canApproveHR   ? (canApproveHead ? 2 : 1) : -1;
   const [tab, setTab] = useState(0);
 
   // ── Form state ────────────────────────────────────────────────────────────
-  const [formOpen, setFormOpen] = useState(false);
-  const [leaveType, setLeaveType] = useState('ANNUAL');
-  const [startDate, setStartDate] = useState('');
-  const [endDate,   setEndDate]   = useState('');
-  const [reason,    setReason]    = useState('');
+  const [formOpen,   setFormOpen]   = useState(false);
+  const [leaveType,  setLeaveType]  = useState('ANNUAL');
+  const [startDate,  setStartDate]  = useState('');
+  const [endDate,    setEndDate]    = useState('');
+  const [reason,     setReason]     = useState('');
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr  = useMemo(() => new Date().toISOString().split('T')[0], []);
   const totalDays = useMemo(() => {
     if (!startDate || !endDate) return 0;
     return daysBetween(startDate, endDate);
   }, [startDate, endDate]);
   const dateError = startDate !== '' && endDate !== '' && new Date(endDate) < new Date(startDate);
 
-  // ── Toast helpers (bilingual, delegates to lib/toast) ────────────────────
+  // ── Submit mutation (delegates to hook) ───────────────────────────────────
+  const submitMutation = {
+    ...hookSubmit,
+    mutate: () =>
+      hookSubmit.mutate(
+        { employeeId: user!.id, type: leaveType, startDate, endDate, reason },
+        {
+          onSuccess: () => {
+            libToast.show('success', 'داواکاری مۆڵەت نێردرا.', 'Leave request submitted');
+            setFormOpen(false);
+            setLeaveType('ANNUAL'); setStartDate(''); setEndDate(''); setReason('');
+          },
+          onError: (err: any) => {
+            libToast.show('error', err?.message || 'هەڵەیەک ڕوویدا.', 'Error occurred');
+          },
+        },
+      ),
+  };
 
-  // ── Balance query ─────────────────────────────────────────────────────────
-  const { data: balance, isLoading: balanceLoading } = useQuery({
-    queryKey: ['leave-balance', user?.id],
-    queryFn:  () => leavesApi.getBalance(user!.id),
-    enabled:  !!user?.id,
-    staleTime: 30_000,
-  });
-
-  // ── Submit mutation ───────────────────────────────────────────────────────
-  const submitMutation = useMutation({
-    mutationFn: () => addLeaveRequest({
-      employeeId: user!.id,
-      type: leaveType,
-      startDate,
-      endDate,
-      reason,
-    }),
-    onSuccess: () => {
-      libToast.show('success', 'داواکاری مۆڵەت نێردرا.', 'Leave request submitted');
-      setFormOpen(false);
-      setLeaveType('ANNUAL'); setStartDate(''); setEndDate(''); setReason('');
-      queryClient.invalidateQueries({ queryKey: ['leave-balance', user?.id] });
-    },
-    onError: (err: any) => {
-      libToast.show('error', err?.message || 'هەڵەیەک ڕوویدا.', 'Error occurred');
-    },
-  });
-
-  // ── Approve / Reject mutations ────────────────────────────────────────────
+  // ── Approve / Reject handler ──────────────────────────────────────────────
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  const doAction = useCallback(async (
-    leaveId: string,
-    nextStatus: string,
-    leave: any,
-  ) => {
+  const doAction = useCallback(async (leaveId: string, nextStatus: string) => {
     setActionLoadingId(leaveId);
     try {
-      await updateLeaveStatus(leaveId, nextStatus as any, { approvedById: user?.id });
+      await decisionMutation.mutateAsync({ leaveId, status: nextStatus, approvedById: user?.id });
       if (nextStatus === 'REJECTED') {
         libToast.show('error', 'داواکاری ڕەتکرایەوە.', 'Request rejected');
       } else if (nextStatus === 'APPROVED') {
@@ -278,7 +293,6 @@ export default function Leaves() {
       } else {
         libToast.show('success', 'داواکاری پێشکەوت.', 'Request advanced');
       }
-      queryClient.invalidateQueries({ queryKey: ['leave-balance'] });
     } catch (err: any) {
       const msg = err?.message || '';
       if (msg.includes('INSUFFICIENT_BALANCE') || err?.code === 'INSUFFICIENT_BALANCE') {
@@ -291,38 +305,26 @@ export default function Leaves() {
     } finally {
       setActionLoadingId(null);
     }
-  }, [updateLeaveStatus, user, queryClient]);
+  }, [decisionMutation, user]);
 
   const handleApprove = useCallback((leave: any) => {
     const nextStatus = leave.status === 'PENDING_HEAD' ? 'PENDING_HR' : 'APPROVED';
-    doAction(leave.id, nextStatus, leave);
+    doAction(leave.id, nextStatus);
   }, [doAction]);
 
   const handleReject = useCallback((leave: any) => {
-    doAction(leave.id, 'REJECTED', leave);
+    doAction(leave.id, 'REJECTED');
   }, [doAction]);
-
-  // ── Derived lists ─────────────────────────────────────────────────────────
-  const myRequests = useMemo(
-    () => leaveRequests.filter(r => r.employeeId === user?.id),
-    [leaveRequests, user?.id],
-  );
-
-  const pendingHead = useMemo(
-    () => leaveRequests.filter(r => r.status === 'PENDING_HEAD'),
-    [leaveRequests],
-  );
-
-  const pendingHR = useMemo(
-    () => leaveRequests.filter(r => r.status === 'PENDING_HR'),
-    [leaveRequests],
-  );
 
   // ── Balance helpers ───────────────────────────────────────────────────────
   const annualBalance = balance?.annualLeaveBalance ?? (user?.annualLeaveBalance ?? 0);
   const sickBalance   = balance?.sickLeaveBalance   ?? (user?.sickLeaveBalance   ?? 0);
-  const ANNUAL_TOTAL = 20;
-  const SICK_TOTAL   = 10;
+  const ANNUAL_TOTAL  = 20;
+  const SICK_TOTAL    = 10;
+
+  // ── Aliases for template compatibility ───────────────────────────────────
+  const leavesLoading = myLeavesLoading;
+  const myRequests    = myLeaves;
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1400, mx: 'auto' }}>
@@ -337,13 +339,14 @@ export default function Leaves() {
             بینینی موازنە · داوا کردن · پشکنینی حالەت
           </Typography>
         </Box>
+        {/* The Request Leave button is intentionally NOT wrapped in any role-based conditional rendering (e.g., if (isAdmin)). It is visible to all authenticated users as a self-service feature. */}
         <Button
           variant="contained"
           startIcon={<Plus size={16} />}
           onClick={() => setFormOpen(true)}
           sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 700, px: 2.5 }}
         >
-          داوا کردنی مۆڵەت
+          داواکردنی مۆڵەت
         </Button>
       </Box>
 
@@ -494,6 +497,7 @@ export default function Leaves() {
                           onApprove={handleApprove}
                           onReject={handleReject}
                           actionLoadingId={actionLoadingId}
+                          viewerIsAdmin={isHR}
                         />
                       ))}
                     </TableBody>
@@ -547,6 +551,7 @@ export default function Leaves() {
                           onApprove={handleApprove}
                           onReject={handleReject}
                           actionLoadingId={actionLoadingId}
+                          viewerIsAdmin={isHR}
                         />
                       ))}
                     </TableBody>

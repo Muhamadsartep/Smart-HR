@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import {
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { payrollApi, departmentsApi, adjustmentsApi } from '../services/api';
+import { toast } from '../lib/toast';
 
 const KU_MONTHS = [
   'کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران',
@@ -110,19 +111,29 @@ const MonthYearPicker = ({
 
 // ─── Tiny icon-only button used in the header bar ───────────────────
 const IconAction = ({
-  onClick, title, children, primary = false,
-}: { onClick?: () => void; title: string; children: React.ReactNode; primary?: boolean }) => (
-  <button
-    onClick={onClick}
-    title={title}
-    aria-label={title}
-    className={primary
-      ? 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full text-sm font-semibold text-white bg-gradient-to-br from-slate-900 to-slate-700 hover:from-slate-800 hover:to-slate-600 shadow-[0_8px_20px_rgba(2,6,23,0.18)] transition-all'
-      : 'inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-500 hover:text-slate-900 bg-white/70 backdrop-blur border border-slate-200/80 hover:bg-white shadow-[0_4px_14px_rgb(2,6,23,0.04)] transition-all'}
-  >
-    {children}
-  </button>
-);
+  onClick, title, children, primary = false, disabled = false,
+}: { onClick?: () => void; title: string; children: React.ReactNode; primary?: boolean; disabled?: boolean }) => {
+  const baseClass = primary
+    ? 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full text-sm font-semibold text-white shadow-[0_8px_20px_rgba(2,6,23,0.18)] transition-all'
+    : 'inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-500 hover:text-slate-900 bg-white/70 backdrop-blur border border-slate-200/80 shadow-[0_4px_14px_rgb(2,6,23,0.04)] transition-all';
+  const stateClass = disabled
+    ? 'opacity-50 cursor-not-allowed bg-slate-300 shadow-none'
+    : primary
+      ? 'bg-gradient-to-br from-slate-900 to-slate-700 hover:from-slate-800 hover:to-slate-600'
+      : 'hover:bg-white';
+
+  return (
+    <button
+      onClick={disabled ? undefined : onClick}
+      title={title}
+      disabled={disabled}
+      aria-label={title}
+      className={`${baseClass} ${stateClass}`}
+    >
+      {children}
+    </button>
+  );
+};
 
 // ─── Per-row payslip modal with print support ────────────────────────
 const RowPayslipModal = ({
@@ -308,20 +319,107 @@ const RowPayslipModal = ({
   );
 };
 
+const RowAdjustmentModal = ({
+  isOpen, onClose, row, onSaved
+}: { isOpen: boolean; onClose: () => void; row: any; onSaved: () => void }) => {
+  const { t, isRTL } = useLanguage();
+  const [type, setType] = useState('bonus');
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  if (!row) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      if (type === 'bonus') {
+        await adjustmentsApi.createBonus({ employeeId: row.employee.id, amount: Number(amount), reason, date: new Date().toISOString() });
+      } else {
+        await adjustmentsApi.createDeduction({ employeeId: row.employee.id, amount: Number(amount), name: reason } as any);
+      }
+      onSaved();
+      onClose();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40" onClick={onClose} />
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div dir={isRTL ? 'rtl' : 'ltr'} initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }} className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-lg font-bold text-slate-900">{t('adjustments')} - {row.employee?.firstName}</h2>
+                <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"><X className="w-5 h-5" /></button>
+              </div>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">{t('type' as any)}</label>
+                  <select value={type} onChange={e => setType(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value="bonus">{t('bonuses') || 'Allowances'} (پاداشت)</option>
+                    <option value="deduction">{t('deductions') || 'Deductions'} (غەرامە)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">{t('amount')} (IQD)</label>
+                  <input type="number" required value={amount} onChange={e => setAmount(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. 50000" />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">{t('reason')}</label>
+                  <input type="text" required value={reason} onChange={e => setReason(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Reason for adjustment..." />
+                </div>
+                <div className="pt-2">
+                  <button disabled={loading} type="submit" className="w-full py-2.5 bg-blue-600 text-white rounded-xl font-bold shadow-sm hover:bg-blue-700 disabled:opacity-50 transition-colors">
+                    {loading ? 'Processing...' : t('save')}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+};
+
 const PayslipSlideOver = ({
   isOpen,
   onClose,
   summary,
-  onProcessAll,
-  processing,
+  onSaved,
+  periodMonth,
+  periodYear,
 }: {
   isOpen: boolean;
   onClose: () => void;
   summary: any;
-  onProcessAll: () => void;
-  processing: boolean;
+  onSaved: () => void;
+  periodMonth: number;
+  periodYear: number;
 }) => {
   const { t, isRTL } = useLanguage();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    setIsSubmitting(true);
+    try {
+      await payrollApi.submitForApproval({ month: periodMonth, year: periodYear });
+      toast.success(t('submittedToHR') || 'Successfully submitted to HR');
+      onSaved();
+      onClose();
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || error.message || 'هەڵەیەک ڕوویدا لە ناردنی داتاکان');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const chartData = summary ? [
     { name: 'Total Earnings', value: summary.totalGross, color: '#10b981' },
@@ -408,12 +506,12 @@ const PayslipSlideOver = ({
 
             <div className="p-6 border-t border-slate-200 bg-white sticky bottom-0">
               <button
-                onClick={onProcessAll}
-                disabled={processing}
+                onClick={handleSubmit}
+                disabled={isSubmitting}
                 className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-5 h-5" />
-                {processing ? 'Processing...' : t('submitForHRApproval')}
+                {isSubmitting ? 'خەریکی ناردنە...' : t('submitForHRApproval')}
               </button>
             </div>
           </motion.div>
@@ -439,6 +537,7 @@ export default function Payroll() {
 
   // Per-row payslip modal state
   const [slipRow, setSlipRow] = useState<any | null>(null);
+  const [adjRow, setAdjRow] = useState<any | null>(null);
 
   // Real departments from backend
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
@@ -512,19 +611,8 @@ export default function Payroll() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodMonth, periodYear]);
 
-  const handleProcessAll = async () => {
-    setProcessing(true);
-    try {
-      const result = await payrollApi.processAll();
-      setNotification(`✅ Payroll processed for ${result.count} employees. Total net: IQD ${result.totalNet.toLocaleString()}`);
-      await loadPayroll();
-      setTimeout(() => setIsSlideOverOpen(false), 1500);
-    } catch (err: any) {
-      setNotification(`❌ Error: ${err.message}`);
-    } finally {
-      setProcessing(false);
-    }
-  };
+  // Deprecated parent function now that SlideOver handles it locally
+  const handleProcessAll = async () => {};
 
   const filteredData = payrollData.filter(emp => {
     const name = `${emp.employee?.firstName} ${emp.employee?.lastName}`.toLowerCase();
@@ -555,7 +643,7 @@ export default function Payroll() {
   const periodLongLabel = `${(language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG)[periodMonth - 1]} ${periodYear}`;
 
   return (
-    <div className="p-4 sm:p-8 max-w-7xl mx-auto font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen">
+    <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen">
       {notification && (
         <div className="mb-4 p-4 bg-blue-50/80 backdrop-blur border border-blue-100 text-blue-900 rounded-2xl text-sm font-medium flex justify-between items-center shadow-[0_4px_14px_rgb(2,6,23,0.04)]">
           <span>{notification}</span>
@@ -588,7 +676,7 @@ export default function Payroll() {
           <IconAction title={t('exportReport')}>
             <Download className="w-[18px] h-[18px]" />
           </IconAction>
-          <IconAction primary onClick={() => setIsSlideOverOpen(true)} title={t('processCurrentMonth')}>
+          <IconAction primary disabled={isLoading || payrollData.length === 0} onClick={() => setIsSlideOverOpen(true)} title={t('processCurrentMonth')}>
             <PlayCircle className="w-4 h-4" />
             <span className="hidden sm:inline">{t('processCurrentMonth')}</span>
           </IconAction>
@@ -692,11 +780,11 @@ export default function Payroll() {
               <tr className="border-b border-slate-100">
                 <th className="px-7 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('employee')}</th>
                 <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('department')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('baseSalary')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('bonuses')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('deductions')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('annualIncrease')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('netPay')}</th>
+                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('baseSalary')}</th>
+                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('bonuses')}</th>
+                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('deductions')}</th>
+                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('annualIncrease')}</th>
+                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('netPay')}</th>
                 <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('status')}</th>
                 <th className={`px-7 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] ${isRTL ? 'text-left' : 'text-right'}`}>{t('action')}</th>
               </tr>
@@ -747,30 +835,30 @@ export default function Payroll() {
                 <tr key={emp.id} className="group hover:bg-slate-50/60 transition-colors">
                   <td className="px-7 py-4">
                     <div className="flex flex-col">
-                      <span className="text-[14px] font-semibold text-slate-900">{emp.employee?.firstName} {emp.employee?.lastName}</span>
+                      <Link to={`/payroll/${emp.employee?.id}`} className="text-[14px] font-semibold text-blue-600 hover:text-blue-800 hover:underline transition-colors">{emp.employee?.firstName} {emp.employee?.lastName}</Link>
                       <span className="text-[11px] font-medium text-slate-400 mt-0.5 tabular-nums">{emp.employee?.employeeId} · {emp.employee?.jobTitle}</span>
                     </div>
                   </td>
                   <td className="px-6 py-4"><span className="text-sm text-slate-600">{emp.employee?.department?.name || '—'}</span></td>
-                  <td className="px-6 py-4"><span className="text-sm font-medium text-slate-700 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span></td>
-                  <td className="px-6 py-4">
+                  <td className="px-6 py-4 text-right"><span className="text-sm font-medium text-slate-700 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span></td>
+                  <td className="px-6 py-4 text-right">
                     <span className={`text-sm font-medium tabular-nums ${bonusTotal > 0 ? 'text-emerald-700' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                       {bonusTotal > 0 ? `+IQD ${bonusTotal.toLocaleString()}` : '—'}
                     </span>
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-6 py-4 text-right">
                     <span className={`text-sm font-medium tabular-nums ${deductionTotal > 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                       {deductionTotal > 0 ? `−IQD ${deductionTotal.toLocaleString()}` : '—'}
                     </span>
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-6 py-4 text-right">
                     <span className={`text-sm font-medium tabular-nums ${incDelta > 0 ? 'text-emerald-700' : incDelta < 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                       {incDelta !== 0 ? `${incDelta > 0 ? '+' : '−'}IQD ${Math.abs(incDelta).toLocaleString()}` : '—'}
                     </span>
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-6 py-4 text-right">
                     <span
-                      className="inline-flex items-center text-[15px] font-bold text-emerald-700 tabular-nums bg-emerald-50/60 px-2.5 py-1 rounded-md ring-1 ring-emerald-100/80"
+                      className="inline-flex items-center justify-end text-[15px] font-bold text-emerald-700 tabular-nums bg-emerald-50/60 px-2.5 py-1 rounded-md ring-1 ring-emerald-100/80"
                       style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
                     >
                       IQD {Number(emp.netPay).toLocaleString()}
@@ -788,14 +876,22 @@ export default function Payroll() {
                       {emp.status === 'READY' || emp.status === 'PROCESSED' ? t('ready') : t('reviewNeeded')}
                     </span>
                   </td>
-                  <td className={`px-7 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>
+                  <td className={`px-7 py-4 flex items-center gap-1 ${isRTL ? 'justify-start' : 'justify-end'}`}>
+                    <button
+                      onClick={() => setAdjRow(emp)}
+                      title={t('adjustments')}
+                      aria-label={t('adjustments')}
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all"
+                    >
+                      <Settings2 size={17} />
+                    </button>
                     <button
                       onClick={() => setSlipRow(emp)}
                       title={t('payslip')}
                       aria-label={t('payslip')}
-                      className={`inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-blue-50 group-hover:text-slate-600 transition-all ${isRTL ? 'mr-auto' : 'ml-auto'}`}
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-all"
                     >
-                      <FileText size={18} />
+                      <FileText size={17} />
                     </button>
                   </td>
                 </tr>
@@ -821,14 +917,22 @@ export default function Payroll() {
         isOpen={isSlideOverOpen}
         onClose={() => setIsSlideOverOpen(false)}
         summary={summary}
-        onProcessAll={handleProcessAll}
-        processing={processing}
+        onSaved={loadPayroll}
+        periodMonth={periodMonth}
+        periodYear={periodYear}
       />
 
       <RowPayslipModal
         isOpen={!!slipRow}
         onClose={() => setSlipRow(null)}
         row={slipRow}
+      />
+
+      <RowAdjustmentModal
+        isOpen={!!adjRow}
+        onClose={() => setAdjRow(null)}
+        row={adjRow}
+        onSaved={loadPayroll}
       />
     </div>
   );

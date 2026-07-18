@@ -4,6 +4,7 @@ interface AnimatedStateProps {
   imageSrc: string;
   title: string;
   description?: string;
+  subtitle?: string | React.ReactNode;
   animationType?: 'float' | 'bounce' | 'pulse';
   imageSize?: number;
   action?: React.ReactNode;
@@ -20,6 +21,7 @@ export default function AnimatedState({
   imageSrc,
   title,
   description,
+  subtitle,
   animationType = 'float',
   imageSize = 192,
   action,
@@ -69,7 +71,7 @@ export default function AnimatedState({
         {title}
       </Typography>
 
-      {description && (
+      {(description || subtitle) && (
         <Typography sx={{
           fontSize: '0.85rem',
           color: 'text.secondary',
@@ -78,7 +80,7 @@ export default function AnimatedState({
           mx: 'auto',
           mb: action ? 2.5 : 0,
         }}>
-          {description}
+          {description || subtitle}
         </Typography>
       )}
 

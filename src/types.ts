@@ -20,6 +20,8 @@ export interface User {
   allowedPages?: string[];
   permissions: string[];
   twoFactorEnabled?: boolean;
+  isPlatformAdmin?: boolean;
+  isTenantAdmin?: boolean;
 }
 
 export interface Permission {

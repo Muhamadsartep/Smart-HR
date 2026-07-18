@@ -38,18 +38,20 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
-import { isAdminUser } from '../utils/auth';
 import { useEffectiveUser } from '../contexts/ViewAsContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { TranslationKey } from '../i18n/translations';
-import { hasPageAccess } from '../config/pages';
 
+// ── MenuItem definition ───────────────────────────────────────────────────────
 interface MenuItem {
   text: string;
   key: TranslationKey;
-  pageKey?: string;
-  permission?: string;
-  featureKey?: string;
+  /**
+   * The unified permission key this item requires (must start with `page:`).
+   * If omitted the item is treated as an open authenticated route.
+   * SUPER_ADMIN / isTenantAdmin / isPlatformAdmin always bypass this check.
+   */
+  permissionKey?: string;
   /** When true, the link is only ever shown to admin-role users. */
   adminOnly?: boolean;
   icon: React.ReactNode;
@@ -57,23 +59,35 @@ interface MenuItem {
   iconColor: string;
 }
 
-function userHasAccess(user: any, item: MenuItem): boolean {
+// ── Access check — mirrors ProtectedRoute.isSuperUser() exactly ───────────────
+function isSuperUser(user: any): boolean {
   if (!user) return false;
+  if (user.isPlatformAdmin || user.isTenantAdmin) return true;
+  const role = (
+    typeof user.role === 'string' ? user.role : user?.role?.name ?? ''
+  ).toUpperCase();
+  const roleName = (user?.roleName ?? '').toUpperCase();
+  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR'];
+  return superRoles.includes(role) || superRoles.includes(roleName);
+}
 
-  // Strict admin-only items: hide from everyone else, even if they
-  // happen to have the same `permission` or `pageKey` granted.
-  if (item.adminOnly) return isAdminUser(user);
-
-  if (isAdminUser(user)) return true;
-
-  if (item.permission) {
-    if (!user.permissions?.includes(item.permission)) return false;
+/**
+ * Decides whether the sidebar should render a menu item for the current user.
+ *
+ * Rules:
+ *   1. adminOnly → isSuperUser(user)
+ *   2. isSuperUser(user) → always true
+ *   3. permissionKey present → user.permissions.includes(permissionKey)
+ *   4. no permissionKey → true (open authenticated item)
+ */
+function userCanSeeItem(user: any, item: MenuItem): boolean {
+  if (!user) return false;
+  if (item.adminOnly) return isSuperUser(user);
+  if (isSuperUser(user)) return true;
+  if (item.permissionKey) {
+    const perms: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
+    return perms.includes(item.permissionKey);
   }
-
-  if (item.pageKey) {
-    return hasPageAccess(user.allowedPages, user.role, item.pageKey);
-  }
-
   return true;
 }
 
@@ -87,13 +101,13 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   const isDark = mode === 'dark';
-  const tenantPrimary = '#111827';
 
   const handleNavigate = (path: string) => {
     navigate(path);
     if (onMobileClose) onMobileClose();
   };
 
+  // ── Menu structure — permissionKey uses the new `page:*` standard ────────────
   const menuSections: {
     titleKey: TranslationKey;
     items: MenuItem[];
@@ -101,59 +115,255 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     {
       titleKey: 'menuOverview',
       items: [
-        { text: 'داشبۆردی بەڕێوەبردن', key: 'managementDashboard', adminOnly: true, icon: <PieChart size={18} />, path: '/', iconColor: '#F59E0B' },
+        {
+          text: 'داشبۆردی بەڕێوەبردن',
+          key: 'managementDashboard',
+          adminOnly: true,
+          icon: <PieChart size={18} />,
+          path: '/',
+          iconColor: '#F59E0B',
+        },
       ],
     },
     {
       titleKey: 'mySection',
       items: [
-        { text: 'ئامادەبوونی من', key: 'attendance', pageKey: 'attendance', icon: <Clock size={18} />, path: '/attendance', iconColor: '#3B82F6' },
-        { text: 'خشتەی من', key: 'roster', pageKey: 'roster', icon: <CalendarDays size={18} />, path: '/roster', iconColor: '#8B5CF6' },
-        { text: 'داواکاری مۆڵەت', key: 'applyLeave', pageKey: 'leave', featureKey: 'leave_requests', permission: 'leave:request', icon: <Umbrella size={18} />, path: '/leave', iconColor: '#F59E0B' },
+        {
+          text: 'ئامادەبوونی من',
+          key: 'attendance',
+          permissionKey: 'page:attendance',
+          icon: <Clock size={18} />,
+          path: '/attendance',
+          iconColor: '#3B82F6',
+        },
+        {
+          text: 'خشتەی من',
+          key: 'roster',
+          permissionKey: 'page:roster',
+          icon: <CalendarDays size={18} />,
+          path: '/roster',
+          iconColor: '#8B5CF6',
+        },
+        {
+          text: 'داواکاری مۆڵەت',
+          key: 'applyLeave',
+          permissionKey: 'page:leave',
+          icon: <Umbrella size={18} />,
+          path: '/leave',
+          iconColor: '#F59E0B',
+        },
       ],
     },
     {
       titleKey: 'menuHR',
       items: [
-        { text: 'زیادکردنی کارمەند', key: 'addEmployee', pageKey: 'staff', featureKey: 'staff_add', permission: 'staff:create', icon: <PlusCircle size={18} />, path: '/staff/add', iconColor: '#10B981' },
-        { text: 'لیستی کارمەندان', key: 'employeeList', pageKey: 'staff', featureKey: 'staff_list', permission: 'staff:view', icon: <Users size={18} />, path: '/staff', iconColor: '#3B82F6' },
-        { text: 'چاوپێکەوتنەکان', key: 'recruitment', pageKey: 'recruitment', featureKey: 'recruitment', permission: 'recruitment:view', icon: <Briefcase size={18} />, path: '/recruitment', iconColor: '#8B5CF6' },
-        { text: 'پابەندبوون و مۆڵەتنامەکان', key: 'compliance', pageKey: 'compliance', featureKey: 'compliance', permission: 'compliance:view', icon: <ClipboardList size={18} />, path: '/compliance', iconColor: '#EF4444' },
-        { text: 'بەشەکان', key: 'departments', pageKey: 'departments', featureKey: 'departments', permission: 'departments:view', icon: <Building2 size={18} />, path: '/departments', iconColor: '#8B5CF6' },
-        { text: 'ڕاپۆرتەکان', key: 'reports', pageKey: 'reports', featureKey: 'reports', permission: 'reports:view', icon: <BarChart3 size={18} />, path: '/reports', iconColor: '#06B6D4' },
-        { text: 'هێڵکاری کارگێڕی', key: 'orgChart', pageKey: 'orgchart', featureKey: 'orgchart', permission: 'orgchart:view', icon: <Network size={18} />, path: '/org-chart', iconColor: '#6366F1' },
-        { text: 'هەڵسەنگاندن و پاداشت', key: 'performance', pageKey: 'performance', featureKey: 'performance', permission: 'performance:view', icon: <Star size={18} />, path: '/performance', iconColor: '#F59E0B' },
-        { text: 'ئاگادارییەکان', key: 'announcements', pageKey: 'announcements', featureKey: 'announcements', permission: 'announcements:view', icon: <Megaphone size={18} />, path: '/announcements', iconColor: '#EC4899' },
-        { text: 'سەنتەری ژمێریاری', key: 'accountingCenter', pageKey: 'accounting', featureKey: 'accounting', permission: 'accounting:view', icon: <Calculator size={18} />, path: '/accounting-messages', iconColor: '#10B981' },
+        {
+          text: 'زیادکردنی کارمەند',
+          key: 'addEmployee',
+          permissionKey: 'page:staff',
+          icon: <PlusCircle size={18} />,
+          path: '/staff/add',
+          iconColor: '#10B981',
+        },
+        {
+          text: 'لیستی کارمەندان',
+          key: 'employeeList',
+          permissionKey: 'page:staff',
+          icon: <Users size={18} />,
+          path: '/staff',
+          iconColor: '#3B82F6',
+        },
+        {
+          text: 'چاوپێکەوتنەکان',
+          key: 'recruitment',
+          permissionKey: 'page:recruitment',
+          icon: <Briefcase size={18} />,
+          path: '/recruitment',
+          iconColor: '#8B5CF6',
+        },
+        {
+          text: 'پابەندبوون و مۆڵەتنامەکان',
+          key: 'compliance',
+          permissionKey: 'page:compliance',
+          icon: <ClipboardList size={18} />,
+          path: '/compliance',
+          iconColor: '#EF4444',
+        },
+        {
+          text: 'بەشەکان',
+          key: 'departments',
+          permissionKey: 'page:departments',
+          icon: <Building2 size={18} />,
+          path: '/departments',
+          iconColor: '#8B5CF6',
+        },
+        {
+          text: 'ڕاپۆرتەکان',
+          key: 'reports',
+          permissionKey: 'page:reports',
+          icon: <BarChart3 size={18} />,
+          path: '/reports',
+          iconColor: '#06B6D4',
+        },
+        {
+          text: 'هێڵکاری کارگێڕی',
+          key: 'orgChart',
+          permissionKey: 'page:orgchart',
+          icon: <Network size={18} />,
+          path: '/org-chart',
+          iconColor: '#6366F1',
+        },
+        {
+          text: 'هەڵسەنگاندن و پاداشت',
+          key: 'performance',
+          permissionKey: 'page:performance',
+          icon: <Star size={18} />,
+          path: '/performance',
+          iconColor: '#F59E0B',
+        },
+        {
+          text: 'ئاگادارییەکان',
+          key: 'announcements',
+          permissionKey: 'page:announcements',
+          icon: <Megaphone size={18} />,
+          path: '/announcements',
+          iconColor: '#EC4899',
+        },
+        {
+          text: 'سەنتەری ژمێریاری',
+          key: 'accountingCenter',
+          permissionKey: 'page:accounting',
+          icon: <Calculator size={18} />,
+          path: '/accounting-messages',
+          iconColor: '#10B981',
+        },
       ],
     },
     {
       titleKey: 'menuOperations',
       items: [
-        { text: 'بەڕێوەبردنی شفتەکان', key: 'shiftManagement', pageKey: 'shifts', featureKey: 'shifts', permission: 'shifts:view', icon: <Clock size={18} />, path: '/shifts', iconColor: '#F59E0B' },
-        { text: 'گۆڕینەوەی شفتەکان', key: 'shiftSwaps', pageKey: 'shift-swaps', featureKey: 'shifts', permission: 'shifts:view', icon: <ArrowLeftRight size={18} />, path: '/shift-swaps', iconColor: '#8B5CF6' },
-        { text: 'ئامادەبوونی تیم', key: 'attendance', pageKey: 'attendance', featureKey: 'attendance_log', permission: 'attendance:view', icon: <ClipboardCheck size={18} />, path: '/attendance?view=team', iconColor: '#10B981' },
-        { text: 'ئۆتۆماتیک', key: 'attendanceAutomation', pageKey: 'attendance-automation', featureKey: 'attendance_auto', permission: 'attendance:manage', icon: <Bot size={18} />, path: '/attendance/automation', iconColor: '#6366F1' },
-        { text: 'خشتەی گشتی', key: 'schedules', pageKey: 'roster', featureKey: 'schedules', permission: 'roster:view', icon: <CalendarDays size={18} />, path: '/roster?view=team', iconColor: '#3B82F6' },
-        { text: 'داشبۆردی مۆڵەت', key: 'leaveDashboard', pageKey: 'leave-dashboard', featureKey: 'leave_dashboard', permission: 'leave:view', icon: <PieChart size={18} />, path: '/leave-dashboard', iconColor: '#8B5CF6' },
+        {
+          text: 'بەڕێوەبردنی شفتەکان',
+          key: 'shiftManagement',
+          permissionKey: 'page:shifts',
+          icon: <Clock size={18} />,
+          path: '/shifts',
+          iconColor: '#F59E0B',
+        },
+        {
+          text: 'گۆڕینەوەی شفتەکان',
+          key: 'shiftSwaps',
+          permissionKey: 'page:shift-swaps',
+          icon: <ArrowLeftRight size={18} />,
+          path: '/shift-swaps',
+          iconColor: '#8B5CF6',
+        },
+        {
+          text: 'ئامادەبوونی تیم',
+          key: 'attendance',
+          permissionKey: 'page:attendance',
+          icon: <ClipboardCheck size={18} />,
+          path: '/attendance?view=team',
+          iconColor: '#10B981',
+        },
+        {
+          text: 'ئۆتۆماتیک',
+          key: 'attendanceAutomation',
+          permissionKey: 'page:attendance-automation',
+          icon: <Bot size={18} />,
+          path: '/attendance/automation',
+          iconColor: '#6366F1',
+        },
+        {
+          text: 'خشتەی گشتی',
+          key: 'schedules',
+          permissionKey: 'page:roster',
+          icon: <CalendarDays size={18} />,
+          path: '/roster?view=team',
+          iconColor: '#3B82F6',
+        },
+        {
+          text: 'داشبۆردی مۆڵەت',
+          key: 'leaveDashboard',
+          permissionKey: 'page:leave-dashboard',
+          icon: <PieChart size={18} />,
+          path: '/leave-dashboard',
+          iconColor: '#8B5CF6',
+        },
       ],
     },
     {
       titleKey: 'menuFinance',
       items: [
-        { text: 'مووچە', key: 'payroll', pageKey: 'payroll', featureKey: 'payroll', permission: 'payroll:view', icon: <CreditCard size={18} />, path: '/payroll', iconColor: '#10B981' },
+        {
+          text: 'مووچە',
+          key: 'payroll',
+          permissionKey: 'page:payroll',
+          icon: <CreditCard size={18} />,
+          path: '/payroll',
+          iconColor: '#10B981',
+        },
       ],
     },
     {
       titleKey: 'menuSystem',
       items: [
-        { text: 'زانیارییە کەسییەکان', key: 'personalDetails', pageKey: 'profile', featureKey: 'personal_details', icon: <User size={18} />, path: '/profile', iconColor: '#6B7280' },
-        { text: 'ڕێکخستنەکان', key: 'settings', pageKey: 'settings', featureKey: 'settings', icon: <Settings size={18} />, path: '/settings', iconColor: '#6B7280' },
-        { text: 'ڕێکخستنی چاپکردن', key: 'printSettings', pageKey: 'print-settings', featureKey: 'settings', icon: <Printer size={18} />, path: '/settings/print', iconColor: '#06B6D4' },
-        { text: 'کۆنترۆڵی دەستپێگەیشتن', key: 'accessControl', pageKey: 'access-control', featureKey: 'access_control', permission: 'access-control:manage', icon: <ShieldCheck size={18} />, path: '/access-control', iconColor: '#EF4444' },
-        { text: 'دەسەڵاتەکان', key: 'permissions', pageKey: 'permissions', featureKey: 'permissions', permission: 'roles:manage', icon: <KeyRound size={18} />, path: '/permissions', iconColor: '#6366F1' },
-        { text: 'باکئەپ و پاراستن', key: 'systemBackup', pageKey: 'system-backup', featureKey: 'settings', icon: <ShieldAlert size={18} />, path: '/system-backup', iconColor: '#EF4444' },
-        { text: 'تۆماری چالاکی', key: 'auditLogs', adminOnly: true, icon: <ScrollText size={18} />, path: '/audit-logs', iconColor: '#6366F1' },
+        {
+          text: 'زانیارییە کەسییەکان',
+          key: 'personalDetails',
+          permissionKey: 'page:profile',
+          icon: <User size={18} />,
+          path: '/profile',
+          iconColor: '#6B7280',
+        },
+        {
+          text: 'ڕێکخستنەکان',
+          key: 'settings',
+          permissionKey: 'page:settings',
+          icon: <Settings size={18} />,
+          path: '/settings',
+          iconColor: '#6B7280',
+        },
+        {
+          text: 'ڕێکخستنی چاپکردن',
+          key: 'printSettings',
+          permissionKey: 'page:print-settings',
+          icon: <Printer size={18} />,
+          path: '/settings/print',
+          iconColor: '#06B6D4',
+        },
+        {
+          text: 'کۆنترۆڵی دەستپێگەیشتن',
+          key: 'accessControl',
+          permissionKey: 'page:access-control',
+          icon: <ShieldCheck size={18} />,
+          path: '/access-control',
+          iconColor: '#EF4444',
+        },
+        {
+          text: 'دەسەڵاتەکان',
+          key: 'permissions',
+          permissionKey: 'page:permissions',
+          icon: <KeyRound size={18} />,
+          path: '/permissions',
+          iconColor: '#6366F1',
+        },
+        {
+          text: 'باکئەپ و پاراستن',
+          key: 'systemBackup',
+          permissionKey: 'page:system-backup',
+          icon: <ShieldAlert size={18} />,
+          path: '/system-backup',
+          iconColor: '#EF4444',
+        },
+        {
+          text: 'تۆماری چالاکی',
+          key: 'auditLogs',
+          adminOnly: true,
+          icon: <ScrollText size={18} />,
+          path: '/audit-logs',
+          iconColor: '#6366F1',
+        },
       ],
     },
   ];
@@ -163,8 +373,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     menuSections.forEach((section) => {
       const hasActive = section.items.some(
         (item) =>
-          location.pathname === item.path ||
-          (item.path !== '/' && location.pathname.startsWith(item.path))
+          location?.pathname === item.path ||
+          (item.path !== '/' && location?.pathname?.startsWith(item.path.split('?')[0]))
       );
       if (hasActive) keys.push(section.titleKey);
     });
@@ -176,8 +386,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     menuSections.forEach((section) => {
       const hasActive = section.items.some(
         (item) =>
-          location.pathname === item.path ||
-          (item.path !== '/' && location.pathname.startsWith(item.path))
+          location?.pathname === item.path ||
+          (item.path !== '/' && location?.pathname?.startsWith(item.path.split('?')[0]))
       );
       initial[section.titleKey] = hasActive;
     });
@@ -224,7 +434,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         gap: isCollapsed ? 0.75 : 0,
       }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, overflow: 'hidden' }}>
-          {/* Logo image — collapsed: small square crop; expanded: full width */}
           <Box sx={{
             flexShrink: 0,
             display: 'flex',
@@ -308,9 +517,10 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         '&::-webkit-scrollbar': { width: 0 },
       }}>
         {menuSections.map((section) => {
+          // ── Filter items the effective user can see ───────────────────────
           const filteredItems = section.items.filter((item) => {
             if (!effectiveUser) return false;
-            return userHasAccess(effectiveUser, item);
+            return userCanSeeItem(effectiveUser, item);
           });
           if (filteredItems.length === 0) return null;
 
@@ -370,7 +580,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
               <Collapse in={isCollapsed || isExpanded} timeout={250}>
                 <List component="div" disablePadding>
                   {filteredItems.map((item) => {
-                    const isActive = location.pathname === item.path;
+                    const isActive = location.pathname === item.path ||
+                      (item.path !== '/' && location.pathname.startsWith(item.path.split('?')[0]));
 
                     return (
                       <ListItem key={item.key} disablePadding sx={{ mb: '2px' }}>
@@ -389,7 +600,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                               px: isCollapsed ? 1.25 : 1.5,
                               py: 0.75,
                               minHeight: 38,
-                              mr: isCollapsed ? 0 : 0,
                               ml: isCollapsed ? 0 : 1,
                               transition: 'all 0.1s ease',
 
@@ -437,7 +647,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           );
         })}
       </List>
-
 
       <Box sx={{
         px: isCollapsed ? 1 : 1.5,
@@ -489,7 +698,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                 }}>
-                  {user?.roleName?.replace(/_/g, ' ') || user?.role?.replace(/_/g, ' ')}
+                  {String(user?.roleName || (typeof user?.role === 'string' ? user.role : (user?.role as any)?.name) || '').replace(/_/g, ' ')}
                 </Typography>
               </Box>
               <Tooltip title={t('logout')} placement={isRTL ? 'left' : 'right'}>

@@ -7,7 +7,7 @@ import {
   MenuItem, Divider, SelectChangeEvent, TextField, InputAdornment,
   CircularProgress, Skeleton, Switch, Tooltip
 } from '@mui/material';
-import { Plus, DollarSign, TrendingUp, TrendingDown, Edit, Trash2, X, Save, History, User, ArrowRight } from 'lucide-react';
+import { Plus, DollarSign, TrendingUp, TrendingDown, Edit, Trash2, X, Save, History, User, ArrowLeft } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { employeesApi, adjustmentsApi, payrollApi } from '../services/api';
 import { useConfirm } from '../contexts/ConfirmContext';
@@ -154,7 +154,9 @@ export default function PayrollAdjustments() {
           notify('Please fill in new salary, effective date, and reason', 'error');
           return;
         }
-        const currentSalary = parseFloat(selectedEmployee.baseSalary.toString());
+        // Use ?? '0' to guard against null/undefined baseSalary (e.g. new employees
+        // with no salary set yet), which would produce NaN and fail backend validation.
+        const currentSalary = parseFloat(selectedEmployee.baseSalary?.toString() ?? '0');
         await adjustmentsApi.createSalaryIncrease({
           employeeId: selectedEmployee.id,
           oldSalary: currentSalary,
@@ -414,9 +416,12 @@ export default function PayrollAdjustments() {
                         return (
                           <TableRow key={inc.id} hover>
                             <TableCell>
+                              {/* DOM order is logical [Old → New]. The RTL parent context
+                                  visually reverses flex children, so it renders on screen as
+                                  [New Salary] ← [Old Salary] — correct for RTL readers. */}
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                 <Typography variant="body2" fontWeight={600}>{fmt(oldS)}</Typography>
-                                <ArrowRight size={12} />
+                                <ArrowLeft size={12} />
                                 <Typography variant="body2" fontWeight={700} color="success.main">{fmt(newS)}</Typography>
                               </Box>
                               <Typography variant="caption" color="text.secondary">
@@ -646,7 +651,10 @@ export default function PayrollAdjustments() {
                       ? (() => {
                           const curr = parseFloat(selectedEmployee.baseSalary?.toString() ?? '0');
                           const next = parseFloat(formData.newSalary);
-                          const pct = curr > 0 ? (((next - curr) / curr) * 100).toFixed(1) : '0';
+                          // Guard against divide-by-zero when curr === 0 (new/unset salary).
+                          // Show absolute amount instead of a meaningless percentage.
+                          if (curr === 0) return `First salary assignment: ${fmt(next)}`;
+                          const pct = (((next - curr) / curr) * 100).toFixed(1);
                           return `${next > curr ? '+' : ''}${pct}% change`;
                         })()
                       : undefined

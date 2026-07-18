@@ -16,7 +16,7 @@ import { UserRole } from '../types';
 import {
   Calendar, Clock, CheckCircle, XCircle, Plus, Download, MoreVertical,
   User, PieChart, Users, Info, Filter, KeyRound, RotateCcw, Building2,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, Lock,
 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, ResponsiveContainer,
@@ -114,8 +114,9 @@ export default function LeaveDashboard() {
   const [teamPage, setTeamPage] = useState(1);
 
   // ── RBAC helpers ────────────────────────────────────────────────────────
-  const isAdmin = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER || user?.role === UserRole.ACCOUNTING;
-  const isDeptHead = user?.role === UserRole.DEPT_HEAD;
+  const safeRole = (typeof user?.role === 'string' ? user.role : (user?.role as any)?.name || user?.roleName || '').toUpperCase();
+  const isAdmin = safeRole === 'SUPER_ADMIN' || safeRole === 'ADMIN' || safeRole === 'HR_MANAGER' || safeRole === 'ACCOUNTING';
+  const isDeptHead = safeRole === 'DEPT_HEAD' || safeRole === 'DEPARTMENT_HEAD';
   const canSeeTeam = isAdmin || isDeptHead;
 
   // ── Fetch departments (admins only) ─────────────────────────────────────
@@ -156,13 +157,17 @@ export default function LeaveDashboard() {
 
   // ── Stats ────────────────────────────────────────────────────────────────
   const refreshStats = useCallback(async () => {
+    if (!canSeeTeam) {
+      setStatsLoading(false);
+      return;
+    }
     try {
       const data = await leavesApi.getStats();
       setStats(data);
     } finally {
       setStatsLoading(false);
     }
-  }, []);
+  }, [canSeeTeam]);
 
   useEffect(() => { void refreshStats(); }, [leaveRequests, refreshStats]);
 
@@ -333,9 +338,9 @@ export default function LeaveDashboard() {
                   startAdornment={<Building2 size={15} style={{ marginLeft: 6, opacity: 0.5 }} />}
                 >
                   <MenuItem value=""><em>هەموو بەشەکان</em></MenuItem>
-                  {departments.map(d => (
+                  {departments?.map(d => (
                     <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
-                  ))}
+                  )) || []}
                 </Select>
               </FormControl>
             )}
@@ -381,25 +386,27 @@ export default function LeaveDashboard() {
       )}
 
       {/* ── Stat Cards ──────────────────────────────────────────────── */}
-      <Grid container spacing={2.5} sx={{ mb: 3 }}>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title={t('totalRequests')} value={leaveRequests.length} icon={Calendar} color="#2563eb" loading={leavesLoading} />
+      {canSeeTeam && (
+        <Grid container spacing={2.5} sx={{ mb: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <StatCard title={t('totalRequests')} value={leaveRequests?.length || 0} icon={Calendar} color="#2563eb" loading={leavesLoading} />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <StatCard title={t('approvedLabel')} value={stats?.approved || 0} icon={CheckCircle} color="#16a34a" loading={statsLoading} />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <StatCard title={t('pendingApproval')} value={stats?.pending || 0} icon={Clock} color="#d97706" loading={statsLoading} />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <StatCard title={t('onLeaveToday2')} value={stats?.onLeaveToday || 0} icon={Users} color="#7c3aed" loading={statsLoading} />
+          </Grid>
         </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title={t('approvedLabel')} value={stats.approved} icon={CheckCircle} color="#16a34a" loading={statsLoading} />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title={t('pendingApproval')} value={stats.pending} icon={Clock} color="#d97706" loading={statsLoading} />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <StatCard title={t('onLeaveToday2')} value={stats.onLeaveToday} icon={Users} color="#7c3aed" loading={statsLoading} />
-        </Grid>
-      </Grid>
+      )}
 
       {/* ── Tabs ────────────────────────────────────────────────────── */}
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
         <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} sx={{ '& .MuiTab-root': { fontWeight: 600, textTransform: 'none', minHeight: 48 } }}>
-          <Tab label={t('leaveOverview')} icon={<PieChart size={16} />} iconPosition="start" />
+          {canSeeTeam && <Tab label={t('leaveOverview')} icon={<PieChart size={16} />} iconPosition="start" />}
           <Tab label={t('myRequests')} icon={<User size={16} />} iconPosition="start" />
           {canSeeTeam && (
             <Tab
@@ -424,7 +431,7 @@ export default function LeaveDashboard() {
       </Box>
 
       {/* ── Tab 0: Overview ─────────────────────────────────────────── */}
-      {tabValue === 0 && (
+      {tabValue === 0 && canSeeTeam && (
         <Grid container spacing={3}>
           <Grid size={{ xs: 12, md: 8 }}>
             <Card sx={{ height: '100%' }}>
@@ -459,11 +466,11 @@ export default function LeaveDashboard() {
                   <IconButton size="small"><MoreVertical size={16} /></IconButton>
                 </Box>
                 <Box sx={{ height: 290, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                  {typeChartData.length > 0 ? (
+                  {typeChartData?.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <RePieChart>
                         <Pie data={typeChartData} cx="50%" cy="50%" innerRadius={52} outerRadius={78} paddingAngle={4} dataKey="value">
-                          {typeChartData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                          {typeChartData?.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />) || []}
                         </Pie>
                         <RechartTooltip />
                         <Legend verticalAlign="bottom" height={36} iconSize={8} wrapperStyle={{ fontSize: 12 }} />
@@ -477,52 +484,54 @@ export default function LeaveDashboard() {
             </Card>
           </Grid>
 
-          <Grid size={{ xs: 12 }}>
-            <Card>
-              <CardContent>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>داواکارییەکانی چاوەڕوان</Typography>
-                  <Chip label={`${pendingLeaves.length} چاوەڕوان`} size="small" color="warning" sx={{ fontWeight: 700 }} />
-                </Box>
-                {leavesLoading ? (
-                  [1,2,3].map(i => <Skeleton key={i} height={58} sx={{ mb: 1, borderRadius: 2 }} />)
-                ) : pendingLeaves.length === 0 ? (
-                  <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={120} title="هیچ داواکارییەکی چاوەڕوان نییە" py={4} />
-                ) : (
-                  <Stack spacing={1.25}>
-                    {pendingLeaves.map(leave => {
-                      const initials = `${leave.employee.firstName[0]}${leave.employee.lastName[0]}`;
-                      const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
-                      const sc = statusColor(leave.status);
-                      return (
-                        <Box key={leave.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.75, bgcolor: 'action.hover', borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                            <Avatar src={leave.employee.avatar || undefined} sx={{ width: 36, height: 36, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 700, fontSize: 13 }}>
-                              {initials}
-                            </Avatar>
-                            <Box>
-                              <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                {leave.employee.firstName} {leave.employee.lastName}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary">
-                                {TYPE_LABEL[leave.type] || leave.type} · {days} ڕۆژ · {leave.employee.department?.name}
-                              </Typography>
+          {canSeeTeam && (
+            <Grid size={{ xs: 12 }}>
+              <Card>
+                <CardContent>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>داواکارییەکانی چاوەڕوان</Typography>
+                    <Chip label={`${pendingLeaves?.length || 0} چاوەڕوان`} size="small" color="warning" sx={{ fontWeight: 700 }} />
+                  </Box>
+                  {leavesLoading ? (
+                    [1,2,3].map(i => <Skeleton key={i} height={58} sx={{ mb: 1, borderRadius: 2 }} />)
+                  ) : pendingLeaves?.length === 0 ? (
+                    <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={120} title="هیچ داواکارییەکی چاوەڕوان نییە" py={4} />
+                  ) : (
+                    <Stack spacing={1.25}>
+                      {pendingLeaves?.map(leave => {
+                        const initials = `${leave?.employee?.firstName?.[0] || ''}${leave?.employee?.lastName?.[0] || ''}`;
+                        const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
+                        const sc = statusColor(leave.status);
+                        return (
+                          <Box key={leave.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.75, bgcolor: 'action.hover', borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                              <Avatar src={leave?.employee?.avatar || undefined} sx={{ width: 36, height: 36, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 700, fontSize: 13 }}>
+                                {initials}
+                              </Avatar>
+                              <Box>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                  {leave?.employee?.firstName} {leave?.employee?.lastName}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  {TYPE_LABEL[leave.type] || leave.type} · {days} ڕۆژ · {leave?.employee?.department?.name}
+                                </Typography>
+                              </Box>
                             </Box>
+                            <Chip label={STATUS_LABEL[leave.status] || leave.status} size="small" sx={{ fontWeight: 700, fontSize: 10, bgcolor: sc.bg, color: sc.text }} />
                           </Box>
-                          <Chip label={STATUS_LABEL[leave.status] || leave.status} size="small" sx={{ fontWeight: 700, fontSize: 10, bgcolor: sc.bg, color: sc.text }} />
-                        </Box>
-                      );
-                    })}
-                  </Stack>
-                )}
-              </CardContent>
-            </Card>
-          </Grid>
+                        );
+                      }) || []}
+                    </Stack>
+                  )}
+                </CardContent>
+              </Card>
+            </Grid>
+          )}
         </Grid>
       )}
 
       {/* ── Tab 1: My Requests ──────────────────────────────────────── */}
-      {tabValue === 1 && (
+      {((!canSeeTeam && tabValue === 0) || tabValue === 1) && (
         <Box>
           <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 700 }}>{t('myRequests')}</Typography>
           {leavesLoading ? (
@@ -543,15 +552,15 @@ export default function LeaveDashboard() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {myRequests.slice((myPage - 1) * MY_PAGE_SIZE, myPage * MY_PAGE_SIZE).map(leave => {
+                    {myRequests?.slice((myPage - 1) * MY_PAGE_SIZE, myPage * MY_PAGE_SIZE)?.map(leave => {
                       const sc = statusColor(leave.status);
                       const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
                       return (
                         <TableRow key={leave.id} hover>
                           <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{TYPE_LABEL[leave.type] || leave.type}</TableCell>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave.startDate.slice(0, 10)}</Typography>
-                            <Typography variant="caption" color="text.secondary">تا {leave.endDate.slice(0, 10)}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave?.startDate?.slice(0, 10)}</Typography>
+                            <Typography variant="caption" color="text.secondary">تا {leave?.endDate?.slice(0, 10)}</Typography>
                           </TableCell>
                           <TableCell>
                             <Chip label={`${days} ڕۆژ`} size="small" variant="outlined" sx={{ fontSize: 11, fontWeight: 600 }} />
@@ -564,7 +573,7 @@ export default function LeaveDashboard() {
                           </TableCell>
                         </TableRow>
                       );
-                    })}
+                    }) || []}
                   </TableBody>
                 </Table>
               </TableContainer>
@@ -655,7 +664,7 @@ export default function LeaveDashboard() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {teamFiltered.slice((teamPage - 1) * TEAM_PAGE_SIZE, teamPage * TEAM_PAGE_SIZE).map(leave => {
+                    {teamFiltered?.slice((teamPage - 1) * TEAM_PAGE_SIZE, teamPage * TEAM_PAGE_SIZE)?.map(leave => {
                       const sc = statusColor(leave.status);
                       const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
                       const canApprove =
@@ -667,28 +676,28 @@ export default function LeaveDashboard() {
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
                               <Avatar sx={{ width: 32, height: 32, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 700, fontSize: 12 }}>
-                                {leave.employee.firstName[0]}{leave.employee.lastName[0]}
+                                {leave?.employee?.firstName?.[0]}{leave?.employee?.lastName?.[0]}
                               </Avatar>
                               <Box>
                                 <Typography variant="body2" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-                                  {leave.employee.firstName} {leave.employee.lastName}
+                                  {leave?.employee?.firstName} {leave?.employee?.lastName}
                                 </Typography>
-                                <Typography variant="caption" color="text.secondary">{leave.employee.jobTitle}</Typography>
+                                <Typography variant="caption" color="text.secondary">{leave?.employee?.jobTitle}</Typography>
                               </Box>
                             </Box>
                           </TableCell>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
-                              {leave.employee.department?.name || '—'}
+                              {leave?.employee?.department?.name || '—'}
                             </Typography>
                           </TableCell>
                           <TableCell>
                             <Chip label={TYPE_LABEL[leave.type] || leave.type} size="small" variant="outlined" sx={{ fontWeight: 600, fontSize: 10 }} />
                           </TableCell>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave.startDate.slice(0,10)}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave?.startDate?.slice(0,10)}</Typography>
                             <Typography variant="caption" color="text.secondary">
-                              تا {leave.endDate.slice(0,10)} · {days} ڕۆژ
+                              تا {leave?.endDate?.slice(0,10)} · {days} ڕۆژ
                             </Typography>
                           </TableCell>
                           <TableCell sx={{ maxWidth: 180 }}>
@@ -721,7 +730,7 @@ export default function LeaveDashboard() {
                           </TableCell>
                         </TableRow>
                       );
-                    })}
+                    }) || []}
                   </TableBody>
                 </Table>
               </TableContainer>

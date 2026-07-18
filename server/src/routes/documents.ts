@@ -1,6 +1,7 @@
+import { EmployeeStatus } from '@prisma/client';
 import { Router, Request, Response } from 'express';
-import { requireAdmin } from '../middleware/rbac';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { requireAdmin } from '../middleware/rbac.js';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 
@@ -16,7 +17,7 @@ router.get('/expiring', async (req: Request, res: Response) => {
     const expiring = await db.employee.findMany({
       where: {
         licenseExpiryDate: { gte: today, lte: cutoff },
-        status: 'ACTIVE',
+        status: EmployeeStatus.ACTIVE,
       },
       select: {
         id: true, firstName: true, lastName: true,
@@ -69,7 +70,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       data: {
         employeeId, documentType, fileName, fileUrl,
         expiryDate: expiryDate ? new Date(expiryDate) : undefined,
-      },
+      } as any,
     });
     res.status(201).json(doc);
   } catch (error) {
@@ -82,7 +83,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
-    await db.document.delete({ where: { id: req.params.id } });
+    await db.document.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'Document deleted' });
   } catch (error) {
     console.error(error);

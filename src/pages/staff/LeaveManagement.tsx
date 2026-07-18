@@ -156,23 +156,22 @@ export default function LeaveManagement() {
     }
   };
 
-  // ─── ADMIN VIEW ───────────────────────────────────────────────────────────
-  if (isAdmin) {
-    const visibleRequests = leaveRequests.filter(req => {
+  // ─── ADMIN VIEW DATA ──────────────────────────────────────────────────────
+  const visibleRequests = isAdmin ? leaveRequests.filter(req => {
       if (user?.role === UserRole.DEPT_HEAD) return true;
       if (user?.role === UserRole.HR_MANAGER || user?.role === UserRole.SUPER_ADMIN) {
         return req.status === 'PENDING_HR' || req.status === 'APPROVED' || req.status === 'REJECTED';
       }
       return false;
-    });
+    }) : [];
 
     const totalLeaves   = visibleRequests.length;
     const approvedLeaves = visibleRequests.filter(l => l.status === 'APPROVED').length;
     const rejectedLeaves = visibleRequests.filter(l => l.status === 'REJECTED').length;
     const pendingLeaves  = visibleRequests.filter(l => l.status === 'PENDING_HEAD' || l.status === 'PENDING_HR').length;
 
-    return (
-      <Box sx={{ p: { xs: 2, md: 4 }, pb: { xs: 10, md: 4 } }}>
+    const adminContent = isAdmin ? (
+      <Box sx={{ mb: 6 }}>
         <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>{t('leaveRequests')}</Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>{t('reviewLeaveRequests')}</Typography>
 
@@ -268,21 +267,16 @@ export default function LeaveManagement() {
             </Table>
           </TableContainer>
         </Card>
-
-        <Snackbar open={snackbar.open} autoHideDuration={6000}
-          onClose={() => setSnackbar(s => ({ ...s, open: false }))}
-          anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
-          <Alert severity={snackbar.severity} sx={{ width: '100%' }}>{snackbar.message}</Alert>
-        </Snackbar>
       </Box>
-    );
-  }
+    ) : null;
 
   // ─── STAFF VIEW ───────────────────────────────────────────────────────────
   const myRequests = leaveRequests.filter(r => r.employeeId === user?.id);
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, pb: { xs: 10, md: 4 } }}>
+      {adminContent}
+
       <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>{t('applyLeave')}</Typography>
       <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>{t('submitTrackLeave')}</Typography>
 

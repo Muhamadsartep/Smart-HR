@@ -72,7 +72,7 @@ export default function ShiftManagement() {
   const { user } = useAuth();
 
   const role = user?.role;
-  const isDeptHead = role === 'DEPT_HEAD';
+  const isDeptHead = role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
   const canApprove = role === 'SUPER_ADMIN' || role === 'HR_MANAGER';
 
   // ── Grid state ──────────────────────────────────────────────────────────
@@ -137,7 +137,10 @@ export default function ShiftManagement() {
         shiftsApi.getAll(shiftParams),
         departmentsApi.getAll(),
       ]);
-      setEmployees(Array.isArray(emps) ? emps : []);
+      const filteredEmps = isDeptHead && user?.departmentId
+        ? (Array.isArray(emps) ? emps.filter((e: any) => e.departmentId === user.departmentId) : [])
+        : (Array.isArray(emps) ? emps : []);
+      setEmployees(filteredEmps);
       setShifts(Array.isArray(sh) ? sh : []);
       setDepartments(Array.isArray(depts) ? depts : []);
     } catch {
@@ -304,7 +307,7 @@ export default function ShiftManagement() {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <Box sx={{ p: { xs: 2, md: 4 } }}>
+    <Box sx={{ p: { xs: 2, md: 4 } }} dir={isRTL ? 'rtl' : 'ltr'}>
 
       {/* ── Page Header ── */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 1, flexWrap: 'wrap' }}>
@@ -600,8 +603,6 @@ export default function ShiftManagement() {
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: idx * 0.02 }}
-                        component={TableRow}
-                        hover
                       >
                         {/* Employee name column */}
                         <TableCell sx={{ borderRight: '1px solid', borderColor: 'divider' }}>
@@ -830,11 +831,9 @@ export default function ShiftManagement() {
                       return (
                         <motion.tr
                           key={shift.id}
-                          component={TableRow}
                           initial={{ opacity: 0, y: 6 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ delay: idx * 0.04 }}
-                          hover
                         >
                           <TableCell>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -932,7 +931,14 @@ export default function ShiftManagement() {
                 <Typography variant="subtitle1" fontWeight={700}>زیادکردنی جۆری شفتی نوێ</Typography>
               </Box>
 
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr 1fr' }, gap: 2 }}>
+              <Box 
+                dir={isRTL ? 'rtl' : 'ltr'}
+                sx={{ 
+                  display: 'grid', 
+                  gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr 1fr' }, 
+                  gap: 2 
+                }}
+              >
                 {/* Name key */}
                 <TextField
                   label="کۆدی شفت (ئینگلیزی)"
@@ -942,6 +948,7 @@ export default function ShiftManagement() {
                   size="small"
                   helperText="تەنها پیت و ژمارە (A-Z, 0-9)"
                   fullWidth
+                  sx={{ order: 1 }}
                 />
                 {/* Kurdish label */}
                 <TextField
@@ -951,6 +958,7 @@ export default function ShiftManagement() {
                   onChange={e => setNewTemplate(p => ({ ...p, label: e.target.value }))}
                   size="small"
                   fullWidth
+                  sx={{ order: 2 }}
                 />
                 {/* Start time */}
                 <TextField
@@ -961,6 +969,7 @@ export default function ShiftManagement() {
                   size="small"
                   InputLabelProps={{ shrink: true }}
                   fullWidth
+                  sx={{ order: 3 }}
                 />
                 {/* End time */}
                 <TextField
@@ -971,6 +980,7 @@ export default function ShiftManagement() {
                   size="small"
                   InputLabelProps={{ shrink: true }}
                   fullWidth
+                  sx={{ order: 4 }}
                 />
               </Box>
 

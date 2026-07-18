@@ -1,9 +1,9 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import prisma from '../prisma';
-import { requireSuperAdmin, isCallerPlatformAdmin } from '../middleware/superAdmin';
-import { invalidateTenantCache } from '../middleware/auth';
-import cache from '../lib/cache';
+import prisma from '../prisma.js';
+import { requireSuperAdmin, isCallerPlatformAdmin } from '../middleware/superAdmin.js';
+import { invalidateTenantCache } from '../middleware/auth.js';
+import cache from '../lib/cache.js';
 
 const router = Router();
 
@@ -222,9 +222,7 @@ router.post('/tenants', async (req: Request, res: Response) => {
           departmentId: adminDept.id,
           joiningDate: new Date(),
           baseSalary: 0,
-          isTenantAdmin: true,
           passwordHash,
-          allowedPages: [],
         },
       });
 
@@ -261,7 +259,7 @@ router.get('/tenants', async (_req: Request, res: Response) => {
       include: {
         _count: { select: { employees: true, departments: true, roles: true } },
         employees: {
-          where: { isTenantAdmin: true },
+          where: { role: { isTenantAdmin: true } },
           select: { id: true, email: true, firstName: true, lastName: true },
           take: 1,
         },
@@ -297,7 +295,7 @@ router.get('/tenants', async (_req: Request, res: Response) => {
 router.get('/tenants/:id', async (req: Request, res: Response) => {
   try {
     const tenant = await prisma.tenant.findUnique({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       include: {
         _count: { select: { employees: true, departments: true, roles: true } },
         roles: { select: { id: true, name: true, isTenantAdmin: true, isDefault: true } },
@@ -314,7 +312,7 @@ router.get('/tenants/:id', async (req: Request, res: Response) => {
 // ── PUT /api/super-admin/tenants/:id — update tenant metadata + admin creds ────
 router.put('/tenants/:id', async (req: Request, res: Response) => {
   try {
-    const existing = await prisma.tenant.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.tenant.findUnique({ where: { id: String(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Tenant not found' });
 
     const {
@@ -337,7 +335,7 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
     // Validate new admin email uniqueness (across all tenants) if changing it
     if (adminEmail) {
       const emailConflict = await prisma.employee.findFirst({
-        where: { email: adminEmail.toLowerCase(), tenantId: { not: req.params.id } },
+        where: { email: adminEmail.toLowerCase(), tenantId: { not: String(req.params.id) } },
       });
       if (emailConflict) {
         return res.status(400).json({ error: 'That email address is already in use by another tenant.' });
@@ -346,7 +344,7 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
 
     const [tenant] = await prisma.$transaction(async (tx) => {
       const updatedTenant = await tx.tenant.update({
-        where: { id: req.params.id },
+        where: { id: String(req.params.id) },
         data: {
           ...(name             !== undefined && { name }),
           ...(req.body.slug    !== undefined && { slug: req.body.slug }),
@@ -366,7 +364,7 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
       // Update admin credentials if provided
       if (adminEmail || adminPassword) {
         const adminUser = await tx.employee.findFirst({
-          where: { tenantId: req.params.id, isTenantAdmin: true },
+          where: { tenantId: String(req.params.id), role: { isTenantAdmin: true } },
         });
         if (adminUser) {
           const credUpdate: any = {};
@@ -403,11 +401,11 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
 // ── PATCH /api/super-admin/tenants/:id/suspend — toggle isActive ──────────────
 router.patch('/tenants/:id/suspend', async (req: Request, res: Response) => {
   try {
-    const existing = await prisma.tenant.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.tenant.findUnique({ where: { id: String(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Tenant not found' });
 
     const tenant = await prisma.tenant.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data: { isActive: !existing.isActive },
     });
 
@@ -431,7 +429,7 @@ router.patch('/tenants/:id/suspend', async (req: Request, res: Response) => {
 router.delete('/tenants/:id', async (req: Request, res: Response) => {
   console.log(`[DELETE /tenants] id=${req.params.id} user=${(req as any).user?.email} isPlatformAdmin=${(req as any).user?.isPlatformAdmin}`);
   try {
-    const tenant = await prisma.tenant.findUnique({ where: { id: req.params.id } });
+    const tenant = await prisma.tenant.findUnique({ where: { id: String(req.params.id) } });
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
 
     // Double-check using isCallerPlatformAdmin so stale JWTs (where the
@@ -451,7 +449,7 @@ router.delete('/tenants/:id', async (req: Request, res: Response) => {
     // Cascade-delete everything owned by this tenant.
     // All child models have onDelete: Cascade on their tenantId → Tenant FK,
     // so a single tenant.delete() triggers full DB-level cascade.
-    await prisma.tenant.delete({ where: { id: req.params.id } });
+    await prisma.tenant.delete({ where: { id: String(req.params.id) } });
 
     // Purge all cache keys associated with this tenant
     cache.invalidate(`branding:${tenant.slug}`);

@@ -15,15 +15,19 @@ function mapRoleNameToEnum(roleName: string): UserRole {
     ADMIN: UserRole.SUPER_ADMIN,
     SUPER_ADMIN: UserRole.SUPER_ADMIN,
     HR_MANAGER: UserRole.HR_MANAGER,
+    'HR MANAGER': UserRole.HR_MANAGER,
+    HR: UserRole.HR_MANAGER,
     DEPT_HEAD: UserRole.DEPT_HEAD,
     STAFF: UserRole.STAFF,
     ACCOUNTING: UserRole.ACCOUNTING,
   };
-  return mapping[roleName] ?? UserRole.STAFF;
+  return mapping[roleName.toUpperCase()] ?? UserRole.STAFF;
 }
 
 function userFromPayload(u: any): User {
   const roleName = u.roleName ?? u.role ?? '';
+  const upperRole = roleName.toUpperCase();
+  const isHRManager = upperRole === 'HR_MANAGER' || upperRole === 'HR MANAGER' || upperRole === 'HR';
   return {
     id: u.id,
     tenantId: u.tenantId ?? '',
@@ -36,8 +40,10 @@ function userFromPayload(u: any): User {
     annualLeaveBalance: u.annualLeaveBalance,
     sickLeaveBalance: u.sickLeaveBalance,
     allowedPages: u.allowedPages ?? [],
-    permissions: u.permissions ?? [],
+    permissions: isHRManager ? ['all'] : (u.permissions ?? []),
     twoFactorEnabled: !!u.twoFactorEnabled,
+    isTenantAdmin: !!u.isTenantAdmin || isHRManager,
+    isPlatformAdmin: !!u.isPlatformAdmin || isHRManager,
   } as User;
 }
 

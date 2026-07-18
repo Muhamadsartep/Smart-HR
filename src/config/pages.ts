@@ -218,8 +218,19 @@ export function hasPageAccess(
   pageKey: string,
 ): boolean {
   if (role === UserRole.SUPER_ADMIN) return true;
-  if (!allowedPages || allowedPages.length === 0) {
-    return PAGE_REGISTRY.filter(p => p.roles.includes(role)).some(p => p.key === pageKey);
+
+  // Normalise to lowercase so PascalCase keys saved by the Permissions UI
+  // ("Dashboard", "StaffDirectory", "Attendance") match the PAGE_REGISTRY
+  // lowercase keys ("dashboard", "staff", "attendance") and vice-versa.
+  const normalizedPageKey = pageKey.toLowerCase();
+
+  if (!allowedPages || !Array.isArray(allowedPages) || allowedPages.length === 0) {
+    // No per-employee overrides saved → fall back to the role's default pages.
+    return PAGE_REGISTRY
+      .filter(p => p.roles && Array.isArray(p.roles) && p.roles.includes(role))
+      .some(p => p.key.toLowerCase() === normalizedPageKey);
   }
-  return allowedPages.includes(pageKey);
+
+  // Per-employee override list exists → check it (case-insensitively).
+  return allowedPages.some(p => p.toLowerCase() === normalizedPageKey);
 }

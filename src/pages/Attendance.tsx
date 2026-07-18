@@ -64,18 +64,29 @@ const MagneticButton = ({ children, onClick, variant = 'contained', startIcon, s
   );
 };
 
-const PulsingChip = ({ label, status, mode }: any) => {
-  const isSuccess = status === 'ON_TIME';
+// ── Attendance status → Kurdish label mapping ─────────────────────────────────
+const STATUS_MAP: Record<string, string> = {
+  EARLY:       'زوو هاتووە',
+  ON_TIME:     'لە کاتی خۆیەتی',
+  LATE:        'درەنگ هاتووە',
+  EARLY_LEAVE: 'زوو ڕۆیشتووە',
+  COMPLETED:   'کاتەکەی تەواو کردووە',
+  ABSENT:      'نەهاتوو',
+  DAY_OFF:     'ڕۆژی پشوو',
+};
+
+const PulsingChip = ({ label, status, mode, lateMinutes = 0 }: any) => {
+  const isSuccess = status === 'ON_TIME' || status === 'EARLY' || status === 'COMPLETED';
   const isWarning = status === 'LATE';
   const isAbsent  = status === 'ABSENT';
   const hexColor  = isSuccess ? '#10b981' : isWarning ? '#f59e0b' : isAbsent ? '#ef4444' : '#6366f1';
   const bgColor   = mode === 'light' ? `${hexColor}20` : `${hexColor}30`;
+
+  const baseLabel = STATUS_MAP[status] || status;
   const displayLabel =
-    status === 'ON_TIME'  ? 'بەکاتەوە'
-    : status === 'LATE'   ? 'درەنگ'
-    : status === 'ABSENT' ? 'نەهاتوو'
-    : status === 'DAY_OFF'? 'ڕۆژی پشوو'
-    : status;
+    status === 'LATE' && lateMinutes > 0
+      ? `${baseLabel} (${lateMinutes} خولەک)`
+      : baseLabel;
 
   return (
     <motion.div
@@ -99,6 +110,7 @@ export default function Attendance() {
   const { mode } = useThemeMode();
   const { t } = useLanguage();
   const { user } = useAuth();
+  const isDeptHead = user?.role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -121,10 +133,16 @@ export default function Attendance() {
   // Filters
   const [startDate,    setStartDate]    = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }));
   const [endDate,      setEndDate]      = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }));
-  const [departmentId, setDepartmentId] = useState('');
+  const [departmentId, setDepartmentId] = useState(() => (isDeptHead && user?.departmentId) ? user.departmentId : '');
   const [employeeFilter, setEmployeeFilter] = useState<any | null>(null);
   const [statusFilter, setStatusFilter] = useState('All');
   const [searchTerm,   setSearchTerm]   = useState('');
+
+  useEffect(() => {
+    if (isDeptHead && user?.departmentId) {
+      setDepartmentId(user.departmentId);
+    }
+  }, [isDeptHead, user?.departmentId]);
 
   // Table
   const [attPage, setAttPage] = useState(1);
@@ -168,9 +186,12 @@ export default function Attendance() {
       employeesApi.getAll({ status: 'active' }),
     ]).then(([depts, emps]) => {
       setDepartments(depts);
-      setEmployees(emps);
+      const filteredEmps = isDeptHead && user?.departmentId
+        ? emps.filter((e: any) => e.departmentId === user.departmentId)
+        : emps;
+      setEmployees(filteredEmps);
     }).catch(() => {});
-  }, []);
+  }, [isDeptHead, user?.departmentId]);
 
   // ── Load attendance records whenever server-side filters change ────────────
   const loadData = async () => {
@@ -270,13 +291,13 @@ export default function Attendance() {
   const handleReset = () => {
     setStartDate('');
     setEndDate('');
-    setDepartmentId('');
+    setDepartmentId(isDeptHead && user?.departmentId ? user.departmentId : '');
     setEmployeeFilter(null);
     setStatusFilter('All');
     setSearchTerm('');
   };
 
-  const hasActiveFilters = startDate || endDate || departmentId || employeeFilter || statusFilter !== 'All' || searchTerm;
+  const hasActiveFilters = startDate || endDate || (isDeptHead ? false : departmentId) || employeeFilter || statusFilter !== 'All' || searchTerm;
 
   // ── PDF export ─────────────────────────────────────────────────────────────
   const handleDownloadPDF = async () => {
@@ -585,20 +606,22 @@ export default function Attendance() {
             />
 
             {/* Department */}
-            <FormControl size="small" sx={{ minWidth: 160, ...filterInputSx }}>
-              <Select
-                value={departmentId}
-                onChange={e => { setDepartmentId(e.target.value); setAttPage(1); }}
-                displayEmpty
-                startAdornment={<Building2 size={14} style={{ marginRight: 6, color: '#94a3b8' }} />}
-                sx={{ fontSize: '0.85rem' }}
-              >
-                <MenuItem value=""><em>All Departments</em></MenuItem>
-                {departments.map(d => (
-                  <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            {!isDeptHead && (
+              <FormControl size="small" sx={{ minWidth: 160, ...filterInputSx }}>
+                <Select
+                  value={departmentId}
+                  onChange={e => { setDepartmentId(e.target.value); setAttPage(1); }}
+                  displayEmpty
+                  startAdornment={<Building2 size={14} style={{ marginRight: 6, color: '#94a3b8' }} />}
+                  sx={{ fontSize: '0.85rem' }}
+                >
+                  <MenuItem value=""><em>All Departments</em></MenuItem>
+                  {departments.map(d => (
+                    <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
 
             {/* Employee */}
             <Autocomplete
@@ -755,8 +778,8 @@ export default function Attendance() {
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {row.checkIn ? fmtBaghdadTime(row.checkIn) : '—'}
-                            {row.lateMinutes > 10 && (
-                              <Typography component="span" variant="caption" sx={{ color: 'warning.main', ms: 1 }}>
+                            {row.lateMinutes > 0 && (
+                              <Typography component="span" variant="caption" sx={{ color: 'warning.main', ml: 1 }}>
                                 (+{row.lateMinutes}m)
                               </Typography>
                             )}
@@ -778,7 +801,7 @@ export default function Attendance() {
                           </Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
-                          <PulsingChip status={row.status} mode={mode} />
+                          <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} />
                         </td>
                       </tr>
                     ))}

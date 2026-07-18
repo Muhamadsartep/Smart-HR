@@ -3,7 +3,7 @@
  * Run: cd server && npx tsx src/setPasswords.ts
  */
 import bcrypt from 'bcryptjs';
-import prisma from './prisma';
+import prisma from './prisma.js';
 
 const DEMO_PASSWORDS: Record<string, string> = {
   'admin@medicore.com':            'admin123',
@@ -17,13 +17,15 @@ async function setPasswords() {
   for (const [email, password] of Object.entries(DEMO_PASSWORDS)) {
     try {
       const hash = await bcrypt.hash(password, 12);
+      const empRecord = await prisma.employee.findFirst({ where: { email } });
+      if (!empRecord) throw new Error('P2025');
       const emp = await prisma.employee.update({
-        where: { email },
+        where: { id: empRecord.id },
         data: { passwordHash: hash }
       });
       console.log(`  ✓ ${emp.firstName} ${emp.lastName} <${email}> → password: ${password}`);
     } catch (err: any) {
-      if (err.code === 'P2025') {
+      if (err.message === 'P2025' || err.code === 'P2025') {
         console.log(`  ⚠ Not found: ${email} (skipped)`);
       } else {
         throw err;

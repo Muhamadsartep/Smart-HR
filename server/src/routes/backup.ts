@@ -3,10 +3,10 @@ import multer from 'multer';
 import { z } from 'zod';
 import fs from 'fs';
 import path from 'path';
-import prisma from '../prisma';
-import { requireAdmin } from '../middleware/rbac';
-import { generateBackupPayload, TABLES, modelKeyFor } from '../lib/backupCore';
-import { BACKUPS_DIR } from '../services/backupScheduler';
+import prisma from '../prisma.js';
+import { requireAdmin } from '../middleware/rbac.js';
+import { generateBackupPayload, TABLES, modelKeyFor } from '../lib/backupCore.js';
+import { BACKUPS_DIR } from '../services/backupScheduler.js';
 
 const router = Router();
 
@@ -79,7 +79,7 @@ router.get('/list', requireAdmin, (_req: Request, res: Response) => {
 router.get('/download/:filename', requireAdmin, (req: Request, res: Response) => {
   try {
     const { filename } = req.params;
-    const safeFilename = path.basename(filename);
+    const safeFilename = path.basename(String(filename));
     if (!safeFilename.endsWith('.json')) {
       return res.status(400).json({ error: 'Invalid file type' });
     }

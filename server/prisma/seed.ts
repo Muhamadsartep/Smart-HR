@@ -174,7 +174,6 @@ async function main() {
       email:        'admin@admin.com',
       passwordHash: PASSWORD_HASH,
       roleId:       createdRoles['ADMIN'],
-      isTenantAdmin: true,
     },
     create: {
       tenantId,
@@ -189,11 +188,9 @@ async function main() {
       baseSalary:         0,
       status:             'ACTIVE',
       isActive:           true,
-      isTenantAdmin:      true,
       passwordHash:       PASSWORD_HASH,
       annualLeaveBalance: 30,
       sickLeaveBalance:   15,
-      allowedPages:       [],
     },
   });
   console.log(`✅ Admin: ${admin.firstName} ${admin.lastName} (${admin.email})`);

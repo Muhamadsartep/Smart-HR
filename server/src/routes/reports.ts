@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 

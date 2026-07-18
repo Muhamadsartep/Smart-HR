@@ -161,6 +161,18 @@ const AnimatedIcon = React.memo(({ icon: Icon, color, delay = 0 }: any) => {
   );
 });
 
+// ── Roster attendance status → styled Kurdish badge config ──────────────────
+const ROSTER_STATUS_MAP: Record<string, { label: string; bg: string; color: string; border: string; pulse?: boolean }> = {
+  SCHEDULED:   { label: 'چاوەڕێکراو',    bg: 'rgba(203,213,225,0.35)', color: '#475569',  border: 'rgba(148,163,184,0.5)' },
+  EARLY:       { label: 'زوو هاتووە',     bg: 'rgba(220,252,231,0.7)', color: '#059669',  border: 'rgba(134,239,172,0.6)', pulse: true },
+  ON_TIME:     { label: 'لە دەوامە',      bg: '#10b98120',             color: '#10b981',  border: '#10b98140',             pulse: true },
+  PRESENT:     { label: 'لە دەوامە',      bg: '#10b98120',             color: '#10b981',  border: '#10b98140',             pulse: true },
+  LATE:        { label: 'درەنگ',          bg: '#f59e0b20',             color: '#d97706',  border: '#f59e0b40' },
+  ABSENT:      { label: 'نەهاتووە',       bg: 'rgba(254,226,226,0.7)', color: '#dc2626',  border: 'rgba(252,165,165,0.6)' },
+  COMPLETED:   { label: 'تەواو بووە',     bg: 'rgba(220,252,231,0.7)', color: '#059669',  border: 'rgba(134,239,172,0.6)' },
+  EARLY_LEAVE: { label: 'زوو ڕۆیشتووە',  bg: '#f59e0b18',             color: '#b45309',  border: '#f59e0b38' },
+};
+
 // Roster Row Component
 const RosterRow = React.memo(({ row, mode, t }: any) => {
   return (
@@ -209,40 +221,48 @@ const RosterRow = React.memo(({ row, mode, t }: any) => {
         <Typography
           variant="body2"
           sx={{ fontFamily: '"Inter", sans-serif', fontWeight: 500 }}
+          component="span"
         >
-          {row.shiftType === "DAY" ? "08:00 - 16:00" : "19:00 - 07:00"}
+          <div dir="ltr" style={{ display: 'inline-block', direction: 'ltr', unicodeBidi: 'plaintext', textAlign: 'left' }} className="font-mono font-bold">
+            {row.startTime} - {row.endTime}
+          </div>
         </Typography>
       </Box>
       <Box sx={{ flex: 1 }}>
-        {row.status === "ON_TIME" || row.status === "LATE" ? (
-          <Chip
-            label={row.status === "ON_TIME" ? t("onDuty") : t("lateArrivalLabel")}
-            size="small"
-            sx={{
-              bgcolor: row.status === "ON_TIME" ? "#10b98120" : "#f59e0b20",
-              color: row.status === "ON_TIME" ? "#10b981" : "#f59e0b",
-              fontWeight: 600,
-              fontFamily: '"Inter", sans-serif',
-              animation:
-                row.status === "ON_TIME"
-                  ? "heartbeat 1.5s infinite ease-in-out"
-                  : "none",
-              border: `1px solid ${row.status === "ON_TIME" ? "#10b98140" : "#f59e0b40"}`,
-            }}
-          />
-        ) : (
-          <Chip
-            label={row.status}
-            size="small"
-            sx={{
-              bgcolor: "rgba(148, 163, 184, 0.2)",
-              color: "text.secondary",
-              fontWeight: 600,
-              fontFamily: '"Inter", sans-serif',
-              border: "1px solid rgba(148, 163, 184, 0.4)",
-            }}
-          />
-        )}
+        {(() => {
+          const cfg = ROSTER_STATUS_MAP[row.status];
+          if (!cfg) {
+            // Unknown status → neutral gray fallback
+            return (
+              <Chip
+                label={row.status ?? '—'}
+                size="small"
+                sx={{
+                  bgcolor: 'rgba(148,163,184,0.2)',
+                  color: 'text.secondary',
+                  fontWeight: 600,
+                  fontSize: '0.72rem',
+                  border: '1px solid rgba(148,163,184,0.4)',
+                }}
+              />
+            );
+          }
+          return (
+            <Chip
+              label={cfg.label}
+              size="small"
+              sx={{
+                bgcolor: cfg.bg,
+                color: cfg.color,
+                fontWeight: 700,
+                fontSize: '0.72rem',
+                fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                border: `1px solid ${cfg.border}`,
+                animation: cfg.pulse ? 'heartbeat 1.5s infinite ease-in-out' : 'none',
+              }}
+            />
+          );
+        })()}
       </Box>
     </Box>
   );
@@ -296,12 +316,13 @@ export default function Dashboard() {
       try {
         setLoading(true);
         const stats = await dashboardApi.getStats();
+        console.log("Dashboard Stats Data:", stats);
 
         setDashboardData({
-          activeStaffCount: stats.totalActiveEmployees || 0,
-          openShiftsCount: stats.todayShiftsCount || 0,
-          expiringLicensesCount: stats.expiringLicensesCount || 0,
-          pendingLeavesCount: stats.pendingLeavesCount || 0,
+          activeStaffCount: stats.totalActiveEmployees ?? "ERROR",
+          openShiftsCount: stats.todayShiftsCount ?? "ERROR",
+          expiringLicensesCount: stats.expiringLicensesCount ?? "ERROR",
+          pendingLeavesCount: stats.pendingLeavesCount ?? "ERROR",
           roster: stats.roster || [],
           alerts: stats.alerts?.length > 0 ? stats.alerts : [],
         });

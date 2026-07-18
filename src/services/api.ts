@@ -11,7 +11,10 @@
 
 import { maintenanceStore } from './maintenanceStore';
 
-const API_BASE = '/api';
+// Dynamically use the environment variable if provided, otherwise default to a relative path
+// A relative path ('/api') is the BEST practice for a unified server, as it avoids all CORS issues
+// and automatically sends requests to whatever domain the user is visiting (e.g. gmc-kalar.com).
+const API_BASE = import.meta.env?.VITE_API_URL || '/api';
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -255,6 +258,10 @@ export const employeesApi = {
     const qs = new URLSearchParams(params as any).toString();
     return request<any[]>(`/employees${qs ? `?${qs}` : ''}`);
   },
+  getAllPaginated: (params?: { search?: string; department?: string; status?: string; role?: string; archived?: string; limit?: number; offset?: number }) => {
+    const qs = new URLSearchParams({ ...params, format: 'paginated' } as any).toString();
+    return request<{ data: any[]; totalCount: number }>(`/employees${qs ? `?${qs}` : ''}`);
+  },
   getById: (id: string) => request<any>(`/employees/${id}`),
   create: (data: any) => request<any>('/employees', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => request<any>(`/employees/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -263,8 +270,8 @@ export const employeesApi = {
   restore: (id: string) => request<any>(`/employees/${id}/restore`, { method: 'PATCH' }),
   updateRole: (id: string, role: string) =>
     request<any>(`/employees/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
-  updatePageAccess: (id: string, allowedPages: string[]) =>
-    request<any>(`/employees/${id}/page-access`, { method: 'PATCH', body: JSON.stringify({ allowedPages }) }),
+  updatePermissions: (id: string, permissions: string[]) =>
+    request<any>(`/employees/${id}/permissions`, { method: 'PUT', body: JSON.stringify({ permissions }) }),
   uploadAvatar: (id: string, file: File): Promise<{ avatarUrl: string }> => {
     const formData = new FormData();
     formData.append('avatar', file);
@@ -323,6 +330,8 @@ export const payrollApi = {
   }) => request<any>('/payroll/calculate', { method: 'POST', body: JSON.stringify(data) }),
   processAll: (data?: { month?: number; year?: number }) =>
     request<any>('/payroll/process-all', { method: 'POST', body: JSON.stringify(data || {}) }),
+  submitForApproval: (data?: { month?: number; year?: number }) =>
+    request<any>('/payroll/submit-for-approval', { method: 'POST', body: JSON.stringify(data || {}) }),
   updateStatus: (id: string, status: string) =>
     request<any>(`/payroll/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   update: (id: string, data: any) => request<any>(`/payroll/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -339,9 +348,15 @@ export const leavesApi = {
     startDate?: string;
     endDate?: string;
     departmentId?: string;
+    limit?: number;
+    offset?: number;
   }) => {
     const qs = new URLSearchParams(
-      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== ''))
+      Object.fromEntries(
+        Object.entries(params || {})
+          .filter(([, v]) => v !== undefined && v !== '')
+          .map(([k, v]) => [k, String(v)])
+      )
     ).toString();
     return request<any[]>(`/leaves${qs ? `?${qs}` : ''}`);
   },

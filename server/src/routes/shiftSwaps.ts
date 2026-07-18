@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
-import { requireAdmin } from '../middleware/rbac';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import { requireAdmin, requireRole } from '../middleware/rbac.js';
 
 const router = Router();
 
@@ -33,7 +33,7 @@ router.post('/', async (req: Request, res: Response) => {
         targetShiftId: targetShiftId || null,
         reason: reason || null,
         status: 'PENDING_COLLEAGUE',
-      },
+      } as any,
       include: {
         requester:      { select: { firstName: true, lastName: true, department: { select: { name: true } } } },
         targetEmployee: { select: { firstName: true, lastName: true } },
@@ -151,7 +151,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'action must be ACCEPT or REJECT' });
     }
 
-    const swap = await db.shiftSwap.findFirst({ where: { id } });
+    const swap = await db.shiftSwap.findFirst({ where: { id: String(id) } });
     if (!swap) return res.status(404).json({ error: 'Shift swap request not found' });
 
     if (swap.targetEmployeeId !== req.user.id) {
@@ -168,7 +168,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
     // Status-guarded write — if a concurrent request already moved the row
     // we abort with 409 instead of silently overwriting a later decision.
     const stamp = await db.shiftSwap.updateMany({
-      where: { id, status: 'PENDING_COLLEAGUE', targetEmployeeId: req.user.id },
+      where: { id: String(id), status: 'PENDING_COLLEAGUE', targetEmployeeId: req.user.id },
       data:  {
         status: nextStatus,
         rejectionReason: nextStatus === 'REJECTED' ? (rejectionReason || null) : null,
@@ -181,7 +181,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
     }
 
     const updated = await db.shiftSwap.findFirst({
-      where: { id },
+      where: { id: String(id) },
       include: {
         requester:      { select: { id: true, firstName: true, lastName: true } },
         targetEmployee: { select: { id: true, firstName: true, lastName: true } },
@@ -194,7 +194,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
   }
 });
 
-router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
+router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPARTMENT_HEAD']), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { id } = req.params;
@@ -205,7 +205,7 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
       return res.status(400).json({ error: 'Invalid status value' });
     }
 
-    const swap = await db.shiftSwap.findFirst({ where: { id } });
+    const swap = await db.shiftSwap.findFirst({ where: { id: String(id) } });
     if (!swap) return res.status(404).json({ error: 'Shift swap request not found' });
 
     // ── Enforce the approval ladder ──────────────────────────────────────
@@ -227,7 +227,7 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
         // the row (race), affectedCount=0 and we abort by throwing, which
         // rolls back the transaction.
         const stamp = await tx.shiftSwap.updateMany({
-          where: { id, status: 'PENDING_HR' },
+          where: { id: String(id), status: 'PENDING_HR' },
           data:  { status: 'APPROVED', rejectionReason: null },
         });
         if (stamp.count !== 1) {
@@ -263,7 +263,7 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
         }
 
         return tx.shiftSwap.findFirst({
-          where: { id },
+          where: { id: String(id) },
           include: {
             requester:      { select: { id: true, firstName: true, lastName: true } },
             targetEmployee: { select: { id: true, firstName: true, lastName: true } },
@@ -276,7 +276,7 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
 
     // ── Non-final transitions (advance ladder or reject) ─────────────────
     const updated = await db.shiftSwap.update({
-      where: { id },
+      where: { id: String(id) },
       data: {
         status,
         rejectionReason: status === 'REJECTED' ? (rejectionReason || null) : null,

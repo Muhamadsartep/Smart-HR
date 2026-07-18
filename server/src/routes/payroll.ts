@@ -1,17 +1,26 @@
+import { EmployeeStatus } from '@prisma/client';
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant';
-import { calculatePayroll, departmentGetsHazardPay } from '../businessLogic';
-import { requireAdmin } from '../middleware/rbac';
-import { validate } from '../middleware/validate';
-import { auditMiddleware } from '../middleware/audit';
+import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import { calculatePayroll, departmentGetsHazardPay } from '../businessLogic.js';
+import { requireStrictAdmin, isStrictAdmin, isDeptHead } from '../middleware/rbac.js';
+import { validate } from '../middleware/validate.js';
+import { auditMiddleware } from '../middleware/audit.js';
 import {
   calculatePayrollSchema, processAllPayrollSchema, updatePayrollStatusSchema,
-} from '../schemas';
+} from '../schemas/index.js';
 
 const router = Router();
 
 // Audit every payroll mutation (CREATE / UPDATE / DELETE).
 router.use(auditMiddleware('Payroll'));
+
+// ── PAYROLL IS SUPER_ADMIN ONLY ───────────────────────────────────────────────
+// HR_MANAGER is explicitly excluded from ALL payroll routes — both reading
+// and writing. Only SUPER_ADMIN / ADMIN / TENANT_ADMIN may access financial data.
+//
+// Employees may read their OWN payslips; department heads may read their
+// department's payslips. Any write action (calculate, process, adjust status,
+// manual update) requires SUPER_ADMIN.
 
 // ── GET payroll records ───────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
@@ -25,17 +34,24 @@ router.get('/', async (req: Request, res: Response) => {
       periodYear:  year  ? parseInt(year  as string) : now.getFullYear(),
     };
     if (employeeId) where.employeeId = employeeId as string;
-    if (status)     where.status     = status as string;
+    if (status)     where.status     = (status as string).toUpperCase();
     if (department) where.employee   = { departmentId: department as string };
 
-    // IDOR / least-privilege: non-admins may only ever see their OWN payroll rows,
-    // regardless of any filter the client supplied.
-    {
-      const u = req.user;
-      const role = (u.roleName || '').toUpperCase();
-      const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
-        || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
-      if (!isAdmin) where.employeeId = u.id;
+    // ── IDOR / least-privilege scope ─────────────────────────────────────────
+    // SUPER_ADMIN / ADMIN / TENANT_ADMIN → unrestricted
+    // HR_MANAGER                         → own payslip only (no cross-org access)
+    // DEPT_HEAD                          → own department only
+    // STAFF / ACCOUNTING                 → own payslip only
+    const strictAdmin = isStrictAdmin(req);
+    const deptHead    = isDeptHead(req);
+
+    if (!strictAdmin) {
+      if (deptHead) {
+        where.employee = { departmentId: req.user.departmentId };
+      } else {
+        // HR_MANAGER falls here — can only see their own payslip
+        where.employeeId = req.user.id;
+      }
     }
 
     const records = await db.payroll.findMany({
@@ -58,6 +74,40 @@ router.get('/', async (req: Request, res: Response) => {
       orderBy: { createdAt: 'desc' },
     });
 
+    // Inject "unprocessed" active employees so admins/dept-heads see the full
+    // list before payroll has been processed for the period.
+    if ((strictAdmin || deptHead) && !employeeId) {
+      const activeEmployees = await db.employee.findMany({
+        where: {
+          status: EmployeeStatus.ACTIVE,
+          ...(deptHead ? { departmentId: req.user.departmentId } : {}),
+        },
+        include: { department: true },
+      });
+      const existingIds = new Set(records.map(r => r.employeeId));
+      for (const emp of activeEmployees) {
+        if (!existingIds.has(emp.id)) {
+          records.push({
+            id: `unprocessed-${emp.id}`,
+            periodMonth: where.periodMonth,
+            periodYear:  where.periodYear,
+            baseSalary:  emp.baseSalary,
+            overtimeHours: 0, grossPay: emp.baseSalary, netPay: emp.baseSalary,
+            taxDeduction: 0, insuranceDeduction: 0, otherDeductions: 0,
+            otherAllowances: 0, overtimePay: 0, nightShiftAllowance: 0,
+            hazardAllowance: 0, status: 'UNPROCESSED',
+            processedAt: null, notes: null, createdAt: now,
+            employeeId: emp.id,
+            employee: {
+              id: emp.id, firstName: emp.firstName, lastName: emp.lastName,
+              employeeId: emp.employeeId, jobTitle: emp.jobTitle, avatar: emp.avatar,
+              department: emp.department ? { id: emp.department.id, name: emp.department.name } : null,
+            },
+          } as any);
+        }
+      }
+    }
+
     const totalBase       = records.reduce((s, r) => s + Number(r.baseSalary), 0);
     const totalGross      = records.reduce((s, r) => s + Number(r.grossPay), 0);
     const totalNet        = records.reduce((s, r) => s + Number(r.netPay), 0);
@@ -76,18 +126,26 @@ router.get('/:id', async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const record = await db.payroll.findFirst({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       include: { employee: { include: { department: true } } },
     });
     if (!record) return res.status(404).json({ error: 'Payroll record not found' });
 
-    // IDOR guard: non-admins may only read their OWN payslips.
-    const u = req.user;
-    const role = (u.roleName || '').toUpperCase();
-    const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
-      || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
-    if (!isAdmin && record.employeeId !== u.id) {
-      return res.status(403).json({ error: 'Forbidden: you may only access your own payslip.' });
+    // IDOR guard: SUPER_ADMIN unrestricted; HR_MANAGER sees OWN payslip only;
+    // DEPT_HEAD sees their department's payslips; STAFF sees own only.
+    const strictAdmin = isStrictAdmin(req);
+    const deptHead    = isDeptHead(req);
+
+    if (!strictAdmin) {
+      if (deptHead) {
+        const emp = await db.employee.findUnique({ where: { id: record.employeeId } });
+        if (!emp || emp.departmentId !== req.user.departmentId) {
+          return res.status(403).json({ error: 'Forbidden: you may only access payslips for employees in your department.' });
+        }
+      } else if (record.employeeId !== req.user.id) {
+        // HR_MANAGER and STAFF both fall here — own payslip only
+        return res.status(403).json({ error: 'Forbidden: you may only access your own payslip.' });
+      }
     }
 
     res.json(record);
@@ -97,7 +155,8 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── POST calculate payroll for a specific employee-month ──────────────────────
-router.post('/calculate', requireAdmin, validate(calculatePayrollSchema), async (req: Request, res: Response) => {
+// SUPER_ADMIN only — HR_MANAGER receives 403.
+router.post('/calculate', requireStrictAdmin, validate(calculatePayrollSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const {
@@ -140,11 +199,11 @@ router.post('/calculate', requireAdmin, validate(calculatePayrollSchema), async 
         employeeId, periodMonth, periodYear,
         baseSalary, overtimeHours: parseFloat(overtimeHours),
         ...calc, status: 'READY',
-      },
+      } as any,
       update: {
         baseSalary, overtimeHours: parseFloat(overtimeHours),
         ...calc, status: 'READY', processedAt: null,
-      },
+      } as any,
       include: { employee: { include: { department: true } } },
     });
 
@@ -155,8 +214,9 @@ router.post('/calculate', requireAdmin, validate(calculatePayrollSchema), async 
   }
 });
 
-// ── POST process payroll for all active employees (bulk) ──────────────────────
-router.post('/process-all', requireAdmin, validate(processAllPayrollSchema), async (req: Request, res: Response) => {
+// ── POST process payroll for all active employees (bulk) ─────────────────────
+// SUPER_ADMIN only — HR_MANAGER receives 403.
+router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, validate(processAllPayrollSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { month, year } = req.body;
@@ -169,7 +229,7 @@ router.post('/process-all', requireAdmin, validate(processAllPayrollSchema), asy
 
     const [employees, allAttendance] = await Promise.all([
       db.employee.findMany({
-        where: { status: 'ACTIVE' },
+        where: { status: EmployeeStatus.ACTIVE },
         select: {
           id: true, baseSalary: true,
           department: { select: { name: true } },
@@ -208,11 +268,11 @@ router.post('/process-all', requireAdmin, validate(processAllPayrollSchema), asy
           },
           create: {
             employeeId: employee.id, periodMonth, periodYear,
-            baseSalary, overtimeHours, ...calc, status: 'READY',
-          },
+            baseSalary, overtimeHours, ...calc, status: 'REVIEW_NEEDED',
+          } as any,
           update: {
-            baseSalary, overtimeHours, ...calc, status: 'READY', processedAt: null,
-          },
+            baseSalary, overtimeHours, ...calc, status: 'REVIEW_NEEDED', processedAt: null,
+          } as any,
         });
       })
     );
@@ -229,12 +289,13 @@ router.post('/process-all', requireAdmin, validate(processAllPayrollSchema), asy
 });
 
 // ── PATCH update payroll status ───────────────────────────────────────────────
-router.patch('/:id/status', requireAdmin, validate(updatePayrollStatusSchema), async (req: Request, res: Response) => {
+// SUPER_ADMIN only — HR_MANAGER receives 403.
+router.patch('/:id/status', requireStrictAdmin, validate(updatePayrollStatusSchema), async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { status } = req.body;
     const record = await db.payroll.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) } as any,
       data: {
         status,
         processedAt: status === 'PROCESSED' ? new Date() : undefined,
@@ -248,13 +309,14 @@ router.patch('/:id/status', requireAdmin, validate(updatePayrollStatusSchema), a
 });
 
 // ── PUT update payroll record (manual adjustments) ────────────────────────────
-router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
+// SUPER_ADMIN only — HR_MANAGER receives 403.
+router.put('/:id', requireStrictAdmin, async (req: Request, res: Response) => {
   try {
     const db = createTenantPrisma(req.user.tenantId);
     const { overtimeHours, nightShiftDays, otherAllowances, otherDeductions, notes } = req.body;
 
     const existing = await db.payroll.findFirst({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       include: { employee: { include: { department: true } } },
     });
     if (!existing) return res.status(404).json({ error: 'Record not found' });
@@ -272,7 +334,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
     });
 
     const record = await db.payroll.update({
-      where: { id: req.params.id },
+      where: { id: String(req.params.id) },
       data: {
         overtimeHours: overtimeHours !== undefined ? parseFloat(overtimeHours) : undefined,
         ...calc, notes, status: 'READY',

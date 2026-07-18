@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
-import prisma from '../prisma';
-import { requireAuth, requireTenantAdmin } from '../middleware/auth';
-import cache from '../lib/cache';
+import prisma from '../prisma.js';
+import { requireAuth, requireTenantAdmin } from '../middleware/auth.js';
+import cache from '../lib/cache.js';
 
 const router = Router();
 

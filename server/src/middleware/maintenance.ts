@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import prisma from '../prisma';
+import prisma from '../prisma.js';
 
 // In-memory cache of the maintenance flag so the kill-switch can run on the
 // hot path without a DB round-trip per request. Refreshed every 5s, plus

@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { Checkbox, FormControlLabel } from '@mui/material';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
+import { useAuth } from '../contexts/AuthContext';
 import { employeesApi, departmentsApi, documentsApi, rolesApi, ApiError } from '../services/api';
 
 // Map of backend payload keys → onboarding step index, so when the server
@@ -34,11 +35,14 @@ const JOB_TITLE_SUGGESTIONS = [
 export default function AddEmployee() {
   const { t } = useLanguage();
   const { mode } = useThemeMode();
+  const { user } = useAuth();
+  const isDeptHead = user?.role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
   const steps = [t('personalInfo'), t('jobDetails'), t('documents'), t('review')];
   const [activeStep, setActiveStep] = useState(0);
   const [declaration, setDeclaration] = useState(false);
   const [departments, setDepartments] = useState<any[]>([]);
   const [roles, setRoles] = useState<any[]>([]);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -114,17 +118,33 @@ export default function AddEmployee() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    departmentsApi.getAll().then(data => {
-      setDepartments(data);
-      if (data.length > 0) setFormData(f => ({ ...f, departmentId: data[0].id }));
-    }).catch(console.error);
+    const fetchInitialData = async () => {
+      try {
+        const [deptsData, rolesData] = await Promise.all([
+          departmentsApi.getAll().catch(() => []),
+          rolesApi.getAll().catch(() => [])
+        ]);
 
-    rolesApi.getAll().then(data => {
-      setRoles(data);
-      const defaultRole = data.find((r: any) => r.isDefault) || data.find((r: any) => r.name === 'STAFF') || data[0];
-      if (defaultRole) setFormData(f => ({ ...f, roleId: defaultRole.id }));
-    }).catch(console.error);
-  }, []);
+        const validDepts = Array.isArray(deptsData) ? deptsData : [];
+        setDepartments(validDepts);
+        if (isDeptHead && user?.departmentId) {
+          setFormData(f => ({ ...f, departmentId: user.departmentId }));
+        } else if (validDepts.length > 0) {
+          setFormData(f => ({ ...f, departmentId: validDepts[0].id }));
+        }
+
+        const validRoles = Array.isArray(rolesData) ? rolesData : [];
+        setRoles(validRoles);
+        const defaultRole = validRoles.find((r: any) => r.isDefault) || validRoles.find((r: any) => r.name === 'STAFF') || validRoles[0];
+        if (defaultRole) setFormData(f => ({ ...f, roleId: defaultRole.id }));
+
+      } catch (err) {
+        console.error('Failed to load initial form data:', err);
+        setFetchError('Failed to load form data. Please refresh or try again later.');
+      }
+    };
+    fetchInitialData();
+  }, [isDeptHead, user?.departmentId]);
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -333,6 +353,7 @@ export default function AddEmployee() {
     }
   };
 
+  
   if (isSubmitted) {
     return (
       <Box sx={{ height: '80vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', p: 4 }}>
@@ -456,6 +477,12 @@ export default function AddEmployee() {
         <Typography variant="body1" color="text.secondary">{t('registerNewStaff')}</Typography>
       </Box>
 
+      {fetchError && (
+        <Alert severity="error" sx={{ mb: 4, borderRadius: 2 }}>
+          {fetchError}
+        </Alert>
+      )}
+
       <Stepper activeStep={activeStep} orientation={window.innerWidth < 600 ? 'vertical' : 'horizontal'} sx={{ mb: 6 }}>
         {steps.map((label) => (<Step key={label}><StepLabel>{label}</StepLabel></Step>))}
       </Stepper>
@@ -471,7 +498,7 @@ export default function AddEmployee() {
                     <input ref={avatarInputRef} type="file" accept="image/*" hidden onChange={handleAvatarChange} />
                     <Badge
                       overlap="circular"
-                      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+                      anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
                       badgeContent={
                         <IconButton
                           size="small"
@@ -602,7 +629,7 @@ export default function AddEmployee() {
 
             {activeStep === 1 && (
               <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.3 }}>
-                {departments.length === 0 && (
+                {(!departments || departments.length === 0) && (
                   <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
                     You must create at least one Department in the settings before adding employees.
                   </Alert>
@@ -616,8 +643,9 @@ export default function AddEmployee() {
                       onChange={handleInputChange('departmentId')}
                       error={!!stepErrors.departmentId}
                       helperText={stepErrors.departmentId}
+                      disabled={isDeptHead}
                     >
-                      {departments.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+                      {departments?.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>) || []}
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
@@ -677,11 +705,11 @@ export default function AddEmployee() {
                       value={formData.roleId}
                       onChange={handleInputChange('roleId')}
                       error={!!stepErrors.roleId}
-                      helperText={stepErrors.roleId || (roles.length === 0 ? 'Loading roles…' : '')}
+                      helperText={stepErrors.roleId || (!roles || roles.length === 0 ? 'Loading roles…' : '')}
                     >
-                      {roles.map(r => (
+                      {roles?.map(r => (
                         <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>
-                      ))}
+                      )) || []}
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
@@ -825,12 +853,12 @@ export default function AddEmployee() {
                 <Box sx={{ mb: 4, p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 700, textTransform: 'uppercase', color: 'text.secondary', mb: 2 }}>{t('employmentDetails')}</Typography>
                   <Grid container spacing={2}>
-                    <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('department')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{departments.find(d => d.id === formData.departmentId)?.name || '—'}</Typography></Grid>
+                    <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('department')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{departments?.find(d => d.id === formData.departmentId)?.name || '—'}</Typography></Grid>
                     <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('jobTitle')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{formData.jobRole}</Typography></Grid>
                     <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('baseSalary')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>IQD {parseFloat(formData.baseSalary || '0').toLocaleString()}</Typography></Grid>
                     <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('employmentType')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{formData.employmentType.replace('_', ' ')}</Typography></Grid>
                     <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('joiningDate')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{formData.joiningDate}</Typography></Grid>
-                    <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('roleLabel')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{roles.find(r => r.id === formData.roleId)?.name || '—'}</Typography></Grid>
+                    <Grid size={{ xs: 6, sm: 4 }}><Typography variant="caption" color="text.secondary">{t('roleLabel')}</Typography><Typography variant="body2" sx={{ fontWeight: 600 }}>{roles?.find(r => r.id === formData.roleId)?.name || '—'}</Typography></Grid>
                   </Grid>
                 </Box>
 
@@ -864,7 +892,7 @@ export default function AddEmployee() {
             onClick={handleNext}
             endIcon={<ChevronRight size={18} />}
             variant="contained"
-            disabled={activeStep === 1 && departments.length === 0}
+            disabled={activeStep === 1 && (!departments || departments.length === 0)}
             sx={{ px: 3, py: 1.2 }}
           >
             {t('next')}
@@ -873,7 +901,7 @@ export default function AddEmployee() {
           <Button
             onClick={handleComplete}
             variant="contained"
-            disabled={submitting || departments.length === 0}
+            disabled={submitting || !departments || departments.length === 0}
             startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : <Save size={18} />}
             sx={{ px: 4, py: 1.2 }}
           >

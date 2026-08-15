@@ -10,6 +10,7 @@
  */
 
 import { maintenanceStore } from './maintenanceStore';
+import { sessionStore } from './sessionStore';
 
 // Dynamically use the environment variable if provided, otherwise default to a relative path
 // A relative path ('/api') is the BEST practice for a unified server, as it avoids all CORS issues
@@ -143,6 +144,12 @@ async function buildApiError(res: Response): Promise<ApiError> {
     if (Array.isArray(body?.details)) details = body.details;
   } catch {
     /* non-JSON body */
+  }
+  // Signal session expiry globally so AuthContext can clear state and
+  // redirect to /login. De-bounced inside sessionStore — safe to call on
+  // every 401, including concurrent inflight requests.
+  if (res.status === 401) {
+    sessionStore.signalExpired();
   }
   return new ApiError(translateError(raw, res.status), res.status, details, raw || `HTTP ${res.status}`);
 }

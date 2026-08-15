@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { User, UserRole } from '../types';
 import { authApi, primeCsrfToken } from '../services/api';
+import { sessionStore } from '../services/sessionStore';
 
 /**
  * AuthContext — cookie-based session.
@@ -87,6 +88,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
 
+  // Keep a ref in sync so the sessionStore subscriber (registered once) can
+  // always read the latest user value without stale-closure issues.
+  const userRef = useRef<User | null>(null);
+  useEffect(() => { userRef.current = user; }, [user]);
+
   // Boot: prime the CSRF cookie, then attempt to restore the session.
   useEffect(() => {
     (async () => {
@@ -105,6 +111,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  // Global 401 interceptor: when any API call returns 401 and there is an
+  // active session (userRef.current !== null), the session has expired on
+  // the server. Clear local state and hard-navigate to /login so the user
+  // cannot remain on a protected page with a stale session.
+  // The boot-time GET /api/auth/me 401 is intentionally ignored because
+  // userRef.current is still null at that point.
+  useEffect(() => {
+    const unsub = sessionStore.subscribe(() => {
+      if (!userRef.current) return; // no active session — ignore (e.g. boot 401)
+      setUser(null);
+      window.location.replace('/login');
+    });
+    return () => { unsub(); };
+  }, []);
+
   const login = async (email: string, password: string): Promise<LoginStepResult> => {
     const res: any = await authApi.login({ email, password });
     // Order matters: password-change gate runs BEFORE 2FA on the server, so
@@ -116,12 +137,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (res?.requires2Fa) {
       return { ok: false, requires2Fa: true, tempToken: res.tempToken };
     }
+    sessionStore.reset(); // clear de-bounce so future 401s are caught after re-login
     setUser(userFromPayload(res.user));
     return { ok: true };
   };
 
   const verify2Fa = async (tempToken: string, code: string) => {
     const { user: u } = await authApi.verify2Fa({ tempToken, code });
+    sessionStore.reset();
     setUser(userFromPayload(u));
   };
 
@@ -136,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (res?.requires2Fa) {
       return { ok: false, requires2Fa: true, tempToken: res.tempToken };
     }
+    sessionStore.reset();
     setUser(userFromPayload(res.user));
     return { ok: true };
   };

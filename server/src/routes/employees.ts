@@ -4,11 +4,11 @@ import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-import jwt from 'jsonwebtoken';
 import cache, { CacheKeys } from '../lib/cache.js';
 import prisma from '../prisma.js';
 import { filterAllowedPages } from '../config/featurePermissions.js';
@@ -23,24 +23,23 @@ const router = Router();
 // Runs after global auth (so req.user is populated) and alongside RBAC
 // without altering existing handler logic.
 router.use(auditMiddleware('Employee'));
-const JWT_SECRET    = process.env.JWT_SECRET!;
-const JWT_EXPIRES_IN = '8h';
-
 // ── Avatar upload ─────────────────────────────────────────────────────────────
 const avatarsDir = path.join(__dirname, '../../../uploads/avatars');
 if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true });
+
+const ALLOWED_AVATAR_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const uploadAvatar = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, avatarsDir),
     filename:    (_req,  file, cb) => {
-      cb(null, `avatar_${Date.now()}${path.extname(file.originalname)}`);
+      cb(null, `avatar_${randomUUID()}${path.extname(file.originalname)}`);
     },
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) cb(null, true);
-    else cb(new Error('Only image files are allowed'));
+    if (ALLOWED_AVATAR_MIMES.has(file.mimetype)) cb(null, true);
+    else cb(new Error('Only JPEG, PNG, and WebP images are allowed'));
   },
 });
 
@@ -53,7 +52,7 @@ router.get('/', async (req: Request, res: Response) => {
     const offset = req.query.offset ? Math.max(parseInt(req.query.offset as string), 0) : 0;
 
     const where: any = {
-      isActive: archived === 'true' ? false : true,
+      isActive: archived === 'true' ? false : { not: false },
     };
     if (search) {
       where.OR = [
@@ -279,7 +278,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
         email: email ? email.toLowerCase().trim() : undefined,
         phone, gender, address,
         roleId, jobTitle, employmentType, status, departmentId,
-        baseSalary: baseSalary ? parseFloat(baseSalary) : undefined,
+        baseSalary: baseSalary !== undefined ? parseFloat(baseSalary) : undefined,
         experience,
         passwordHash,
       },
@@ -514,7 +513,14 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
         return res.status(403).json({ error: 'Forbidden: You cannot delete employees from other departments.' });
       }
     }
-    await prisma.employee.delete({ where: { id: String(req.params.id) } });
+    try {
+      await prisma.employee.delete({ where: { id: String(req.params.id) } });
+    } catch (deleteError: any) {
+      if (deleteError.code === 'P2003') {
+        return res.status(409).json({ error: 'Cannot delete employee with existing associated records' });
+      }
+      throw deleteError;
+    }
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete employee' });

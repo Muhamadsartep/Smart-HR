@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import bgImageVariable from '/garmyan-medical-city.jpg';
 import {
   Box, Typography, Button, TextField, InputAdornment,
   IconButton, CircularProgress,
@@ -190,20 +189,90 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen w-full bg-white lg:bg-slate-50">
-      {/* LEFT SIDE (IMAGE) */}
-      <div className="hidden lg:block lg:w-1/2 relative h-screen sticky top-0">
-        <img src={bgImageVariable} alt="GMC Hospital" className="absolute inset-0 w-full h-full object-cover" />
-        <div className="absolute inset-0 bg-blue-900/60 flex flex-col items-center justify-center text-center p-8 z-10">
-          <h1 className="text-white text-3xl font-extrabold mb-4 font-sans tracking-wide">بەخێربێیت بۆ</h1>
-          <h2 className="text-white text-5xl font-black mb-8 tracking-wider">AL-Shahd HR</h2>
-          
-          <div className="w-16 h-1 bg-white/20 rounded mb-8"></div>
-          
+      {/* LEFT SIDE (ABSTRACT FIELD SERVICE PANEL) */}
+      <div className="hidden lg:flex lg:w-1/2 relative h-screen sticky top-0 overflow-hidden"
+        style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 45%, #0f2744 100%)' }}>
+
+        {/* Geometric grid lines */}
+        <svg className="absolute inset-0 w-full h-full opacity-10" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+              <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#93c5fd" strokeWidth="0.5"/>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#grid)" />
+        </svg>
+
+        {/* Diagonal accent bar */}
+        <div className="absolute -left-16 top-0 w-48 h-full opacity-20"
+          style={{ background: 'linear-gradient(180deg, #f59e0b, transparent)', transform: 'skewX(-8deg)' }} />
+        <div className="absolute -left-4 top-0 w-12 h-full opacity-30"
+          style={{ background: 'linear-gradient(180deg, #f59e0b, transparent)', transform: 'skewX(-8deg)' }} />
+
+        {/* Glowing orb */}
+        <div className="absolute bottom-0 right-0 w-96 h-96 rounded-full opacity-20 translate-x-24 translate-y-24"
+          style={{ background: 'radial-gradient(circle, #3b82f6 0%, transparent 70%)' }} />
+
+        {/* Construction icon cluster */}
+        <div className="absolute top-12 right-10 opacity-15">
+          <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            {/* Hard hat silhouette */}
+            <ellipse cx="60" cy="72" rx="44" ry="8" fill="white"/>
+            <path d="M16 72 Q16 36 60 28 Q104 36 104 72 Z" fill="white"/>
+            <rect x="10" y="70" width="100" height="10" rx="5" fill="white"/>
+            {/* Brim highlight */}
+            <rect x="14" y="66" width="92" height="4" rx="2" fill="white" opacity="0.6"/>
+          </svg>
+        </div>
+
+        {/* Stats cards */}
+        <div className="absolute top-16 left-10 flex flex-col gap-3 opacity-25">
+          {[
+            { w: 80, h: 6 }, { w: 56, h: 6 }, { w: 68, h: 6 },
+          ].map((bar, i) => (
+            <div key={i} className="h-2 rounded-full bg-blue-300" style={{ width: bar.w }} />
+          ))}
+        </div>
+
+        {/* Content */}
+        <div className="relative z-10 flex flex-col items-center justify-center w-full h-full text-center px-10">
+          {/* Logo mark */}
+          <div className="mb-8 w-16 h-16 rounded-2xl flex items-center justify-center shadow-2xl"
+            style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}>
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M4 26L12 10L20 18L26 8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <circle cx="26" cy="8" r="2.5" fill="white"/>
+              <rect x="4" y="24" width="24" height="3" rx="1.5" fill="white" opacity="0.6"/>
+            </svg>
+          </div>
+
+          <p className="text-blue-300 text-sm font-semibold tracking-[0.2em] uppercase mb-3">بەخێربێیت بۆ</p>
+          <h2 className="text-white text-5xl font-black mb-3 tracking-tight leading-tight">
+            AL-Shahd
+          </h2>
+          <h3 className="text-amber-400 text-2xl font-bold mb-8 tracking-wide">Field Service</h3>
+
+          <div className="w-12 h-0.5 bg-white/20 rounded mb-8" />
+
           <div className="flex items-center gap-6">
             {['متمانەپێکراو', 'خێرا', 'بەهێز'].map(badge => (
               <div key={badge} className="flex items-center gap-2">
                 <CheckCircle size={14} className="text-emerald-400" strokeWidth={2.5} />
                 <span className="text-emerald-400 text-xs font-semibold">{badge}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Bottom metric strip */}
+          <div className="absolute bottom-10 left-10 right-10 flex gap-4">
+            {[
+              { label: 'بەکارهێنەر', value: '500+' },
+              { label: 'پرۆژە', value: '120+' },
+              { label: 'بەردەوامی', value: '99.9%' },
+            ].map(m => (
+              <div key={m.label} className="flex-1 bg-white/5 border border-white/10 rounded-xl p-3 text-center backdrop-blur-sm">
+                <div className="text-white font-bold text-lg">{m.value}</div>
+                <div className="text-blue-300 text-xs mt-0.5">{m.label}</div>
               </div>
             ))}
           </div>
@@ -446,7 +515,7 @@ export default function Login() {
 
           {/* Footer info */}
           <div className="text-center text-xs text-gray-400 mt-12 border-t border-gray-100 pt-6">
-            پەرەپێدراوە لەلایەن بەشی تەکنەلۆجیای زانیاری - GMC
+            پەرەپێدراوە لەلایەن بەشی تەکنەلۆجیای زانیاری - AL-Shahd Field Service
           </div>
         </div>
       </div>

@@ -162,8 +162,11 @@ router.get('/analytics', async (req: Request, res: Response) => {
     const year = parseInt(req.query.year as string) || new Date().getFullYear();
 
     const { user } = req;
-    // DEPT_HEAD is now treated as a global manager
-    const deptId = null;
+    const isAdmin = user.isTenantAdmin || user.isPlatformAdmin ||
+      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes((user.roleName || '').toUpperCase());
+
+    // Department heads may only see analytics scoped to their own department
+    const deptId = (!isAdmin && isDeptHead(req)) ? (user.departmentId ?? null) : null;
 
     const cacheKey = `leave-analytics:${year}:${deptId || 'all'}`;
     const cached = cache.get(cacheKey);
@@ -513,6 +516,15 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
 // ── DELETE leave request ──────────────────────────────────────────────────────
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
+    const leave = await prisma.leave.findFirst({ where: { id: String(req.params.id) } });
+    if (!leave) return res.status(404).json({ error: 'Leave request not found' });
+
+    if (leave.status === 'APPROVED') {
+      return res.status(400).json({
+        error: 'Cannot delete an approved leave request. Reverse or adjust the leave balance manually instead.',
+      });
+    }
+
     await prisma.leave.delete({ where: { id: String(req.params.id) } });
     cache.invalidatePrefix('leave-analytics:');
     cache.invalidate('dashboard');

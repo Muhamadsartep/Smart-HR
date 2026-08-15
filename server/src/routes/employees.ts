@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { EmployeeStatus } from '@prisma/client';
+import { EmployeeStatus, Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import path from 'path';
@@ -175,6 +175,16 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
       }
     }
 
+    // Validate date fields before they reach Prisma
+    const parsedJoiningDate = new Date(joiningDate);
+    if (isNaN(parsedJoiningDate.getTime())) {
+      return res.status(400).json({ error: 'Invalid joiningDate — must be a valid ISO date string' });
+    }
+    const parsedLicenseExpiry = licenseExpiryDate ? new Date(licenseExpiryDate) : null;
+    if (licenseExpiryDate && parsedLicenseExpiry && isNaN(parsedLicenseExpiry.getTime())) {
+      return res.status(400).json({ error: 'Invalid licenseExpiryDate — must be a valid ISO date string' });
+    }
+
     const empId = employeeId || `EMP-${Date.now().toString().slice(-6)}`;
     const passwordHash = req.body.password
       ? await bcrypt.hash(req.body.password, 12)
@@ -183,6 +193,9 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
     const salary = baseSalary !== undefined && baseSalary !== null && baseSalary !== ''
       ? parseFloat(baseSalary)
       : 0;
+    if (isNaN(salary)) {
+      return res.status(400).json({ error: 'Invalid baseSalary — must be a number' });
+    }
 
     const employee = await (prisma.employee as any).create({
       data: {
@@ -194,10 +207,10 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
         employmentType: employmentType || 'FULL_TIME',
         status:         status         || 'ACTIVE',
         departmentId,
-        joiningDate:    new Date(joiningDate),
+        joiningDate:    parsedJoiningDate,
         baseSalary:     salary,
         licenseNumber, issuingAuthority,
-        licenseExpiryDate: licenseExpiryDate ? new Date(licenseExpiryDate) : null,
+        licenseExpiryDate: parsedLicenseExpiry,
         employeeId:    empId,
         experience:    experience ?? 0,
         annualLeaveBalance: annualLeaveBalance !== undefined ? parseInt(annualLeaveBalance) : 14,
@@ -219,10 +232,27 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
     cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.status(201).json(employee);
   } catch (error: any) {
-    if (error.code === 'P2002') {
-      return res.status(409).json({ error: 'Employee with this email or ID already exists in this organisation' });
+    // Unique constraint violation — identify the offending field(s)
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const fields: string[] = (error.meta?.target as string[] | undefined) ?? [];
+      if (fields.some(f => f.toLowerCase().includes('email'))) {
+        return res.status(409).json({ error: 'Email already in use — please use a different email address' });
+      }
+      if (fields.some(f => f.toLowerCase().includes('employeeid'))) {
+        return res.status(409).json({ error: 'Employee ID already in use — please use a different employee ID' });
+      }
+      return res.status(409).json({ error: 'A field conflicts with an existing record — check email or employee ID' });
     }
-    console.error(error);
+    // Value too long for a column
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2000') {
+      return res.status(400).json({ error: `Value too long for field: ${error.meta?.column_name ?? 'unknown'}` });
+    }
+    // Validation error from Prisma (missing required field, wrong type, etc.)
+    if (error instanceof Prisma.PrismaClientValidationError) {
+      console.error('[POST /employees] Prisma validation error:', error.message);
+      return res.status(400).json({ error: 'Invalid data — check all required fields and their types' });
+    }
+    console.error('[POST /employees] Unexpected error:', error);
     res.status(500).json({ error: 'Failed to create employee' });
   }
 });
@@ -290,7 +320,23 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
 
     cache.invalidate(CacheKeys.departments(req.user.tenantId));
     res.json(employee);
-  } catch (error) {
+  } catch (error: any) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2025') {
+        return res.status(404).json({ error: 'Employee not found' });
+      }
+      if (error.code === 'P2002') {
+        const fields: string[] = (error.meta?.target as string[] | undefined) ?? [];
+        if (fields.some(f => f.toLowerCase().includes('email'))) {
+          return res.status(409).json({ error: 'Email already in use — please use a different email address' });
+        }
+        return res.status(409).json({ error: 'A field conflicts with an existing record' });
+      }
+    }
+    if (error instanceof Prisma.PrismaClientValidationError) {
+      return res.status(400).json({ error: 'Invalid data — check all fields and their types' });
+    }
+    console.error('[PUT /employees/:id] Unexpected error:', error);
     res.status(500).json({ error: 'Failed to update employee' });
   }
 });

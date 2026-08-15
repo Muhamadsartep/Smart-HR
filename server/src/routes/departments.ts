@@ -1,20 +1,17 @@
 import { Router, Request, Response } from 'express';
+import prisma from '../prisma.js';
 import { requireAdmin } from '../middleware/rbac.js';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 import cache, { CacheKeys, CacheTTL } from '../lib/cache.js';
 
 const router = Router();
 
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user;
-    const cacheKey = CacheKeys.departments(tenantId);
+    const cacheKey = CacheKeys.departments();
 
     const cached = cache.get(cacheKey);
     if (cached) return res.json(cached);
-
-    const db = createTenantPrisma(tenantId);
-    const departments = await db.department.findMany({
+    const departments = await prisma.department.findMany({
       include: {
         _count: { select: { employees: true } },
         employees: {
@@ -39,8 +36,7 @@ router.get('/', async (req: Request, res: Response) => {
 
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const dept = await db.department.findFirst({
+    const dept = await prisma.department.findFirst({
       where: { id: String(req.params.id) },
       include: {
         _count: { select: { employees: true } },
@@ -64,11 +60,10 @@ router.get('/:id', async (req: Request, res: Response) => {
 
 router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { name, code, headId } = req.body;
     if (!name || !code) return res.status(400).json({ error: 'Name and code required' });
-    const dept = await db.department.create({ data: { name, code, headId } as any });
-    cache.invalidate(CacheKeys.departments(req.user.tenantId));
+    const dept = await prisma.department.create({ data: { name, code, headId } as any });
+    cache.invalidate(CacheKeys.departments());
     res.status(201).json(dept);
   } catch (error: any) {
     if (error.code === 'P2002') {
@@ -80,13 +75,12 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 
 router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { name, code, headId } = req.body;
-    const dept = await db.department.update({
+    const dept = await prisma.department.update({
       where: { id: String(req.params.id) },
       data:  { name, code, headId },
     });
-    cache.invalidate(CacheKeys.departments(req.user.tenantId));
+    cache.invalidate(CacheKeys.departments());
     res.json(dept);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update department' });
@@ -95,9 +89,8 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
 
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    await db.department.delete({ where: { id: String(req.params.id) } });
-    cache.invalidate(CacheKeys.departments(req.user.tenantId));
+    await prisma.department.delete({ where: { id: String(req.params.id) } });
+    cache.invalidate(CacheKeys.departments());
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete department' });

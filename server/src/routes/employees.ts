@@ -11,7 +11,6 @@ const __dirname = path.dirname(__filename);
 import jwt from 'jsonwebtoken';
 import cache, { CacheKeys } from '../lib/cache.js';
 import prisma from '../prisma.js';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 import { filterAllowedPages } from '../config/featurePermissions.js';
 import { requireAdmin, requireSelfOrAdmin } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
@@ -48,7 +47,6 @@ const uploadAvatar = multer({
 // ── GET all employees ─────────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { search, department, status, roleId, archived } = req.query;
 
     const limit  = req.query.limit ? Math.min(parseInt(req.query.limit as string), 200) : undefined;
@@ -75,7 +73,7 @@ router.get('/', async (req: Request, res: Response) => {
     if (roleId)     where.roleId       = roleId as string;
 
     const [employees, total] = await Promise.all([
-      db.employee.findMany({
+      prisma.employee.findMany({
         where,
         select: {
           id: true, firstName: true, lastName: true, email: true,
@@ -93,7 +91,7 @@ router.get('/', async (req: Request, res: Response) => {
         take: limit,
         skip: offset,
       }),
-      db.employee.count({ where }),
+      prisma.employee.count({ where }),
     ]);
 
     res.setHeader('X-Total-Count', String(total));
@@ -113,8 +111,7 @@ router.get('/', async (req: Request, res: Response) => {
 // ── GET single employee ───────────────────────────────────────────────────────
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const employee = await db.employee.findFirst({
+    const employee = await prisma.employee.findFirst({
       where: { id: String(req.params.id) },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },
@@ -135,7 +132,6 @@ router.get('/:id', async (req: Request, res: Response) => {
 // ── POST create employee ──────────────────────────────────────────────────────
 router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const {
       firstName, lastName, email, phone, gender, address,
       roleId, jobTitle, employmentType, status,
@@ -167,14 +163,14 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
       const roleName = req.body.role as string | undefined;
       if (roleName) {
         const found = await prisma.role.findFirst({
-          where: { tenantId: req.user.tenantId, name: roleName.toUpperCase() },
+          where: { name: roleName.toUpperCase() },
         });
         resolvedRoleId = found?.id;
       }
       // Fall back to the tenant default role
       if (!resolvedRoleId) {
         const defaultRole = await prisma.role.findFirst({
-          where: { tenantId: req.user.tenantId, isDefault: true },
+          where: { isDefault: true },
         });
         resolvedRoleId = defaultRole?.id;
       }
@@ -189,7 +185,7 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
       ? parseFloat(baseSalary)
       : 0;
 
-    const employee = await (db.employee as any).create({
+    const employee = await (prisma.employee as any).create({
       data: {
         firstName, lastName,
         email: email.toLowerCase().trim(),
@@ -235,10 +231,9 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
 // ── PUT update employee ───────────────────────────────────────────────────────
 router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
-      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      const targetEmp = await prisma.employee.findUnique({ where: { id: String(req.params.id) } });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
       if (targetEmp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: You cannot modify employees from other departments.' });
@@ -277,7 +272,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
       passwordHash = await bcrypt.hash(password, 10);
     }
 
-    const employee = await db.employee.update({
+    const employee = await prisma.employee.update({
       where: { id: String(req.params.id) },
       data: {
         firstName, lastName,
@@ -304,16 +299,15 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
 // ── PATCH archive employee ────────────────────────────────────────────────────
 router.patch('/:id/archive', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
-      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      const targetEmp = await prisma.employee.findUnique({ where: { id: String(req.params.id) } });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
       if (targetEmp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: You cannot archive employees from other departments.' });
       }
     }
-    const employee = await db.employee.update({
+    const employee = await prisma.employee.update({
       where: { id: String(req.params.id) },
       data:  { isActive: false },
       include: { department: { select: { id: true, name: true } } },
@@ -328,16 +322,15 @@ router.patch('/:id/archive', requireAdmin, async (req: Request, res: Response) =
 // ── PATCH restore employee ────────────────────────────────────────────────────
 router.patch('/:id/restore', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
-      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      const targetEmp = await prisma.employee.findUnique({ where: { id: String(req.params.id) } });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
       if (targetEmp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: You cannot restore employees from other departments.' });
       }
     }
-    const employee = await db.employee.update({
+    const employee = await prisma.employee.update({
       where: { id: String(req.params.id) },
       data:  { isActive: true },
       include: { department: { select: { id: true, name: true } } },
@@ -352,11 +345,10 @@ router.patch('/:id/restore', requireAdmin, async (req: Request, res: Response) =
 // ── PATCH avatar — re-issues JWT so avatar persists in session ────────────────
 router.patch('/:id/avatar', requireSelfOrAdmin('id'), uploadAvatar.single('avatar'), async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const id = String(req.params.id);
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
-      const targetEmp = await db.employee.findUnique({ where: { id } });
+      const targetEmp = await prisma.employee.findUnique({ where: { id } });
       if (!targetEmp) {
         if (req.file) fs.unlink(req.file.path, () => {});
         return res.status(404).json({ error: 'Employee not found' });
@@ -380,7 +372,7 @@ router.patch('/:id/avatar', requireSelfOrAdmin('id'), uploadAvatar.single('avata
 
     const avatarUrl = `/uploads/avatars/${req.file.filename}`;
 
-    await db.employee.update({
+    await prisma.employee.update({
       where: { id },
       data:  { avatar: avatarUrl },
     });
@@ -414,11 +406,9 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
     if (req.user.id === req.params.id) {
       return res.status(400).json({ error: 'You cannot change your own role' });
     }
-
-    const db = createTenantPrisma(req.user.tenantId);
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
-      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      const targetEmp = await prisma.employee.findUnique({ where: { id: String(req.params.id) } });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
       if (targetEmp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: You cannot modify employees from other departments.' });
@@ -427,9 +417,9 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
 
     // Resolve role: by ID first, otherwise by name (case-insensitive)
     const role = roleId
-      ? await prisma.role.findFirst({ where: { id: roleId, tenantId: req.user.tenantId } })
+      ? await prisma.role.findFirst({ where: { id: roleId } })
       : await prisma.role.findFirst({
-          where: { tenantId: req.user.tenantId, name: roleNameInput!.toUpperCase() },
+          where: { name: roleNameInput!.toUpperCase() },
         });
 
     if (!role) {
@@ -440,7 +430,7 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
       });
     }
 
-    const employee = await (db.employee as any).update({
+    const employee = await (prisma.employee as any).update({
       where: { id: String(req.params.id) },
       data:  { roleId: role.id },
       select: {
@@ -488,17 +478,15 @@ router.put('/:id/permissions', requireAdmin, async (req: Request, res: Response)
       }
       return true;
     });
-
-    const db = createTenantPrisma(req.user.tenantId);
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
-      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      const targetEmp = await prisma.employee.findUnique({ where: { id: String(req.params.id) } });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
       if (targetEmp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: You cannot modify employees from other departments.' });
       }
     }
-    const employee = await db.employee.update({
+    const employee = await prisma.employee.update({
       where: { id: String(req.params.id) },
       data:  { permissions: filteredPermissions },
       select: {
@@ -518,16 +506,15 @@ router.put('/:id/permissions', requireAdmin, async (req: Request, res: Response)
 // ── DELETE employee ───────────────────────────────────────────────────────────
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
-      const targetEmp = await db.employee.findUnique({ where: { id: String(req.params.id) } });
+      const targetEmp = await prisma.employee.findUnique({ where: { id: String(req.params.id) } });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
       if (targetEmp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: You cannot delete employees from other departments.' });
       }
     }
-    await db.employee.delete({ where: { id: String(req.params.id) } });
+    await prisma.employee.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete employee' });

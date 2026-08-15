@@ -1,0 +1,1 @@
+- [Single-tenant conversion](single-tenant-conversion.md) — multi-tenant middleware stripped; prismaWithTenant now re-exports global prisma; login requires email+password only.

@@ -2,20 +2,18 @@ import { EmployeeStatus } from '@prisma/client';
 import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../middleware/rbac.js';
 import prisma from '../prisma.js';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 
 // ── GET /api/candidates ───────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { status, departmentId } = req.query;
     const where: any = {};
     if (status)       where.status               = status as string;
     if (departmentId) where.appliedDepartmentId  = departmentId as string;
 
-    const candidates = await db.candidate.findMany({
+    const candidates = await prisma.candidate.findMany({
       where,
       include: { department: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'desc' },
@@ -30,8 +28,7 @@ router.get('/', async (req: Request, res: Response) => {
 // ── GET /api/candidates/:id ───────────────────────────────────────────────────
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const candidate = await db.candidate.findFirst({
+    const candidate = await prisma.candidate.findFirst({
       where: { id: String(req.params.id) },
       include: { department: { select: { id: true, name: true } } },
     });
@@ -45,13 +42,12 @@ router.get('/:id', async (req: Request, res: Response) => {
 // ── POST /api/candidates ──────────────────────────────────────────────────────
 router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { firstName, lastName, email, phone, cvUrl, cvFileName, appliedDepartmentId, notes } = req.body;
     if (!firstName || !lastName || !email || !appliedDepartmentId) {
       return res.status(400).json({ error: 'firstName, lastName, email, and appliedDepartmentId are required' });
     }
 
-    const candidate = await db.candidate.create({
+    const candidate = await prisma.candidate.create({
       data: { firstName, lastName, email, phone, cvUrl: cvUrl || '', cvFileName, appliedDepartmentId, notes } as any,
       include: { department: { select: { id: true, name: true } } },
     });
@@ -68,7 +64,6 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 // ── PATCH /api/candidates/:id/status ─────────────────────────────────────────
 router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { status, probationEndDate, notes } = req.body;
     const validStatuses = ['APPLIED', 'INTERVIEW', 'PROBATION', 'HIRED', 'REJECTED'];
     if (!validStatuses.includes(status)) {
@@ -79,7 +74,7 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
     if (probationEndDate) data.probationEndDate = new Date(probationEndDate);
     if (notes !== undefined) data.notes = notes;
 
-    const candidate = await db.candidate.update({
+    const candidate = await prisma.candidate.update({
       where: { id: String(req.params.id) },
       data,
       include: { department: { select: { id: true, name: true } } },
@@ -93,10 +88,9 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
 // ── POST /api/candidates/:id/hire ─────────────────────────────────────────────
 router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { tenantId } = req.user;
 
-    const candidate = await db.candidate.findFirst({ where: { id: String(req.params.id) } });
+    const candidate = await prisma.candidate.findFirst({ where: { id: String(req.params.id) } });
     if (!candidate) return res.status(404).json({ error: 'Candidate not found' });
     if (candidate.status === 'HIRED') {
       return res.status(400).json({ error: 'Candidate is already hired' });
@@ -106,10 +100,10 @@ router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
     if (!roleId) return res.status(400).json({ error: 'roleId is required to hire a candidate' });
 
     // Generate unique employee ID within this tenant
-    const count = await db.employee.count();
+    const count = await prisma.employee.count();
     let empNum = count + 1;
     let employeeId = `EMP-${String(empNum).padStart(4, '0')}`;
-    while (await db.employee.findFirst({ where: { employeeId } })) {
+    while (await prisma.employee.findFirst({ where: { employeeId } })) {
       empNum++;
       employeeId = `EMP-${String(empNum).padStart(4, '0')}`;
     }
@@ -117,7 +111,7 @@ router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
     const [employee] = await prisma.$transaction([
       prisma.employee.create({
         data: {
-          tenantId,
+          tenantId:     req.user.tenantId,
           employeeId,
           firstName:    candidate.firstName,
           lastName:     candidate.lastName,
@@ -129,7 +123,7 @@ router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
           joiningDate:  new Date(),
           baseSalary:   parseFloat(String(baseSalary)),
           status: EmployeeStatus.ACTIVE,
-        },
+        } as any,
       }),
       prisma.candidate.update({
         where: { id: candidate.id },
@@ -153,8 +147,7 @@ router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
 // ── DELETE /api/candidates/:id ────────────────────────────────────────────────
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    await db.candidate.delete({ where: { id: String(req.params.id) } });
+    await prisma.candidate.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete candidate' });

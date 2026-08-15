@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
+import prisma from '../prisma.js';
 import { requireAdmin } from '../middleware/rbac.js';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 
@@ -14,15 +14,14 @@ const DEFAULT_TEMPLATES = [
 // ── GET /api/shift-types ──────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    let templates = await db.shiftTemplate.findMany({
+    let templates = await prisma.shiftTemplate.findMany({
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
 
     // Seed defaults on first run for this tenant
     if (templates.length === 0) {
-      await db.shiftTemplate.createMany({ data: DEFAULT_TEMPLATES as any });
-      templates = await db.shiftTemplate.findMany({
+      await prisma.shiftTemplate.createMany({ data: DEFAULT_TEMPLATES as any });
+      templates = await prisma.shiftTemplate.findMany({
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
       });
     }
@@ -37,7 +36,6 @@ router.get('/', async (req: Request, res: Response) => {
 // ── POST /api/shift-types ─────────────────────────────────────────────────────
 router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { name, label, startTime, endTime, color, bgColor } = req.body;
     if (!name || !label || !startTime || !endTime) {
       return res.status(400).json({ error: 'name, label, startTime, endTime are required' });
@@ -48,7 +46,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Invalid name — use letters/numbers only' });
     }
 
-    const template = await db.shiftTemplate.create({
+    const template = await prisma.shiftTemplate.create({
       data: {
         name:      safeName,
         label,
@@ -72,11 +70,10 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 // ── DELETE /api/shift-types/:id ───────────────────────────────────────────────
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const template = await db.shiftTemplate.findFirst({ where: { id: String(req.params.id) } });
+    const template = await prisma.shiftTemplate.findFirst({ where: { id: String(req.params.id) } });
     if (!template) return res.status(404).json({ error: 'Not found' });
 
-    await db.shiftTemplate.delete({ where: { id: String(req.params.id) } });
+    await prisma.shiftTemplate.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     console.error(error);

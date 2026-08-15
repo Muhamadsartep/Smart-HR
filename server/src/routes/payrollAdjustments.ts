@@ -1,6 +1,5 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 import { requireStrictAdmin, isStrictAdmin } from '../middleware/rbac.js';
 
 const router = Router();
@@ -32,12 +31,11 @@ router.use((req, _res, next) => {
 
 router.get('/bonuses', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId } = req.query;
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
 
-    const bonuses = await db.bonus.findMany({
+    const bonuses = await prisma.bonus.findMany({
       where,
       include: {
         employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
@@ -52,12 +50,11 @@ router.get('/bonuses', async (req: Request, res: Response) => {
 
 router.post('/bonuses', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, amount, reason, date } = req.body;
     if (!employeeId || !amount || !reason || !date) {
       return res.status(400).json({ error: 'Missing required fields: employeeId, amount, reason, date' });
     }
-    const bonus = await db.bonus.create({
+    const bonus = await prisma.bonus.create({
       data: { employeeId, amount: parseFloat(amount), reason, date: new Date(date) } as any,
     });
     res.status(201).json(bonus);
@@ -69,8 +66,7 @@ router.post('/bonuses', async (req: Request, res: Response) => {
 
 router.delete('/bonuses/:id', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    await db.bonus.delete({ where: { id: String(req.params.id) } });
+    await prisma.bonus.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete bonus' });
@@ -81,12 +77,11 @@ router.delete('/bonuses/:id', async (req: Request, res: Response) => {
 
 router.get('/deductions', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId } = req.query;
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
 
-    const deductions = await db.recurringDeduction.findMany({
+    const deductions = await prisma.recurringDeduction.findMany({
       where,
       include: {
         employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
@@ -101,12 +96,11 @@ router.get('/deductions', async (req: Request, res: Response) => {
 
 router.post('/deductions', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, name, amount } = req.body;
     if (!employeeId || !name || !amount) {
       return res.status(400).json({ error: 'Missing required fields: employeeId, name, amount' });
     }
-    const deduction = await db.recurringDeduction.create({
+    const deduction = await prisma.recurringDeduction.create({
       data: { employeeId, name, amount: parseFloat(amount), active: true } as any,
     });
     res.status(201).json(deduction);
@@ -118,11 +112,10 @@ router.post('/deductions', async (req: Request, res: Response) => {
 
 router.patch('/deductions/:id/toggle', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const existing = await db.recurringDeduction.findFirst({ where: { id: String(req.params.id) } });
+    const existing = await prisma.recurringDeduction.findFirst({ where: { id: String(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Deduction not found' });
 
-    const updated = await db.recurringDeduction.update({
+    const updated = await prisma.recurringDeduction.update({
       where: { id: String(req.params.id) },
       data:  { active: !existing.active },
     });
@@ -134,8 +127,7 @@ router.patch('/deductions/:id/toggle', async (req: Request, res: Response) => {
 
 router.delete('/deductions/:id', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    await db.recurringDeduction.delete({ where: { id: String(req.params.id) } });
+    await prisma.recurringDeduction.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete deduction' });
@@ -146,12 +138,11 @@ router.delete('/deductions/:id', async (req: Request, res: Response) => {
 
 router.get('/salary-increases', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId } = req.query;
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
 
-    const increases = await db.salaryIncrease.findMany({
+    const increases = await prisma.salaryIncrease.findMany({
       where,
       include: {
         employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
@@ -166,7 +157,6 @@ router.get('/salary-increases', async (req: Request, res: Response) => {
 
 router.post('/salary-increases', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, oldSalary, newSalary, effectiveDate, reason } = req.body;
     // Use explicit null/undefined checks for numeric fields — `!oldSalary` would
     // incorrectly treat 0 as missing, blocking an employee's first salary assignment.
@@ -175,14 +165,14 @@ router.post('/salary-increases', async (req: Request, res: Response) => {
     }
 
     // Verify the employee belongs to this tenant
-    const employee = await db.employee.findFirst({ where: { id: employeeId } });
+    const employee = await prisma.employee.findFirst({ where: { id: employeeId } });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
     const newSalaryNum = parseFloat(newSalary);
 
     // Both ops scoped to tenant by the proxy; atomic via $transaction
     const [increase] = await prisma.$transaction([
-      db.salaryIncrease.create({
+      prisma.salaryIncrease.create({
         data: {
           employeeId,
           oldSalary: parseFloat(oldSalary),
@@ -191,7 +181,7 @@ router.post('/salary-increases', async (req: Request, res: Response) => {
           reason,
         } as any,
       }),
-      db.employee.update({
+      prisma.employee.update({
         where: { id: employeeId },
         data:  { baseSalary: newSalaryNum },
       }),
@@ -206,10 +196,9 @@ router.post('/salary-increases', async (req: Request, res: Response) => {
 
 router.delete('/salary-increases/:id', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
 
     // Tenant-scoped lookup
-    const increase = await db.salaryIncrease.findFirst({
+    const increase = await prisma.salaryIncrease.findFirst({
       where: { id: String(req.params.id) },
     });
     if (!increase) {
@@ -219,7 +208,7 @@ router.delete('/salary-increases/:id', async (req: Request, res: Response) => {
     // Salary log integrity: only the most recent increase per employee can be
     // reverted. Reverting an older one would set baseSalary to an obsolete
     // value and break the chain of subsequent increases.
-    const latest = await db.salaryIncrease.findFirst({
+    const latest = await prisma.salaryIncrease.findFirst({
       where: { employeeId: increase.employeeId },
       orderBy: [{ effectiveDate: 'desc' }, { createdAt: 'desc' }],
     });
@@ -231,11 +220,11 @@ router.delete('/salary-increases/:id', async (req: Request, res: Response) => {
 
     // Atomically revert employee.baseSalary and delete the increase row
     await prisma.$transaction([
-      db.employee.update({
+      prisma.employee.update({
         where: { id: increase.employeeId },
         data:  { baseSalary: increase.oldSalary },
       }),
-      db.salaryIncrease.delete({ where: { id: increase.id } }),
+      prisma.salaryIncrease.delete({ where: { id: increase.id } }),
     ]);
 
     res.json({

@@ -1,5 +1,4 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 import cache from '../lib/cache.js';
 import prisma from '../prisma.js';
 import { requireAdmin, requireAdminOrDeptHead, isDeptHead, isStrictAdmin } from '../middleware/rbac.js';
@@ -34,7 +33,6 @@ function daysBetween(start: Date, end: Date): number {
 // ── GET leave requests — RBAC + date-range filtering ─────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, status, type, startDate, endDate, departmentId } = req.query;
 
     const where: any = {};
@@ -97,7 +95,7 @@ router.get('/', async (req: Request, res: Response) => {
     const offset = Math.max(parseInt(req.query.offset as string) || 0,  0);
 
     const [leaves, total] = await Promise.all([
-      db.leave.findMany({
+      prisma.leave.findMany({
         where,
         select: {
           id: true, type: true, startDate: true, endDate: true, reason: true,
@@ -113,7 +111,7 @@ router.get('/', async (req: Request, res: Response) => {
         orderBy: { createdAt: 'desc' },
         ...(limit != null ? { take: limit, skip: offset } : {}),
       }),
-      db.leave.count({ where }),
+      prisma.leave.count({ where }),
     ]);
 
     res.setHeader('X-Total-Count', String(total));
@@ -127,7 +125,6 @@ router.get('/', async (req: Request, res: Response) => {
 // ── GET leave stats ───────────────────────────────────────────────────────────
 router.get('/stats', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const todayEnd = new Date(today);
@@ -139,10 +136,10 @@ router.get('/stats', async (req: Request, res: Response) => {
     const baseWhere: any = {};
 
     const [pending, approved, rejected, onLeaveToday] = await Promise.all([
-      db.leave.count({ where: { ...baseWhere, status: { in: ['PENDING_HEAD', 'PENDING_HR'] } } }),
-      db.leave.count({ where: { ...baseWhere, status: 'APPROVED' } }),
-      db.leave.count({ where: { ...baseWhere, status: 'REJECTED' } }),
-      db.leave.count({
+      prisma.leave.count({ where: { ...baseWhere, status: { in: ['PENDING_HEAD', 'PENDING_HR'] } } }),
+      prisma.leave.count({ where: { ...baseWhere, status: 'APPROVED' } }),
+      prisma.leave.count({ where: { ...baseWhere, status: 'REJECTED' } }),
+      prisma.leave.count({
         where: {
           ...baseWhere,
           status: 'APPROVED',
@@ -162,14 +159,13 @@ router.get('/stats', async (req: Request, res: Response) => {
 // ── GET leave analytics ───────────────────────────────────────────────────────
 router.get('/analytics', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const year = parseInt(req.query.year as string) || new Date().getFullYear();
 
     const { user } = req;
     // DEPT_HEAD is now treated as a global manager
     const deptId = null;
 
-    const cacheKey = `leave-analytics:${req.user.tenantId}:${year}:${deptId || 'all'}`;
+    const cacheKey = `leave-analytics:${year}:${deptId || 'all'}`;
     const cached = cache.get(cacheKey);
     if (cached) return res.json(cached);
 
@@ -179,7 +175,7 @@ router.get('/analytics', async (req: Request, res: Response) => {
     const where: any = { startDate: { gte: startOfYear, lte: endOfYear } };
     if (deptId) where.employee = { departmentId: deptId };
 
-    const leaves = await db.leave.findMany({
+    const leaves = await prisma.leave.findMany({
       where,
       select: {
         id: true, type: true, startDate: true, endDate: true, reason: true,
@@ -249,7 +245,7 @@ router.get('/analytics', async (req: Request, res: Response) => {
 router.get('/balance/:employeeId', async (req: Request, res: Response) => {
   try {
     const employee = await prisma.employee.findFirst({
-      where: { id: String(req.params.employeeId), tenantId: req.user.tenantId },
+      where: { id: String(req.params.employeeId) },
       select: { annualLeaveBalance: true, sickLeaveBalance: true },
     });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
@@ -267,7 +263,6 @@ router.get('/balance/:employeeId', async (req: Request, res: Response) => {
 // ── POST create leave request ─────────────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const u = req.user;
     const isAdmin = isStrictAdmin(req); // true for ADMIN, SUPER_ADMIN, TENANT_ADMIN, HR_MANAGER
 
@@ -280,7 +275,7 @@ router.post('/', async (req: Request, res: Response) => {
 
       // ── Department isolation for DEPT_HEAD ────────────────────────────
       if (isDeptHead(req) && !isAdmin) {
-        const targetEmp = await db.employee.findUnique({
+        const targetEmp = await prisma.employee.findUnique({
           where:  { id: employeeId },
           select: { departmentId: true },
         });
@@ -309,7 +304,7 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'endDate must be on or after startDate' });
     }
 
-    const leave = await db.leave.create({
+    const leave = await prisma.leave.create({
       data: {
         employeeId,
         type,
@@ -329,8 +324,8 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
-    cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
-    cache.invalidatePrefix(`dashboard:${req.user.tenantId}`);
+    cache.invalidatePrefix('leave-analytics:');
+    cache.invalidate('dashboard');
     res.status(201).json(leave);
   } catch (error) {
     console.error(error);
@@ -353,14 +348,13 @@ router.post('/', async (req: Request, res: Response) => {
 //   MATERNITY / EMERGENCY / UNPAID are approved without a balance deduction.
 router.patch('/:id/status', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { status, approvedById, comments } = req.body;
 
     if (!status) return res.status(400).json({ error: 'Status required' });
 
     // Fetch current leave row — include the employee's role so we can check
     // if the requester is a DEPT_HEAD trying to approve another DEPT_HEAD's leave.
-    const leave = await db.leave.findFirst({
+    const leave = await prisma.leave.findFirst({
       where: { id: String(req.params.id) },
       include: {
         employee: {
@@ -468,13 +462,13 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
         });
       });
 
-      cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
-      cache.invalidate(`dashboard:${req.user.tenantId}`);
+      cache.invalidatePrefix('leave-analytics:');
+      cache.invalidate('dashboard');
       return res.json(updated);
     }
 
     // ── Non-final transitions (advance ladder or reject) ─────────────────
-    const updated = await db.leave.update({
+    const updated = await prisma.leave.update({
       where: { id: String(req.params.id) },
       data:  { status, approvedById: approvedById ?? null, comments: comments ?? null },
       include: {
@@ -488,8 +482,8 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
       },
     });
 
-    cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
-    cache.invalidate(`dashboard:${req.user.tenantId}`);
+    cache.invalidatePrefix('leave-analytics:');
+    cache.invalidate('dashboard');
     res.json(updated);
   } catch (error: any) {
     // ── Race condition: concurrent approver already moved the row ─────────
@@ -519,10 +513,9 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
 // ── DELETE leave request ──────────────────────────────────────────────────────
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    await db.leave.delete({ where: { id: String(req.params.id) } });
-    cache.invalidatePrefix(`leave-analytics:${req.user.tenantId}`);
-    cache.invalidate(`dashboard:${req.user.tenantId}`);
+    await prisma.leave.delete({ where: { id: String(req.params.id) } });
+    cache.invalidatePrefix('leave-analytics:');
+    cache.invalidate('dashboard');
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete leave request' });

@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import prisma from '../prisma.js';
 import { requireAdmin } from '../middleware/rbac.js';
 import { calculateAttendance, GRACE_PERIOD_MINUTES } from '../businessLogic.js';
 
@@ -23,10 +23,9 @@ function parseTimeToMinutes(timeStr: string): number {
 // GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=]
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, date, startDate, endDate, status, department } = req.query as Record<string, string>;
 
-    const where: any = { tenantId: req.user.tenantId };
+    const where: any = {};
 
     if (employeeId) where.employeeId = employeeId;
     if (status)     where.status = status.toUpperCase();
@@ -44,7 +43,7 @@ router.get('/', async (req: Request, res: Response) => {
       where.employee = { departmentId: department };
     }
 
-    const records = await db.attendance.findMany({
+    const records = await prisma.attendance.findMany({
       where,
       include: {
         employee: {
@@ -73,12 +72,11 @@ router.get('/', async (req: Request, res: Response) => {
 // GET /api/attendance/history?employeeId=
 router.get('/history', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId } = req.query as Record<string, string>;
     if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
 
-    const records = await db.attendance.findMany({
-      where: { tenantId: req.user.tenantId, employeeId },
+    const records = await prisma.attendance.findMany({
+      where: { employeeId },
       include: {
         employee: {
           select: {
@@ -107,20 +105,17 @@ router.get('/history', async (req: Request, res: Response) => {
 // GET /api/attendance/stats/today
 router.get('/stats/today', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
 
     const baghdadDateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
     const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
     const [records, onLeaveCount] = await Promise.all([
-      db.attendance.findMany({
-        where: { tenantId: req.user.tenantId, date: today },
+      prisma.attendance.findMany({
+        where: { date: today },
         select: { status: true },
       }),
-      db.leave.count({
-        where: {
-          tenantId: req.user.tenantId,
-          status: 'APPROVED',
+      prisma.leave.count({
+        where: { status: 'APPROVED',
           startDate: { lte: today },
           endDate:   { gte: today },
         },
@@ -146,8 +141,7 @@ router.get('/stats/today', async (req: Request, res: Response) => {
 // GET /api/attendance/geofence
 router.get('/geofence', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const tenant = await db.tenant.findUnique({
+    const tenant = await prisma.tenant.findUnique({
       where: { id: req.user.tenantId },
       select: { latitude: true, longitude: true, attendanceRadius: true },
     });
@@ -166,7 +160,6 @@ router.get('/geofence', async (req: Request, res: Response) => {
 // POST /api/attendance/clock-in
 router.post('/clock-in', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { shiftType = 'DAY', notes } = req.body;
     const employeeId = req.user.id;
 
@@ -175,8 +168,8 @@ router.post('/clock-in', async (req: Request, res: Response) => {
     const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
     const [existing, assignedShift] = await Promise.all([
-      db.attendance.findFirst({ where: { employeeId, date: today } }),
-      db.shift.findFirst({ where: { tenantId: req.user.tenantId, employeeId, date: today } }),
+      prisma.attendance.findFirst({ where: { employeeId, date: today } }),
+      prisma.shift.findFirst({ where: { employeeId, date: today } }),
     ]);
 
     if (existing?.checkIn) return res.status(409).json({ error: 'Already clocked in' });
@@ -185,7 +178,7 @@ router.post('/clock-in', async (req: Request, res: Response) => {
     let lateMinutes = 0;
 
     if (assignedShift) {
-      const template = await db.shiftTemplate.findUnique({
+      const template = await prisma.shiftTemplate.findUnique({
         where: { tenantId_name: { tenantId: req.user.tenantId, name: assignedShift.type } }
       });
 
@@ -204,12 +197,12 @@ router.post('/clock-in', async (req: Request, res: Response) => {
 
     let record;
     if (existing) {
-      record = await db.attendance.update({
+      record = await prisma.attendance.update({
         where: { id: existing.id },
         data: { checkIn: now, status, lateMinutes, notes },
       });
     } else {
-      record = await db.attendance.create({
+      record = await prisma.attendance.create({
         data: {
           tenantId: req.user.tenantId,
           employeeId,
@@ -220,7 +213,7 @@ router.post('/clock-in', async (req: Request, res: Response) => {
           lateMinutes,
           breakMinutes: shiftType === 'NIGHT' ? 60 : 0,
           notes,
-        },
+        } as any,
       });
     }
 
@@ -235,17 +228,16 @@ router.post('/clock-in', async (req: Request, res: Response) => {
 // POST /api/attendance/clock-out
 router.post('/clock-out', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const employeeId = req.user.id;
     const now = new Date();
     const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
     const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
-    const existing = await db.attendance.findFirst({ where: { employeeId, date: today } });
+    const existing = await prisma.attendance.findFirst({ where: { employeeId, date: today } });
     if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
 
-    const assignedShift = await db.shift.findFirst({ where: { tenantId: req.user.tenantId, employeeId, date: today } });
-    const template = assignedShift ? await db.shiftTemplate.findUnique({
+    const assignedShift = await prisma.shift.findFirst({ where: { employeeId, date: today } });
+    const template = assignedShift ? await prisma.shiftTemplate.findUnique({
       where: { tenantId_name: { tenantId: req.user.tenantId, name: assignedShift.type } }
     }) : null;
 
@@ -259,7 +251,7 @@ router.post('/clock-out', async (req: Request, res: Response) => {
       startMins % 60
     );
 
-    const record = await db.attendance.update({
+    const record = await prisma.attendance.update({
       where: { id: existing.id },
       data: { checkOut: now, hoursWorked: calc.hoursWorked, status: calc.status, lateMinutes: calc.lateMinutes }
     });
@@ -275,7 +267,6 @@ router.post('/clock-out', async (req: Request, res: Response) => {
 // POST /api/attendance
 router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, date, checkIn, checkOut, shiftType, status, hoursWorked, lateMinutes, breakMinutes, notes } = req.body;
 
     if (!employeeId || !date) {
@@ -284,13 +275,13 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 
     const parsedDate = new Date(date);
 
-    const existing = await db.attendance.findFirst({
-      where: { tenantId: req.user.tenantId, employeeId, date: parsedDate },
+    const existing = await prisma.attendance.findFirst({
+      where: { employeeId, date: parsedDate },
     });
 
     let record;
     if (existing) {
-      record = await db.attendance.update({
+      record = await prisma.attendance.update({
         where: { id: existing.id },
         data: {
           checkIn:      checkIn  ? new Date(checkIn)  : undefined,
@@ -307,9 +298,9 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
         },
       });
     } else {
-      record = await db.attendance.create({
+      record = await prisma.attendance.create({
         data: {
-          tenantId:     req.user.tenantId,
+          tenantId: req.user.tenantId,
           employeeId,
           date:         parsedDate,
           checkIn:      checkIn  ? new Date(checkIn)  : null,
@@ -320,7 +311,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
           lateMinutes:  lateMinutes  ?? 0,
           breakMinutes: breakMinutes ?? 0,
           notes:        notes        ?? null,
-        },
+        } as any,
         include: {
           employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
         },
@@ -338,18 +329,17 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 // PUT /api/attendance/:id
 router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { id } = req.params;
 
     // Ensure the record belongs to this tenant before mutating
-    const existing = await db.attendance.findFirst({
-      where: { id: String(id), tenantId: req.user.tenantId },
+    const existing = await prisma.attendance.findFirst({
+      where: { id: String(id) },
     });
     if (!existing) return res.status(404).json({ error: 'Attendance record not found' });
 
     const { checkIn, checkOut, shiftType, status, hoursWorked, lateMinutes, breakMinutes, notes } = req.body;
 
-    const updated = await db.attendance.update({
+    const updated = await prisma.attendance.update({
       where: { id: String(id) },
       data: {
         checkIn:      checkIn  ? new Date(checkIn)  : undefined,
@@ -377,15 +367,14 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
 // DELETE /api/attendance/:id
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { id } = req.params;
 
-    const existing = await db.attendance.findFirst({
-      where: { id: String(id), tenantId: req.user.tenantId },
+    const existing = await prisma.attendance.findFirst({
+      where: { id: String(id) },
     });
     if (!existing) return res.status(404).json({ error: 'Attendance record not found' });
 
-    await db.attendance.delete({ where: { id: String(id) } });
+    await prisma.attendance.delete({ where: { id: String(id) } });
     res.json({ message: 'Attendance record deleted' });
   } catch (error) {
     console.error('DELETE /attendance/:id error:', error);

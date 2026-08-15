@@ -2,22 +2,9 @@
  * Lightweight in-memory TTL cache.
  *
  * Designed for data that is read frequently but changes rarely:
- *   - Department lists per tenant        (TTL: 5 min)
- *   - Role lists per tenant              (TTL: 5 min)
- *   - Tenant geofence settings           (TTL: 10 min)
- *
- * Usage:
- *   import cache from '../lib/cache.js';
- *
- *   // read
- *   const hit = cache.get<Department[]>('departments:tenantId');
- *
- *   // write
- *   cache.set('departments:tenantId', data);
- *
- *   // invalidate (e.g. after a mutation)
- *   cache.invalidate('departments:tenantId');
- *   cache.invalidatePrefix('departments:');   // wipe all department keys
+ *   - Department list        (TTL: 5 min)
+ *   - Role list              (TTL: 5 min)
+ *   - Geofence settings      (TTL: 10 min)
  */
 
 interface CacheEntry<T> {
@@ -70,12 +57,12 @@ class InMemoryCache {
 const cache = new InMemoryCache();
 export default cache;
 
-// ── Typed helpers for common cache keys ──────────────────────────────────────
+// ── Typed helpers for common cache keys (single-tenant, no tenantId needed) ──
 
 export const CacheKeys = {
-  departments: (tenantId: string) => `departments:${tenantId}`,
-  roles:       (tenantId: string) => `roles:${tenantId}`,
-  geofence:    (tenantId: string) => `geofence:${tenantId}`,
+  departments: (_tenantId?: string) => 'departments',
+  roles:       (_tenantId?: string) => 'roles',
+  geofence:    (_tenantId?: string) => 'geofence',
 };
 
 export const CacheTTL = {

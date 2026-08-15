@@ -1,6 +1,6 @@
 import { EmployeeStatus } from '@prisma/client';
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import prisma from '../prisma.js';
 import cache from '../lib/cache.js';
 
 const router = Router();
@@ -9,14 +9,11 @@ const DASHBOARD_TTL = 10_000;
 
 router.get('/stats', async (req: Request, res: Response) => {
   try {
-    const tenantId = req.user.tenantId;
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     const deptId = isDeptHead ? req.user.departmentId : null;
-    const cacheKey = `dashboard:${tenantId}:${deptId || 'all'}`;
+    const cacheKey = 'dashboard';
     const cached = cache.get(cacheKey);
     if (cached) return res.json(cached);
-
-    const db = createTenantPrisma(tenantId);
 
     // ── Today's bounds. Shifts/attendance dates are stored at UTC midnight,
     //    so we anchor "today" to UTC midnight too. This avoids the timezone
@@ -69,16 +66,16 @@ router.get('/stats', async (req: Request, res: Response) => {
       recentLeaves,
       expiringEmployees,
     ] = await Promise.all([
-      db.employee.count({ where: empWhere }),
+      prisma.employee.count({ where: empWhere }),
 
-      db.shift.count({ where: shiftWhere }),
+      prisma.shift.count({ where: shiftWhere }),
 
-      db.leave.count({ where: leaveWhere }),
+      prisma.leave.count({ where: leaveWhere }),
 
-      db.employee.count({ where: licenseWhere }),
+      prisma.employee.count({ where: licenseWhere }),
 
       // ── Today's scheduled shifts (the real "Current Shift Roster" data) ──
-      db.shift.findMany({
+      prisma.shift.findMany({
         where: todayShiftsWhere,
         select: {
           id: true, date: true, type: true, employeeId: true,
@@ -93,7 +90,7 @@ router.get('/stats', async (req: Request, res: Response) => {
         take: 50,
       }),
 
-      db.attendance.findMany({
+      prisma.attendance.findMany({
         where: todayAttendanceWhere,
         select: {
           id: true, date: true, checkIn: true, checkOut: true, status: true, shiftType: true,
@@ -109,7 +106,7 @@ router.get('/stats', async (req: Request, res: Response) => {
         take: 50,
       }),
 
-      db.leave.findMany({
+      prisma.leave.findMany({
         where: recentLeavesWhere,
         select: {
           id: true, type: true, startDate: true, endDate: true, reason: true,
@@ -125,7 +122,7 @@ router.get('/stats', async (req: Request, res: Response) => {
         take: 5,
       }),
 
-      db.employee.findMany({
+      prisma.employee.findMany({
         where: expiringEmployeesWhere,
         select: {
           firstName: true, lastName: true, avatar: true, jobTitle: true,
@@ -154,7 +151,7 @@ router.get('/stats', async (req: Request, res: Response) => {
     });
 
     // Fetch all shift templates for the tenant to resolve startTime/endTime
-    const templates = await db.shiftTemplate.findMany({ where: { tenantId } });
+    const templates = await prisma.shiftTemplate.findMany();
     const templateMap = new Map<string, typeof templates[number]>();
     for (const t of templates) {
       templateMap.set(t.name, t);

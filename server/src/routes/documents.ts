@@ -1,20 +1,19 @@
 import { EmployeeStatus } from '@prisma/client';
 import { Router, Request, Response } from 'express';
+import prisma from '../prisma.js';
 import { requireAdmin } from '../middleware/rbac.js';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 
 // ── GET /api/documents/expiring?days=30 ───────────────────────────────────────
 router.get('/expiring', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const days   = parseInt(req.query.days as string) || 30;
     const today  = new Date();
     today.setHours(0, 0, 0, 0);
     const cutoff = new Date(today.getTime() + days * 24 * 60 * 60 * 1000);
 
-    const expiring = await db.employee.findMany({
+    const expiring = await prisma.employee.findMany({
       where: {
         licenseExpiryDate: { gte: today, lte: cutoff },
         status: EmployeeStatus.ACTIVE,
@@ -44,9 +43,8 @@ router.get('/expiring', async (req: Request, res: Response) => {
 // ── GET /api/documents?employeeId=... ─────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId } = req.query;
-    const docs = await db.document.findMany({
+    const docs = await prisma.document.findMany({
       where: employeeId ? { employeeId: employeeId as string } : undefined,
       orderBy: { uploadedAt: 'desc' },
     });
@@ -60,13 +58,12 @@ router.get('/', async (req: Request, res: Response) => {
 // ── POST /api/documents ───────────────────────────────────────────────────────
 router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, documentType, fileName, fileUrl, expiryDate } = req.body;
     if (!employeeId || !documentType || !fileName || !fileUrl) {
       return res.status(400).json({ error: 'employeeId, documentType, fileName and fileUrl are required' });
     }
 
-    const doc = await db.document.create({
+    const doc = await prisma.document.create({
       data: {
         employeeId, documentType, fileName, fileUrl,
         expiryDate: expiryDate ? new Date(expiryDate) : undefined,
@@ -82,8 +79,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 // ── DELETE /api/documents/:id ─────────────────────────────────────────────────
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    await db.document.delete({ where: { id: String(req.params.id) } });
+    await prisma.document.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'Document deleted' });
   } catch (error) {
     console.error(error);

@@ -2,7 +2,6 @@ import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import prisma from '../prisma.js';
 import { requireSuperAdmin, isCallerPlatformAdmin } from '../middleware/superAdmin.js';
-import { invalidateTenantCache } from '../middleware/auth.js';
 import cache from '../lib/cache.js';
 
 const router = Router();
@@ -382,7 +381,6 @@ router.put('/tenants/:id', async (req: Request, res: Response) => {
     // Aggressively clear ALL possible cache keys for this tenant.
     // Use both the PRE-UPDATE slug (existing.slug) and the new slug so a
     // slug-change never leaves a stale entry behind.
-    invalidateTenantCache(tenant.id);
     cache.invalidate(`branding:${existing.slug}`);   // old slug (pre-update)
     cache.invalidate(`branding:${tenant.slug}`);     // new slug (post-update)
     cache.invalidate(`branding:${tenant.id}`);       // id-keyed entry
@@ -408,8 +406,6 @@ router.patch('/tenants/:id/suspend', async (req: Request, res: Response) => {
       where: { id: String(req.params.id) },
       data: { isActive: !existing.isActive },
     });
-
-    invalidateTenantCache(tenant.id);
     cache.invalidate(`branding:${tenant.id}`);
     cache.invalidate(`branding:${tenant.slug}`);
     cache.invalidate(`tenant:${tenant.id}`);
@@ -455,7 +451,6 @@ router.delete('/tenants/:id', async (req: Request, res: Response) => {
     cache.invalidate(`branding:${tenant.slug}`);
     cache.invalidate(`branding:${tenant.id}`);
     cache.invalidate(`tenant:${tenant.id}`);
-    invalidateTenantCache(tenant.id);
 
     res.json({ message: `Tenant "${tenant.name}" and all its data have been permanently deleted.` });
   } catch (error: any) {

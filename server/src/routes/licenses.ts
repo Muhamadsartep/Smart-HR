@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
+import prisma from '../prisma.js';
 import { requireAdmin } from '../middleware/rbac.js';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 
@@ -26,8 +26,7 @@ const EMPLOYEE_SELECT = {
 // ── GET /api/licenses ─────────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const licenses = await db.license.findMany({
+    const licenses = await prisma.license.findMany({
       include: { employee: { select: EMPLOYEE_SELECT } },
       orderBy: { createdAt: 'desc' },
     });
@@ -40,14 +39,13 @@ router.get('/', async (req: Request, res: Response) => {
 // ── POST /api/licenses ────────────────────────────────────────────────────────
 router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, licenseType, licenseNumber, issuingAuthority, issueDate, expiryDate, notes, documentUrl } = req.body;
 
     if (!employeeId || !licenseType || !licenseNumber || !issueDate || !expiryDate) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
-    const license = await db.license.create({
+    const license = await prisma.license.create({
       data: {
         employeeId,
         licenseType,
@@ -70,8 +68,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 // ── DELETE /api/licenses/:id ──────────────────────────────────────────────────
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    await db.license.delete({ where: { id: String(req.params.id) } });
+    await prisma.license.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'License deleted' });
   } catch {
     res.status(500).json({ error: 'Failed to delete license' });

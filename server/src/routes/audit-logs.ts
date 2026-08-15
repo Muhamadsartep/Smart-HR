@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
+import prisma from '../prisma.js';
 import { requireAdmin } from '../middleware/rbac.js';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 
 const router = Router();
 
@@ -14,14 +14,9 @@ const router = Router();
  */
 router.get('/', requireAdmin, async (req: Request, res: Response) => {
   try {
-    const tenantId = req.user.tenantId;
-    const db = createTenantPrisma(tenantId);
 
-    // Defense-in-depth: createTenantPrisma now scopes AuditLog automatically,
-    // but we also include the explicit tenantId filter so a future regression
-    // in the wrapper cannot leak cross-tenant audit trails.
-    const logs = await db.auditLog.findMany({
-      where:   { tenantId },
+    const logs = await prisma.auditLog.findMany({
+      where:   {},
       orderBy: { createdAt: 'desc' },
       take:    100,
       include: {

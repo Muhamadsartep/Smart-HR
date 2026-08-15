@@ -1,9 +1,7 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 import { requireTenantAdmin } from '../middleware/auth.js';
 import cache, { CacheKeys, CacheTTL } from '../lib/cache.js';
 import prisma from '../prisma.js';
-import { filterAllowedPermissions } from '../config/featurePermissions.js';
 
 const router = Router();
 
@@ -30,14 +28,11 @@ const AVAILABLE_PERMISSIONS = [
 // ── GET /api/roles — list all roles for the current tenant ────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user;
-    const cacheKey = CacheKeys.roles(tenantId);
+    const cacheKey = CacheKeys.roles();
 
     const cached = cache.get(cacheKey);
     if (cached) return res.json(cached);
-
-    const db = createTenantPrisma(tenantId);
-    const roles = await db.role.findMany({
+    const roles = await prisma.role.findMany({
       include: { _count: { select: { employees: true } } },
       orderBy: [{ isTenantAdmin: 'desc' }, { isDefault: 'desc' }, { name: 'asc' }],
     });
@@ -58,8 +53,7 @@ router.get('/permissions', (_req: Request, res: Response) => {
 // ── GET /api/roles/:id ────────────────────────────────────────────────────────
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const role = await db.role.findFirst({
+    const role = await prisma.role.findFirst({
       where: { id: String(req.params.id) },
       include: {
         _count: { select: { employees: true } },
@@ -76,19 +70,9 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// ── Helper: fetch tenant's enabledFeatures from DB ───────────────────────────
-async function getTenantEnabledFeatures(tenantId: string): Promise<string[]> {
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { enabledFeatures: true },
-  });
-  return tenant?.enabledFeatures ?? [];
-}
-
 // ── POST /api/roles — create a new role (tenant admin only) ───────────────────
 router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { name, permissions, isTenantAdmin } = req.body;
 
     if (!name || typeof name !== 'string' || !name.trim()) {
@@ -104,22 +88,11 @@ router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'permissions must be an array of strings' });
     }
 
-    // ── Feature-gate: strip permissions for disabled modules ─────────────────
-    const enabledFeatures = await getTenantEnabledFeatures(req.user.tenantId);
-    const requestedPerms = (permissions || []).filter(
+    const allowedPerms = (permissions || []).filter(
       (p: any) => typeof p === 'string' && AVAILABLE_PERMISSIONS.includes(p)
     );
-    const allowedPerms = filterAllowedPermissions(requestedPerms, enabledFeatures);
-    const blockedPerms = requestedPerms.filter((p: string) => !allowedPerms.includes(p));
 
-    if (blockedPerms.length > 0) {
-      return res.status(403).json({
-        error: 'Cannot assign permissions for modules that are not subscribed by your organisation.',
-        blockedPermissions: blockedPerms,
-      });
-    }
-
-    const role = await db.role.create({
+    const role = await prisma.role.create({
       data: {
         name: safeName,
         permissions: allowedPerms,
@@ -128,7 +101,7 @@ router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
       } as any,
     });
 
-    cache.invalidate(CacheKeys.roles(req.user.tenantId));
+    cache.invalidate(CacheKeys.roles());
     res.status(201).json(role);
   } catch (error: any) {
     if (error.code === 'P2002') {
@@ -142,10 +115,9 @@ router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
 // ── PUT /api/roles/:id — update role name / permissions (tenant admin only) ──
 router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { name, permissions, isTenantAdmin } = req.body;
 
-    const existing = await db.role.findFirst({ where: { id: String(req.params.id) } });
+    const existing = await prisma.role.findFirst({ where: { id: String(req.params.id) } });
     if (!existing) return res.status(404).json({ error: 'Role not found' });
 
     const data: any = {};
@@ -166,35 +138,22 @@ router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
         return res.status(400).json({ error: 'permissions must be an array of strings' });
       }
 
-      // ── Feature-gate: reject any permission for a disabled module ──────────
-      const enabledFeatures = await getTenantEnabledFeatures(req.user.tenantId);
-      const requestedPerms = permissions.filter(
+      data.permissions = permissions.filter(
         (p: any) => typeof p === 'string' && AVAILABLE_PERMISSIONS.includes(p)
       );
-      const allowedPerms = filterAllowedPermissions(requestedPerms, enabledFeatures);
-      const blockedPerms = requestedPerms.filter((p: string) => !allowedPerms.includes(p));
-
-      if (blockedPerms.length > 0) {
-        return res.status(403).json({
-          error: 'Cannot assign permissions for modules that are not subscribed by your organisation.',
-          blockedPermissions: blockedPerms,
-        });
-      }
-
-      data.permissions = allowedPerms;
     }
 
     if (isTenantAdmin !== undefined) {
       data.isTenantAdmin = isTenantAdmin === true;
     }
 
-    const role = await db.role.update({
+    const role = await prisma.role.update({
       where: { id: String(req.params.id) },
       data,
       include: { _count: { select: { employees: true } } },
     });
 
-    cache.invalidate(CacheKeys.roles(req.user.tenantId));
+    cache.invalidate(CacheKeys.roles());
     res.json(role);
   } catch (error: any) {
     if (error.code === 'P2002') {
@@ -207,9 +166,8 @@ router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
 // ── DELETE /api/roles/:id — delete role (tenant admin only) ───────────────────
 router.delete('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
 
-    const role = await db.role.findFirst({
+    const role = await prisma.role.findFirst({
       where: { id: String(req.params.id) },
       include: { _count: { select: { employees: true } } },
     });
@@ -227,8 +185,8 @@ router.delete('/:id', requireTenantAdmin, async (req: Request, res: Response) =>
       });
     }
 
-    await db.role.delete({ where: { id: String(req.params.id) } });
-    cache.invalidate(CacheKeys.roles(req.user.tenantId));
+    await prisma.role.delete({ where: { id: String(req.params.id) } });
+    cache.invalidate(CacheKeys.roles());
     res.json({ success: true, message: `Role "${role.name}" deleted` });
   } catch (error) {
     console.error(error);

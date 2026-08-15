@@ -93,11 +93,10 @@ function buildPayload(employee: any) {
 }
 
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
-// Body: { email, password, tenantSlug }
-// Platform admins may omit tenantSlug — they are located by email across all tenants.
+// Body: { email, password }
+// Single-tenant: tenantSlug is ignored if provided; employee is located by email.
 router.post('/login', authLimiter, validate(loginSchema), async (req: Request, res: Response) => {
   try {
-    const rawSlug  = (req.body.tenantSlug || '').toString().trim();
     const email    = (req.body.email    || '').toString().trim().toLowerCase();
     const password =  req.body.password || '';
 
@@ -105,61 +104,20 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    const isPlatformAdminEmail = PLATFORM_ADMIN_EMAILS.includes(email);
-
-    // Tenant resolution:
-    //   - If tenantSlug is provided, resolve that specific tenant (exact match).
-    //   - If tenantSlug is omitted and the email is a platform admin, allow the
-    //     cross-tenant fallback (platform admin can log in from any context).
-    //   - Otherwise require tenantSlug — falling back to the first active tenant
-    //     is ambiguous when the same email could exist in multiple tenants.
-    if (!rawSlug && !isPlatformAdminEmail) {
-      return res.status(400).json({
-        error: 'tenantSlug is required. Please provide your organisation identifier.',
-      });
-    }
-
-    let tenant = rawSlug
-      ? await prisma.tenant.findUnique({ where: { slug: rawSlug } })
-      : null;
-
-    // Platform admin without a slug: locate by email across tenants (safe because
-    // platform admins are identified by server-controlled env var, not role name).
-    let employee: any = null;
-
-    if (tenant) {
-      if (!tenant.isActive)
-        return res.status(403).json({ error: 'Organisation account is suspended' });
-      employee = await prisma.employee.findFirst({
-        where:   { tenantId: tenant.id, email },
-        select: {
-          id: true, tenantId: true, email: true, firstName: true, lastName: true,
-          passwordHash: true, isActive: true, mustChangePassword: true,
-          twoFactorEnabled: true, twoFactorSecret: true,
-          departmentId: true, avatar: true,
-          annualLeaveBalance: true, sickLeaveBalance: true,
-          permissions: true,
-          role:       { select: { id: true, name: true, isTenantAdmin: true } },
-          department: { select: { id: true, name: true } },
-        },
-      });
-    }
-
-    if (!employee && isPlatformAdminEmail) {
-      employee = await prisma.employee.findFirst({
-        where:   { email },
-        select: {
-          id: true, tenantId: true, email: true, firstName: true, lastName: true,
-          passwordHash: true, isActive: true, mustChangePassword: true,
-          twoFactorEnabled: true, twoFactorSecret: true,
-          departmentId: true, avatar: true,
-          annualLeaveBalance: true, sickLeaveBalance: true,
-          permissions: true,
-          role:       { select: { id: true, name: true, isTenantAdmin: true } },
-          department: { select: { id: true, name: true } },
-        },
-      });
-    }
+    // Single-tenant: find employee by email directly — no tenant routing needed.
+    const employee: any = await prisma.employee.findFirst({
+      where:  { email },
+      select: {
+        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        passwordHash: true, isActive: true, mustChangePassword: true,
+        twoFactorEnabled: true, twoFactorSecret: true,
+        departmentId: true, avatar: true,
+        annualLeaveBalance: true, sickLeaveBalance: true,
+        permissions: true,
+        role:       { select: { id: true, name: true, isTenantAdmin: true } },
+        department: { select: { id: true, name: true } },
+      },
+    });
 
     if (!employee) {
       return res.status(401).json({ error: 'Invalid email or password' });

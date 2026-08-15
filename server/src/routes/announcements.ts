@@ -1,9 +1,9 @@
 import { Router, Request, Response } from 'express';
+import prisma from '../prisma.js';
 import multer from 'multer';
 import path from 'path';
 import { requireAdmin } from '../middleware/rbac.js';
 import fs from 'fs';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
@@ -33,8 +33,7 @@ const upload = multer({
 // ── GET /api/announcements/history ────────────────────────────────────────────
 router.get('/history', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
-    const history = await db.announcement.findMany({
+    const history = await prisma.announcement.findMany({
       where: { senderId: req.user.id },
       include: { targetDepartment: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
@@ -50,7 +49,6 @@ router.get('/history', async (req: Request, res: Response) => {
 // ── GET /api/announcements ────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { user } = req;
 
     let innerWhere: any = {};
@@ -67,7 +65,7 @@ router.get('/', async (req: Request, res: Response) => {
       innerWhere = { targetDepartmentId: null };
     }
 
-    const announcements = await db.announcement.findMany({
+    const announcements = await prisma.announcement.findMany({
       where: innerWhere,
       include: {
         sender: {
@@ -106,9 +104,8 @@ router.post('/', requireAdmin, upload.single('image'), async (req: Request, res:
     }
 
     const imageUrl = req.file ? `/uploads/announcements/${req.file.filename}` : null;
-    const db = createTenantPrisma(user.tenantId);
 
-    const announcement = await db.announcement.create({
+    const announcement = await prisma.announcement.create({
       data: {
         senderId: user.id,
         title:    title.trim(),
@@ -142,15 +139,13 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
     if (!canDelete) {
       return res.status(403).json({ error: 'Forbidden' });
     }
-
-    const db = createTenantPrisma(user.tenantId);
-    const existing = await db.announcement.findFirst({ where: { id: String(req.params.id) } });
+    const existing = await prisma.announcement.findFirst({ where: { id: String(req.params.id) } });
     if (existing?.imageUrl) {
       const filePath = path.join(__dirname, '../../../', existing.imageUrl);
       fs.unlink(filePath, () => {});
     }
 
-    await db.announcement.delete({ where: { id: String(req.params.id) } });
+    await prisma.announcement.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete announcement' });

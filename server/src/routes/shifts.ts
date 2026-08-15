@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import prisma from '../prisma.js';
 import { requireAdminOrDeptHead, isDeptHead } from '../middleware/rbac.js';
 
 const router = Router();
@@ -15,7 +15,6 @@ const EMPLOYEE_SELECT = {
 // ── GET /api/shifts ───────────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { weekStart, startDate, endDate, employeeId, departmentId, approvalStatus } = req.query;
     const where: any = {};
 
@@ -54,14 +53,14 @@ router.get('/', async (req: Request, res: Response) => {
     }
     if (approvalStatus) where.approvalStatus = approvalStatus;
 
-    const shifts = await db.shift.findMany({
+    const shifts = await prisma.shift.findMany({
       where,
       include: { employee: { select: EMPLOYEE_SELECT } },
       orderBy: { date: 'asc' },
     });
 
     const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
-    const templates = await db.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
+    const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
     const templateMap: Record<string, any> = {};
     for (const tpl of templates) templateMap[tpl.name] = tpl;
     const enriched = shifts.map((s: any) => ({ ...s, template: templateMap[s.type] ?? null }));
@@ -76,7 +75,6 @@ router.get('/', async (req: Request, res: Response) => {
 // ── GET /api/shifts/colleagues ────────────────────────────────────────────────
 router.get('/colleagues', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { departmentId, excludeEmployeeId } = req.query;
     const deptId = isDeptHead(req) ? req.user.departmentId : (departmentId as string);
     if (!deptId) return res.status(400).json({ error: 'departmentId is required' });
@@ -89,7 +87,7 @@ router.get('/colleagues', async (req: Request, res: Response) => {
     const empWhere: any = { departmentId: deptId, isActive: true };
     if (excludeEmployeeId) empWhere.id = { not: excludeEmployeeId as string };
 
-    const employees = await db.employee.findMany({
+    const employees = await prisma.employee.findMany({
       where: empWhere,
       select: { id: true, firstName: true, lastName: true, jobTitle: true },
     });
@@ -97,7 +95,7 @@ router.get('/colleagues', async (req: Request, res: Response) => {
     const employeeIds = employees.map((e: any) => e.id);
     if (employeeIds.length === 0) return res.json([]);
 
-    const shifts = await db.shift.findMany({
+    const shifts = await prisma.shift.findMany({
       where: {
         employeeId: { in: employeeIds },
         date: { gte: today, lt: sevenDaysLater },
@@ -111,7 +109,7 @@ router.get('/colleagues', async (req: Request, res: Response) => {
     });
 
     const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
-    const templates = await db.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
+    const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
     const templateMap: Record<string, any> = {};
     for (const t of templates) templateMap[t.name] = t;
 
@@ -125,11 +123,10 @@ router.get('/colleagues', async (req: Request, res: Response) => {
 // ── GET /api/shifts/upcoming?employeeId=xxx ────────────────────────────────────
 router.get('/upcoming', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId } = req.query;
     if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
     if (isDeptHead(req)) {
-      const emp = await db.employee.findUnique({ where: { id: employeeId as string } });
+      const emp = await prisma.employee.findUnique({ where: { id: employeeId as string } });
       if (!emp || emp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: Employee belongs to a different department.' });
       }
@@ -140,7 +137,7 @@ router.get('/upcoming', async (req: Request, res: Response) => {
     const sevenDaysLater = new Date(today);
     sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
 
-    const shift = await db.shift.findFirst({
+    const shift = await prisma.shift.findFirst({
       where: {
         employeeId: employeeId as string,
         date: { gte: today, lt: sevenDaysLater },
@@ -161,7 +158,7 @@ router.get('/upcoming', async (req: Request, res: Response) => {
 
     if (!shift) return res.json(null);
 
-    const template = await db.shiftTemplate.findFirst({ where: { name: shift.type } });
+    const template = await prisma.shiftTemplate.findFirst({ where: { name: shift.type } });
     res.json({ shift, template });
   } catch (error) {
     console.error(error);
@@ -172,10 +169,9 @@ router.get('/upcoming', async (req: Request, res: Response) => {
 // ── POST /api/shifts (upsert) ────────────────────────────────────────────────────
 router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { employeeId, date, type, status, approvalStatus } = req.body;
     if (isDeptHead(req)) {
-      const emp = await db.employee.findUnique({ where: { id: employeeId } });
+      const emp = await prisma.employee.findUnique({ where: { id: employeeId } });
       if (!emp || emp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: Employee belongs to a different department.' });
       }
@@ -187,14 +183,12 @@ router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => 
     const resolvedApproval = approvalStatus ?? 'APPROVED';
     const resolvedDate     = new Date(date);
 
-    const shift = await db.shift.upsert({
+    const shift = await prisma.shift.upsert({
       where: {
-        tenantId_employeeId_date: {
-          tenantId: req.user.tenantId, employeeId, date: resolvedDate,
-        },
+        tenantId_employeeId_date: { tenantId: req.user.tenantId, employeeId, date: resolvedDate },
       },
       update: { type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval } as any,
-      create: { employeeId, date: resolvedDate, type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval } as any,
+      create: { tenantId: req.user.tenantId, employeeId, date: resolvedDate, type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval } as any,
       include: { employee: { select: EMPLOYEE_SELECT } },
     });
 
@@ -208,9 +202,8 @@ router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => 
 // ── PUT /api/shifts/:id/approve ────────────────────────────────────────────────
 router.put('/:id/approve', requireAdminOrDeptHead, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     if (isDeptHead(req)) {
-      const targetShift = await db.shift.findUnique({
+      const targetShift = await prisma.shift.findUnique({
         where: { id: String(req.params.id) },
         include: { employee: true }
       });
@@ -219,7 +212,7 @@ router.put('/:id/approve', requireAdminOrDeptHead, async (req: Request, res: Res
         return res.status(403).json({ error: 'Forbidden: Shift belongs to a different department.' });
       }
     }
-    const shift = await db.shift.update({
+    const shift = await prisma.shift.update({
       where: { id: String(req.params.id) },
       data:  { approvalStatus: 'APPROVED' },
       include: { employee: { select: EMPLOYEE_SELECT } },
@@ -234,9 +227,8 @@ router.put('/:id/approve', requireAdminOrDeptHead, async (req: Request, res: Res
 // ── PUT /api/shifts/:id/reject ────────────────────────────────────────────────────
 router.put('/:id/reject', requireAdminOrDeptHead, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     if (isDeptHead(req)) {
-      const targetShift = await db.shift.findUnique({
+      const targetShift = await prisma.shift.findUnique({
         where: { id: String(req.params.id) },
         include: { employee: true }
       });
@@ -245,7 +237,7 @@ router.put('/:id/reject', requireAdminOrDeptHead, async (req: Request, res: Resp
         return res.status(403).json({ error: 'Forbidden: Shift belongs to a different department.' });
       }
     }
-    const shift = await db.shift.update({
+    const shift = await prisma.shift.update({
       where: { id: String(req.params.id) },
       data:  { approvalStatus: 'REJECTED' },
       include: { employee: { select: EMPLOYEE_SELECT } },
@@ -260,10 +252,9 @@ router.put('/:id/reject', requireAdminOrDeptHead, async (req: Request, res: Resp
 // ── PUT /api/shifts/:id ────────────────────────────────────────────────────────────
 router.put('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { type, status, approvalStatus } = req.body;
     if (isDeptHead(req)) {
-      const targetShift = await db.shift.findUnique({
+      const targetShift = await prisma.shift.findUnique({
         where: { id: String(req.params.id) },
         include: { employee: true }
       });
@@ -272,7 +263,7 @@ router.put('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) =
         return res.status(403).json({ error: 'Forbidden: Shift belongs to a different department.' });
       }
     }
-    const shift = await db.shift.update({
+    const shift = await prisma.shift.update({
       where: { id: String(req.params.id) },
       data:  { type, status, approvalStatus },
     });
@@ -285,9 +276,8 @@ router.put('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) =
 // ── DELETE /api/shifts/:id ────────────────────────────────────────────────────────────
 router.delete('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     if (isDeptHead(req)) {
-      const targetShift = await db.shift.findUnique({
+      const targetShift = await prisma.shift.findUnique({
         where: { id: String(req.params.id) },
         include: { employee: true }
       });
@@ -296,7 +286,7 @@ router.delete('/:id', requireAdminOrDeptHead, async (req: Request, res: Response
         return res.status(403).json({ error: 'Forbidden: Shift belongs to a different department.' });
       }
     }
-    await db.shift.delete({ where: { id: String(req.params.id) } });
+    await prisma.shift.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete shift' });

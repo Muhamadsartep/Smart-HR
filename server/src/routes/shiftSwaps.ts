@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import prisma from '../prisma.js';
 import { requireAdmin, requireRole } from '../middleware/rbac.js';
 
 const router = Router();
@@ -7,7 +7,6 @@ const router = Router();
 // ── POST /api/shift-swaps ─────────────────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     // SECURITY: bind requesterId to the authenticated user — never trust client-supplied id.
     const requesterId = req.user.id;
     const { targetEmployeeId, requestedShiftId, targetShiftId, reason } = req.body;
@@ -16,16 +15,16 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'targetEmployeeId and requestedShiftId are required' });
     }
 
-    const shift = await db.shift.findFirst({ where: { id: requestedShiftId } });
+    const shift = await prisma.shift.findFirst({ where: { id: requestedShiftId } });
     if (!shift) return res.status(404).json({ error: 'Shift not found' });
     if (shift.employeeId !== requesterId) {
       return res.status(403).json({ error: 'This shift does not belong to you' });
     }
 
-    const target = await db.employee.findFirst({ where: { id: targetEmployeeId } });
+    const target = await prisma.employee.findFirst({ where: { id: targetEmployeeId } });
     if (!target) return res.status(404).json({ error: 'Target employee not found' });
 
-    const swapRequest = await db.shiftSwap.create({
+    const swapRequest = await prisma.shiftSwap.create({
       data: {
         requesterId,
         targetEmployeeId,
@@ -50,7 +49,6 @@ router.post('/', async (req: Request, res: Response) => {
 // ── GET /api/shift-swaps ──────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
 
     // Admins/HR/Dept-heads see everything; regular staff see only their own inbox
     const isPrivileged =
@@ -67,7 +65,7 @@ router.get('/', async (req: Request, res: Response) => {
           ],
         };
 
-    const swaps = await db.shiftSwap.findMany({
+    const swaps = await prisma.shiftSwap.findMany({
       where,
       include: {
         requester:      { select: { id: true, firstName: true, lastName: true, department: { select: { id: true, name: true } } } },
@@ -82,12 +80,12 @@ router.get('/', async (req: Request, res: Response) => {
     ));
 
     const shifts = shiftIds.length
-      ? await db.shift.findMany({ where: { id: { in: shiftIds } } })
+      ? await prisma.shift.findMany({ where: { id: { in: shiftIds } } })
       : [];
 
     const templateNames = Array.from(new Set(shifts.map(s => s.type).filter(Boolean)));
     const templates = templateNames.length
-      ? await db.shiftTemplate.findMany({ where: { name: { in: templateNames } } })
+      ? await prisma.shiftTemplate.findMany({ where: { name: { in: templateNames } } })
       : [];
 
     const templateByName = new Map(templates.map(t => [t.name, t]));
@@ -142,7 +140,6 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
 // Body: { action: 'ACCEPT' | 'REJECT', rejectionReason? }.
 router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { id } = req.params;
     const action          = (req.body?.action || '').toString().toUpperCase();
     const rejectionReason = req.body?.rejectionReason;
@@ -151,7 +148,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'action must be ACCEPT or REJECT' });
     }
 
-    const swap = await db.shiftSwap.findFirst({ where: { id: String(id) } });
+    const swap = await prisma.shiftSwap.findFirst({ where: { id: String(id) } });
     if (!swap) return res.status(404).json({ error: 'Shift swap request not found' });
 
     if (swap.targetEmployeeId !== req.user.id) {
@@ -167,7 +164,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
 
     // Status-guarded write — if a concurrent request already moved the row
     // we abort with 409 instead of silently overwriting a later decision.
-    const stamp = await db.shiftSwap.updateMany({
+    const stamp = await prisma.shiftSwap.updateMany({
       where: { id: String(id), status: 'PENDING_COLLEAGUE', targetEmployeeId: req.user.id },
       data:  {
         status: nextStatus,
@@ -180,7 +177,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
       });
     }
 
-    const updated = await db.shiftSwap.findFirst({
+    const updated = await prisma.shiftSwap.findFirst({
       where: { id: String(id) },
       include: {
         requester:      { select: { id: true, firstName: true, lastName: true } },
@@ -196,7 +193,6 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
 
 router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPARTMENT_HEAD']), async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { id } = req.params;
     const { status, rejectionReason } = req.body;
 
@@ -205,7 +201,7 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
       return res.status(400).json({ error: 'Invalid status value' });
     }
 
-    const swap = await db.shiftSwap.findFirst({ where: { id: String(id) } });
+    const swap = await prisma.shiftSwap.findFirst({ where: { id: String(id) } });
     if (!swap) return res.status(404).json({ error: 'Shift swap request not found' });
 
     // ── Enforce the approval ladder ──────────────────────────────────────
@@ -220,7 +216,7 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
     if (status === 'APPROVED') {
       const { requestedShiftId, targetShiftId, requesterId, targetEmployeeId, tenantId } = swap;
 
-      const result = await db.$transaction(async (tx) => {
+      const result = await prisma.$transaction(async (tx) => {
         // a) Mark the swap as approved — but ONLY if it is still in
         // PENDING_HR. Using updateMany lets us assert the precondition
         // atomically inside the tx; if a concurrent request already moved
@@ -275,7 +271,7 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
     }
 
     // ── Non-final transitions (advance ladder or reject) ─────────────────
-    const updated = await db.shiftSwap.update({
+    const updated = await prisma.shiftSwap.update({
       where: { id: String(id) },
       data: {
         status,

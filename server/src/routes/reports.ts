@@ -1,17 +1,16 @@
 import { Router, Request, Response } from 'express';
-import { createTenantPrisma } from '../lib/prismaWithTenant.js';
+import prisma from '../prisma.js';
 
 const router = Router();
 
 router.get('/hr', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const [employees, departments] = await Promise.all([
-      db.employee.findMany({
+      prisma.employee.findMany({
         include: { department: { select: { name: true } } },
         orderBy: { firstName: 'asc' },
       }),
-      db.department.findMany({
+      prisma.department.findMany({
         include: { _count: { select: { employees: true } } },
         orderBy: { name: 'asc' },
       }),
@@ -52,13 +51,12 @@ router.get('/hr', async (req: Request, res: Response) => {
 
 router.get('/payroll', async (req: Request, res: Response) => {
   try {
-    const db = createTenantPrisma(req.user.tenantId);
     const { month, year } = req.query;
     const now = new Date();
     const m = month ? parseInt(month as string) : now.getMonth() + 1;
     const y = year  ? parseInt(year  as string) : now.getFullYear();
 
-    const records = await db.payroll.findMany({
+    const records = await prisma.payroll.findMany({
       where: { periodMonth: m, periodYear: y },
       include: {
         employee: {

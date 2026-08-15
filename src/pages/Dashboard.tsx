@@ -455,36 +455,37 @@ export default function Dashboard() {
             overflow: "hidden",
             background:
               mode === "light"
-                ? "linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0.4) 100%)"
-                : "linear-gradient(135deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.4) 100%)",
-            backdropFilter: "blur(20px)",
+                ? "linear-gradient(135deg, #eef2ff 0%, #faf5ff 45%, #ecfdf5 100%)"
+                : "linear-gradient(135deg, #1e1b4b 0%, #1e293b 55%, #052e16 100%)",
             border: "1px solid",
             borderColor:
               mode === "light"
-                ? "rgba(255, 255, 255, 0.5)"
-                : "rgba(255, 255, 255, 0.1)",
+                ? "rgba(99,102,241,0.14)"
+                : "rgba(99,102,241,0.18)",
             boxShadow:
               mode === "light"
-                ? "0 8px 32px rgba(0, 0, 0, 0.05)"
-                : "0 8px 32px rgba(0, 0, 0, 0.3)",
+                ? "0 4px 20px rgba(99,102,241,0.07), 0 1px 3px rgba(0,0,0,0.05)"
+                : "0 4px 24px rgba(0,0,0,0.35)",
+            borderRadius: 4,
           }}
         >
-          <Box
-            sx={{
-              position: "absolute",
-              top: "-50%",
-              right: "-10%",
-              width: "60%",
-              height: "200%",
-              background:
-                mode === "light"
-                  ? "radial-gradient(ellipse at center, rgba(99, 102, 241, 0.25) 0%, transparent 70%)"
-                  : "radial-gradient(ellipse at center, rgba(99, 102, 241, 0.3) 0%, transparent 70%)",
-              filter: "blur(40px)",
-              transform: "rotate(-15deg)",
-              pointerEvents: "none",
-            }}
-          />
+          {/* Mesh gradient blobs */}
+          <Box sx={{
+            position: "absolute", top: "-20%", right: "-5%",
+            width: "40%", height: "160%",
+            background: mode === "light"
+              ? "radial-gradient(ellipse, rgba(99,102,241,0.20) 0%, transparent 65%)"
+              : "radial-gradient(ellipse, rgba(99,102,241,0.28) 0%, transparent 65%)",
+            filter: "blur(36px)", pointerEvents: "none",
+          }} />
+          <Box sx={{
+            position: "absolute", bottom: "-30%", right: "20%",
+            width: "28%", height: "130%",
+            background: mode === "light"
+              ? "radial-gradient(ellipse, rgba(16,185,129,0.14) 0%, transparent 65%)"
+              : "radial-gradient(ellipse, rgba(16,185,129,0.18) 0%, transparent 65%)",
+            filter: "blur(28px)", pointerEvents: "none",
+          }} />
           <CardContent
             sx={{ p: { xs: 3, md: 5 }, position: "relative", zIndex: 1 }}
           >
@@ -685,20 +686,20 @@ export default function Dashboard() {
                   elevation={0}
                   sx={{
                     height: "100%",
+                    bgcolor: mode === "light" ? "#ffffff" : undefined,
                     border: "1px solid",
-                    borderColor:
-                      mode === "light"
-                        ? "rgba(0,0,0,0.08)"
-                        : "rgba(255,255,255,0.08)",
+                    borderColor: mode === "light" ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.06)",
                     borderRadius: 4,
-                    transition: "all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)",
+                    boxShadow: mode === "light"
+                      ? "0 1px 3px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.04)"
+                      : "none",
+                    transition: "all 0.22s ease",
                     "&:hover": {
-                      transform: "translateY(-6px)",
-                      boxShadow:
-                        mode === "light"
-                          ? "0 20px 40px rgba(0,0,0,0.08)"
-                          : "0 20px 40px rgba(0,0,0,0.4)",
-                      borderColor: `${stat.color}40`,
+                      transform: "translateY(-4px)",
+                      boxShadow: mode === "light"
+                        ? `0 8px 28px rgba(0,0,0,0.09), 0 0 0 1px ${stat.color}25`
+                        : "0 8px 28px rgba(0,0,0,0.4)",
+                      borderColor: `${stat.color}30`,
                     },
                   }}
                 >
@@ -713,15 +714,11 @@ export default function Dashboard() {
                       <Box
                         sx={{
                           p: 1.5,
-                          bgcolor:
-                            mode === "light"
-                              ? `${stat.color}15`
-                              : `${stat.color}25`,
-                          borderRadius: 3,
+                          bgcolor: mode === "light" ? `${stat.color}12` : `${stat.color}20`,
+                          borderRadius: "14px",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          border: `1px solid ${stat.color}30`,
                         }}
                       >
                         <AnimatedIcon
@@ -773,23 +770,17 @@ export default function Dashboard() {
                     >
                       {stat.title}
                     </Typography>
-                    <Box sx={{ mt: 3 }}>
+                    <Box sx={{ mt: 2.5 }}>
                       <LinearProgress
                         variant="determinate"
                         value={stat.progress}
                         sx={{
-                          height: 6,
-                          borderRadius: 3,
-                          bgcolor:
-                            mode === "light"
-                              ? "rgba(0,0,0,0.05)"
-                              : "rgba(255,255,255,0.05)",
+                          height: 3,
+                          borderRadius: 2,
+                          bgcolor: mode === "light" ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.07)",
                           "& .MuiLinearProgress-bar": {
                             bgcolor: stat.color,
-                            borderRadius: 3,
-                            backgroundImage: `linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent)`,
-                            backgroundSize: "200% 100%",
-                            animation: "shimmer 2s infinite linear",
+                            borderRadius: 2,
                           },
                         }}
                       />

@@ -423,8 +423,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         height: '100vh',
         display: 'flex',
         flexDirection: 'column',
-        background: isDark ? '#111318' : '#FFFFFF',
-        borderRight: `1px solid ${borderCol}`,
+        background: isDark ? '#0f1117' : '#F8FAFC',
+        borderRight: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#E8ECF0'}`,
         boxShadow: 'none',
         transition: 'width 0.2s ease',
         overflowX: 'hidden',
@@ -443,42 +443,44 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         gap: isCollapsed ? 0.75 : 0,
       }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, overflow: 'hidden' }}>
+          {/* Brand mark — gradient pill, no blue block */}
           <Box sx={{
             flexShrink: 0,
+            width: 34,
+            height: 34,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            width: isCollapsed ? 36 : 'auto',
-            height: isCollapsed ? 36 : 48,
-            overflow: 'hidden',
-            bgcolor: 'primary.main',
-            color: 'white',
-            borderRadius: 1,
-            fontWeight: 'bold',
-            fontSize: isCollapsed ? '1rem' : '1.5rem',
-            px: isCollapsed ? 0 : 2,
+            borderRadius: '10px',
+            background: 'linear-gradient(135deg, #10b981 0%, #6366f1 100%)',
+            boxShadow: '0 2px 10px rgba(99,102,241,0.30)',
           }}>
-            {isCollapsed ? 'AL' : 'AL-SHAHD'}
+            <Typography sx={{ fontSize: '0.72rem', fontWeight: 900, color: '#fff', letterSpacing: '0.01em', lineHeight: 1, userSelect: 'none' }}>
+              AS
+            </Typography>
           </Box>
 
           {!isCollapsed && (
             <Box sx={{ overflow: 'hidden' }}>
               <Typography sx={{
-                fontWeight: 700,
-                fontSize: '0.82rem',
+                fontWeight: 800,
+                fontSize: '0.875rem',
                 lineHeight: 1.2,
-                color: isDark ? '#F1F5F9' : '#111827',
+                color: isDark ? '#F1F5F9' : '#0f172a',
                 whiteSpace: 'nowrap',
+                letterSpacing: '-0.02em',
               }}>
                 AL-SHAHD
               </Typography>
               <Typography sx={{
-                fontSize: '0.65rem',
-                fontWeight: 400,
-                color: isDark ? '#64748B' : '#9CA3AF',
+                fontSize: '0.62rem',
+                fontWeight: 600,
+                color: isDark ? '#818cf8' : '#6366f1',
                 whiteSpace: 'nowrap',
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
               }}>
-                AL-SHAHD HR
+                Field Service
               </Typography>
             </Box>
           )}
@@ -613,9 +615,10 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                               transition: 'all 0.1s ease',
 
                               '&.Mui-selected': {
-                                background: isDark ? 'rgba(255,255,255,0.08)' : '#F3F4F6',
-                                '& .MuiListItemText-primary': { color: isDark ? '#F1F5F9' : '#111827', fontWeight: 700 },
-                                '&:hover': { background: isDark ? 'rgba(255,255,255,0.1)' : '#EDEFF2' },
+                                background: isDark ? 'rgba(99,102,241,0.14)' : 'rgba(99,102,241,0.08)',
+                                boxShadow: isRTL ? 'inset -3px 0 0 #6366f1' : 'inset 3px 0 0 #6366f1',
+                                '& .MuiListItemText-primary': { color: isDark ? '#a5b4fc' : '#4f46e5', fontWeight: 700 },
+                                '&:hover': { background: isDark ? 'rgba(99,102,241,0.20)' : 'rgba(99,102,241,0.12)' },
                               },
 
                               '&:not(.Mui-selected):hover': {

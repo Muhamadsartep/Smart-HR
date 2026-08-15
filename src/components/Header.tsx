@@ -105,9 +105,13 @@ export default function Header({ onMenuClick }: HeaderProps) {
         position: 'sticky',
         top: 0,
         zIndex: 10,
-        background: isDark ? '#111318' : '#F8FAFC',
-        borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)'}`,
-        boxShadow: 'none',
+        background: isDark ? 'rgba(17,19,24,0.95)' : 'rgba(255,255,255,0.88)',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+        borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
+        boxShadow: isDark
+          ? '0 1px 0 rgba(255,255,255,0.04)'
+          : '0 1px 0 rgba(15,23,42,0.04), 0 4px 16px rgba(15,23,42,0.04)',
       }}>
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1, minWidth: 0, maxWidth: { xs: 'none', md: 360 } }}>

@@ -71,7 +71,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const accentHover = isDark ? colors.light : colors.hover;
 
     // ── Palette tokens ────────────────────────────────────────────
-    const bgDefault   = isDark ? '#09090B'  : '#F8FAFC';   // slate-50
+    const bgDefault   = isDark ? '#09090B'  : '#E2E8F3';   // blue-gray canvas
     const bgPaper     = isDark ? '#111318'  : '#FFFFFF';
     const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'; // slate-200
 
@@ -236,23 +236,23 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Card ── (premium soft surface — no border, shadow only) ─
+        // ── Card ── (white card floating on blue-gray canvas) ───────
         MuiCard: {
           defaultProps: { elevation: 0 },
           styleOverrides: {
             root: {
               borderRadius: 20,
-              background: isDark ? '#111318' : '#ffffff',
+              background: isDark ? '#1a1d24' : '#ffffff',
               border: 'none',
               boxShadow: isDark
-                ? '0 1px 3px rgba(0,0,0,0.30), 0 4px 16px rgba(0,0,0,0.30)'
-                : '0 1px 3px rgba(2,6,23,0.04), 0 4px 16px rgba(2,6,23,0.04)',
+                ? '0 0 0 1px rgba(255,255,255,0.06), 0 4px 16px rgba(0,0,0,0.40)'
+                : '0 0 0 1px rgba(15,23,42,0.04), 0 2px 4px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.08)',
               backgroundImage: 'none',
               transition: 'box-shadow 0.25s ease, transform 0.25s ease',
               '&:hover': {
                 boxShadow: isDark
-                  ? '0 4px 16px rgba(0,0,0,0.45), 0 12px 40px rgba(0,0,0,0.40)'
-                  : '0 4px 16px rgba(2,6,23,0.08), 0 12px 40px rgba(2,6,23,0.07)',
+                  ? '0 0 0 1px rgba(255,255,255,0.08), 0 8px 32px rgba(0,0,0,0.55)'
+                  : '0 0 0 1px rgba(15,23,42,0.06), 0 4px 12px rgba(15,23,42,0.08), 0 16px 40px rgba(15,23,42,0.12)',
               },
             },
           },
@@ -283,8 +283,8 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             },
             elevation1: {
               boxShadow: isDark
-                ? '0 1px 3px rgba(0,0,0,0.30), 0 4px 16px rgba(0,0,0,0.30)'
-                : '0 1px 3px rgba(2,6,23,0.04), 0 4px 16px rgba(2,6,23,0.04)',
+                ? '0 0 0 1px rgba(255,255,255,0.06), 0 4px 16px rgba(0,0,0,0.40)'
+                : '0 0 0 1px rgba(15,23,42,0.04), 0 2px 4px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.08)',
               border: 'none',
               borderRadius: 20,
             },
@@ -331,10 +331,10 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               borderRadius: 20,
               border: 'none',
               boxShadow: isDark
-                ? '0 1px 3px rgba(0,0,0,0.30), 0 4px 16px rgba(0,0,0,0.30)'
-                : '0 1px 3px rgba(2,6,23,0.04), 0 4px 16px rgba(2,6,23,0.04)',
+                ? '0 0 0 1px rgba(255,255,255,0.06), 0 4px 16px rgba(0,0,0,0.40)'
+                : '0 0 0 1px rgba(15,23,42,0.04), 0 2px 4px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.08)',
               overflow: 'hidden',
-              background: isDark ? '#111318' : '#ffffff',
+              background: isDark ? '#1a1d24' : '#ffffff',
             },
           },
         },

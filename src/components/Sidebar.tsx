@@ -427,8 +427,8 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         background: isDark ? '#111318' : '#ffffff',
         borderRadius: '20px',
         boxShadow: isDark
-          ? '0 8px 30px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.05)'
-          : '0 4px 24px rgba(2,6,23,0.08), 0 0 0 1px rgba(15,23,42,0.04)',
+          ? '0 0 0 1px rgba(255,255,255,0.06), 0 8px 32px rgba(0,0,0,0.50)'
+          : '0 0 0 1px rgba(15,23,42,0.06), 0 4px 12px rgba(15,23,42,0.08), 0 16px 48px rgba(15,23,42,0.14)',
         transition: 'width 0.2s ease',
         overflow: 'hidden',
         position: 'relative',

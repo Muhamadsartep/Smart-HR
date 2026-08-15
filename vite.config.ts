@@ -12,11 +12,11 @@ export default defineConfig(({mode}) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['garmyan-medical-city.jpg'],
+        includeAssets: ['icon-192.png', 'icon-512.png'],
         manifest: {
-          name: 'HR & Payroll SaaS',
-          short_name: 'HRIS',
-          description: 'Multi-Tenant HR & Payroll Management System',
+          name: 'Field Worker Tracker',
+          short_name: 'FieldTrack',
+          description: 'GPS-based attendance and clock-in/out for road construction field workers',
           theme_color: '#0f172a',
           background_color: '#ffffff',
           display: 'standalone',
@@ -24,22 +24,21 @@ export default defineConfig(({mode}) => {
           scope: '/',
           start_url: '/',
           icons: [
-            { src: 'garmyan-medical-city.jpg', sizes: '192x192', type: 'image/jpeg' },
-            { src: 'garmyan-medical-city.jpg', sizes: '512x512', type: 'image/jpeg', purpose: 'any maskable' },
+            { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg}'],
-          maximumFileSizeToCacheInBytes: 10485760, // 10MB
-          runtimeCaching: [
-            {
-              urlPattern: /^https?:\/\/.*\/api\/.*/,
-              handler: 'NetworkFirst',
-              options: { cacheName: 'api-cache', expiration: { maxAgeSeconds: 300 } },
-            },
-          ],
+          // Cache only the app shell (JS, CSS, HTML, static assets).
+          // API responses are intentionally NOT cached — actions that fail
+          // offline are queued in IndexedDB by the offlineQueue service.
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
+          maximumFileSizeToCacheInBytes: 10_485_760, // 10 MB
         },
-        devOptions: { enabled: false },
+        devOptions: {
+          enabled: true,
+          type: 'module',
+        },
       }),
     ],
     define: {

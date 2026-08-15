@@ -13,6 +13,8 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { attendanceApi } from '../../services/api';
+import { useOfflineClock } from '../../hooks/useOfflineClock';
+import { getAuthEpoch } from '../../services/syncService';
 import { Users } from 'lucide-react';
 
 // ── Glass card style ───────────────────────────────────────────
@@ -106,6 +108,7 @@ export default function StaffAttendance() {
   const [confirmClockOutOpen, setConfirmClockOutOpen] = useState(false);
   const [qrScanning, setQrScanning]                   = useState(false);
   const qrRef = useRef<Html5QrcodeScanner | null>(null);
+  const { clockIn: offlineClockIn, clockOut: offlineClockOut } = useOfflineClock();
 
   // ── Doc upload ────────────────────────────────────────────
   const [uploadOpen, setUploadOpen]             = useState(false);
@@ -179,77 +182,113 @@ export default function StaffAttendance() {
 
   const performClockIn = async () => {
     if (!user?.id) return;
-    setActionLoading(true);
-    try {
-      const result = await attendanceApi.clockIn({
-        employeeId: user.id,
-      });
-      const rec = result.record;
-      setAttendanceId(rec.id);
-      setIsClockedIn(true);
-      setClockInTime(new Date(rec.checkIn));
-      toast(t('attendanceLogged'), 'success');
-      loadHistory();
-      setActionLoading(false);
-    } catch (e: any) {
-      if (e?.rawMessage === 'REQUIRE_GPS') {
-        if (!navigator.geolocation) {
-           toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
-           setActionLoading(false);
-           return;
-        }
-        setGpsPromptOpen(true);
-        navigator.geolocation.getCurrentPosition(
-          async ({ coords }) => {
-            try {
-              const retryResult = await attendanceApi.clockIn({
-                employeeId: user.id,
-                userLatitude: coords.latitude,
-                userLongitude: coords.longitude,
-              });
-              const rec = retryResult.record;
-              setAttendanceId(rec.id);
-              setIsClockedIn(true);
-              setClockInTime(new Date(rec.checkIn));
-              toast(t('attendanceLogged'), 'success');
-              loadHistory();
-            } catch (retryErr: any) {
-              toast(retryErr?.message || retryErr?.rawMessage || 'تۆمارکردن سەرکەوتوو نەبوو', 'error');
-            } finally {
-              setActionLoading(false);
-              setGpsPromptOpen(false);
-            }
-          },
-          (err) => {
-            toast('ناتوانیت دەوام دەستپێبکەیت — شوێنگەی GPS نەدۆزرایەوە.', 'error');
-            setActionLoading(false);
-            setGpsPromptOpen(false);
-          },
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-        );
-      } else {
-        toast(e?.message || e?.rawMessage || 'Clock-in failed', 'error');
-        setActionLoading(false);
-      }
+
+    // GPS coordinates are acquired FIRST so that if the device is offline,
+    // the action (with its location) can be saved to the offline queue.
+    // Never make a network call first — that fails immediately when offline
+    // and prevents the fallback from capturing valid coords.
+    if (!navigator.geolocation) {
+      toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
+      return;
     }
+
+    // Snapshot the auth epoch before the async GPS call so we can detect
+    // any session change (logout / re-login) that occurs during GPS acquisition.
+    const epochAtStart = getAuthEpoch();
+    setActionLoading(true);
+    setGpsPromptOpen(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        // Abort if the authenticated user changed while GPS was acquiring
+        if (getAuthEpoch() !== epochAtStart) {
+          toast('تۆمارکردن بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
+          setActionLoading(false);
+          setGpsPromptOpen(false);
+          return;
+        }
+        try {
+          const clockResult = await offlineClockIn({
+            latitude:  coords.latitude,
+            longitude: coords.longitude,
+          });
+          if (clockResult.status === 'queued') {
+            // Optimistically update UI so the worker can then queue their clock-out
+            setIsClockedIn(true);
+            setClockInTime(new Date()); // approximate — corrected after sync
+            toast(clockResult.message, 'success');
+          } else {
+            const rec = clockResult.record;
+            setAttendanceId(rec.id);
+            setIsClockedIn(true);
+            setClockInTime(new Date(rec.checkIn));
+            toast(t('attendanceLogged'), 'success');
+            loadHistory();
+          }
+        } catch (err: any) {
+          toast(err?.message || err?.rawMessage || 'تۆمارکردن سەرکەوتوو نەبوو', 'error');
+        } finally {
+          setActionLoading(false);
+          setGpsPromptOpen(false);
+        }
+      },
+      () => {
+        toast('ناتوانیت دەوام دەستپێبکەیت — شوێنگەی GPS نەدۆزرایەوە.', 'error');
+        setActionLoading(false);
+        setGpsPromptOpen(false);
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
   };
 
   const performClockOut = async () => {
     if (!user?.id) return;
     setActionLoading(true);
     setConfirmClockOutOpen(false);
-    try {
-      await attendanceApi.clockOut({ employeeId: user.id });
-      setIsClockedIn(false);
-      setClockInTime(null);
-      setAttendanceId(null);
-      toast('شیفتەکەت تۆمار کرا — کۆتایی هاتووە', 'success');
-      loadHistory();
-    } catch (e: any) {
-      toast(e?.message || 'Clock-out failed', 'error');
-    } finally {
+
+    // GPS is required by the backend for clock-out geofence validation.
+    if (!navigator.geolocation) {
+      toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
       setActionLoading(false);
+      return;
     }
+
+    const epochAtStart = getAuthEpoch();
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        if (getAuthEpoch() !== epochAtStart) {
+          toast('تۆمارکردن بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
+          setActionLoading(false);
+          return;
+        }
+        try {
+          const result = await offlineClockOut({
+            latitude:  coords.latitude,
+            longitude: coords.longitude,
+          });
+          setIsClockedIn(false);
+          setClockInTime(null);
+          setAttendanceId(null);
+          toast(
+            result.status === 'queued'
+              ? result.message
+              : 'شیفتەکەت تۆمار کرا — کۆتایی هاتووە',
+            'success',
+          );
+          if (result.status === 'synced') loadHistory();
+        } catch (e: any) {
+          toast(e?.message || 'Clock-out failed', 'error');
+        } finally {
+          setActionLoading(false);
+        }
+      },
+      () => {
+        toast('ناتوانیت دەوام دەستپێبکەیت — شوێنگەی GPS نەدۆزرایەوە.', 'error');
+        setActionLoading(false);
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
   };
 
   // ── 6. Doc upload (local state only — no backend yet) ─────

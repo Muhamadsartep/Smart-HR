@@ -1,0 +1,125 @@
+/**
+ * Background sync service.
+ *
+ * Flushes the IndexedDB offline queue to the backend when:
+ *   1. The app comes back online  ('online' event)
+ *   2. The app starts up while already online  (startSyncService)
+ *   3. The browser Background Sync API fires   (Chrome / Android)
+ *
+ * Flush strategy (oldest-first, one at a time):
+ *   success  → remove from queue, show success toast
+ *   4xx ≠ 401 → remove from queue (non-retryable), show error toast
+ *   401      → stop flushing (global session interceptor redirects to login)
+ *   network  → stop flushing, retry on next 'online' event
+ */
+import { toast } from 'sonner';
+import { dequeueAll, remove } from './offlineQueue';
+import { attendanceApi, primeCsrfToken } from './api';
+
+// Set by AuthContext whenever the authenticated user changes.
+// flushQueue only processes entries belonging to this user.
+let _currentUserId: string | null = null;
+
+// Incremented on every auth state change. Each flush snapshots the epoch at
+// start and aborts if the epoch changes mid-flight, preventing a session
+// change from causing one user's entry to be submitted under another's session.
+let _authEpoch = 0;
+
+/** Read the current auth epoch — used by foreground GPS callbacks to detect mid-flight session changes. */
+export function getAuthEpoch(): number { return _authEpoch; }
+
+/** Call from AuthContext on every user state change (login / logout / boot). */
+export function setCurrentUser(userId: string | null): void {
+  _currentUserId = userId;
+  _authEpoch++;                                  // invalidate any in-progress flush
+  if (userId && navigator.onLine) void flushQueue();
+}
+
+let _flushing = false;
+
+async function flushQueue(): Promise<void> {
+  if (_flushing) return;
+  // No authenticated user — nothing safe to flush
+  if (!_currentUserId) return;
+  _flushing = true;
+
+  // Snapshot both identity and epoch so mid-flight auth changes are detectable
+  const userId = _currentUserId;
+  const epoch  = _authEpoch;
+
+  try {
+    // Re-prime the CSRF cookie — it may have expired while offline.
+    // Do this before reading the queue so auth is valid for every entry.
+    try { await primeCsrfToken(); } catch { /* non-fatal */ }
+
+    // Abort immediately if auth changed during the async CSRF call
+    if (_currentUserId !== userId || _authEpoch !== epoch) return;
+
+    const allEntries = await dequeueAll();
+    // Only flush entries that belong to the currently authenticated user.
+    // Entries from other users (shared device) remain in the queue until
+    // the matching user logs back in.
+    const entries = allEntries.filter(e => e.userId === userId);
+    if (entries.length === 0) return;
+
+    for (const entry of entries) {
+      // Re-validate auth identity before every submission — a logout/login
+      // that happens during the loop would otherwise submit under the wrong session.
+      if (_currentUserId !== userId || _authEpoch !== epoch) break;
+
+      try {
+        if (entry.type === 'clock-in') {
+          await attendanceApi.clockIn(entry.payload as any);
+        } else {
+          await attendanceApi.clockOut(entry.payload as any);
+        }
+
+        // Re-check epoch after the async API call before touching the queue
+        if (_currentUserId !== userId || _authEpoch !== epoch) break;
+
+        await remove(entry.id!);
+        toast.success('Offline action synced ✓');
+      } catch (err: any) {
+        if (err?.status === 401) {
+          // Session expired — global interceptor handles redirect; stop here
+          break;
+        }
+        if (err?.status && err.status >= 400 && err.status < 500) {
+          // Non-retryable: geofence 403, duplicate 409, validation 422, etc.
+          if (_currentUserId === userId && _authEpoch === epoch) {
+            await remove(entry.id!);
+          }
+          toast.error(
+            `Sync failed (${entry.type}): ${err.rawMessage || err.message || 'Server error'}`,
+          );
+          // Continue to next entry
+        } else {
+          // Network error or 5xx — stop; retry on next 'online' event
+          break;
+        }
+      }
+    }
+  } finally {
+    _flushing = false;
+  }
+}
+
+let _started = false;
+
+/**
+ * Call once at app boot (inside App component's useEffect).
+ * Safe to call multiple times — subsequent calls are no-ops.
+ */
+export function startSyncService(): void {
+  if (_started) return;
+  _started = true;
+
+  // Flush whenever the device reconnects
+  window.addEventListener('online', () => { void flushQueue(); });
+
+  // Attempt an immediate flush if already online
+  if (navigator.onLine) void flushQueue();
+
+  // Background Sync API integration is deferred to a dedicated follow-up task.
+  // The 'online' event listener above provides reliable recovery for all browsers.
+}

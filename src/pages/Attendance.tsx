@@ -20,6 +20,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { attendanceApi, departmentsApi, employeesApi } from '../services/api';
+import { useOfflineClock } from '../hooks/useOfflineClock';
 
 const fmtBaghdadDate = (isoStr: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(isoStr));
 const fmtBaghdadTime = (isoStr: string, hour12 = false) => new Intl.DateTimeFormat(hour12 ? 'en-US' : 'en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12 }).format(new Date(isoStr));
@@ -123,6 +124,7 @@ export default function Attendance() {
   type GeoState = 'idle' | 'fetching' | 'granted' | 'denied' | 'unavailable';
   const [geoState,  setGeoState]  = useState<GeoState>('idle');
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const { clockIn: offlineClockIn } = useOfflineClock();
 
   // Data
   const [attendanceData, setAttendanceData] = useState<any[]>([]);
@@ -241,19 +243,20 @@ export default function Attendance() {
     }
     setClockingIn(true);
     try {
-      const result = await attendanceApi.clockIn({
-        employeeId:    user.id,
-        shiftType:     shiftType === 'day' ? 'DAY' : 'NIGHT',
-        userLatitude:  geoCoords.lat,
-        userLongitude: geoCoords.lng,
+      const result = await offlineClockIn({
+        latitude:  geoCoords.lat,
+        longitude: geoCoords.lng,
+        shiftType: shiftType === 'day' ? 'DAY' : 'NIGHT',
       });
       setSnackbar({
         open: true,
         message: result.message,
-        severity: result.record.status === 'ON_TIME' ? 'success' : 'info',
+        severity: result.status === 'queued'
+          ? 'info'
+          : result.record?.status === 'ON_TIME' ? 'success' : 'info',
       });
       setClockInOpen(false);
-      loadData();
+      if (result.status === 'synced') loadData();
     } catch (err: any) {
       setSnackbar({ open: true, message: err.message || 'Clock-in failed', severity: 'error' });
     } finally {

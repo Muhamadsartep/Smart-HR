@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, ReactNod
 import { User, UserRole } from '../types';
 import { authApi, primeCsrfToken } from '../services/api';
 import { sessionStore } from '../services/sessionStore';
+import { setCurrentUser } from '../services/syncService';
 
 /**
  * AuthContext — cookie-based session.
@@ -91,7 +92,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Keep a ref in sync so the sessionStore subscriber (registered once) can
   // always read the latest user value without stale-closure issues.
   const userRef = useRef<User | null>(null);
-  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => {
+    userRef.current = user;
+    // Notify syncService of the current user so it only flushes that user's
+    // queued offline actions. Called on every auth state change (boot, login,
+    // logout, session expiry).
+    setCurrentUser(user?.id ?? null);
+  }, [user]);
 
   // Boot: prime the CSRF cookie, then attempt to restore the session.
   useEffect(() => {

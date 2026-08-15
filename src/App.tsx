@@ -20,6 +20,7 @@ import MainLayout from './layouts/MainLayout';
 import { useAuth } from './contexts/AuthContext';
 import lazyWithRetry from './utils/lazyWithRetry';
 import SplashScreen from './components/SplashScreen';
+import { startSyncService } from './services/syncService';
 
 const Login               = lazyWithRetry(() => import('./pages/Login'));
 const SuperAdminLogin      = lazyWithRetry(() => import('./pages/super-admin/SuperAdminLogin'));
@@ -318,6 +319,11 @@ export default function App() {
     const timer = setTimeout(() => setShowSplash(false), 1200);
     return () => clearTimeout(timer);
   }, []);
+
+  // Start the background sync service once on app mount.
+  // Registers the 'online' event listener and flushes any queued
+  // offline clock-in/out actions if the device is already connected.
+  useEffect(() => { startSyncService(); }, []);
 
   if (showSplash) {
     return <SplashScreen />;

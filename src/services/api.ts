@@ -304,11 +304,11 @@ export const attendanceApi = {
   getHistory: (employeeId: string) =>
     request<any[]>(`/attendance/history?employeeId=${encodeURIComponent(employeeId)}`),
   getTodayStats: () => request<{ present: number; late: number; absent: number; onLeave: number }>('/attendance/stats/today'),
-  clockIn: (data: { employeeId: string; shiftType?: 'DAY' | 'NIGHT'; notes?: string; userLatitude?: number; userLongitude?: number }) =>
+  clockIn: (data: { employeeId: string; shiftType?: 'DAY' | 'NIGHT'; notes?: string; latitude?: number; longitude?: number }) =>
     request<any>('/attendance/clock-in', { method: 'POST', body: JSON.stringify(data) }),
   getGeofence: () =>
     request<{ latitude: number | null; longitude: number | null; attendanceRadius: number | null }>('/attendance/geofence'),
-  clockOut: (data: { employeeId: string }) =>
+  clockOut: (data: { employeeId: string; latitude?: number; longitude?: number }) =>
     request<any>('/attendance/clock-out', { method: 'POST', body: JSON.stringify(data) }),
   create: (data: any) => request<any>('/attendance', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => request<any>(`/attendance/${id}`, { method: 'PUT', body: JSON.stringify(data) }),

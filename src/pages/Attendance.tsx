@@ -598,7 +598,6 @@ export default function Attendance() {
             display: 'flex', gap: 1.5, mb: 3, flexWrap: 'wrap', alignItems: 'center',
             p: 2, borderRadius: 3,
             bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC',
-            border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#E2E8F0'}`,
           }}>
 
             {/* Search by name */}
@@ -762,15 +761,11 @@ export default function Attendance() {
           ) : (
             <>
               <Box sx={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
+                <table className="table-premium" style={{ width: '100%', minWidth: 720 }}>
                   <thead>
-                    <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'}` }}>
+                    <tr>
                       {['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'دواکەوتن', 'Status'].map(h => (
-                        <th key={h} style={{
-                          padding: '12px 16px', textAlign: 'start', fontSize: '11px',
-                          fontWeight: 700, textTransform: 'uppercase',
-                          color: isDark ? '#64748B' : '#64748b', letterSpacing: '0.06em',
-                        }}>
+                        <th key={h} style={{ textAlign: 'start' }}>
                           {h === 'دواکەوتن'
                             ? (
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -785,11 +780,8 @@ export default function Attendance() {
                   </thead>
                   <tbody>
                     {filteredData.slice((attPage - 1) * attPageSize, attPage * attPageSize).map(row => (
-                      <tr
-                        key={row.id}
-                        style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.04)' : '#F1F5F9'}` }}
-                      >
-                        <td style={{ padding: '14px 16px' }}>
+                      <tr key={row.id}>
+                        <td>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                             <Avatar src={row.employee?.avatar} sx={{ width: 36, height: 36, fontSize: '0.8rem' }}>
                               {row.employee?.firstName?.[0]}
@@ -804,7 +796,7 @@ export default function Attendance() {
                             </Box>
                           </Box>
                         </td>
-                        <td style={{ padding: '14px 16px' }}>
+                        <td>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             {row.projectSite?.name
                               ? <MapPin size={13} color="#6366f1" style={{ flexShrink: 0 }} />
@@ -814,20 +806,20 @@ export default function Attendance() {
                             </Typography>
                           </Box>
                         </td>
-                        <td style={{ padding: '14px 16px' }}>
+                        <td>
                           <Typography variant="body2">{fmtBaghdadDate(row.date)}</Typography>
                         </td>
-                        <td style={{ padding: '14px 16px' }}>
+                        <td>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {row.checkIn ? fmtBaghdadTime(row.checkIn) : '—'}
                           </Typography>
                         </td>
-                        <td style={{ padding: '14px 16px' }}>
+                        <td>
                           <Typography variant="body2">
                             {row.checkOut ? fmtBaghdadTime(row.checkOut) : '—'}
                           </Typography>
                         </td>
-                        <td style={{ padding: '14px 16px' }}>
+                        <td>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {formatHours(row.hoursWorked)}
                             {row.breakMinutes > 0 && (
@@ -838,7 +830,7 @@ export default function Attendance() {
                           </Typography>
                         </td>
                         {/* ── Penalty minutes column ──────────────────────── */}
-                        <td style={{ padding: '14px 16px' }}>
+                        <td>
                           {(row.lateMinutes ?? 0) > 0 ? (
                             <Tooltip title={`${row.lateMinutes} خولەک درەنگ هاتووە`}>
                               <Box sx={{
@@ -857,7 +849,7 @@ export default function Attendance() {
                             <Typography variant="body2" color="text.disabled">—</Typography>
                           )}
                         </td>
-                        <td style={{ padding: '14px 16px' }}>
+                        <td>
                           <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} />
                         </td>
                       </tr>

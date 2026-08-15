@@ -420,16 +420,20 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
     <Box
       sx={{
         width: { xs: 260, sm: sidebarW },
-        height: '100vh',
+        height: 'calc(100vh - 24px)',
+        m: '12px',
         display: 'flex',
         flexDirection: 'column',
-        background: isDark ? '#0f1117' : '#F8FAFC',
-        borderRight: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#E8ECF0'}`,
-        boxShadow: 'none',
+        background: isDark ? '#111318' : '#ffffff',
+        borderRadius: '20px',
+        boxShadow: isDark
+          ? '0 8px 30px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.05)'
+          : '0 4px 24px rgba(2,6,23,0.08), 0 0 0 1px rgba(15,23,42,0.04)',
         transition: 'width 0.2s ease',
-        overflowX: 'hidden',
+        overflow: 'hidden',
         position: 'relative',
         zIndex: 100,
+        flexShrink: 0,
       }}>
 
       <Box sx={{
@@ -615,10 +619,10 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                               transition: 'all 0.1s ease',
 
                               '&.Mui-selected': {
-                                background: isDark ? 'rgba(99,102,241,0.14)' : 'rgba(99,102,241,0.08)',
-                                boxShadow: isRTL ? 'inset -3px 0 0 #6366f1' : 'inset 3px 0 0 #6366f1',
-                                '& .MuiListItemText-primary': { color: isDark ? '#a5b4fc' : '#4f46e5', fontWeight: 700 },
-                                '&:hover': { background: isDark ? 'rgba(99,102,241,0.20)' : 'rgba(99,102,241,0.12)' },
+                                background: isDark ? 'rgba(99,102,241,0.14)' : '#EEF2FF',
+                                '& .MuiListItemText-primary': { color: isDark ? '#a5b4fc' : '#4338CA', fontWeight: 700 },
+                                '& .MuiListItemIcon-root': { color: isDark ? '#a5b4fc' : '#4338CA' },
+                                '&:hover': { background: isDark ? 'rgba(99,102,241,0.20)' : '#E0E7FF' },
                               },
 
                               '&:not(.Mui-selected):hover': {

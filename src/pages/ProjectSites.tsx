@@ -252,7 +252,7 @@ export default function ProjectSites() {
       </Box>
 
       {/* ── Main interactive map ─────────────────────────────────────────── */}
-      <Card sx={{ mb: 3, borderRadius: 3, overflow: 'hidden', border: '1px solid #e2e8f0' }}>
+      <Card sx={{ mb: 3, borderRadius: 3, overflow: 'hidden' }}>
         <Box sx={{ position: 'relative', height: 480 }}>
           {/* Hint chip overlay */}
           <Box sx={{
@@ -372,7 +372,7 @@ export default function ProjectSites() {
           </Button>
         </Box>
       ) : (
-        <Card sx={{ borderRadius: 3, overflow: 'hidden', border: '1px solid #e2e8f0' }}>
+        <Card sx={{ borderRadius: 3, overflow: 'hidden' }}>
           <TableContainer component={Paper} elevation={0}>
             <Table>
               <TableHead sx={{ bgcolor: 'grey.50' }}>

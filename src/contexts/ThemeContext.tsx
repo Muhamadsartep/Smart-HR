@@ -236,20 +236,24 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Card ── (premium soft surface) ────────────────────────
+        // ── Card ── (premium soft surface — no border, shadow only) ─
         MuiCard: {
           defaultProps: { elevation: 0 },
           styleOverrides: {
             root: {
-              borderRadius: 24,
-              background: isDark ? 'rgba(17,19,24,0.85)' : 'rgba(255,255,255,0.85)',
-              backdropFilter: 'blur(8px)',
-              WebkitBackdropFilter: 'blur(8px)',
-              border: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
-              boxShadow: shadowSm,
+              borderRadius: 20,
+              background: isDark ? '#111318' : '#ffffff',
+              border: 'none',
+              boxShadow: isDark
+                ? '0 1px 3px rgba(0,0,0,0.30), 0 4px 16px rgba(0,0,0,0.30)'
+                : '0 1px 3px rgba(2,6,23,0.04), 0 4px 16px rgba(2,6,23,0.04)',
               backgroundImage: 'none',
-              transition: 'box-shadow 0.3s ease, transform 0.3s ease',
-              '&:hover': { boxShadow: shadowMd },
+              transition: 'box-shadow 0.25s ease, transform 0.25s ease',
+              '&:hover': {
+                boxShadow: isDark
+                  ? '0 4px 16px rgba(0,0,0,0.45), 0 12px 40px rgba(0,0,0,0.40)'
+                  : '0 4px 16px rgba(2,6,23,0.08), 0 12px 40px rgba(2,6,23,0.07)',
+              },
             },
           },
         },
@@ -275,16 +279,18 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             rounded: { borderRadius: 20 },
             elevation0: {
               boxShadow: 'none',
-              border: `1px solid ${borderColor}`,
+              border: 'none',
             },
             elevation1: {
-              boxShadow: shadowSm,
-              border: `1px solid ${borderColor}`,
+              boxShadow: isDark
+                ? '0 1px 3px rgba(0,0,0,0.30), 0 4px 16px rgba(0,0,0,0.30)'
+                : '0 1px 3px rgba(2,6,23,0.04), 0 4px 16px rgba(2,6,23,0.04)',
+              border: 'none',
               borderRadius: 20,
             },
             elevation2: {
               boxShadow: shadowMd,
-              border: `1px solid ${borderColor}`,
+              border: 'none',
               borderRadius: 24,
             },
             elevation3: {
@@ -322,12 +328,13 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         MuiTableContainer: {
           styleOverrides: {
             root: {
-              borderRadius: 24,
-              border: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)'}`,
-              boxShadow: shadowSm,
+              borderRadius: 20,
+              border: 'none',
+              boxShadow: isDark
+                ? '0 1px 3px rgba(0,0,0,0.30), 0 4px 16px rgba(0,0,0,0.30)'
+                : '0 1px 3px rgba(2,6,23,0.04), 0 4px 16px rgba(2,6,23,0.04)',
               overflow: 'hidden',
-              background: isDark ? 'rgba(17,19,24,0.85)' : 'rgba(255,255,255,0.85)',
-              backdropFilter: 'blur(8px)',
+              background: isDark ? '#111318' : '#ffffff',
             },
           },
         },

@@ -683,23 +683,15 @@ export default function Dashboard() {
             <Grid size={{ xs: 12, sm: 6, lg: 3 }} key={stat.title}>
               <motion.div variants={itemVariants} style={{ height: "100%" }}>
                 <Paper
-                  elevation={0}
+                  elevation={1}
                   sx={{
                     height: "100%",
-                    bgcolor: mode === "light" ? "#ffffff" : undefined,
-                    border: "1px solid",
-                    borderColor: mode === "light" ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.06)",
-                    borderRadius: 4,
-                    boxShadow: mode === "light"
-                      ? "0 1px 3px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.04)"
-                      : "none",
                     transition: "all 0.22s ease",
                     "&:hover": {
                       transform: "translateY(-4px)",
                       boxShadow: mode === "light"
-                        ? `0 8px 28px rgba(0,0,0,0.09), 0 0 0 1px ${stat.color}25`
-                        : "0 8px 28px rgba(0,0,0,0.4)",
-                      borderColor: `${stat.color}30`,
+                        ? `0 8px 28px rgba(2,6,23,0.10), 0 0 0 2px ${stat.color}20`
+                        : "0 8px 28px rgba(0,0,0,0.45)",
                     },
                   }}
                 >

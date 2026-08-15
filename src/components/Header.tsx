@@ -85,11 +85,11 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
   const iconBtnSx = {
     color: isDark ? '#6B7280' : '#9CA3AF',
-    borderRadius: '8px',
+    borderRadius: 99,
     width: 36,
     height: 36,
     '&:hover': {
-      bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#F3F4F6',
+      bgcolor: isDark ? 'rgba(255,255,255,0.07)' : '#F1F5F9',
       color: isDark ? '#E2E8F0' : '#374151',
     },
   };
@@ -97,7 +97,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
   return (
     <Box
       sx={{
-        height: 56,
+        height: 64,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -105,8 +105,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
         position: 'sticky',
         top: 0,
         zIndex: 10,
-        background: isDark ? '#111318' : '#FFFFFF',
-        borderBottom: `1px solid ${borderColor}`,
+        background: isDark ? '#111318' : '#F8FAFC',
+        borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.05)'}`,
         boxShadow: 'none',
       }}>
 
@@ -125,13 +125,14 @@ export default function Header({ onMenuClick }: HeaderProps) {
           sx={{
             display: { xs: 'none', sm: 'flex' },
             '& .MuiOutlinedInput-root': {
-              borderRadius: '8px',
-              bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
+              borderRadius: 99,
+              bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#EAEFF5',
               height: 36,
-              '& fieldset': { borderColor },
-              '&:hover fieldset': { borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#D1D5DB' },
-              '&.Mui-focused fieldset': { borderColor: '#111827', borderWidth: '1.5px' },
-              '&.Mui-focused': { bgcolor: isDark ? 'rgba(255,255,255,0.06)' : '#FFFFFF' },
+              '& fieldset': { borderColor: 'transparent' },
+              '&:hover fieldset': { borderColor: 'transparent' },
+              '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.09)' : '#E2E8F0' },
+              '&.Mui-focused fieldset': { borderColor: isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1', borderWidth: '1.5px' },
+              '&.Mui-focused': { bgcolor: isDark ? 'rgba(255,255,255,0.07)' : '#FFFFFF' },
             },
           }}
           InputProps={{

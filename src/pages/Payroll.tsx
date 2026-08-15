@@ -726,7 +726,7 @@ export default function Payroll() {
         </div>
 
         {/* Processed employees */}
-        <div className="rounded-3xl p-6 bg-white/80 backdrop-blur ring-1 ring-slate-200/70 shadow-[0_8px_30px_rgb(2,6,23,0.04)]">
+        <div className="rounded-3xl p-6 bg-white shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_4px_16px_rgba(2,6,23,0.05)]">
           <div className="flex items-center justify-between mb-5">
             <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center">
               <Users className="w-5 h-5 text-indigo-600" />
@@ -742,7 +742,7 @@ export default function Payroll() {
         </div>
 
         {/* Requires review */}
-        <div className="rounded-3xl p-6 bg-gradient-to-br from-amber-50/90 to-white ring-1 ring-amber-100 shadow-[0_8px_30px_rgb(245,158,11,0.06)]">
+        <div className="rounded-3xl p-6 bg-gradient-to-br from-amber-50 to-white shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_24px_rgba(245,158,11,0.07)]">
           <div className="flex items-center justify-between mb-5">
             <div className="w-10 h-10 rounded-xl bg-amber-100/80 flex items-center justify-center">
               <AlertCircle className="w-5 h-5 text-amber-600" />
@@ -758,7 +758,7 @@ export default function Payroll() {
         </div>
       </div>
 
-      <div className="bg-white/80 backdrop-blur rounded-3xl ring-1 ring-slate-200/70 shadow-[0_8px_30px_rgb(2,6,23,0.04)] overflow-hidden">
+      <div className="bg-white rounded-3xl shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_30px_rgba(2,6,23,0.06)] overflow-hidden">
         <div className="px-7 py-5 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
             <h3 className="text-[15px] font-bold text-slate-900 tracking-tight">{t('employeePayrollRoster')}</h3>

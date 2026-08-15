@@ -14,6 +14,14 @@ const router = Router();
 // Audit every payroll mutation (CREATE / UPDATE / DELETE).
 router.use(auditMiddleware('Payroll'));
 
+// ── Strict linear status state machine ───────────────────────────────────────
+const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
+  READY:         ['REVIEW_NEEDED'],
+  REVIEW_NEEDED: ['APPROVED'],
+  APPROVED:      ['PROCESSED'],
+  PROCESSED:     [],
+};
+
 // ── PAYROLL IS SUPER_ADMIN ONLY ───────────────────────────────────────────────
 // HR_MANAGER is explicitly excluded from ALL payroll routes — both reading
 // and writing. Only SUPER_ADMIN / ADMIN / TENANT_ADMIN may access financial data.
@@ -53,6 +61,9 @@ router.get('/', async (req: Request, res: Response) => {
       }
     }
 
+    const limit  = req.query.limit  ? Math.min(parseInt(req.query.limit  as string, 10), 500) : 100;
+    const offset = req.query.offset ? Math.max(parseInt(req.query.offset as string, 10), 0)   : 0;
+
     const records = await prisma.payroll.findMany({
       where,
       select: {
@@ -71,6 +82,8 @@ router.get('/', async (req: Request, res: Response) => {
         },
       },
       orderBy: { createdAt: 'desc' },
+      take:  limit,
+      skip:  offset,
     });
 
     // Inject "unprocessed" active employees so admins/dept-heads see the full
@@ -242,32 +255,39 @@ router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, valida
       attendanceByEmployee.set(a.employeeId, list);
     }
 
-    const results = await Promise.all(
-      employees.map(async (employee) => {
-        const baseSalary       = Number(employee.baseSalary);
-        const includeHazardPay = departmentGetsHazardPay((employee.department as any)?.name);
-        const attendances      = attendanceByEmployee.get(employee.id) || [];
+    // Process in chunks of 50 to prevent DB connection pool exhaustion
+    const CHUNK_SIZE = 50;
+    const results: any[] = [];
+    for (let i = 0; i < employees.length; i += CHUNK_SIZE) {
+      const chunk = employees.slice(i, i + CHUNK_SIZE);
+      const chunkResults = await Promise.all(
+        chunk.map(async (employee) => {
+          const baseSalary       = Number(employee.baseSalary);
+          const includeHazardPay = departmentGetsHazardPay((employee.department as any)?.name);
+          const attendances      = attendanceByEmployee.get(employee.id) || [];
 
-        const totalHoursWorked = attendances.reduce((s, a) => s + Number(a.hoursWorked || 0), 0);
-        const overtimeHours    = Math.max(0, totalHoursWorked - 160);
-        const nightShiftDays   = attendances.filter(a => a.shiftType === 'NIGHT').length;
+          const totalHoursWorked = attendances.reduce((s, a) => s + Number(a.hoursWorked || 0), 0);
+          const overtimeHours    = Math.max(0, totalHoursWorked - 160);
+          const nightShiftDays   = attendances.filter(a => a.shiftType === 'NIGHT').length;
 
-        const calc = calculatePayroll({ baseSalary, overtimeHours, nightShiftDays, includeHazardPay });
+          const calc = calculatePayroll({ baseSalary, overtimeHours, nightShiftDays, includeHazardPay });
 
-        return prisma.payroll.upsert({
-          where: {
-            tenantId_employeeId_periodMonth_periodYear: { tenantId: req.user.tenantId, employeeId: employee.id, periodMonth, periodYear },
-          },
-          create: {
-            employeeId: employee.id, periodMonth, periodYear,
-            baseSalary, overtimeHours, ...calc, status: 'REVIEW_NEEDED',
-          } as any,
-          update: {
-            baseSalary, overtimeHours, ...calc, status: 'REVIEW_NEEDED', processedAt: null,
-          } as any,
-        });
-      })
-    );
+          return prisma.payroll.upsert({
+            where: {
+              tenantId_employeeId_periodMonth_periodYear: { tenantId: req.user.tenantId, employeeId: employee.id, periodMonth, periodYear },
+            },
+            create: {
+              employeeId: employee.id, periodMonth, periodYear,
+              baseSalary, overtimeHours, ...calc, status: 'REVIEW_NEEDED',
+            } as any,
+            update: {
+              baseSalary, overtimeHours, ...calc, status: 'REVIEW_NEEDED', processedAt: null,
+            } as any,
+          });
+        })
+      );
+      results.push(...chunkResults);
+    }
 
     res.json({
       message:  `Payroll processed for ${results.length} employees`,
@@ -285,6 +305,19 @@ router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, valida
 router.patch('/:id/status', requireStrictAdmin, validate(updatePayrollStatusSchema), async (req: Request, res: Response) => {
   try {
     const { status } = req.body;
+
+    const existing = await prisma.payroll.findFirst({ where: { id: String(req.params.id) } });
+    if (!existing) return res.status(404).json({ error: 'Payroll record not found' });
+
+    const allowed = ALLOWED_STATUS_TRANSITIONS[existing.status] ?? [];
+    if (!allowed.includes(status)) {
+      return res.status(400).json({
+        error:         `Invalid status transition: cannot move from ${existing.status} to ${status}.`,
+        currentStatus: existing.status,
+        allowedNext:   allowed,
+      });
+    }
+
     const record = await prisma.payroll.update({
       where: { id: String(req.params.id) } as any,
       data: {
@@ -316,19 +349,32 @@ router.put('/:id', requireStrictAdmin, async (req: Request, res: Response) => {
 
     const calc = calculatePayroll({
       baseSalary,
-      overtimeHours:  overtimeHours  !== undefined ? parseFloat(overtimeHours)  : Number(existing.overtimeHours),
-      nightShiftDays: nightShiftDays !== undefined ? parseInt(nightShiftDays)   : 0,
+      overtimeHours:   overtimeHours   !== undefined ? parseFloat(overtimeHours)   : Number(existing.overtimeHours),
+      nightShiftDays:  nightShiftDays  !== undefined ? parseInt(nightShiftDays)    : 0,
       includeHazardPay,
       otherAllowances: otherAllowances !== undefined ? parseFloat(otherAllowances) : Number(existing.otherAllowances),
       otherDeductions: otherDeductions !== undefined ? parseFloat(otherDeductions) : Number(existing.otherDeductions),
     });
 
+    // When nightShiftDays is omitted, preserve the existing allowance rather than
+    // letting the 0-default silently erase it. Adjust grossPay/netPay by the delta.
+    if (nightShiftDays === undefined) {
+      const delta = Number(existing.nightShiftAllowance) - Number(calc.nightShiftAllowance);
+      (calc as any).nightShiftAllowance = existing.nightShiftAllowance;
+      (calc as any).grossPay = Number((calc as any).grossPay) + delta;
+      (calc as any).netPay   = Number((calc as any).netPay)   + delta;
+    }
+
+    const updateData: any = {
+      ...calc,
+      status: 'READY',
+    };
+    if (overtimeHours   !== undefined) updateData.overtimeHours   = parseFloat(overtimeHours);
+    if (notes           !== undefined) updateData.notes           = notes;
+
     const record = await prisma.payroll.update({
       where: { id: String(req.params.id) },
-      data: {
-        overtimeHours: overtimeHours !== undefined ? parseFloat(overtimeHours) : undefined,
-        ...calc, notes, status: 'READY',
-      },
+      data:  updateData,
       include: { employee: { include: { department: true } } },
     });
 

@@ -125,7 +125,17 @@ router.get('/upcoming', async (req: Request, res: Response) => {
   try {
     const { employeeId } = req.query;
     if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
-    if (isDeptHead(req)) {
+
+    const isAdmin = req.user.isTenantAdmin || req.user.isPlatformAdmin ||
+      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes((req.user.roleName || '').toUpperCase());
+    const deptHead = isDeptHead(req);
+
+    if (!isAdmin && !deptHead) {
+      // Regular employees may only view their own upcoming shifts
+      if ((employeeId as string) !== req.user.id) {
+        return res.status(403).json({ error: 'Forbidden: you may only view your own upcoming shifts.' });
+      }
+    } else if (!isAdmin && deptHead) {
       const emp = await prisma.employee.findUnique({ where: { id: employeeId as string } });
       if (!emp || emp.departmentId !== req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: Employee belongs to a different department.' });
@@ -183,12 +193,20 @@ router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => 
     const resolvedApproval = approvalStatus ?? 'APPROVED';
     const resolvedDate     = new Date(date);
 
-    const shift = await prisma.shift.upsert({
-      where: {
-        tenantId_employeeId_date: { tenantId: req.user.tenantId, employeeId, date: resolvedDate },
-      },
-      update: { type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval } as any,
-      create: { tenantId: req.user.tenantId, employeeId, date: resolvedDate, type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval } as any,
+    // Overlap detection: reject if the employee already has a shift on this date
+    const conflicting = await prisma.shift.findFirst({
+      where: { employeeId, date: resolvedDate },
+      select: { id: true, type: true },
+    });
+    if (conflicting) {
+      return res.status(409).json({
+        error:    `Employee already has a ${conflicting.type} shift assigned on this date.`,
+        shiftId:  conflicting.id,
+      });
+    }
+
+    const shift = await prisma.shift.create({
+      data: { tenantId: req.user.tenantId, employeeId, date: resolvedDate, type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval } as any,
       include: { employee: { select: EMPLOYEE_SELECT } },
     });
 

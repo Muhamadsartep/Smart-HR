@@ -14,15 +14,8 @@ router.get('/', async (req: Request, res: Response) => {
     const departments = await prisma.department.findMany({
       include: {
         _count: { select: { employees: true } },
-        employees: {
-          where: { isActive: true },
-          select: {
-            id: true, firstName: true, lastName: true,
-            jobTitle: true, avatar: true, email: true, status: true,
-            role: { select: { id: true, name: true } },
-          },
-          orderBy: { firstName: 'asc' },
-        },
+        // No employee arrays — PII (email, phone, etc.) is not exposed here.
+        // headId is returned as a plain field; the client resolves it separately.
       },
       orderBy: { name: 'asc' },
     });
@@ -40,15 +33,6 @@ router.get('/:id', async (req: Request, res: Response) => {
       where: { id: String(req.params.id) },
       include: {
         _count: { select: { employees: true } },
-        employees: {
-          where: { isActive: true },
-          select: {
-            id: true, firstName: true, lastName: true,
-            jobTitle: true, avatar: true, email: true, status: true,
-            role: { select: { id: true, name: true } },
-          },
-          orderBy: { firstName: 'asc' },
-        },
       },
     });
     if (!dept) return res.status(404).json({ error: 'Department not found' });

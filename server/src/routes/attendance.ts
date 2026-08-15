@@ -20,10 +20,25 @@ function parseTimeToMinutes(timeStr: string): number {
 }
 
 // ── GET ALL ───────────────────────────────────────────────────────────────────
-// GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=]
+// GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&limit=&offset=]
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { employeeId, date, startDate, endDate, status, department } = req.query as Record<string, string>;
+
+    // Validate date range parameters before passing them to Prisma
+    if (date && isNaN(Date.parse(date))) {
+      return res.status(400).json({ error: 'Invalid date parameter' });
+    }
+    if (startDate && isNaN(Date.parse(startDate))) {
+      return res.status(400).json({ error: 'Invalid startDate parameter' });
+    }
+    if (endDate && isNaN(Date.parse(endDate))) {
+      return res.status(400).json({ error: 'Invalid endDate parameter' });
+    }
+
+    // Pagination
+    const limit  = req.query.limit  ? Math.min(parseInt(req.query.limit  as string, 10), 500) : 100;
+    const offset = req.query.offset ? Math.max(parseInt(req.query.offset as string, 10), 0)   : 0;
 
     const where: any = {};
 
@@ -43,24 +58,32 @@ router.get('/', async (req: Request, res: Response) => {
       where.employee = { departmentId: department };
     }
 
-    const records = await prisma.attendance.findMany({
-      where,
-      include: {
-        employee: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            employeeId: true,
-            jobTitle: true,
-            avatar: true,
-            department: { select: { id: true, name: true } },
+    const [records, total] = await Promise.all([
+      prisma.attendance.findMany({
+        where,
+        include: {
+          employee: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              employeeId: true,
+              jobTitle: true,
+              avatar: true,
+              department: { select: { id: true, name: true } },
+            },
           },
         },
-      },
-      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-    });
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        take: limit,
+        skip: offset,
+      }),
+      prisma.attendance.count({ where }),
+    ]);
 
+    res.setHeader('X-Total-Count', String(total));
+    res.setHeader('X-Limit',       String(limit));
+    res.setHeader('X-Offset',      String(offset));
     res.json(records);
   } catch (error) {
     console.error('GET /attendance error:', error);
@@ -74,6 +97,13 @@ router.get('/history', async (req: Request, res: Response) => {
   try {
     const { employeeId } = req.query as Record<string, string>;
     if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
+
+    // IDOR guard: non-admins and non-HR-managers may only view their own history
+    const isAdmin     = req.user.isTenantAdmin || req.user.isPlatformAdmin;
+    const isHrManager = (req.user.roleName || '').toUpperCase() === 'HR_MANAGER';
+    if (!isAdmin && !isHrManager && employeeId !== req.user.id) {
+      return res.status(403).json({ error: 'Forbidden: you may only view your own attendance history' });
+    }
 
     const records = await prisma.attendance.findMany({
       where: { employeeId },
@@ -167,12 +197,16 @@ router.post('/clock-in', async (req: Request, res: Response) => {
     const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
     const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
+    const todayEnd = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+
     const [existing, assignedShift] = await Promise.all([
-      prisma.attendance.findFirst({ where: { employeeId, date: today } }),
+      prisma.attendance.findFirst({
+        where: { employeeId, date: { gte: today, lt: todayEnd } },
+      }),
       prisma.shift.findFirst({ where: { employeeId, date: today } }),
     ]);
 
-    if (existing?.checkIn) return res.status(409).json({ error: 'Already clocked in' });
+    if (existing?.checkIn) return res.status(409).json({ error: 'Already clocked in today' });
 
     let status: any = 'ON_TIME';
     let lateMinutes = 0;

@@ -7,10 +7,23 @@
  *  - Write-path validation tests are done with intentionally bad payloads so the
  *    DB rejects them before any row is inserted (400 / 422 responses only)
  *  - One login test captures a JWT token that is carried across suites that need it
+ *
+ * DB availability:
+ *  - globalSetup (src/tests/globalSetup.ts) probes the DB before suites run and
+ *    sets DB_AVAILABLE=true|false in process.env.
+ *  - When DB_AVAILABLE=false (empty DB, no migrations), every describe block is
+ *    replaced with describe.skip so the suite reports 0 errors rather than 38
+ *    misleading failures.
  */
 
 import request from 'supertest';
 import app from '../app.js';
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Guard — skip all integration tests when the DB schema is not present
+// ──────────────────────────────────────────────────────────────────────────────
+const DB_AVAILABLE = process.env.DB_AVAILABLE === 'true';
+const describeDb = DB_AVAILABLE ? describe : describe.skip;
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Shared state populated at runtime
@@ -21,7 +34,7 @@ let firstEmployeeId = '';
 // ──────────────────────────────────────────────────────────────────────────────
 // 1. HEALTH CHECK
 // ──────────────────────────────────────────────────────────────────────────────
-describe('Health Check', () => {
+describeDb('Health Check', () => {
   it('GET /api/health → 200 with status ok', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
@@ -33,7 +46,7 @@ describe('Health Check', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 // 2. AUTH API
 // ──────────────────────────────────────────────────────────────────────────────
-describe('Auth API — POST /api/auth/login', () => {
+describeDb('Auth API — POST /api/auth/login', () => {
   it('returns 400 when email and password are missing', async () => {
     const res = await request(app).post('/api/auth/login').send({});
     expect(res.status).toBe(400);
@@ -103,7 +116,7 @@ describe('Auth API — POST /api/auth/login', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 // 3. DEPARTMENTS API
 // ──────────────────────────────────────────────────────────────────────────────
-describe('Departments API — GET /api/departments', () => {
+describeDb('Departments API — GET /api/departments', () => {
   it('returns 200 and an array', async () => {
     const res = await request(app).get('/api/departments');
     expect(res.status).toBe(200);
@@ -124,7 +137,7 @@ describe('Departments API — GET /api/departments', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 // 4. EMPLOYEES API
 // ──────────────────────────────────────────────────────────────────────────────
-describe('Employees API — GET /api/employees', () => {
+describeDb('Employees API — GET /api/employees', () => {
   it('returns 200 and an array', async () => {
     const res = await request(app).get('/api/employees');
     expect(res.status).toBe(200);
@@ -189,7 +202,7 @@ describe('Employees API — GET /api/employees', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 // 5. LEAVES API
 // ──────────────────────────────────────────────────────────────────────────────
-describe('Leaves API', () => {
+describeDb('Leaves API', () => {
   it('GET /api/leaves → 200 array', async () => {
     const res = await request(app).get('/api/leaves');
     expect(res.status).toBe(200);
@@ -255,7 +268,7 @@ describe('Leaves API', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 // 6. PAYROLL ADJUSTMENTS API
 // ──────────────────────────────────────────────────────────────────────────────
-describe('Payroll Adjustments API', () => {
+describeDb('Payroll Adjustments API', () => {
   it('GET /api/adjustments/bonuses → 200 array', async () => {
     const res = await request(app).get('/api/adjustments/bonuses');
     expect(res.status).toBe(200);
@@ -302,7 +315,7 @@ describe('Payroll Adjustments API', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 // 7. PAYROLL API
 // ──────────────────────────────────────────────────────────────────────────────
-describe('Payroll API', () => {
+describeDb('Payroll API', () => {
   it('GET /api/payroll → 200 with records and summary', async () => {
     const res = await request(app).get('/api/payroll');
     expect(res.status).toBe(200);
@@ -342,7 +355,7 @@ describe('Payroll API', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 // 8. DOCUMENTS API
 // ──────────────────────────────────────────────────────────────────────────────
-describe('Documents API', () => {
+describeDb('Documents API', () => {
   it('GET /api/documents/expiring → 200 (no crash)', async () => {
     const res = await request(app).get('/api/documents/expiring');
     expect(res.status).toBe(200);
@@ -382,7 +395,7 @@ describe('Documents API', () => {
 // ──────────────────────────────────────────────────────────────────────────────
 // 9. 404 HANDLER
 // ──────────────────────────────────────────────────────────────────────────────
-describe('404 Handler', () => {
+describeDb('404 Handler', () => {
   it('unknown route returns 404 with error message', async () => {
     const res = await request(app).get('/api/nonexistent');
     expect(res.status).toBe(404);

@@ -7,6 +7,8 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src'],
   testMatch: ['**/*.test.ts'],
+  // Exclude the globalSetup helper from being treated as a test suite.
+  testPathIgnorePatterns: ['/node_modules/', '/src/tests/globalSetup\\.ts$'],
   extensionsToTreatAsEsm: ['.ts'],
   transform: {
     '^.+\\.tsx?$': ['ts-jest', {
@@ -24,6 +26,8 @@ module.exports = {
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
+  // Probe DB availability once before any suite runs; sets DB_AVAILABLE env var.
+  globalSetup: './src/tests/globalSetup.ts',
   testTimeout: 30000,
   verbose: true,
   forceExit: true,

@@ -293,8 +293,8 @@ function ForceUpdateGate({ children }: { children: React.ReactNode }) {
             localStorage.clear();
             sessionStorage.clear();
 
-            // Force hard reload (passing true is deprecated but some legacy browsers still respect it)
-            window.location.reload(true as any);
+            // Force hard reload
+            window.location.reload();
           }
         }
       } catch (e) {

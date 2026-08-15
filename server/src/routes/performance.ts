@@ -39,16 +39,26 @@ router.get('/', async (req: Request, res: Response) => {
 
 // ── GET /api/performance/employee/:employeeId ─────────────────────────────────
 // DEPT_HEADs may only fetch reviews for employees in their own department.
+// Regular employees may only view their own reviews.
 router.get('/employee/:employeeId', async (req: Request, res: Response) => {
   try {
+    const targetId  = String(req.params.employeeId);
+    const isAdmin   = req.user.isTenantAdmin || req.user.isPlatformAdmin ||
+      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes((req.user.roleName || '').toUpperCase());
+    const deptHead  = isDeptHead(req);
 
-    // Department isolation: verify the target employee is in this dept head's dept
-    if (isDeptHead(req)) {
+    if (!isAdmin && !deptHead) {
+      // Regular employee: can only view their own reviews
+      if (targetId !== req.user.id) {
+        return res.status(403).json({ error: 'Forbidden: you may only view your own performance reviews.' });
+      }
+    } else if (!isAdmin && deptHead) {
+      // Department head: scoped to their department
       if (!req.user.departmentId) {
         return res.status(403).json({ error: 'Forbidden: Your account has no department assigned.' });
       }
       const targetEmp = await prisma.employee.findUnique({
-        where:  { id: String(req.params.employeeId) },
+        where:  { id: targetId },
         select: { departmentId: true },
       });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
@@ -60,7 +70,7 @@ router.get('/employee/:employeeId', async (req: Request, res: Response) => {
     }
 
     const reviews = await prisma.performanceReview.findMany({
-      where: { employeeId: String(req.params.employeeId) },
+      where: { employeeId: targetId },
       orderBy: { date: 'desc' },
     });
     res.json(reviews);
@@ -100,17 +110,42 @@ router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => 
       }
     }
 
-    const review = await prisma.performanceReview.create({
-      data: {
-        employeeId,
-        score: parseInt(score),
-        notes,
-        date: date ? new Date(date) : new Date(),
-      } as any,
-      include: {
-        employee: { select: { id: true, firstName: true, lastName: true } },
-      },
+    const parsedScore = parseInt(score);
+    const reviewDate  = date ? new Date(date) : new Date();
+
+    // Scores > 90 trigger an automatic bonus — wrap both writes in one transaction
+    // so neither can partially succeed.
+    const BONUS_THRESHOLD = 90;
+    const BONUS_AMOUNT    = 500; // fixed spot bonus (currency matches payroll)
+
+    const review = await prisma.$transaction(async (tx) => {
+      const created = await tx.performanceReview.create({
+        data: {
+          employeeId,
+          score: parsedScore,
+          notes,
+          date: reviewDate,
+        } as any,
+        include: {
+          employee: { select: { id: true, firstName: true, lastName: true } },
+        },
+      });
+
+      if (parsedScore > BONUS_THRESHOLD) {
+        await (tx.bonus as any).create({
+          data: {
+            tenantId:   req.user.tenantId,
+            employeeId,
+            amount:     BONUS_AMOUNT,
+            reason:     `Performance bonus — score ${parsedScore} (review ${created.id})`,
+            date:       reviewDate,
+          },
+        });
+      }
+
+      return created;
     });
+
     res.status(201).json(review);
   } catch (error) {
     console.error(error);

@@ -11,7 +11,7 @@ import emptyImg   from '@assets/empty.png';
 import {
   Clock, Search, Download, Calendar, CheckCircle2, XCircle,
   AlertCircle, X, Sun, Moon, Upload, RotateCcw, Users, Building2,
-  MapPin, ShieldX,
+  MapPin, ShieldX, Timer,
 } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { format } from 'date-fns';
@@ -322,14 +322,15 @@ export default function Attendance() {
     }
     autoTable(doc, {
       startY: departmentId ? 44 : 38,
-      head: [['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'Status']],
+      head: [['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'Late (min)', 'Status']],
       body: filteredData.map(row => [
         `${row.employee?.firstName} ${row.employee?.lastName}`,
-        row.employee?.department?.name || '—',
+        row.projectSite?.name || '—',
         fmtBaghdadDate(row.date),
         row.checkIn  ? fmtBaghdadTime(row.checkIn, true) : '—',
         row.checkOut ? fmtBaghdadTime(row.checkOut, true) : '—',
         row.hoursWorked ? `${row.hoursWorked}h` : '—',
+        (row.lateMinutes ?? 0) > 0 ? String(row.lateMinutes) : '—',
         row.status?.replace('_', ' '),
       ]),
       theme: 'grid',
@@ -738,13 +739,20 @@ export default function Attendance() {
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
                   <thead>
                     <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'}` }}>
-                      {['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (
+                      {['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'دواکەوتن', 'Status'].map(h => (
                         <th key={h} style={{
                           padding: '12px 16px', textAlign: 'start', fontSize: '11px',
                           fontWeight: 700, textTransform: 'uppercase',
                           color: isDark ? '#64748B' : '#64748b', letterSpacing: '0.06em',
                         }}>
-                          {h}
+                          {h === 'دواکەوتن'
+                            ? (
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                <Timer size={12} />
+                                <span>دواکەوتن</span>
+                              </Box>
+                            )
+                            : h}
                         </th>
                       ))}
                     </tr>
@@ -771,9 +779,14 @@ export default function Attendance() {
                           </Box>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
-                          <Typography variant="body2" color="text.secondary">
-                            {row.employee?.department?.name || '—'}
-                          </Typography>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            {row.projectSite?.name
+                              ? <MapPin size={13} color="#6366f1" style={{ flexShrink: 0 }} />
+                              : null}
+                            <Typography variant="body2" color="text.secondary">
+                              {row.projectSite?.name || '—'}
+                            </Typography>
+                          </Box>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2">{fmtBaghdadDate(row.date)}</Typography>
@@ -781,11 +794,6 @@ export default function Attendance() {
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {row.checkIn ? fmtBaghdadTime(row.checkIn) : '—'}
-                            {row.lateMinutes > 0 && (
-                              <Typography component="span" variant="caption" sx={{ color: 'warning.main', ml: 1 }}>
-                                (+{row.lateMinutes}m)
-                              </Typography>
-                            )}
                           </Typography>
                         </td>
                         <td style={{ padding: '14px 16px' }}>
@@ -802,6 +810,26 @@ export default function Attendance() {
                               </Typography>
                             )}
                           </Typography>
+                        </td>
+                        {/* ── Penalty minutes column ──────────────────────── */}
+                        <td style={{ padding: '14px 16px' }}>
+                          {(row.lateMinutes ?? 0) > 0 ? (
+                            <Tooltip title={`${row.lateMinutes} خولەک درەنگ هاتووە`}>
+                              <Box sx={{
+                                display: 'inline-flex', alignItems: 'center', gap: 0.5,
+                                px: 1.25, py: 0.4, borderRadius: 99,
+                                bgcolor: 'rgba(245,158,11,0.12)',
+                                border: '1px solid rgba(245,158,11,0.35)',
+                              }}>
+                                <Timer size={12} color="#d97706" />
+                                <Typography variant="caption" sx={{ fontWeight: 700, color: '#d97706', lineHeight: 1 }}>
+                                  {row.lateMinutes}م
+                                </Typography>
+                              </Box>
+                            </Tooltip>
+                          ) : (
+                            <Typography variant="body2" color="text.disabled">—</Typography>
+                          )}
                         </td>
                         <td style={{ padding: '14px 16px' }}>
                           <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} />

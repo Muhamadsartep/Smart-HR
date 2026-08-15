@@ -2,7 +2,7 @@
  * Core Business Logic for Hospital HR System
  */
 
-export const GRACE_PERIOD_MINUTES = 15;
+export const GRACE_PERIOD_MINUTES = 10;
 export const OVERTIME_RATE = 1.5;
 // Hospital policy update: income tax and social insurance are no longer
 // auto-deducted from payroll. Constants kept (zeroed) so existing call

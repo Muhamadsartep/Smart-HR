@@ -74,6 +74,7 @@ router.get('/', async (req: Request, res: Response) => {
               department: { select: { id: true, name: true } },
             },
           },
+          projectSite: { select: { id: true, name: true } },
         },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
         take: limit,
@@ -120,6 +121,7 @@ router.get('/history', async (req: Request, res: Response) => {
             department: { select: { id: true, name: true } },
           },
         },
+        projectSite: { select: { id: true, name: true } },
       },
       orderBy: { date: 'desc' },
       take: 90, // last 90 days of history

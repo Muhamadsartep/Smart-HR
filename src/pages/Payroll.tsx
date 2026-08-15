@@ -161,8 +161,10 @@ const RowPayslipModal = ({
     [t('hazardAllowance'),     Number(row.hazardAllowance || 0)],
     [t('otherAllowances'),     Number(row.otherAllowances || 0)],
   ];
-  const otherDeductions = Number(row.otherDeductions || 0);
-  const netPay          = Number(row.netPay || 0);
+  const otherDeductions    = Number(row.otherDeductions   || 0);
+  const latePenalty        = Number(row.latePenalty        || 0);
+  const totalLateMinutes   = Number(row.totalLateMinutes   || 0);
+  const netPay             = Number(row.netPay             || 0);
 
   const handlePrint = () => {
     // give the dialog a tick to settle, then trigger native print
@@ -271,9 +273,25 @@ const RowPayslipModal = ({
                 {/* Deductions */}
                 <h4 className="text-sm font-bold text-red-700 mb-2">{t('deductions')}</h4>
                 <div className="space-y-1.5 mb-4">
+                  {otherDeductions > 0 && (
+                    <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
+                      <span className="text-sm text-slate-700">{t('otherDeductions')}</span>
+                      <span className="text-sm font-semibold text-red-600" style={numStyle}>−IQD {fmt(otherDeductions)}</span>
+                    </div>
+                  )}
+                  {/* Late-arrival penalty — سزای دواکەوتن */}
                   <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
-                    <span className="text-sm text-slate-700">{t('otherDeductions')}</span>
-                    <span className="text-sm font-semibold text-red-600" style={numStyle}>−IQD {fmt(otherDeductions)}</span>
+                    <span className="text-sm text-slate-700 flex items-center gap-1.5">
+                      سزای دواکەوتن
+                      {totalLateMinutes > 0 && (
+                        <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 tabular-nums">
+                          {totalLateMinutes} خولەک
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-sm font-semibold text-red-600" style={numStyle}>
+                      {latePenalty > 0 ? `−IQD ${fmt(latePenalty)}` : '—'}
+                    </span>
                   </div>
                 </div>
 

@@ -71,7 +71,8 @@ router.get('/', async (req: Request, res: Response) => {
         overtimeHours: true, grossPay: true, netPay: true,
         taxDeduction: true, insuranceDeduction: true, otherDeductions: true,
         otherAllowances: true, overtimePay: true, nightShiftAllowance: true,
-        hazardAllowance: true, status: true, processedAt: true, notes: true,
+        hazardAllowance: true, totalLateMinutes: true, latePenalty: true,
+        status: true, processedAt: true, notes: true,
         createdAt: true, employeeId: true,
         employee: {
           select: {
@@ -187,16 +188,26 @@ router.post('/calculate', requireStrictAdmin, validate(calculatePayrollSchema), 
     });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
-    const baseSalary      = Number(employee.baseSalary);
+    const baseSalary       = Number(employee.baseSalary);
     const includeHazardPay = departmentGetsHazardPay((employee.department as any).name);
+
+    // Sum all lateMinutes from attendance records in this payroll period
+    const periodStart = new Date(periodYear, periodMonth - 1, 1);
+    const periodEnd   = new Date(periodYear, periodMonth, 0); // last day of month
+    const attendanceRecords = await prisma.attendance.findMany({
+      where: { employeeId, date: { gte: periodStart, lte: periodEnd } },
+      select: { lateMinutes: true },
+    });
+    const totalLateMinutes = attendanceRecords.reduce((s, a) => s + (a.lateMinutes ?? 0), 0);
 
     const calc = calculatePayroll({
       baseSalary,
-      overtimeHours:  parseFloat(overtimeHours),
-      nightShiftDays: parseInt(nightShiftDays),
+      overtimeHours:    parseFloat(overtimeHours),
+      nightShiftDays:   parseInt(nightShiftDays),
       includeHazardPay,
-      otherAllowances: parseFloat(otherAllowances),
-      otherDeductions: parseFloat(otherDeductions),
+      otherAllowances:  parseFloat(otherAllowances),
+      otherDeductions:  parseFloat(otherDeductions),
+      totalLateMinutes,
     });
 
     const payroll = await prisma.payroll.upsert({
@@ -244,7 +255,7 @@ router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, valida
       }),
       prisma.attendance.findMany({
         where: { date: { gte: startDate, lte: endDate } },
-        select: { employeeId: true, hoursWorked: true, shiftType: true },
+        select: { employeeId: true, hoursWorked: true, shiftType: true, lateMinutes: true },
       }),
     ]);
 
@@ -269,8 +280,9 @@ router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, valida
           const totalHoursWorked = attendances.reduce((s, a) => s + Number(a.hoursWorked || 0), 0);
           const overtimeHours    = Math.max(0, totalHoursWorked - 160);
           const nightShiftDays   = attendances.filter(a => a.shiftType === 'NIGHT').length;
+          const totalLateMinutes = attendances.reduce((s, a) => s + (a.lateMinutes ?? 0), 0);
 
-          const calc = calculatePayroll({ baseSalary, overtimeHours, nightShiftDays, includeHazardPay });
+          const calc = calculatePayroll({ baseSalary, overtimeHours, nightShiftDays, includeHazardPay, totalLateMinutes });
 
           return prisma.payroll.upsert({
             where: {
@@ -347,13 +359,24 @@ router.put('/:id', requireStrictAdmin, async (req: Request, res: Response) => {
     const baseSalary       = Number(existing.baseSalary);
     const includeHazardPay = departmentGetsHazardPay((existing.employee as any).department.name);
 
+    // Re-query attendance late minutes for the same period so a manual
+    // recalculation always reflects the latest attendance data.
+    const periodStart = new Date(existing.periodYear, existing.periodMonth - 1, 1);
+    const periodEnd   = new Date(existing.periodYear, existing.periodMonth, 0);
+    const lateRecords = await prisma.attendance.findMany({
+      where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
+      select: { lateMinutes: true },
+    });
+    const totalLateMinutes = lateRecords.reduce((s, a) => s + (a.lateMinutes ?? 0), 0);
+
     const calc = calculatePayroll({
       baseSalary,
-      overtimeHours:   overtimeHours   !== undefined ? parseFloat(overtimeHours)   : Number(existing.overtimeHours),
-      nightShiftDays:  nightShiftDays  !== undefined ? parseInt(nightShiftDays)    : 0,
+      overtimeHours:    overtimeHours   !== undefined ? parseFloat(overtimeHours)   : Number(existing.overtimeHours),
+      nightShiftDays:   nightShiftDays  !== undefined ? parseInt(nightShiftDays)    : 0,
       includeHazardPay,
-      otherAllowances: otherAllowances !== undefined ? parseFloat(otherAllowances) : Number(existing.otherAllowances),
-      otherDeductions: otherDeductions !== undefined ? parseFloat(otherDeductions) : Number(existing.otherDeductions),
+      otherAllowances:  otherAllowances !== undefined ? parseFloat(otherAllowances) : Number(existing.otherAllowances),
+      otherDeductions:  otherDeductions !== undefined ? parseFloat(otherDeductions) : Number(existing.otherDeductions),
+      totalLateMinutes,
     });
 
     // When nightShiftDays is omitted, preserve the existing allowance rather than

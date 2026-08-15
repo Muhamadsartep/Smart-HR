@@ -138,13 +138,16 @@ export function calculateAttendance(
 
 /**
  * Calculate monthly payroll for an employee.
- * 
+ *
  * Formula:
  *   Gross = BaseSalary + OvertimePay (1.5x) + NightShiftAllowance + HazardAllowance + OtherAllowances
- *   Deductions = Tax (7%) + Insurance (5%) + OtherDeductions
+ *   Deductions = Tax + Insurance + OtherDeductions + LatePenalty
  *   Net = Gross - Deductions
- * 
- * NO late penalties per hospital policy.
+ *
+ * Late-penalty formula (field-service policy):
+ *   perMinuteWage = baseSalary / 30 / 8 / 60   (standard 8-hour day, 30-day month)
+ *   latePenalty   = Math.round(totalLateMinutes * perMinuteWage)
+ *   Integer IQD — no floating-point drift.
  */
 export function calculatePayroll(params: {
   baseSalary: number;
@@ -153,6 +156,7 @@ export function calculatePayroll(params: {
   includeHazardPay: boolean;
   otherAllowances?: number;
   otherDeductions?: number;
+  totalLateMinutes?: number;
 }): {
   overtimePay: number;
   nightShiftAllowance: number;
@@ -162,6 +166,8 @@ export function calculatePayroll(params: {
   taxDeduction: number;
   insuranceDeduction: number;
   otherDeductions: number;
+  totalLateMinutes: number;
+  latePenalty: number;
   netPay: number;
 } {
   const {
@@ -171,6 +177,7 @@ export function calculatePayroll(params: {
     includeHazardPay,
     otherAllowances = 0,
     otherDeductions = 0,
+    totalLateMinutes = 0,
   } = params;
 
   // Hourly rate for overtime
@@ -190,9 +197,14 @@ export function calculatePayroll(params: {
     (baseSalary + overtimePay + nightShiftAllowance + hazardAllowance + otherAllowances).toFixed(2)
   );
 
+  // Late-arrival penalty — rounded to whole IQD, no floating-point drift
+  // perMinuteWage = monthly salary ÷ 30 days ÷ 8 hours ÷ 60 minutes
+  const perMinuteWage = baseSalary / 30 / 8 / 60;
+  const latePenalty = Math.round(totalLateMinutes * perMinuteWage);
+
   const taxDeduction = parseFloat((grossPay * TAX_RATE).toFixed(2));
   const insuranceDeduction = parseFloat((baseSalary * INSURANCE_RATE).toFixed(2));
-  const totalDeductions = taxDeduction + insuranceDeduction + otherDeductions;
+  const totalDeductions = taxDeduction + insuranceDeduction + otherDeductions + latePenalty;
   const netPay = parseFloat((grossPay - totalDeductions).toFixed(2));
 
   return {
@@ -204,6 +216,8 @@ export function calculatePayroll(params: {
     taxDeduction,
     insuranceDeduction,
     otherDeductions,
+    totalLateMinutes,
+    latePenalty,
     netPay,
   };
 }

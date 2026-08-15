@@ -261,6 +261,9 @@ router.post('/clock-in', async (req: Request, res: Response) => {
 // ── CLOCK OUT ─────────────────────────────────────────────────────────────────
 // POST /api/attendance/clock-out
 router.post('/clock-out', async (req: Request, res: Response) => {
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
   try {
     const employeeId = req.user.id;
     const now = new Date();

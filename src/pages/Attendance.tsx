@@ -318,11 +318,11 @@ export default function Attendance() {
     doc.text(`Period: ${rangeLabel}`, 14, 30);
     if (departmentId) {
       const dept = departments.find(d => d.id === departmentId);
-      if (dept) doc.text(`Department: ${dept.name}`, 14, 37);
+      if (dept) doc.text(`Project Site: ${dept.name}`, 14, 37);
     }
     autoTable(doc, {
       startY: departmentId ? 44 : 38,
-      head: [['Employee', 'Department', 'Date', 'Check In', 'Check Out', 'Hours', 'Status']],
+      head: [['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'Status']],
       body: filteredData.map(row => [
         `${row.employee?.firstName} ${row.employee?.lastName}`,
         row.employee?.department?.name || '—',
@@ -618,7 +618,7 @@ export default function Attendance() {
                   startAdornment={<Building2 size={14} style={{ marginRight: 6, color: '#94a3b8' }} />}
                   sx={{ fontSize: '0.85rem' }}
                 >
-                  <MenuItem value=""><em>All Departments</em></MenuItem>
+                  <MenuItem value=""><em>All Project Sites</em></MenuItem>
                   {departments.map(d => (
                     <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
                   ))}
@@ -638,7 +638,7 @@ export default function Attendance() {
               renderInput={params => (
                 <TextField
                   {...params}
-                  placeholder="All Employees"
+                  placeholder="All Field Workers"
                   sx={filterInputSx}
                   InputProps={{
                     ...params.InputProps,
@@ -738,7 +738,7 @@ export default function Attendance() {
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
                   <thead>
                     <tr style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'}` }}>
-                      {['Employee', 'Department', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (
+                      {['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'Status'].map(h => (
                         <th key={h} style={{
                           padding: '12px 16px', textAlign: 'start', fontSize: '11px',
                           fontWeight: 700, textTransform: 'uppercase',

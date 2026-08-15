@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Users,
   Building2,
+  MapPin,
   CalendarDays,
   ShieldCheck,
   Clock,
@@ -188,6 +189,14 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           icon: <ClipboardList size={18} />,
           path: '/compliance',
           iconColor: '#EF4444',
+        },
+        {
+          text: 'شوێنەکانی پرۆژە',
+          key: 'projectSites',
+          adminOnly: true,
+          icon: <MapPin size={18} />,
+          path: '/project-sites',
+          iconColor: '#10B981',
         },
         {
           text: 'بەشەکان',

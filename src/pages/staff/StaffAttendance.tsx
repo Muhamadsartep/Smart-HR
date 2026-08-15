@@ -4,11 +4,10 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions, IconButton
 } from '@mui/material';
 import {
-  MapPin, Wifi, LogIn, LogOut, QrCode, CheckCircle2,
-  AlertTriangle, History, Upload, FileText, X, WifiOff
+  MapPin, LogIn, LogOut, CheckCircle2,
+  History, Upload, FileText, X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -106,8 +105,6 @@ export default function StaffAttendance() {
 
   // ── Dialogs ───────────────────────────────────────────────
   const [confirmClockOutOpen, setConfirmClockOutOpen] = useState(false);
-  const [qrScanning, setQrScanning]                   = useState(false);
-  const qrRef = useRef<Html5QrcodeScanner | null>(null);
   const { clockIn: offlineClockIn, clockOut: offlineClockOut } = useOfflineClock();
 
   // ── Doc upload ────────────────────────────────────────────
@@ -410,15 +407,15 @@ export default function StaffAttendance() {
             ? <CircularProgress size={22} sx={{ color: 'white' }} />
             : isClockedIn
             ? t('clockOut')
-            : t('clockIn')}
+            : '📍 GPS Check-In'}
         </Button>
 
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: 1.5 }}>
-          <Button variant="text" size="small" startIcon={<QrCode size={15} />}
-            onClick={() => setQrScanning(true)}
-            sx={{ fontWeight: 700, color: 'text.secondary', fontSize: 12, borderRadius: 99, px: 2 }}>
-            {t('scanQR')}
-          </Button>
+          <Typography variant="caption" sx={{ color: 'text.disabled', fontWeight: 600, fontSize: 11 }}>
+            {isClockedIn
+              ? '📍 Location will be acquired when you clock out'
+              : '📍 Your GPS location is required to clock in'}
+          </Typography>
         </Box>
       </Box>
 
@@ -521,17 +518,6 @@ export default function StaffAttendance() {
             ناردن
           </Button>
         </DialogActions>
-      </Dialog>
-
-      {/* ── QR Scanner Dialog ────────────────────────────────── */}
-      <Dialog open={qrScanning} onClose={() => setQrScanning(false)} maxWidth="xs" fullWidth PaperProps={{ sx: { borderRadius: 4 } }}>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          Scan QR Code
-          <IconButton onClick={() => setQrScanning(false)} size="small"><X size={20} /></IconButton>
-        </DialogTitle>
-        <DialogContent>
-          <Box id="qr-reader-staff" sx={{ width: '100%', borderRadius: 3, overflow: 'hidden' }} />
-        </DialogContent>
       </Dialog>
 
       {/* ── Clock Out Confirmation ────────────────────────────── */}

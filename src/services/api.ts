@@ -714,3 +714,19 @@ export const auditLogsApi = {
 };
 
 export const healthCheck = () => request<{ status: string; timestamp: string }>('/health');
+
+// ─────────────────────────────────────────────────
+// Project Sites (GPS geofencing)
+// ─────────────────────────────────────────────────
+export const projectSitesApi = {
+  /** List all project sites. Pass all=true to include inactive (admin). */
+  getAll: (all = false) =>
+    request<any[]>(`/project-sites${all ? '?all=true' : ''}`),
+  getById: (id: string) => request<any>(`/project-sites/${id}`),
+  create: (data: { name: string; latitude: number; longitude: number; radius: number }) =>
+    request<any>('/project-sites', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: { name?: string; latitude?: number; longitude?: number; radius?: number; isActive?: boolean }) =>
+    request<any>(`/project-sites/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  /** Soft-delete: sets isActive = false on the backend. */
+  delete: (id: string) => request<any>(`/project-sites/${id}`, { method: 'DELETE' }),
+};

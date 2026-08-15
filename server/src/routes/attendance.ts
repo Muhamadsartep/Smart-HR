@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import { requireAdmin } from '../middleware/rbac.js';
 import { calculateAttendance, GRACE_PERIOD_MINUTES } from '../businessLogic.js';
+import { distanceMetres } from '../lib/haversine.js';
 
 const router = Router();
 
@@ -186,12 +187,82 @@ router.get('/geofence', async (req: Request, res: Response) => {
   }
 });
 
+// ── GEOFENCE HELPER ───────────────────────────────────────────────────────────
+// Checks worker coords against all active ProjectSites for the tenant.
+// Returns the matched site id on success, or throws with a Response already sent.
+async function enforceGeofence(
+  req: Request,
+  res: Response,
+): Promise<{ projectSiteId: string } | null> {
+  const { latitude, longitude } = req.body as {
+    latitude?: number;
+    longitude?: number;
+  };
+
+  if (latitude == null || longitude == null) {
+    res.status(400).json({ error: 'GPS coordinates required' });
+    return null;
+  }
+
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  if (!isFinite(lat) || !isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    res.status(400).json({ error: 'Invalid GPS coordinates' });
+    return null;
+  }
+
+  const sites = await prisma.projectSite.findMany({
+    where: { tenantId: req.user.tenantId, isActive: true },
+    select: { id: true, name: true, latitude: true, longitude: true, radius: true },
+  });
+
+  if (sites.length === 0) {
+    // No sites configured — allow clock-in without geofence enforcement
+    return { projectSiteId: '' };
+  }
+
+  // Evaluate ALL sites: a worker is inside any site whose radius contains them.
+  // When multiple sites contain the worker, pick the closest one to record.
+  let matchedSite: typeof sites[0] | null = null;
+  let matchedDist = Infinity;
+
+  let nearestSite = sites[0];
+  let nearestDist = distanceMetres(lat, lon, sites[0].latitude, sites[0].longitude);
+
+  for (const site of sites) {
+    const d = distanceMetres(lat, lon, site.latitude, site.longitude);
+
+    // Track overall nearest for the 403 error message
+    if (d < nearestDist) { nearestSite = site; nearestDist = d; }
+
+    // Accept if inside this site's radius
+    if (d <= site.radius && d < matchedDist) {
+      matchedSite = site;
+      matchedDist = d;
+    }
+  }
+
+  if (matchedSite) {
+    return { projectSiteId: matchedSite.id };
+  }
+
+  res.status(403).json({
+    error: 'Outside geofence',
+    nearest: { name: nearestSite.name, distance: Math.round(nearestDist) },
+  });
+  return null;
+}
+
 // ── CLOCK IN ──────────────────────────────────────────────────────────────────
 // POST /api/attendance/clock-in
 router.post('/clock-in', async (req: Request, res: Response) => {
   try {
     const { shiftType = 'DAY', notes } = req.body;
     const employeeId = req.user.id;
+
+    // Geofence check — returns null when a response has already been sent
+    const geo = await enforceGeofence(req, res);
+    if (geo === null) return;
 
     const now = new Date();
     const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
@@ -229,11 +300,13 @@ router.post('/clock-in', async (req: Request, res: Response) => {
       else                             status = 'ON_TIME';
     }
 
+    const siteData = geo.projectSiteId ? { projectSiteId: geo.projectSiteId } : {};
+
     let record;
     if (existing) {
       record = await prisma.attendance.update({
         where: { id: existing.id },
-        data: { checkIn: now, status, lateMinutes, notes },
+        data: { checkIn: now, status, lateMinutes, notes, ...siteData },
       });
     } else {
       record = await prisma.attendance.create({
@@ -247,6 +320,7 @@ router.post('/clock-in', async (req: Request, res: Response) => {
           lateMinutes,
           breakMinutes: shiftType === 'NIGHT' ? 60 : 0,
           notes,
+          ...siteData,
         } as any,
       });
     }
@@ -264,6 +338,11 @@ router.post('/clock-out', async (req: Request, res: Response) => {
   if (!req.user?.id) {
     return res.status(401).json({ error: 'Authentication required' });
   }
+
+  // Geofence check — returns null when a response has already been sent
+  const geo = await enforceGeofence(req, res);
+  if (geo === null) return;
+
   try {
     const employeeId = req.user.id;
     const now = new Date();

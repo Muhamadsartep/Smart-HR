@@ -34,6 +34,7 @@ import tenantSettingsRoutes from './routes/tenant-settings.js';
 import rolesRoutes from './routes/roles.js';
 import backupRoutes from './routes/backup.js';
 import auditLogsRoutes from './routes/audit-logs.js';
+import projectSitesRoutes from './routes/projectSites.js';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
@@ -144,6 +145,7 @@ app.use('/api/shift-types', shiftTypesRoutes);
 app.use('/api/shift-swaps', shiftSwapsRoutes);
 app.use('/api/backup', backupRoutes);
 app.use('/api/audit-logs', auditLogsRoutes);
+app.use('/api/project-sites', projectSitesRoutes);
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `API Route ${req.method} ${req.path} not found` });

@@ -36,6 +36,7 @@ model Tenant {
   attendances         Attendance[]
   bonuses             Bonus[]
   candidates          Candidate[]
+  projectSites        ProjectSite[]
   departments         Department[]
   documents           Document[]
   employees           Employee[]
@@ -155,27 +156,46 @@ model Employee {
 }
 
 model Attendance {
-  id           String           @id @default(cuid())
-  tenantId     String
-  employeeId   String
-  date         DateTime         @db.Date
-  checkIn      DateTime?
-  checkOut     DateTime?
-  shiftType    ShiftType        @default(DAY)
-  status       AttendanceStatus @default(ABSENT)
-  hoursWorked  Decimal?         @db.Decimal(5, 2)
-  breakMinutes Int              @default(0)
-  lateMinutes  Int              @default(0)
-  notes        String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  employee     Employee         @relation(fields: [employeeId], references: [id])
-  tenant       Tenant           @relation(fields: [tenantId], references: [id])
+  id            String           @id @default(cuid())
+  tenantId      String
+  employeeId    String
+  date          DateTime         @db.Date
+  checkIn       DateTime?
+  checkOut      DateTime?
+  shiftType     ShiftType        @default(DAY)
+  status        AttendanceStatus @default(ABSENT)
+  hoursWorked   Decimal?         @db.Decimal(5, 2)
+  breakMinutes  Int              @default(0)
+  lateMinutes   Int              @default(0)
+  notes         String?
+  projectSiteId String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  employee      Employee         @relation(fields: [employeeId], references: [id])
+  tenant        Tenant           @relation(fields: [tenantId], references: [id])
+  projectSite   ProjectSite?     @relation(fields: [projectSiteId], references: [id])
 
   @@index([tenantId, employeeId, date])
   @@index([tenantId])
   @@index([tenantId, date])
   @@index([tenantId, employeeId])
+}
+
+model ProjectSite {
+  id          String       @id @default(cuid())
+  tenantId    String
+  name        String
+  latitude    Float
+  longitude   Float
+  radius      Int          // allowed radius in metres
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  attendances Attendance[]
+
+  @@index([tenantId])
+  @@index([tenantId, isActive])
 }
 
 model Leave {

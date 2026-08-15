@@ -393,6 +393,20 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 
     const parsedDate = new Date(date);
 
+    // Derive hoursWorked from timestamps when both are present — this is always
+    // more accurate than a manually-entered value and prevents data corruption.
+    // Fall back to the provided hoursWorked, clamped to a realistic [0, 24] range.
+    const ciDate = checkIn  ? new Date(checkIn)  : null;
+    const coDate = checkOut ? new Date(checkOut) : null;
+    let resolvedHoursWorked: number | null = null;
+    if (ciDate && coDate && coDate > ciDate) {
+      const rawHours = (coDate.getTime() - ciDate.getTime()) / (1000 * 60 * 60);
+      resolvedHoursWorked = parseFloat(Math.min(rawHours, 24).toFixed(2));
+    } else if (hoursWorked !== undefined && hoursWorked !== null) {
+      const parsed = parseFloat(String(hoursWorked));
+      resolvedHoursWorked = isFinite(parsed) ? parseFloat(Math.min(Math.max(parsed, 0), 24).toFixed(2)) : null;
+    }
+
     const existing = await prisma.attendance.findFirst({
       where: { employeeId, date: parsedDate },
     });
@@ -402,11 +416,11 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       record = await prisma.attendance.update({
         where: { id: existing.id },
         data: {
-          checkIn:      checkIn  ? new Date(checkIn)  : undefined,
-          checkOut:     checkOut ? new Date(checkOut) : undefined,
+          checkIn:      ciDate ?? undefined,
+          checkOut:     coDate ?? undefined,
           shiftType:    shiftType    || undefined,
           status:       status       || undefined,
-          hoursWorked:  hoursWorked  ?? undefined,
+          hoursWorked:  resolvedHoursWorked ?? undefined,
           lateMinutes:  lateMinutes  ?? undefined,
           breakMinutes: breakMinutes ?? undefined,
           notes:        notes        ?? undefined,
@@ -421,11 +435,11 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
           tenantId: req.user.tenantId,
           employeeId,
           date:         parsedDate,
-          checkIn:      checkIn  ? new Date(checkIn)  : null,
-          checkOut:     checkOut ? new Date(checkOut) : null,
+          checkIn:      ciDate,
+          checkOut:     coDate,
           shiftType:    shiftType    || 'DAY',
           status:       status       || 'ON_TIME',
-          hoursWorked:  hoursWorked  ?? null,
+          hoursWorked:  resolvedHoursWorked,
           lateMinutes:  lateMinutes  ?? 0,
           breakMinutes: breakMinutes ?? 0,
           notes:        notes        ?? null,
@@ -457,6 +471,24 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
 
     const { checkIn, checkOut, shiftType, status, hoursWorked, lateMinutes, breakMinutes, notes } = req.body;
 
+    // If both checkIn and checkOut are provided, always recalculate hoursWorked
+    // from the actual timestamps so manual edits can't introduce absurd values.
+    let resolvedHoursWorked: number | undefined = undefined;
+    if (hoursWorked !== undefined && hoursWorked !== null) {
+      const parsed = parseFloat(String(hoursWorked));
+      // Clamp to a realistic single-day maximum; reject negative / NaN / overflow
+      resolvedHoursWorked = isFinite(parsed) ? Math.min(Math.max(parsed, 0), 24) : undefined;
+    }
+
+    // If the caller is updating timestamps, re-derive hoursWorked from them
+    // so the stored value always matches reality.
+    const ciDate = checkIn  ? new Date(checkIn)  : (existing.checkIn  ?? undefined);
+    const coDate = checkOut ? new Date(checkOut) : (existing.checkOut ?? undefined);
+    if (ciDate && coDate && coDate > ciDate) {
+      const rawHours = (coDate.getTime() - ciDate.getTime()) / (1000 * 60 * 60);
+      resolvedHoursWorked = parseFloat(Math.min(rawHours, 24).toFixed(2));
+    }
+
     const updated = await prisma.attendance.update({
       where: { id: String(id) },
       data: {
@@ -464,7 +496,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
         checkOut:     checkOut ? new Date(checkOut) : undefined,
         shiftType:    shiftType    || undefined,
         status:       status       || undefined,
-        hoursWorked:  hoursWorked  ?? undefined,
+        hoursWorked:  resolvedHoursWorked ?? undefined,
         lateMinutes:  lateMinutes  ?? undefined,
         breakMinutes: breakMinutes ?? undefined,
         notes:        notes        ?? undefined,

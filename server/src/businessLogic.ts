@@ -72,8 +72,9 @@ export function calculateAttendance(
   if (checkOut) {
     const rawMs = checkOut.getTime() - checkIn.getTime();
     const rawHours = rawMs / (1000 * 60 * 60);
-    // Subtract break time for 10-hour shifts
-    hoursWorked = Math.max(0, rawHours - (breakMinutes / 60));
+    // Subtract break time for 10-hour shifts; clamp to [0, 24] — a single
+    // attendance record can never legitimately exceed one calendar day.
+    hoursWorked = Math.min(Math.max(0, rawHours - (breakMinutes / 60)), 24);
 
     // ── Shift completion / early-departure logic ────────────────────────────
     //

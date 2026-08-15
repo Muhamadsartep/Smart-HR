@@ -25,6 +25,32 @@ import { useOfflineClock } from '../hooks/useOfflineClock';
 const fmtBaghdadDate = (isoStr: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(isoStr));
 const fmtBaghdadTime = (isoStr: string, hour12 = false) => new Intl.DateTimeFormat(hour12 ? 'en-US' : 'en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12 }).format(new Date(isoStr));
 
+/**
+ * Format a raw hoursWorked value (float from DB / Prisma Decimal serialised as
+ * string or number) into a human-readable "Xh Ym" string.
+ *
+ * Guards:
+ *  - null / undefined / NaN → '—'
+ *  - Negative (clock-out before clock-in edge case) → '0h 0m'
+ *  - > 24 h in a single day (data corruption / manual entry error) → clamped + flagged
+ *  - 0 (explicit zero — not falsy-hidden) → '0h 0m'
+ */
+const MAX_REALISTIC_HOURS = 24; // one calendar day upper bound
+
+function formatHours(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined || raw === '') return '—';
+  const total = parseFloat(String(raw));
+  if (!isFinite(total) || isNaN(total)) return '—';
+  // Clamp: negative means bad data; > 24h per day is also bad data
+  const clamped = Math.min(Math.max(total, 0), MAX_REALISTIC_HOURS);
+  const h = Math.floor(clamped);
+  const m = Math.round((clamped - h) * 60);
+  // If we clamped a suspicious value, still show '—' so the table clearly
+  // signals the record needs review rather than showing a plausible lie.
+  if (total > MAX_REALISTIC_HOURS) return '—';
+  return `${h}h ${m}m`;
+}
+
 const containerVariants: any = {
   hidden: { opacity: 0 },
   show: { opacity: 1, transition: { staggerChildren: 0.1 } },
@@ -329,7 +355,7 @@ export default function Attendance() {
         fmtBaghdadDate(row.date),
         row.checkIn  ? fmtBaghdadTime(row.checkIn, true) : '—',
         row.checkOut ? fmtBaghdadTime(row.checkOut, true) : '—',
-        row.hoursWorked ? `${row.hoursWorked}h` : '—',
+        formatHours(row.hoursWorked),
         (row.lateMinutes ?? 0) > 0 ? String(row.lateMinutes) : '—',
         row.status?.replace('_', ' '),
       ]),
@@ -803,7 +829,7 @@ export default function Attendance() {
                         </td>
                         <td style={{ padding: '14px 16px' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {row.hoursWorked ? `${row.hoursWorked}h` : '—'}
+                            {formatHours(row.hoursWorked)}
                             {row.breakMinutes > 0 && (
                               <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
                                 (−{row.breakMinutes}m)

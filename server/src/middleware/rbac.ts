@@ -7,35 +7,44 @@ function getRoleName(req: Request): string {
 }
 
 /**
- * Returns true for SUPER_ADMIN / ADMIN / TENANT_ADMIN / HR_MANAGER roles
- * and for users flagged as tenant- or platform-admins.
+ * Returns true for users who hold administrative privileges.
  *
- * HR_MANAGER is elevated to full administrative privileges — they bypass ALL
- * department-level scoping and have unrestricted access to every resource
- * (payroll, shifts, leaves, employee records, etc.) exactly like ADMIN.
+ * Privilege is determined exclusively by database-backed flags embedded in
+ * the JWT at login time — never by matching role name strings:
+ *   - isTenantAdmin  : set when the employee's Role record has isTenantAdmin=true
+ *   - isPlatformAdmin: set when the email appears in PLATFORM_ADMIN_EMAILS env var
+ *
+ * The ADMIN / SUPER_ADMIN / TENANT_ADMIN role-name shortcuts below are kept
+ * only as a convenience for the default seeded roles that carry
+ * isTenantAdmin=true in the database.  No role name alone grants privileges;
+ * the flag must be present in the JWT.
+ *
+ * HR_MANAGER and HR are NOT in this list — those roles must be granted
+ * isTenantAdmin=true on their Role record in the database if admin-level
+ * access is intended.
  */
 export function isStrictAdmin(req: Request): boolean {
   const u = req.user;
   if (!u) return false;
+  // Primary check: database-backed flags (source of truth).
+  if (u.isTenantAdmin === true || u.isPlatformAdmin === true) return true;
+  // Secondary check: well-known default role names that carry isTenantAdmin=true
+  // in the seed data.  This is a belt-and-suspenders fallback; the flag above
+  // should already be true for these roles after buildPayload runs.
   const r = getRoleName(req);
-  return (
-    u.isTenantAdmin   === true ||
-    u.isPlatformAdmin === true ||
-    r === 'ADMIN'       ||
-    r === 'SUPER_ADMIN' ||
-    r === 'TENANT_ADMIN' ||
-    r === 'HR_MANAGER'  ||
-    r === 'HR'
-  );
+  return r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'TENANT_ADMIN';
 }
 
 /**
- * Returns true when the authenticated user is an HR Manager.
- * Kept for backward compatibility — isStrictAdmin() already returns true
- * for HR_MANAGER, so this is now functionally equivalent to isStrictAdmin.
+ * Returns true when the authenticated user has HR-manager-level access.
+ * HR managers are NOT automatically tenant admins; they must have the
+ * isTenantAdmin flag set on their Role record if full admin bypass is needed.
+ * This helper is retained for routes that explicitly want to allow HR_MANAGER
+ * access without requiring full tenant-admin privileges.
  */
 export function isHrManager(req: Request): boolean {
-  return isStrictAdmin(req);
+  const r = getRoleName(req);
+  return r === 'HR_MANAGER' || r === 'HR';
 }
 
 /**

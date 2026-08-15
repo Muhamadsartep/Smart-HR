@@ -66,25 +66,29 @@ const PLATFORM_ADMIN_EMAILS = (process.env.PLATFORM_ADMIN_EMAILS || '')
 // `permissions` is the unified per-employee array (Employee.permissions).
 // It is the sole runtime source of truth — the old split between
 // Employee.allowedPages and Role.permissions has been removed.
+//
+// Admin rights derive exclusively from:
+//   - employee.role.isTenantAdmin  (database flag on the Role record)
+//   - PLATFORM_ADMIN_EMAILS        (env-var allowlist for cross-tenant admins)
+// Role name strings are NEVER used to escalate privileges here.
 function buildPayload(employee: any) {
   const isPlatformAdmin = PLATFORM_ADMIN_EMAILS.includes(
     (employee.email ?? '').toLowerCase()
   );
-  const isHRManager = (employee.role?.name ?? '').toUpperCase() === 'HR_MANAGER' || (employee.role?.name ?? '').toUpperCase() === 'HR';
   return {
-    sub:               employee.id,
-    tenantId:          employee.tenantId,
-    email:             employee.email,
-    name:              `${employee.firstName} ${employee.lastName}`,
-    roleName:          employee.role?.name    ?? '',
-    roleId:            employee.role?.id      ?? '',
-    isTenantAdmin:     isHRManager ? true : (employee.role?.isTenantAdmin ?? false),
-    isPlatformAdmin:   isHRManager ? true : isPlatformAdmin,
-    departmentId:      employee.departmentId,
-    avatar:            employee.avatar,
+    sub:                employee.id,
+    tenantId:           employee.tenantId,
+    email:              employee.email,
+    name:               `${employee.firstName} ${employee.lastName}`,
+    roleName:           employee.role?.name    ?? '',
+    roleId:             employee.role?.id      ?? '',
+    isTenantAdmin:      employee.role?.isTenantAdmin ?? false,
+    isPlatformAdmin,
+    departmentId:       employee.departmentId,
+    avatar:             employee.avatar,
     annualLeaveBalance: employee.annualLeaveBalance,
-    sickLeaveBalance:  employee.sickLeaveBalance,
-    permissions:       isHRManager ? ['all'] : (employee.permissions ?? []),
+    sickLeaveBalance:   employee.sickLeaveBalance,
+    permissions:        employee.permissions ?? [],
   };
 }
 
@@ -103,10 +107,24 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
 
     const isPlatformAdminEmail = PLATFORM_ADMIN_EMAILS.includes(email);
 
+    // Tenant resolution:
+    //   - If tenantSlug is provided, resolve that specific tenant (exact match).
+    //   - If tenantSlug is omitted and the email is a platform admin, allow the
+    //     cross-tenant fallback (platform admin can log in from any context).
+    //   - Otherwise require tenantSlug — falling back to the first active tenant
+    //     is ambiguous when the same email could exist in multiple tenants.
+    if (!rawSlug && !isPlatformAdminEmail) {
+      return res.status(400).json({
+        error: 'tenantSlug is required. Please provide your organisation identifier.',
+      });
+    }
+
     let tenant = rawSlug
       ? await prisma.tenant.findUnique({ where: { slug: rawSlug } })
-      : await prisma.tenant.findFirst({ where: { isActive: true }, orderBy: { createdAt: 'asc' } });
+      : null;
 
+    // Platform admin without a slug: locate by email across tenants (safe because
+    // platform admins are identified by server-controlled env var, not role name).
     let employee: any = null;
 
     if (tenant) {
@@ -210,8 +228,6 @@ function issueSession(res: Response, employee: any) {
   res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
   issueCsrfToken(res);
 
-  const isHRManager = (employee.role?.name ?? '').toUpperCase() === 'HR_MANAGER' || (employee.role?.name ?? '').toUpperCase() === 'HR';
-
   res.json({
     user: {
       id:                 employee.id,
@@ -220,13 +236,13 @@ function issueSession(res: Response, employee: any) {
       name:               `${employee.firstName} ${employee.lastName}`,
       roleName:           employee.role?.name ?? '',
       roleId:             employee.role?.id   ?? '',
-      isTenantAdmin:      isHRManager ? true : (employee.role?.isTenantAdmin ?? false),
+      isTenantAdmin:      payload.isTenantAdmin,
       isPlatformAdmin:    payload.isPlatformAdmin,
       departmentId:       employee.departmentId,
       avatar:             employee.avatar,
       annualLeaveBalance: employee.annualLeaveBalance,
       sickLeaveBalance:   employee.sickLeaveBalance,
-      permissions:        isHRManager ? ['all'] : (employee.permissions ?? []),
+      permissions:        employee.permissions ?? [],
       twoFactorEnabled:   employee.twoFactorEnabled,
     },
   });
@@ -471,8 +487,6 @@ router.post('/refresh', async (req: Request, res: Response) => {
     res.cookie(AUTH_COOKIE_NAME, newToken, authCookieOptions());
     issueCsrfToken(res);
 
-    const isHRManager = (employee.role?.name ?? '').toUpperCase() === 'HR_MANAGER' || (employee.role?.name ?? '').toUpperCase() === 'HR';
-
     res.json({
       user: {
         id:                 employee.id,
@@ -481,13 +495,13 @@ router.post('/refresh', async (req: Request, res: Response) => {
         name:               `${employee.firstName} ${employee.lastName}`,
         roleName:           employee.role?.name ?? '',
         roleId:             employee.role?.id   ?? '',
-        isTenantAdmin:      isHRManager ? true : (employee.role?.isTenantAdmin ?? false),
+        isTenantAdmin:      payload.isTenantAdmin,
         isPlatformAdmin:    payload.isPlatformAdmin,
         departmentId:       employee.departmentId,
         avatar:             employee.avatar,
         annualLeaveBalance: employee.annualLeaveBalance,
         sickLeaveBalance:   employee.sickLeaveBalance,
-        permissions:        isHRManager ? ['all'] : (employee.permissions ?? []),
+        permissions:        employee.permissions ?? [],
         twoFactorEnabled:   employee.twoFactorEnabled,
       },
     });
@@ -515,7 +529,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
     });
     if (!employee) return res.status(404).json({ error: 'User not found' });
 
-    const isHRManager = (employee.role?.name ?? '').toUpperCase() === 'HR_MANAGER' || (employee.role?.name ?? '').toUpperCase() === 'HR';
+    const payload = buildPayload(employee);
 
     res.json({
       user: {
@@ -525,13 +539,13 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
         name:               `${employee.firstName} ${employee.lastName}`,
         roleName:           employee.role?.name ?? '',
         roleId:             employee.role?.id   ?? '',
-        isTenantAdmin:      isHRManager ? true : (employee.role?.isTenantAdmin ?? false),
-        isPlatformAdmin:    req.user.isPlatformAdmin || isHRManager,
+        isTenantAdmin:      payload.isTenantAdmin,
+        isPlatformAdmin:    payload.isPlatformAdmin,
         departmentId:       employee.departmentId,
         avatar:             employee.avatar,
         annualLeaveBalance: employee.annualLeaveBalance,
         sickLeaveBalance:   employee.sickLeaveBalance,
-        permissions:        isHRManager ? ['all'] : (employee.permissions ?? []),
+        permissions:        employee.permissions ?? [],
         twoFactorEnabled:   employee.twoFactorEnabled,
       },
     });
@@ -547,10 +561,13 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
 router.post('/logout', (_req: Request, res: Response) => {
   // Use the SAME cookie options (path, sameSite, secure) so the browser
   // recognises this as the same cookie and removes it.
+  // sameSite MUST match what was used when the cookies were set (authCookieOptions
+  // uses 'lax').  Using 'strict' here would cause the browser to treat this as a
+  // different cookie descriptor and silently ignore the clear instruction.
   const isProd = process.env.NODE_ENV === 'production';
   const baseClear = {
     path: '/',
-    sameSite: 'strict' as const,
+    sameSite: 'lax' as const,
     secure: isProd,
   };
   res.clearCookie(AUTH_COOKIE_NAME, { ...baseClear, httpOnly: true });
@@ -559,14 +576,33 @@ router.post('/logout', (_req: Request, res: Response) => {
 });
 
 // ── POST /api/auth/change-password ────────────────────────────────────────────
-router.post('/change-password', validate(changePasswordSchema), async (req: Request, res: Response) => {
+// requireAuth is applied first so req.user is always populated.
+// A regular user may only change their OWN password (req.user.id must match
+// the supplied employeeId). Tenant admins and platform admins may change any
+// user's password within their scope.
+router.post('/change-password', requireAuth, validate(changePasswordSchema), async (req: Request, res: Response) => {
   try {
     const { employeeId, currentPassword, newPassword } = req.body;
     if (!employeeId || !currentPassword || !newPassword) {
       return res.status(400).json({ error: 'employeeId, currentPassword, and newPassword are required' });
     }
 
-    const employee = await prisma.employee.findUnique({ where: { id: employeeId } });
+    const caller = req.user;
+    const isPrivileged = caller.isTenantAdmin || caller.isPlatformAdmin;
+
+    // IDOR guard: non-privileged users may only change their own password.
+    if (!isPrivileged && caller.id !== employeeId) {
+      return res.status(403).json({ error: 'Forbidden: you may only change your own password.' });
+    }
+
+    // Scope guard: tenant admins cannot change passwords for employees in other tenants.
+    const employee = await prisma.employee.findFirst({
+      where: {
+        id: employeeId,
+        // Platform admins are not tenant-scoped; everyone else must match.
+        ...(caller.isPlatformAdmin ? {} : { tenantId: caller.tenantId }),
+      },
+    });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
     if (!employee.passwordHash) {
@@ -577,7 +613,7 @@ router.post('/change-password', validate(changePasswordSchema), async (req: Requ
     if (!isValid) return res.status(401).json({ error: 'Current password is incorrect' });
 
     const hash = await bcrypt.hash(newPassword, 12);
-    await prisma.employee.update({ where: { id: employeeId }, data: { passwordHash: hash } });
+    await prisma.employee.update({ where: { id: employee.id }, data: { passwordHash: hash } });
 
     res.json({ message: 'Password changed successfully' });
   } catch (error) {
@@ -706,18 +742,25 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
       })) as any;
     }
 
-    // 3) Generate a fresh strong password and reset the security flags.
-    // 18 random bytes → 24 base64url chars, well above the 8-char policy.
-    const newPassword =
-      crypto.randomBytes(18).toString('base64')
-        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    // 3) Caller supplies the new password in the request body.
+    //    This avoids the server generating and returning a plaintext secret in the
+    //    response (which could be captured by proxies or browser history).
+    //    The password travels in the request body over TLS and is never echoed back.
+    const newPassword = (req.body?.newPassword ?? '').toString();
+    if (!newPassword || newPassword.length < 12) {
+      return res.status(400).json({
+        error: 'newPassword is required and must be at least 12 characters.',
+      });
+    }
     const passwordHash = await bcrypt.hash(newPassword, 12);
 
     await prisma.employee.update({
       where: { id: employee.id },
       data: {
         passwordHash,
-        mustChangePassword: false,
+        // Force a password change on the very next login so the recovery
+        // password cannot be reused indefinitely.
+        mustChangePassword: true,
         twoFactorEnabled:   false,
         twoFactorSecret:    null,
         isActive:           true,
@@ -725,11 +768,10 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
     });
 
     return res.json({
-      success:           true,
-      email:             employee.email,
-      temporaryPassword: newPassword,
+      success: true,
+      email:   employee.email,
       message:
-        'Super Admin recovered. Sign in immediately and change this password from settings.',
+        'Super Admin recovered. Use the password you supplied to sign in, then change it immediately.',
     });
   } catch (error) {
     console.error('Super-admin recovery error:', error);

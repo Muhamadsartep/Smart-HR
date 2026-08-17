@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Box, Typography, IconButton, Badge, Avatar,
   Popover, List, ListItem, ListItemText, ListItemAvatar,
@@ -6,7 +6,12 @@ import {
 } from '@mui/material';
 import {
   Bell, Settings, Sun, Moon, Info, AlertTriangle, CheckCircle,
-  X, Clock, LogOut, User, ChevronDown, Menu as MenuIcon, MoreHorizontal,
+  X, Clock, LogOut, User, ChevronDown, Menu as MenuIcon,
+  // Dropdown item icons
+  Users, ClipboardCheck, CalendarDays, Calendar, ArrowLeftRight,
+  LayoutList, Network, Wallet, BarChart2, BookOpen, ShieldCheck,
+  Lock, Printer, HardDrive, FileCheck, Star, Megaphone, UserPlus,
+  MapPin, Building2, LayoutDashboard,
 } from 'lucide-react';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useNotifications, NotificationType } from '../contexts/NotificationContext';
@@ -17,9 +22,8 @@ import { formatDistanceToNow } from 'date-fns';
 import { useLanguage } from '../contexts/LanguageContext';
 import { UserRole } from '../types';
 import InstallAppButton from './InstallAppButton';
-import { TranslationKey } from '../i18n/translations';
 
-// ─── Permission helpers (same logic as Sidebar) ───────────────────────────────
+// ─── Permission helpers ────────────────────────────────────────────────────────
 function isSuperUser(user: any): boolean {
   if (!user) return false;
   if (user.isPlatformAdmin || user.isTenantAdmin) return true;
@@ -29,14 +33,22 @@ function isSuperUser(user: any): boolean {
   return superRoles.includes(role) || superRoles.includes(roleName);
 }
 
-interface NavItem {
-  labelKey: TranslationKey;
+interface SubItem {
+  label: string;
   path: string;
-  adminOnly?: boolean;
+  icon: React.ReactNode;
   permissionKey?: string;
+  adminOnly?: boolean;
 }
 
-function userCanSee(user: any, item: NavItem): boolean {
+interface NavCategory {
+  id: string;
+  label: string;
+  path?: string; // single link (no dropdown)
+  items?: SubItem[];
+}
+
+function canSeeItem(user: any, item: SubItem): boolean {
   if (!user) return false;
   if (item.adminOnly) return isSuperUser(user);
   if (isSuperUser(user)) return true;
@@ -47,43 +59,7 @@ function userCanSee(user: any, item: NavItem): boolean {
   return true;
 }
 
-// ─── Nav definitions ──────────────────────────────────────────────────────────
-const ADMIN_PRIMARY: NavItem[] = [
-  { labelKey: 'managementDashboard', path: '/',              adminOnly: true },
-  { labelKey: 'employeeList',        path: '/staff',         permissionKey: 'page:staff' },
-  { labelKey: 'attendance',          path: '/attendance',    permissionKey: 'page:attendance' },
-  { labelKey: 'payroll',             path: '/payroll',       permissionKey: 'page:payroll' },
-  { labelKey: 'leaveDashboard',      path: '/leave-dashboard', permissionKey: 'page:leave-dashboard' },
-  { labelKey: 'departments',         path: '/departments',   permissionKey: 'page:departments' },
-  { labelKey: 'reports',             path: '/reports',       permissionKey: 'page:reports' },
-];
-
-const ADMIN_MORE: NavItem[] = [
-  { labelKey: 'shiftManagement',      path: '/shifts',                permissionKey: 'page:shifts' },
-  { labelKey: 'shiftSwaps',           path: '/shift-swaps',           permissionKey: 'page:shift-swaps' },
-  { labelKey: 'schedules',            path: '/roster',                permissionKey: 'page:roster' },
-  { labelKey: 'compliance',           path: '/compliance',            permissionKey: 'page:compliance' },
-  { labelKey: 'projectSites',         path: '/project-sites',         adminOnly: true },
-  { labelKey: 'orgChart',             path: '/org-chart',             permissionKey: 'page:orgchart' },
-  { labelKey: 'performance',          path: '/performance',           permissionKey: 'page:performance' },
-  { labelKey: 'announcements',        path: '/announcements',         permissionKey: 'page:announcements' },
-  { labelKey: 'accountingCenter',     path: '/accounting-messages',   permissionKey: 'page:accounting' },
-  { labelKey: 'recruitment',          path: '/recruitment',           permissionKey: 'page:recruitment' },
-  { labelKey: 'attendanceAutomation', path: '/attendance/automation', permissionKey: 'page:attendance-automation' },
-  { labelKey: 'settings',             path: '/settings',              permissionKey: 'page:settings' },
-  { labelKey: 'accessControl',        path: '/access-control',        permissionKey: 'page:access-control' },
-  { labelKey: 'permissions',          path: '/permissions',           permissionKey: 'page:permissions' },
-  { labelKey: 'printSettings',        path: '/settings/print',        permissionKey: 'page:print-settings' },
-];
-
-const STAFF_NAV: NavItem[] = [
-  { labelKey: 'attendance',      path: '/attendance', permissionKey: 'page:attendance' },
-  { labelKey: 'roster',         path: '/roster',     permissionKey: 'page:roster' },
-  { labelKey: 'applyLeave',     path: '/leave',      permissionKey: 'page:leave' },
-  { labelKey: 'personalDetails', path: '/profile',   permissionKey: 'page:profile' },
-];
-
-// ─── Role badge ───────────────────────────────────────────────────────────────
+// ─── Role badge colours ────────────────────────────────────────────────────────
 const ROLE_LABELS: Record<string, { label: string; color: string; bg: string }> = {
   SUPER_ADMIN: { label: 'Super Admin', color: '#6366F1', bg: '#EEF2FF' },
   HR_MANAGER:  { label: 'HR Manager',  color: '#059669', bg: '#ECFDF5' },
@@ -91,6 +67,69 @@ const ROLE_LABELS: Record<string, { label: string; color: string; bg: string }> 
   STAFF:       { label: 'Staff',       color: '#6B7280', bg: '#F3F4F6' },
   ACCOUNTING:  { label: 'Accounting',  color: '#EA580C', bg: '#FFF7ED' },
 };
+
+// ─── 5 admin nav categories ────────────────────────────────────────────────────
+const ADMIN_CATEGORIES: NavCategory[] = [
+  {
+    id: 'dashboard',
+    label: 'داشبۆرد',
+    path: '/',
+  },
+  {
+    id: 'employees',
+    label: 'کارمەندان',
+    items: [
+      { label: 'لیستی کارمەندان',       path: '/staff',           icon: <Users size={15} />,         permissionKey: 'page:staff' },
+      { label: 'ئامادەبوون',            path: '/attendance',      icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance' },
+      { label: 'تەختەی زانیاری مۆڵەت', path: '/leave-dashboard', icon: <CalendarDays size={15} />,   permissionKey: 'page:leave-dashboard' },
+      { label: 'دابەشەکان',             path: '/departments',     icon: <Building2 size={15} />,      permissionKey: 'page:departments' },
+      { label: 'هەڵسەنگاندن و پاداشت', path: '/performance',      icon: <Star size={15} />,           permissionKey: 'page:performance' },
+      { label: 'چاوپێکەوتنەکان',        path: '/recruitment',     icon: <UserPlus size={15} />,       permissionKey: 'page:recruitment' },
+      { label: 'هێڵکاری کارگێڕی',       path: '/org-chart',       icon: <Network size={15} />,        permissionKey: 'page:orgchart' },
+    ],
+  },
+  {
+    id: 'schedules',
+    label: 'خشتەکان',
+    items: [
+      { label: 'بەڕێوەبردنی شفتەکان',  path: '/shifts',                icon: <Calendar size={15} />,       permissionKey: 'page:shifts' },
+      { label: 'گۆڕینەوەی شفتەکان',    path: '/shift-swaps',           icon: <ArrowLeftRight size={15} />, permissionKey: 'page:shift-swaps' },
+      { label: 'خشتەی کارمەندان',       path: '/roster',                icon: <LayoutList size={15} />,     permissionKey: 'page:roster' },
+      { label: 'ئۆتۆماتیکی ئامادەبوون', path: '/attendance/automation', icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance-automation' },
+      { label: 'شوێنەکانی پرۆژە',       path: '/project-sites',         icon: <MapPin size={15} />,         adminOnly: true },
+      { label: 'ئاگادارییەکان',         path: '/announcements',         icon: <Megaphone size={15} />,      permissionKey: 'page:announcements' },
+    ],
+  },
+  {
+    id: 'finance',
+    label: 'دارایی و مووچە',
+    items: [
+      { label: 'مووچە',              path: '/payroll',             icon: <Wallet size={15} />,    permissionKey: 'page:payroll' },
+      { label: 'ڕاپۆرتەکان',        path: '/reports',             icon: <BarChart2 size={15} />, permissionKey: 'page:reports' },
+      { label: 'سەنتەری ژمێریاری', path: '/accounting-messages', icon: <BookOpen size={15} />,  permissionKey: 'page:accounting' },
+      { label: 'پابەندبوون',        path: '/compliance',          icon: <FileCheck size={15} />, permissionKey: 'page:compliance' },
+    ],
+  },
+  {
+    id: 'settings',
+    label: 'ڕێکخستنەکان',
+    items: [
+      { label: 'ڕێکخستنەکان',             path: '/settings',        icon: <Settings size={15} />,    permissionKey: 'page:settings' },
+      { label: 'کۆنترۆڵی دەستپێگەیشتن', path: '/access-control',  icon: <ShieldCheck size={15} />, permissionKey: 'page:access-control' },
+      { label: 'دەسەڵاتەکان',             path: '/permissions',     icon: <Lock size={15} />,        permissionKey: 'page:permissions' },
+      { label: 'ڕێکخستنی چاپ',           path: '/settings/print',  icon: <Printer size={15} />,     permissionKey: 'page:print-settings' },
+      { label: 'پشتگیری سیستەم',         path: '/system-backup',   icon: <HardDrive size={15} />,   permissionKey: 'page:system-backup' },
+    ],
+  },
+];
+
+// ─── Staff nav (flat links) ────────────────────────────────────────────────────
+const STAFF_LINKS = [
+  { label: 'ئامادەبوون',       path: '/attendance', permissionKey: 'page:attendance' },
+  { label: 'خشتەی کارمەندان', path: '/roster',     permissionKey: 'page:roster' },
+  { label: 'داواکاری مۆڵەت',  path: '/leave',      permissionKey: 'page:leave' },
+  { label: 'پڕۆفایلی من',      path: '/profile',    permissionKey: 'page:profile' },
+];
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function Header() {
@@ -100,57 +139,75 @@ export default function Header() {
   const effectiveUser           = useEffectiveUser();
   const navigate                = useNavigate();
   const location                = useLocation();
-  const { t, isRTL }            = useLanguage();
+  const { t }                   = useLanguage();
   const isDark                  = mode === 'dark';
   const isStaff                 = effectiveUser?.role === UserRole.STAFF;
 
+  // ── Dropdown open state (one at a time) ─────────────────────────────────────
+  const [openMenu, setOpenMenu]         = useState<string | null>(null);
+  const [mobileOpen, setMobileOpen]     = useState(false);
   const [bellAnchor, setBellAnchor]     = useState<HTMLButtonElement | null>(null);
   const [userAnchor, setUserAnchor]     = useState<HTMLElement | null>(null);
-  const [moreAnchor, setMoreAnchor]     = useState<HTMLElement | null>(null);
-  const [mobileOpen, setMobileOpen]     = useState(false);
 
-  const bellOpen = Boolean(bellAnchor);
-  const userOpen = Boolean(userAnchor);
-  const moreOpen = Boolean(moreAnchor);
+  const navRef = useRef<HTMLElement>(null);
 
+  // Click-away listener to close dropdowns
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  // ── Derived ─────────────────────────────────────────────────────────────────
   const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#E5E7EB';
   const safeRole    = typeof user?.role === 'string' ? user.role : (user?.role as any)?.name;
   const roleInfo    = ROLE_LABELS[user?.roleName || safeRole || ''] ?? ROLE_LABELS.STAFF;
   const initials    = user?.name ? user.name.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() : '?';
 
-  // ── Build visible nav lists ─────────────────────────────────────────────────
-  const primaryLinks = useMemo(() => {
-    const src = isStaff ? STAFF_NAV : ADMIN_PRIMARY;
-    return src.filter(item => userCanSee(effectiveUser, item));
-  }, [effectiveUser, isStaff]);
-
-  const moreLinks = useMemo(() => {
-    if (isStaff) return [];
-    return ADMIN_MORE.filter(item => userCanSee(effectiveUser, item));
-  }, [effectiveUser, isStaff]);
-
-  const allMobileLinks = useMemo(
-    () => [...primaryLinks, ...moreLinks],
-    [primaryLinks, moreLinks]
-  );
-
-  // ── Active detection ────────────────────────────────────────────────────────
+  // ── Active helpers ──────────────────────────────────────────────────────────
   const isActive = (path: string) =>
     path === '/'
       ? location.pathname === '/'
-      : location.pathname === path || location.pathname.startsWith(path + '/') || location.pathname.startsWith(path + '?');
+      : location.pathname === path ||
+        location.pathname.startsWith(path + '/') ||
+        location.pathname.startsWith(path + '?');
 
-  const moreIsActive = moreLinks.some(item => isActive(item.path));
+  const categoryIsActive = (cat: NavCategory): boolean => {
+    if (cat.path) return isActive(cat.path);
+    return cat.items?.some(item => isActive(item.path)) ?? false;
+  };
 
-  // ── Notification icon ───────────────────────────────────────────────────────
-  const getIcon = (type: NotificationType) => {
-    switch (type) {
-      case 'info':    return <Info    size={16} color="#3B82F6" />;
-      case 'warning': return <AlertTriangle size={16} color="#F59E0B" />;
-      case 'success': return <CheckCircle  size={16} color="#10B981" />;
-      case 'error':   return <AlertTriangle size={16} color="#EF4444" />;
-      default:        return <Info    size={16} />;
-    }
+  // ── Filter categories & items by permission ──────────────────────────────────
+  const visibleCategories = useMemo(() => {
+    if (isStaff) return []; // staff uses flat links
+    return ADMIN_CATEGORIES.map(cat => {
+      if (cat.path) return cat; // داشبۆرد — always visible for admin
+      const visibleItems = cat.items?.filter(item => canSeeItem(effectiveUser, item)) ?? [];
+      return { ...cat, items: visibleItems };
+    }).filter(cat => cat.path || (cat.items && cat.items.length > 0));
+  }, [effectiveUser, isStaff]);
+
+  const visibleStaffLinks = useMemo(() => {
+    if (!isStaff) return [];
+    return STAFF_LINKS.filter(link => {
+      if (isSuperUser(effectiveUser)) return true;
+      if (link.permissionKey) {
+        const perms: string[] = Array.isArray(effectiveUser?.permissions) ? effectiveUser.permissions : [];
+        return perms.includes(link.permissionKey);
+      }
+      return true;
+    });
+  }, [effectiveUser, isStaff]);
+
+  // ── Navigation helper ────────────────────────────────────────────────────────
+  const go = (path: string) => {
+    navigate(path);
+    setOpenMenu(null);
+    setMobileOpen(false);
   };
 
   const handleLogout = () => {
@@ -159,12 +216,18 @@ export default function Header() {
     navigate('/login');
   };
 
-  const go = (path: string) => {
-    navigate(path);
-    setMoreAnchor(null);
-    setMobileOpen(false);
+  // ── Notification icon ───────────────────────────────────────────────────────
+  const getNotifIcon = (type: NotificationType) => {
+    switch (type) {
+      case 'info':    return <Info size={16} color="#3B82F6" />;
+      case 'warning': return <AlertTriangle size={16} color="#F59E0B" />;
+      case 'success': return <CheckCircle size={16} color="#10B981" />;
+      case 'error':   return <AlertTriangle size={16} color="#EF4444" />;
+      default:        return <Info size={16} />;
+    }
   };
 
+  // ── MUI popover shared style ────────────────────────────────────────────────
   const popoverSx = {
     borderRadius: '12px',
     background: isDark ? '#111318' : '#FFFFFF',
@@ -179,126 +242,172 @@ export default function Header() {
     '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.07)' : '#F1F5F9', color: isDark ? '#E2E8F0' : '#374151' },
   };
 
-  // ── NavLink helper (desktop) ────────────────────────────────────────────────
-  const NavLink = ({ item }: { item: NavItem }) => {
+  // ── Tailwind classes (theme-aware) ───────────────────────────────────────────
+  const headerBg  = isDark ? 'bg-[#111318] border-white/[0.08]' : 'bg-white border-gray-200';
+  const dropBg    = isDark ? 'bg-[#1A1D24] border-white/[0.08]' : 'bg-white border-gray-100';
+  const itemHover = isDark ? 'hover:bg-white/[0.05] hover:text-white' : 'hover:bg-gray-50 hover:text-gray-900';
+  const textMuted = isDark ? 'text-gray-400' : 'text-gray-600';
+  const textActive= 'text-indigo-600';
+  const pillActive= isDark ? 'bg-white/10 text-white' : 'bg-indigo-50 text-indigo-600';
+
+  // ── Dropdown item component ──────────────────────────────────────────────────
+  const DropItem = ({ item }: { item: SubItem }) => {
     const active = isActive(item.path);
     return (
       <button
-        key={item.path}
         onClick={() => go(item.path)}
-        className={`relative px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
+        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-100 text-right ${
           active
             ? isDark
-              ? 'text-white bg-white/10'
-              : 'text-indigo-600 bg-indigo-50'
-            : isDark
-            ? 'text-gray-400 hover:text-gray-200 hover:bg-white/[0.06]'
-            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+              ? 'bg-indigo-500/20 text-indigo-400'
+              : 'bg-indigo-50 text-indigo-600'
+            : `${textMuted} ${itemHover}`
         }`}
+        style={{ direction: 'rtl' }}
       >
-        {t(item.labelKey)}
+        <span className={active ? (isDark ? 'text-indigo-400' : 'text-indigo-500') : (isDark ? 'text-gray-500' : 'text-gray-400')}>
+          {item.icon}
+        </span>
+        {item.label}
         {active && (
-          <span
-            className="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-0.5 rounded-full"
-            style={{ background: '#6366f1' }}
-          />
+          <span className="mr-auto w-1.5 h-1.5 rounded-full bg-indigo-500 flex-shrink-0" />
         )}
       </button>
     );
   };
 
-  return (
-    <>
-      {/* ── Main header bar ─────────────────────────────────────────────────── */}
-      <Box
-        component="header"
-        sx={{
-          height: 64,
-          display: 'flex',
-          alignItems: 'center',
-          px: { xs: 3, md: 4 },
-          gap: 2,
-          position: 'sticky',
-          top: 0,
-          zIndex: 1100,
-          background: isDark ? '#111318' : '#ffffff',
-          borderBottom: `1px solid ${borderColor}`,
-          boxShadow: 'none',
-          flexShrink: 0,
-        }}
-      >
-        {/* ── Logo ── */}
-        <Box
-          onClick={() => go('/')}
-          sx={{
-            display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer',
-            flexShrink: 0, userSelect: 'none',
-          }}
+  // ── Category button + dropdown ───────────────────────────────────────────────
+  const CategoryNav = ({ cat }: { cat: NavCategory }) => {
+    const active  = categoryIsActive(cat);
+    const isOpen  = openMenu === cat.id;
+
+    // Single link (no dropdown)
+    if (cat.path) {
+      return (
+        <button
+          onClick={() => go(cat.path!)}
+          className={`relative flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
+            active ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 hover:bg-gray-100'}`
+          }`}
         >
-          <Box
-            sx={{
-              width: 28, height: 28, borderRadius: '8px',
-              background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
+          <LayoutDashboard size={14} />
+          {cat.label}
+          {active && (
+            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-0.5 rounded-full bg-indigo-500" />
+          )}
+        </button>
+      );
+    }
+
+    // Dropdown
+    return (
+      <div className="relative">
+        <button
+          onClick={() => setOpenMenu(isOpen ? null : cat.id)}
+          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
+            active || isOpen ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 hover:bg-gray-100'}`
+          }`}
+        >
+          {cat.label}
+          <ChevronDown
+            size={13}
+            style={{
+              transform: isOpen ? 'rotate(180deg)' : 'none',
+              transition: 'transform 0.2s',
               flexShrink: 0,
             }}
-          >
-            <Typography sx={{ fontSize: '0.65rem', fontWeight: 900, color: '#fff', letterSpacing: '-0.02em' }}>HR</Typography>
-          </Box>
-          <Typography
-            sx={{
-              fontWeight: 900, fontSize: '0.9rem', letterSpacing: '-0.03em',
-              color: isDark ? '#F1F5F9' : '#111827',
-              display: { xs: 'none', sm: 'block' },
+          />
+        </button>
+
+        {isOpen && (
+          <div
+            className={`absolute top-full mt-2 min-w-[200px] w-max rounded-xl border shadow-xl z-50 py-1.5 px-1.5 ${dropBg}`}
+            style={{
+              // In RTL the menu should drop to the right of the trigger; align right edge
+              right: 0,
+              direction: 'rtl',
+              // Smooth entrance
+              animation: 'ddFadeIn 0.12s ease-out',
             }}
           >
-            AL-SHAHD
-          </Typography>
-        </Box>
+            {cat.items!.map(item => (
+              <DropItem key={item.path} item={item} />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
-        {/* ── Desktop nav links ── */}
-        <Box
-          sx={{
-            display: { xs: 'none', md: 'flex' },
-            alignItems: 'center',
-            gap: 0.5,
-            flex: 1,
-            overflowX: 'auto',
-            scrollbarWidth: 'none',
-            '&::-webkit-scrollbar': { display: 'none' },
-            justifyContent: 'center',
-          }}
+  return (
+    <>
+      {/* ── Keyframe for dropdown entrance ─────────────────────────────────── */}
+      <style>{`
+        @keyframes ddFadeIn {
+          from { opacity: 0; transform: translateY(-6px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+      `}</style>
+
+      {/* ── Main header bar ────────────────────────────────────────────────── */}
+      <header
+        ref={navRef}
+        dir="rtl"
+        className={`sticky top-0 z-[1100] flex items-center h-16 px-4 md:px-6 gap-2 border-b flex-shrink-0 ${headerBg}`}
+        style={{ boxShadow: 'none' }}
+      >
+        {/* ── Logo (right side in RTL) ── */}
+        <button
+          onClick={() => go('/')}
+          className="flex items-center gap-2 flex-shrink-0 select-none"
         >
-          {primaryLinks.map(item => (
-            <NavLink key={item.path} item={item} />
-          ))}
+          <div
+            className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+            style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+          >
+            <span className="text-white text-[0.6rem] font-black tracking-tight">HR</span>
+          </div>
+          <span
+            className={`font-black text-[0.9rem] tracking-tight hidden sm:block ${isDark ? 'text-gray-100' : 'text-gray-900'}`}
+          >
+            AL-SHAHD
+          </span>
+        </button>
 
-          {/* More dropdown trigger */}
-          {moreLinks.length > 0 && (
-            <button
-              onClick={e => setMoreAnchor(e.currentTarget)}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-                moreIsActive
-                  ? isDark ? 'text-white bg-white/10' : 'text-indigo-600 bg-indigo-50'
-                  : isDark ? 'text-gray-400 hover:text-gray-200 hover:bg-white/[0.06]'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-              }`}
-            >
-              <MoreHorizontal size={15} />
-              <span>زیاتر</span>
-              <ChevronDown
-                size={12}
-                style={{ transform: moreOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}
-              />
-            </button>
-          )}
-        </Box>
+        {/* ── Separator ── */}
+        <div className={`hidden md:block w-px h-5 flex-shrink-0 ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
 
-        {/* ── Right actions ── */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, ml: 'auto' }}>
-          <Box sx={{ display: { xs: 'none', sm: 'flex' } }}>
+        {/* ── Desktop nav (5 categories) ── */}
+        <nav className="hidden md:flex items-center gap-0.5 flex-1 overflow-x-auto scrollbar-none">
+          {isStaff
+            ? visibleStaffLinks.map(link => {
+                const active = isActive(link.path);
+                return (
+                  <button
+                    key={link.path}
+                    onClick={() => go(link.path)}
+                    className={`relative px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
+                      active ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 hover:bg-gray-100'}`
+                    }`}
+                  >
+                    {link.label}
+                    {active && (
+                      <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-0.5 rounded-full bg-indigo-500" />
+                    )}
+                  </button>
+                );
+              })
+            : visibleCategories.map(cat => (
+                <CategoryNav key={cat.id} cat={cat} />
+              ))
+          }
+        </nav>
+
+        {/* ── Right actions (left side in RTL = visually left) ── */}
+        <div className="flex items-center gap-0.5 flex-shrink-0 mr-auto" dir="ltr">
+          <div className="hidden sm:flex">
             <InstallAppButton />
-          </Box>
+          </div>
 
           <Tooltip title={isDark ? 'مۆدی ڕووناک' : 'مۆدی تاریک'} arrow>
             <IconButton size="small" onClick={toggleTheme} sx={iconBtnSx}>
@@ -307,7 +416,11 @@ export default function Header() {
           </Tooltip>
 
           <Tooltip title={t('notifications')} arrow>
-            <IconButton size="small" onClick={e => setBellAnchor(e.currentTarget)} sx={iconBtnSx}>
+            <IconButton
+              size="small"
+              onClick={e => setBellAnchor(e.currentTarget)}
+              sx={iconBtnSx}
+            >
               <Badge
                 badgeContent={unreadCount} color="error" max={99}
                 sx={{ '& .MuiBadge-badge': { fontSize: '0.6rem', minWidth: 16, height: 16, fontWeight: 600 } }}
@@ -318,7 +431,7 @@ export default function Header() {
           </Tooltip>
 
           {/* Divider */}
-          <Box sx={{ width: 1, height: 24, bgcolor: borderColor, mx: 0.5 }} />
+          <div className={`w-px h-6 mx-1 ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
 
           {/* User avatar */}
           <Box
@@ -326,8 +439,8 @@ export default function Header() {
             sx={{
               display: 'flex', alignItems: 'center', gap: 1,
               px: 1, py: 0.5, borderRadius: '8px', cursor: 'pointer',
-              border: `1px solid ${userOpen ? (isDark ? 'rgba(255,255,255,0.15)' : '#D1D5DB') : 'transparent'}`,
-              bgcolor: userOpen ? (isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB') : 'transparent',
+              border: `1px solid ${Boolean(userAnchor) ? (isDark ? 'rgba(255,255,255,0.15)' : '#D1D5DB') : 'transparent'}`,
+              bgcolor: Boolean(userAnchor) ? (isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB') : 'transparent',
               '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB' },
             }}
           >
@@ -342,7 +455,7 @@ export default function Header() {
             >
               {user?.name?.split(' ')[0] ?? 'User'}
             </Typography>
-            <ChevronDown size={14} style={{ color: '#9CA3AF', flexShrink: 0, transform: userOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
+            <ChevronDown size={14} style={{ color: '#9CA3AF', flexShrink: 0, transform: Boolean(userAnchor) ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
           </Box>
 
           {/* Mobile hamburger */}
@@ -353,134 +466,67 @@ export default function Header() {
           >
             <MenuIcon size={20} />
           </IconButton>
-        </Box>
-      </Box>
+        </div>
+      </header>
 
-      {/* ── Mobile nav overlay ──────────────────────────────────────────────── */}
+      {/* ── Mobile full-width panel ─────────────────────────────────────────── */}
       {mobileOpen && (
         <>
-          {/* Backdrop */}
-          <Box
+          <div
             onClick={() => setMobileOpen(false)}
-            sx={{
-              position: 'fixed', inset: 0, zIndex: 1099,
-              bgcolor: 'rgba(0,0,0,0.3)',
-              display: { xs: 'block', md: 'none' },
-            }}
+            className="fixed inset-0 z-[1099] bg-black/30 md:hidden"
           />
-          <Box
-            sx={{
-              position: 'fixed', top: 64, left: 0, right: 0,
-              zIndex: 1100,
-              display: { xs: 'block', md: 'none' },
-              background: isDark ? '#111318' : '#ffffff',
-              borderBottom: `1px solid ${borderColor}`,
-              maxHeight: 'calc(100vh - 64px)',
-              overflowY: 'auto',
-              pb: 3,
-            }}
+          <div
+            dir="rtl"
+            className={`fixed top-16 right-0 left-0 z-[1100] md:hidden border-b overflow-y-auto pb-4 ${headerBg}`}
+            style={{ maxHeight: 'calc(100vh - 64px)' }}
           >
-            <Box sx={{ px: 3, pt: 2, pb: 1 }}>
-              <Typography sx={{ fontSize: '0.7rem', fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.08em', mb: 1.5 }}>
+            <div className="px-4 pt-3 pb-1">
+              <p className={`text-[0.7rem] font-bold uppercase tracking-widest mb-2 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
                 ناڤیگەیشتن
-              </Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                {allMobileLinks.map(item => {
-                  const active = isActive(item.path);
+              </p>
+              <div className="flex flex-col gap-0.5">
+                {(isStaff
+                  ? visibleStaffLinks.map(l => ({ label: l.label, path: l.path }))
+                  : visibleCategories.flatMap(cat =>
+                      cat.path
+                        ? [{ label: cat.label, path: cat.path }]
+                        : (cat.items ?? []).map(item => ({ label: item.label, path: item.path }))
+                    )
+                ).map(link => {
+                  const active = isActive(link.path);
                   return (
                     <button
-                      key={item.path}
-                      onClick={() => go(item.path)}
-                      style={{
-                        display: 'block', width: '100%', textAlign: isRTL ? 'right' : 'left',
-                        padding: '10px 14px',
-                        borderRadius: '10px',
-                        fontSize: '0.875rem',
-                        fontWeight: active ? 700 : 500,
-                        background: active
-                          ? isDark ? 'rgba(99,102,241,0.15)' : '#EEF2FF'
-                          : 'transparent',
-                        color: active
-                          ? '#6366f1'
-                          : isDark ? '#9CA3AF' : '#374151',
-                        border: 'none', cursor: 'pointer',
-                        transition: 'background 0.15s',
-                      }}
+                      key={link.path}
+                      onClick={() => go(link.path)}
+                      className={`w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                        active
+                          ? isDark ? 'bg-indigo-500/15 text-indigo-400' : 'bg-indigo-50 text-indigo-600'
+                          : `${textMuted} ${isDark ? 'hover:bg-white/[0.05] hover:text-gray-200' : 'hover:bg-gray-100 hover:text-gray-900'}`
+                      }`}
                     >
-                      {t(item.labelKey)}
+                      {link.label}
                     </button>
                   );
                 })}
-              </Box>
-            </Box>
+              </div>
+            </div>
 
-            {/* Logout in mobile menu */}
-            <Box sx={{ px: 3, pt: 1, borderTop: `1px solid ${borderColor}`, mt: 1 }}>
+            <div className={`mt-2 pt-2 px-4 border-t ${isDark ? 'border-white/[0.08]' : 'border-gray-100'}`}>
               <button
                 onClick={handleLogout}
-                style={{
-                  display: 'block', width: '100%', textAlign: isRTL ? 'right' : 'left',
-                  padding: '10px 14px', borderRadius: '10px',
-                  fontSize: '0.875rem', fontWeight: 600,
-                  background: 'transparent', color: '#EF4444',
-                  border: 'none', cursor: 'pointer',
-                }}
+                className="w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 transition-colors"
               >
                 {t('logout')}
               </button>
-            </Box>
-          </Box>
+            </div>
+          </div>
         </>
       )}
 
-      {/* ── "More" desktop dropdown ──────────────────────────────────────────── */}
+      {/* ── Bell popover ───────────────────────────────────────────────────── */}
       <Popover
-        open={moreOpen}
-        anchorEl={moreAnchor}
-        onClose={() => setMoreAnchor(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'center' }}
-        PaperProps={{
-          sx: {
-            ...popoverSx, mt: 0.75,
-            width: 240,
-            maxHeight: 480,
-            overflowY: 'auto',
-          },
-        }}
-      >
-        <List dense disablePadding sx={{ p: 0.75 }}>
-          {moreLinks.map(item => {
-            const active = isActive(item.path);
-            return (
-              <ListItemButton
-                key={item.path}
-                onClick={() => go(item.path)}
-                sx={{
-                  borderRadius: '8px', py: 0.85,
-                  bgcolor: active ? (isDark ? 'rgba(99,102,241,0.15)' : '#EEF2FF') : 'transparent',
-                  color: active ? '#6366f1' : isDark ? '#9CA3AF' : '#374151',
-                  fontWeight: active ? 700 : 400,
-                  '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.05)' : '#F9FAFB' },
-                }}
-              >
-                <ListItemText
-                  primary={t(item.labelKey)}
-                  primaryTypographyProps={{
-                    fontSize: '0.8375rem',
-                    fontWeight: active ? 700 : 500,
-                    color: active ? '#6366f1' : 'inherit',
-                  }}
-                />
-              </ListItemButton>
-            );
-          })}
-        </List>
-      </Popover>
-
-      {/* ── Bell popover ─────────────────────────────────────────────────────── */}
-      <Popover
-        open={bellOpen}
+        open={Boolean(bellAnchor)}
         anchorEl={bellAnchor}
         onClose={() => setBellAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
@@ -509,8 +555,10 @@ export default function Header() {
                 <ListItem
                   alignItems="flex-start"
                   secondaryAction={
-                    <IconButton edge="end" size="small" onClick={e => { e.stopPropagation(); clearNotification(notif.id); }}
-                      sx={{ color: '#9CA3AF', '&:hover': { color: '#EF4444' }, borderRadius: '6px' }}>
+                    <IconButton edge="end" size="small"
+                      onClick={e => { e.stopPropagation(); clearNotification(notif.id); }}
+                      sx={{ color: '#9CA3AF', '&:hover': { color: '#EF4444' }, borderRadius: '6px' }}
+                    >
                       <X size={13} />
                     </IconButton>
                   }
@@ -527,7 +575,7 @@ export default function Header() {
                   >
                     <ListItemAvatar sx={{ minWidth: 40 }}>
                       <Box sx={{ width: 32, height: 32, borderRadius: '8px', bgcolor: isDark ? 'rgba(255,255,255,0.05)' : '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {getIcon(notif.type)}
+                        {getNotifIcon(notif.type)}
                       </Box>
                     </ListItemAvatar>
                     <ListItemText
@@ -559,9 +607,9 @@ export default function Header() {
         </List>
       </Popover>
 
-      {/* ── User popover ─────────────────────────────────────────────────────── */}
+      {/* ── User popover ───────────────────────────────────────────────────── */}
       <Popover
-        open={userOpen}
+        open={Boolean(userAnchor)}
         anchorEl={userAnchor}
         onClose={() => setUserAnchor(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
@@ -585,9 +633,9 @@ export default function Header() {
           </Box>
         </Box>
 
-        <List sx={{ p: 0.75 }}>
+        <Box sx={{ p: 0.75 }}>
           {[
-            { icon: <User size={15} />, label: t('myProfile') || 'پرۆفایلەکەم', action: () => { navigate('/profile'); setUserAnchor(null); } },
+            { icon: <User size={15} />, label: t('myProfile') || 'پڕۆفایلی من', action: () => { navigate('/profile'); setUserAnchor(null); } },
             { icon: <Settings size={15} />, label: t('settings'), action: () => { navigate('/settings'); setUserAnchor(null); } },
           ].map(({ icon, label, action }) => (
             <ListItemButton
@@ -599,7 +647,7 @@ export default function Header() {
               <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500 }}>{label}</Typography>
             </ListItemButton>
           ))}
-        </List>
+        </Box>
 
         <Divider sx={{ borderColor }} />
 

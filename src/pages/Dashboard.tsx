@@ -88,16 +88,16 @@ const SPARK: Record<string, number[]> = {
   leave:      [8, 6, 9, 7, 5, 8, 6],
 };
 
-// ─── Status badge config ─────────────────────────────────────────────────────
+// ─── Status badge config (Kurdish labels) ────────────────────────────────────
 const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
-  PRESENT:     { label: "Present",    cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
-  ON_TIME:     { label: "Present",    cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
-  EARLY:       { label: "Early",      cls: "bg-blue-50 text-blue-700 border border-blue-200" },
-  LATE:        { label: "Late",       cls: "bg-amber-50 text-amber-700 border border-amber-200" },
-  ABSENT:      { label: "Absent",     cls: "bg-red-50 text-red-700 border border-red-200" },
-  COMPLETED:   { label: "Completed",  cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
-  EARLY_LEAVE: { label: "Early Out",  cls: "bg-orange-50 text-orange-700 border border-orange-200" },
-  SCHEDULED:   { label: "Scheduled",  cls: "bg-gray-100 text-gray-600 border border-gray-200" },
+  PRESENT:     { label: "ئامادەبوو",       cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  ON_TIME:     { label: "ئامادەبوو",       cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  EARLY:       { label: "زوو هاتووە",      cls: "bg-blue-50 text-blue-700 border border-blue-200" },
+  LATE:        { label: "درەنگ",           cls: "bg-amber-50 text-amber-700 border border-amber-200" },
+  ABSENT:      { label: "نەهاتوو",         cls: "bg-red-50 text-red-700 border border-red-200" },
+  COMPLETED:   { label: "تەواو بووە",      cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  EARLY_LEAVE: { label: "زوو ڕۆیشتووە",   cls: "bg-orange-50 text-orange-700 border border-orange-200" },
+  SCHEDULED:   { label: "چاوەڕێکراو",     cls: "bg-gray-100 text-gray-600 border border-gray-200" },
 };
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
@@ -270,15 +270,15 @@ export default function Dashboard() {
     try {
       await shiftSwapsApi.updateStatus(id, status);
       if (status === "PENDING_DEPT_HEAD") {
-        toast.success("Swap request accepted and forwarded to department head");
-        addNotification({ title: "Swap Accepted", message: "Shift swap was accepted and sent to supervisor.", type: "success", link: "/shift-swaps" });
+        toast.success("داواکاری گۆڕینەوەی شفت قبووڵکرا و بۆ سەرپەرشتی بەش نێردرا");
+        addNotification({ title: "گۆڕینەوەی شفت قبووڵکرا", message: "داواکاری گۆڕینەوەی شفت قبووڵکردیت و بۆ سەرپەرشتی بەش نێردرا.", type: "success", link: "/shift-swaps" });
       } else {
-        toast.error("Swap request rejected");
-        addNotification({ title: "Swap Rejected", message: "Shift swap request was rejected.", type: "error", link: "/shift-swaps" });
+        toast.error("داواکاری گۆڕینەوەی شفت ڕەتکرایەوە");
+        addNotification({ title: "گۆڕینەوەی شفت ڕەتکرایەوە", message: "داواکاری گۆڕینەوەی شفت ڕەتکردیتەوە.", type: "error", link: "/shift-swaps" });
       }
       await loadSwaps();
     } catch {
-      toast.error("Action failed");
+      toast.error("کارپێکردن سەرکەوتوو نەبوو");
     } finally {
       setSwapActingId("");
     }
@@ -386,7 +386,7 @@ export default function Dashboard() {
           <button
             className="flex items-center gap-2 text-sm font-semibold text-white bg-indigo-600 px-4 py-1.5 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
           >
-            <Download size={14} /> Generate Report
+            <Download size={14} /> دروستکردنی ڕاپۆرت
           </button>
         </div>
       </div>
@@ -403,19 +403,19 @@ export default function Dashboard() {
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center gap-3">
           <div className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" />
           <p className="text-sm text-amber-800 font-medium flex-1">
-            You have <span className="font-bold">{pendingSwaps.length}</span> pending shift swap request{pendingSwaps.length > 1 ? "s" : ""} awaiting your response.
+            <span className="font-bold">{pendingSwaps.length}</span> داواکاری گۆڕینەوەی شفت چاوەڕوانی وەڵامت دەکاتەوە.
           </p>
           <button
             onClick={() => navigate("/shift-swaps")}
             className="text-xs font-semibold text-amber-700 border border-amber-300 px-3 py-1 rounded-lg hover:bg-amber-100 transition-colors"
           >
-            Review
+            بینین
           </button>
         </div>
       )}
 
       {/* ── Main asymmetric grid: left=charts, right=table ────────────────── */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 xl:items-stretch">
 
         {/* LEFT — charts column */}
         <div className="xl:col-span-2 flex flex-col gap-4">
@@ -424,13 +424,13 @@ export default function Dashboard() {
           <div className="bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] p-5 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h2 className="text-sm font-bold text-gray-800 dark:text-white">Attendance Trends</h2>
-                <p className="text-xs text-gray-400 mt-0.5">Present vs Absent — last 8 weeks</p>
+                <h2 className="text-sm font-bold text-gray-800 dark:text-white">ڕەوتی ئامادەبوون</h2>
+                <p className="text-xs text-gray-400 mt-0.5">ئامادەبوو و نەهاتوو — ٨ هەفتەی ڕابردوو</p>
               </div>
               <div className="flex items-center gap-4 text-xs text-gray-500">
-                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-indigo-500 rounded inline-block" /> Present</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-red-400 rounded inline-block" /> Absent</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-amber-400 rounded inline-block" /> Late</span>
+                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-indigo-500 rounded inline-block" /> ئامادەبوو</span>
+                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-red-400 rounded inline-block" /> نەهاتوو</span>
+                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-amber-400 rounded inline-block" /> درەنگ</span>
               </div>
             </div>
             <div className="h-52">
@@ -453,8 +453,8 @@ export default function Dashboard() {
 
             {/* Bar chart — Department Headcount */}
             <div className="bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] p-5 shadow-sm">
-              <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-0.5">Department Headcount</h2>
-              <p className="text-xs text-gray-400 mb-4">Total, present &amp; on leave</p>
+              <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-0.5">ژمارەی کارمەندانی بەشەکان</h2>
+              <p className="text-xs text-gray-400 mb-4">کۆی گشتی، ئامادەبوو و مۆڵەتگیر</p>
               <div className="h-44">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={trends.departments} margin={{ top: 0, right: 0, bottom: 0, left: -28 }} barSize={10}>
@@ -475,8 +475,8 @@ export default function Dashboard() {
 
             {/* Progress bars — Department Attendance Rate */}
             <div className="bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] p-5 shadow-sm">
-              <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-0.5">Attendance by Department</h2>
-              <p className="text-xs text-gray-400 mb-4">Current period attendance rate</p>
+              <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-0.5">ئامادەبوون بەپێی بەش</h2>
+              <p className="text-xs text-gray-400 mb-4">ڕێژەی ئامادەبوونی ماوەی ئێستا</p>
               <div className="flex flex-col gap-3.5">
                 {trends.deptRates.length === 0 ? (
                   <p className="text-sm text-gray-400">No attendance data yet</p>
@@ -497,15 +497,15 @@ export default function Dashboard() {
           {/* Table header */}
           <div className="px-4 pt-4 pb-3 border-b border-gray-100 dark:border-white/[0.06]">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-bold text-gray-800 dark:text-white">Today's Roster</h2>
-              <span className="text-xs font-medium text-gray-400">{filteredRoster.length} staff</span>
+              <h2 className="text-sm font-bold text-gray-800 dark:text-white">{t('todaysRoster')}</h2>
+              <span className="text-xs font-medium text-gray-400">{filteredRoster.length} کارمەند</span>
             </div>
             {/* Search */}
             <div className="relative">
               <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
-                placeholder="Search name or department…"
+                placeholder="گەڕان بۆ ناو یان بەش..."
                 value={search}
                 onChange={e => { setSearch(e.target.value); setPage(1); }}
                 className="w-full pl-8 pr-3 py-1.5 text-sm border border-gray-200 dark:border-white/[0.07] rounded-lg bg-gray-50 dark:bg-white/[0.04] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
@@ -515,7 +515,9 @@ export default function Dashboard() {
 
           {/* Tabs */}
           <div className="flex border-b border-gray-100 dark:border-white/[0.06] px-2">
-            {(["All", "PRESENT", "LATE", "ABSENT"] as const).map(tab => (
+            {(["All", "PRESENT", "LATE", "ABSENT"] as const).map(tab => {
+              const TAB_LABELS: Record<string, string> = { All: "هەموو", PRESENT: "ئامادەبوو", LATE: "درەنگ", ABSENT: "نەهاتوو" };
+              return (
               <button
                 key={tab}
                 onClick={() => { setActiveTab(tab); setPage(1); }}
@@ -525,14 +527,15 @@ export default function Dashboard() {
                     : "border-transparent text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                 }`}
               >
-                {tab === "All" ? "All" : tab === "PRESENT" ? "Present" : tab.charAt(0) + tab.slice(1).toLowerCase()}
+                {TAB_LABELS[tab]}
                 <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
                   activeTab === tab ? "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400" : "bg-gray-100 text-gray-400 dark:bg-white/[0.06]"
                 }`}>
                   {tabCounts[tab]}
                 </span>
               </button>
-            ))}
+            );})}
+
           </div>
 
           {/* Table body */}
@@ -550,7 +553,7 @@ export default function Dashboard() {
               ))
             ) : pagedRoster.length === 0 ? (
               <div className="py-16 text-center">
-                <p className="text-sm text-gray-400">No records found</p>
+                <p className="text-sm text-gray-400">{t('noRecordsFound')}</p>
               </div>
             ) : pagedRoster.map((row: any, idx: number) => (
               <div
@@ -613,7 +616,7 @@ export default function Dashboard() {
       {/* ── Shift swap requests (if any) ──────────────────────────────────── */}
       {pendingSwaps.length > 0 && (
         <div className="bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] shadow-sm p-5">
-          <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">Pending Shift Swap Requests</h2>
+          <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">داواکاریەکانی گۆڕینەوەی شفتی چاوەڕوانکراو</h2>
           <div className="divide-y divide-gray-100 dark:divide-white/[0.05]">
             {pendingSwaps.map((swap: any) => (
               <div key={swap.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
@@ -624,7 +627,7 @@ export default function Dashboard() {
                   <p className="text-sm font-semibold text-gray-800 dark:text-white">
                     {swap.requestingEmployee?.firstName} {swap.requestingEmployee?.lastName}
                   </p>
-                  <p className="text-xs text-gray-400">Requesting shift swap · {new Date(swap.createdAt).toLocaleDateString()}</p>
+                  <p className="text-xs text-gray-400">داواکاری گۆڕینەوەی شفت · {new Date(swap.createdAt).toLocaleDateString()}</p>
                 </div>
                 <div className="flex gap-2">
                   <button
@@ -632,14 +635,14 @@ export default function Dashboard() {
                     disabled={swapActingId === swap.id}
                     className="text-xs font-semibold text-white bg-indigo-600 px-3 py-1 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
                   >
-                    Accept
+                    قبووڵکردن
                   </button>
                   <button
                     onClick={() => actSwap(swap.id, "REJECTED")}
                     disabled={swapActingId === swap.id}
                     className="text-xs font-semibold text-red-600 border border-red-200 px-3 py-1 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors"
                   >
-                    Reject
+                    ڕەتکردنەوە
                   </button>
                 </div>
               </div>

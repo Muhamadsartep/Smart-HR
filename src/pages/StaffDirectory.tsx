@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Box, Typography, Grid, Card, CardContent, Avatar, Chip, Button,
-  TextField, InputAdornment, Pagination, useMediaQuery, useTheme,
+  Box, Card, CardContent, Avatar, Button,
+  TextField, InputAdornment, useMediaQuery, useTheme,
   CircularProgress, Alert, Dialog, DialogTitle, DialogContent,
-  DialogActions, IconButton, Tooltip, Tabs, Tab, Badge, Divider,
-  Skeleton, MenuItem,
+  DialogActions, Tooltip, Tabs, Tab, Divider,
+  Skeleton, MenuItem, Chip, Typography,
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
-import emptyImg   from '@assets/empty.png';
-import { DataGrid, GridColDef, GridToolbar } from '@mui/x-data-grid';
+import emptyImg from '@assets/empty.png';
 import {
   Search, Plus, LayoutGrid, List as ListIcon, Briefcase, Clock,
   Archive, RotateCcw, AlertTriangle, Users, UserX, Edit2,
+  Eye, Trash2, Phone, ChevronLeft, ChevronRight, UserCircle2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -22,29 +22,140 @@ import { employeesApi, departmentsApi } from '../services/api';
 import { UserRole } from '../types';
 import { toast } from '../lib/toast';
 
-// ── Tab panel helper ─────────────────────────────────────────────
-function TabPanel({ children, value, index }: { children: React.ReactNode; value: number; index: number }) {
-  return value === index ? <Box>{children}</Box> : null;
-}
-
-// ── Status chip helper ───────────────────────────────────────────
-function StatusChip({ rawStatus, label }: { rawStatus: string; label: string }) {
-  const colorMap: Record<string, { bg: string; color: string }> = {
-    ACTIVE:    { bg: '#dcfce7', color: '#16a34a' },
-    ON_LEAVE:  { bg: '#fef3c7', color: '#d97706' },
-    SUSPENDED: { bg: '#fee2e2', color: '#dc2626' },
-    PART_TIME: { bg: '#ede9fe', color: '#7c3aed' },
-  };
-  const style = colorMap[rawStatus] || { bg: '#f1f5f9', color: '#64748b' };
+// ── Status badge (pure Tailwind, fully Kurdish) ──────────────────────────────
+const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string; dot: string }> = {
+  ACTIVE:    { label: 'چالاک',        bg: 'bg-green-100',  text: 'text-green-700',  dot: 'bg-green-500'  },
+  ON_LEAVE:  { label: 'مۆڵەت',        bg: 'bg-amber-100',  text: 'text-amber-700',  dot: 'bg-amber-500'  },
+  SUSPENDED: { label: 'هاوەڵداخراو',  bg: 'bg-red-100',    text: 'text-red-700',    dot: 'bg-red-500'    },
+  PART_TIME: { label: 'نیوەکاتژمێر', bg: 'bg-purple-100', text: 'text-purple-700', dot: 'bg-purple-500' },
+};
+function StatusBadge({ rawStatus }: { rawStatus: string }) {
+  const cfg = STATUS_CONFIG[rawStatus] ?? { label: rawStatus, bg: 'bg-gray-100', text: 'text-gray-600', dot: 'bg-gray-400' };
   return (
-    <Chip
-      label={label}
-      size="small"
-      sx={{ fontWeight: 700, fontSize: 10, textTransform: 'uppercase', bgcolor: style.bg, color: style.color }}
-    />
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${cfg.bg} ${cfg.text}`}>
+      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${cfg.dot}`} />
+      {cfg.label}
+    </span>
   );
 }
 
+// ── Custom RTL Pagination ────────────────────────────────────────────────────
+interface PaginationBarProps {
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (p: number) => void;
+  onPageSizeChange: (s: number) => void;
+  pageSizeOptions?: number[];
+}
+function PaginationBar({ total, page, pageSize, onPageChange, onPageSizeChange, pageSizeOptions = [6, 10, 25, 50] }: PaginationBarProps) {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const end   = Math.min(page * pageSize, total);
+
+  const pages: (number | '…')[] = [];
+  if (totalPages <= 7) {
+    for (let i = 1; i <= totalPages; i++) pages.push(i);
+  } else {
+    pages.push(1);
+    if (page > 3) pages.push('…');
+    for (let i = Math.max(2, page - 1); i <= Math.min(totalPages - 1, page + 1); i++) pages.push(i);
+    if (page < totalPages - 2) pages.push('…');
+    pages.push(totalPages);
+  }
+
+  const btnBase = 'inline-flex items-center justify-center w-8 h-8 rounded-lg text-sm font-medium transition-colors';
+  const btnActive = 'bg-indigo-600 text-white';
+  const btnIdle   = 'text-gray-600 hover:bg-gray-100';
+  const btnDisabled = 'text-gray-300 cursor-not-allowed';
+
+  return (
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-5 pt-4 border-t border-gray-100" dir="rtl">
+      {/* Right: rows-per-page selector */}
+      <div className="flex items-center gap-2 text-sm text-gray-500">
+        <span className="font-medium">ڕیزەکان لە پەڕەیەکدا:</span>
+        <select
+          value={pageSize}
+          onChange={e => { onPageSizeChange(Number(e.target.value)); onPageChange(1); }}
+          className="border border-gray-200 rounded-lg px-2 py-1 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
+        >
+          {pageSizeOptions.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </div>
+
+      {/* Center: summary */}
+      <span className="text-sm text-gray-500">
+        <span className="font-semibold text-gray-800">{start}</span>
+        {' '}بۆ{' '}
+        <span className="font-semibold text-gray-800">{end}</span>
+        {' '}لە کۆی{' '}
+        <span className="font-semibold text-gray-800">{total}</span>
+      </span>
+
+      {/* Left: page buttons */}
+      <div className="flex items-center gap-1" dir="ltr">
+        <button
+          onClick={() => onPageChange(page - 1)}
+          disabled={page === 1}
+          className={`${btnBase} ${page === 1 ? btnDisabled : btnIdle}`}
+        >
+          <ChevronLeft size={15} />
+        </button>
+        {pages.map((p, i) =>
+          p === '…' ? (
+            <span key={`ellipsis-${i}`} className="w-8 text-center text-gray-400 text-sm">…</span>
+          ) : (
+            <button
+              key={p}
+              onClick={() => onPageChange(p as number)}
+              className={`${btnBase} ${page === p ? btnActive : btnIdle}`}
+            >
+              {p}
+            </button>
+          )
+        )}
+        <button
+          onClick={() => onPageChange(page + 1)}
+          disabled={page === totalPages}
+          className={`${btnBase} ${page === totalPages ? btnDisabled : btnIdle}`}
+        >
+          <ChevronRight size={15} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Action icon button ───────────────────────────────────────────────────────
+function ActionBtn({ title, onClick, danger = false, children }: { title: string; onClick: () => void; danger?: boolean; children: React.ReactNode }) {
+  return (
+    <Tooltip title={title} arrow>
+      <button
+        onClick={onClick}
+        className={`p-2 rounded-full transition-colors ${danger ? 'text-red-400 hover:bg-red-50 hover:text-red-600' : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'}`}
+      >
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+// ── Empty state ──────────────────────────────────────────────────────────────
+function EmptyState({ archived }: { archived: boolean }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 text-center">
+      <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
+        {archived ? <UserX size={28} className="text-gray-400" /> : <UserCircle2 size={28} className="text-gray-400" />}
+      </div>
+      <p className="text-base font-semibold text-gray-700 mb-1">هیچ کارمەندێک نەدۆزرایەوە</p>
+      <p className="text-sm text-gray-400 max-w-xs">
+        {archived ? 'کارمەندانی هاوەڵداخراو لێرە دەردەکەون.' : 'یەکەم کارمەند زیاد بکە بۆ دەستپێکردن.'}
+      </p>
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 export default function StaffDirectory() {
   const navigate = useNavigate();
   const { t } = useLanguage();
@@ -55,46 +166,46 @@ export default function StaffDirectory() {
 
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState(0);          // 0 = Active, 1 = Archived
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab]   = useState(0);
+  const [viewMode, setViewMode]     = useState<'grid' | 'list'>('grid');
+  const [search, setSearch]         = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [archiveTarget, setArchiveTarget] = useState<any | null>(null);
-  const pageSize = 6;
 
-  // ── Edit modal ────────────────────────────────────────────────
-  const [editTarget,  setEditTarget]  = useState<any | null>(null);
+  // Grid pagination
+  const [gridPage, setGridPage]         = useState(1);
+  const [gridPageSize, setGridPageSize] = useState(12);
+
+  // List pagination
+  const [listPage, setListPage]         = useState(1);
+  const [listPageSize, setListPageSize] = useState(10);
+
+  const [archiveTarget, setArchiveTarget] = useState<any | null>(null);
+  const [editTarget,  setEditTarget]      = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
     departmentId: '', jobTitle: '', status: '', employmentType: '', phone: '', gender: '',
   });
 
-  const canManageArchive =
-    user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER;
-
+  const canManageArchive = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER;
   const isArchived = activeTab === 1;
 
-  // ── Reset paging when tab changes ─────────────────────────────
   useEffect(() => {
-    setPage(1);
-    setSearch('');
-    setDebouncedSearch('');
+    setGridPage(1); setListPage(1);
+    setSearch(''); setDebouncedSearch('');
   }, [activeTab]);
 
-  // ── Debounce the search input (replaces the manual setTimeout) ─
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 400);
-    return () => clearTimeout(t);
+    const tid = setTimeout(() => setDebouncedSearch(search), 400);
+    return () => clearTimeout(tid);
   }, [search]);
 
-  // ── Departments (for edit modal dropdown) ─────────────────────
+  // ── Departments ──────────────────────────────────────────────────────────
   const { data: departments = [] } = useQuery<any[]>({
     queryKey: ['departments'],
     queryFn: () => departmentsApi.getAll(),
     staleTime: 5 * 60_000,
   });
 
-  // ── Employees list ────────────────────────────────────────────
+  // ── Employees ────────────────────────────────────────────────────────────
   const employeesQuery = useQuery({
     queryKey: ['employees', { archived: isArchived, search: debouncedSearch }],
     queryFn: () => {
@@ -103,46 +214,38 @@ export default function StaffDirectory() {
       if (isArchived)      params.archived = 'true';
       return employeesApi.getAll(params);
     },
-    placeholderData: (prev) => prev, // keep showing previous results while refetching (smooth tab/search switches)
+    placeholderData: (prev) => prev,
   });
 
   const loading = employeesQuery.isLoading;
-  const error = employeesQuery.isError ? (employeesQuery.error as any)?.message ?? 'Failed to load staff' : null;
+  const error   = employeesQuery.isError ? (employeesQuery.error as any)?.message ?? 'Failed to load staff' : null;
 
-  // Map server rows → display rows. Memoized so we don't rebuild on every render.
   const staffRows: any[] = useMemo(() => {
     const data = employeesQuery.data || [];
-    const filteredData = isDeptHead && user?.departmentId
+    const filtered = isDeptHead && user?.departmentId
       ? data.filter((e: any) => e.departmentId === user.departmentId)
       : data;
-    return filteredData.map((e: any) => ({
+    return filtered.map((e: any) => ({
       id:             e.id,
       dbId:           e.id,
       name:           `${e.firstName} ${e.lastName}`,
-      role:           e.jobTitle,
+      role:           e.jobTitle || '—',
       dept:           e.department?.name || '—',
-      exp:            `${e.experience} Yrs`,
-      status:         e.status
-        .replace('_', ' ')
-        .replace('ACTIVE',    'Active')
-        .replace('ON LEAVE',  'On Leave')
-        .replace('SUSPENDED', 'Suspended')
-        .replace('PART TIME', 'Part-Time'),
+      exp:            e.experience ? `${e.experience} سال` : '—',
+      phone:          e.phone || '—',
       rawStatus:      e.status,
-      avatar:         e.avatar || `https://picsum.photos/seed/${e.firstName.toLowerCase()}/100/100`,
+      avatar:         e.avatar || `https://picsum.photos/seed/${e.firstName?.toLowerCase()}/100/100`,
       employeeId:     e.employeeId,
-      email:          e.email,
+      email:          e.email || '',
       isActive:       e.isActive,
-      // Raw fields needed to pre-fill the edit modal
       departmentId:   e.departmentId   || '',
       jobTitle:       e.jobTitle       || '',
       employmentType: e.employmentType || '',
-      phone:          e.phone          || '',
       gender:         e.gender         || '',
     }));
   }, [employeesQuery.data, isDeptHead, user?.departmentId]);
 
-  // ── Mutations ─────────────────────────────────────────────────
+  // ── Mutations ────────────────────────────────────────────────────────────
   const invalidateEmployees = () => {
     queryClient.invalidateQueries({ queryKey: ['employees'] });
     queryClient.invalidateQueries({ queryKey: ['departments'] });
@@ -150,50 +253,37 @@ export default function StaffDirectory() {
 
   const archiveMutation = useMutation({
     mutationFn: (id: string) => employeesApi.archive(id),
-    onSuccess: () => {
-      toast.deleted();
-      setArchiveTarget(null);
-      invalidateEmployees();
-    },
+    onSuccess: () => { toast.deleted(); setArchiveTarget(null); invalidateEmployees(); },
     onError: (err: any) => toast.error(err?.message || undefined),
   });
 
   const restoreMutation = useMutation({
     mutationFn: (id: string) => employeesApi.restore(id),
-    onSuccess: () => {
-      toast.success();
-      invalidateEmployees();
-    },
+    onSuccess: () => { toast.success(); invalidateEmployees(); },
     onError: (err: any) => toast.error(err?.message || undefined),
   });
 
   const editMutation = useMutation({
     mutationFn: (vars: { id: string; data: any }) => employeesApi.update(vars.id, vars.data),
-    onSuccess: () => {
-      toast.success();
-      setEditTarget(null);
-      invalidateEmployees();
-    },
+    onSuccess: () => { toast.success(); setEditTarget(null); invalidateEmployees(); },
     onError: (err: any) => toast.error(err?.message || undefined),
   });
 
   const archiveLoading = archiveMutation.isPending;
-  const editLoading = editMutation.isPending;
+  const editLoading    = editMutation.isPending;
 
-  // ── Open edit modal, pre-filling from the stored row ──────────
   const openEdit = (person: any) => {
     setEditForm({
       departmentId:   person.departmentId   || '',
       jobTitle:       person.jobTitle       || '',
       status:         person.rawStatus      || '',
       employmentType: person.employmentType || '',
-      phone:          person.phone          || '',
+      phone:          person.phone !== '—' ? person.phone : '',
       gender:         person.gender         || '',
     });
     setEditTarget(person);
   };
 
-  // ── Submit edit ───────────────────────────────────────────────
   const handleEditSave = () => {
     if (!editTarget) return;
     editMutation.mutate({
@@ -209,421 +299,412 @@ export default function StaffDirectory() {
     });
   };
 
-  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearch(e.target.value);
-    setPage(1);
-  };
-
-  // ── Archive active employee ───────────────────────────────────
   const handleArchive = () => {
     if (!archiveTarget) return;
     archiveMutation.mutate(archiveTarget.dbId);
   };
 
-  // ── Reactivate archived employee ──────────────────────────────
-  const handleReactivate = (person: any) => {
-    restoreMutation.mutate(person.dbId);
-  };
+  // Sliced rows
+  const paginatedGridRows = staffRows.slice((gridPage - 1) * gridPageSize, gridPage * gridPageSize);
+  const paginatedListRows = staffRows.slice((listPage - 1) * listPageSize, listPage * listPageSize);
 
-  const paginatedRows = staffRows.slice((page - 1) * pageSize, page * pageSize);
-  const isArchivedTab = isArchived;
-
-  // ── DataGrid columns ──────────────────────────────────────────
-  const columns: GridColDef[] = [
-    {
-      field: 'name', headerName: t('name'), flex: 1.5,
-      renderCell: (params) => (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-          <Avatar src={params.row.avatar} sx={{ width: 32, height: 32 }} />
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>{params.value}</Typography>
-            <Typography variant="caption" color="text.secondary">{params.row.employeeId}</Typography>
-          </Box>
-        </Box>
-      ),
-    },
-    { field: 'role', headerName: t('role'), flex: 1 },
-    { field: 'dept', headerName: t('department'), flex: 1 },
-    { field: 'exp',  headerName: t('experience'), width: 110 },
-    {
-      field: 'status', headerName: t('statusCol'), width: 130,
-      renderCell: (params) => <StatusChip rawStatus={params.row.rawStatus} label={params.value} />,
-    },
-    {
-      field: 'actions', headerName: t('actionsCol'), width: 240, sortable: false,
-      renderCell: (params) => (
-        <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-          {/* View profile — always visible */}
-          <Button size="small" variant="text" sx={{ fontWeight: 700, px: 1, minWidth: 0 }}
-            onClick={() => navigate('/profile', { state: { staffMember: params.row } })}>
-            {t('view')}
-          </Button>
-
-          {/* Edit — HR/admin only, active tab */}
-          {canManageArchive && !isArchivedTab && (
-            <Tooltip title="تەرمیمکردن">
-              <IconButton size="small" color="primary" onClick={() => openEdit(params.row)}>
-                <Edit2 size={15} />
-              </IconButton>
-            </Tooltip>
-          )}
-
-          {/* Active tab: archive button */}
-          {canManageArchive && !isArchivedTab && (
-            <Tooltip title={t('deactivateEmployee')}>
-              <IconButton size="small" color="error" onClick={() => setArchiveTarget(params.row)}>
-                <Archive size={15} />
-              </IconButton>
-            </Tooltip>
-          )}
-
-          {/* Archived tab: reactivate button only */}
-          {canManageArchive && isArchivedTab && (
-            <Tooltip title={t('reactivateEmployee')}>
-              <Button
-                size="small" variant="outlined" color="success"
-                startIcon={<RotateCcw size={13} />}
-                sx={{ fontWeight: 700, px: 1, fontSize: 11 }}
-                onClick={() => handleReactivate(params.row)}
-              >
-                {t('reactivateEmployee')}
-              </Button>
-            </Tooltip>
-          )}
-        </Box>
-      ),
-    },
-  ];
-
-  // ── Employee card (grid view) ─────────────────────────────────
+  // ── Employee card (grid view) ────────────────────────────────────────────
   const EmployeeCard = ({ person, index }: { person: any; index: number }) => (
     <motion.div
       key={person.id}
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95 }}
-      transition={{ duration: 0.25, delay: index * 0.04 }}
+      transition={{ duration: 0.22, delay: index * 0.03 }}
+      className="h-full"
     >
-      <Card sx={{
-        textAlign: 'center', position: 'relative', height: '100%',
-        opacity: isArchivedTab ? 0.82 : 1,
-        transition: 'all 0.25s',
-        '&:hover': { boxShadow: '0 12px 24px -6px rgba(0,0,0,0.12)', transform: 'translateY(-4px)' },
-      }}>
+      <div className={`relative bg-white rounded-2xl border border-gray-200 h-full flex flex-col overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:shadow-lg ${isArchived ? 'opacity-80' : ''}`}>
         {/* Archived banner */}
-        {isArchivedTab && (
-          <Box sx={{
-            position: 'absolute', top: 0, left: 0, right: 0,
-            bgcolor: 'error.main', py: 0.5, borderRadius: '20px 20px 0 0',
-          }}>
-            <Typography variant="caption" sx={{ color: 'white', fontWeight: 800, letterSpacing: '0.1em', fontSize: '0.6rem' }}>
-              ● {t('archived')}
-            </Typography>
-          </Box>
+        {isArchived && (
+          <div className="bg-red-500 py-1 text-center">
+            <span className="text-white text-[10px] font-bold tracking-widest uppercase">● {t('archived')}</span>
+          </div>
         )}
 
-        {/* Status chip */}
-        <Box sx={{ position: 'absolute', top: isArchivedTab ? 36 : 16, right: 16 }}>
-          <StatusChip rawStatus={person.rawStatus} label={person.status} />
-        </Box>
+        {/* Status badge top-right */}
+        <div className="absolute top-3 left-3">
+          <StatusBadge rawStatus={person.rawStatus} />
+        </div>
 
-        <CardContent sx={{ p: 3.5, pt: isArchivedTab ? 6 : 3.5 }}>
-          <Avatar
-            src={person.avatar}
-            sx={{
-              width: 88, height: 88, mx: 'auto', mb: 2,
-              border: '3px solid',
-              borderColor: isArchivedTab ? 'error.light' : 'primary.light',
-            }}
-          />
-          <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>{person.name}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5, mt: 0.5 }}>{person.role}</Typography>
+        <div className="p-5 flex flex-col items-center text-center flex-1">
+          {/* Avatar */}
+          <div className="mt-4 mb-3">
+            <img
+              src={person.avatar}
+              alt={person.name}
+              className="w-16 h-16 rounded-full object-cover border-2 border-indigo-100"
+              onError={e => { (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name)}&background=6366f1&color=fff`; }}
+            />
+          </div>
 
-          <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2, mb: 3 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
-              <Briefcase size={13} />
-              <Typography variant="caption" fontWeight={600}>{person.dept}</Typography>
-            </Box>
-            <Box sx={{ width: 3, height: 3, bgcolor: 'grey.300', borderRadius: '50%', alignSelf: 'center' }} />
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
-              <Clock size={13} />
-              <Typography variant="caption" fontWeight={600}>{person.exp}</Typography>
-            </Box>
-          </Box>
+          {/* Name & role */}
+          <p className="font-bold text-gray-900 text-sm leading-tight">{person.name}</p>
+          <p className="text-xs text-gray-500 mt-0.5 mb-3">{person.role}</p>
 
-          {/* Action buttons */}
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            {/* Profile is always accessible */}
-            <Button fullWidth variant="outlined" size="small" sx={{ fontWeight: 700 }}
-              onClick={() => navigate('/profile', { state: { staffMember: person } })}>
-              {t('viewProfile')}
-            </Button>
+          {/* Meta pills */}
+          <div className="flex items-center gap-3 text-xs text-gray-500 mb-4">
+            <span className="flex items-center gap-1">
+              <Briefcase size={11} className="text-indigo-400" />
+              {person.dept}
+            </span>
+            <span className="w-1 h-1 rounded-full bg-gray-300" />
+            <span className="flex items-center gap-1">
+              <Clock size={11} className="text-indigo-400" />
+              {person.exp}
+            </span>
+          </div>
 
-            {/* Edit employee — HR/admin only, active tab only */}
-            {canManageArchive && !isArchivedTab && (
-              <Button
-                fullWidth variant="outlined" color="primary" size="small"
-                startIcon={<Edit2 size={13} />}
-                sx={{ fontWeight: 700 }}
+          {/* Compact action buttons */}
+          <div className="w-full flex flex-col gap-1.5 mt-auto">
+            <button
+              onClick={() => navigate('/profile', { state: { staffMember: person } })}
+              className="w-full py-1.5 rounded-lg border border-indigo-200 text-indigo-600 text-xs font-semibold hover:bg-indigo-50 transition-colors flex items-center justify-center gap-1.5"
+            >
+              <Eye size={13} /> مشاهدەی پرۆفایل
+            </button>
+
+            {canManageArchive && !isArchived && (
+              <button
                 onClick={() => openEdit(person)}
+                className="w-full py-1.5 rounded-lg border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-gray-50 transition-colors flex items-center justify-center gap-1.5"
               >
-                دەستکاریکردن
-              </Button>
+                <Edit2 size={13} /> دەستکاریکردن
+              </button>
             )}
 
-            {/* Active tab → archive */}
-            {canManageArchive && !isArchivedTab && (
-              <Button
-                fullWidth variant="outlined" color="error" size="small"
-                startIcon={<Archive size={13} />}
-                sx={{ fontWeight: 700 }}
+            {canManageArchive && !isArchived && (
+              <button
                 onClick={() => setArchiveTarget(person)}
+                className="w-full py-1.5 rounded-lg border border-red-100 text-red-500 text-xs font-semibold hover:bg-red-50 transition-colors flex items-center justify-center gap-1.5"
               >
-                {t('deactivateEmployee')}
-              </Button>
+                <Archive size={13} /> {t('deactivateEmployee')}
+              </button>
             )}
 
-            {/* Archived tab → reactivate only */}
-            {canManageArchive && isArchivedTab && (
-              <Button
-                fullWidth variant="contained" color="success" size="small"
-                startIcon={<RotateCcw size={13} />}
-                sx={{ fontWeight: 700 }}
-                onClick={() => handleReactivate(person)}
+            {canManageArchive && isArchived && (
+              <button
+                onClick={() => restoreMutation.mutate(person.dbId)}
+                className="w-full py-1.5 rounded-lg border border-green-200 text-green-600 text-xs font-semibold hover:bg-green-50 transition-colors flex items-center justify-center gap-1.5"
               >
-                {t('reactivateEmployee')}
-              </Button>
+                <RotateCcw size={13} /> {t('reactivateEmployee')}
+              </button>
             )}
-          </Box>
-        </CardContent>
-      </Card>
+          </div>
+        </div>
+      </div>
     </motion.div>
   );
 
-  return (
-    <Box sx={{ p: { xs: 2, md: 4 } }}>
-      {/* ── Page header ───────────────────────────────────────── */}
-      <Box sx={{
-        mb: 3,
-        display: 'flex',
-        flexDirection: { xs: 'column', sm: 'row' },
-        justifyContent: 'space-between',
-        alignItems: { xs: 'flex-start', sm: 'center' },
-        gap: 2,
-      }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5 }}>{t('staffDirectory')}</Typography>
-          <Typography variant="body1" color="text.secondary">{t('manageStaffAccess')}</Typography>
-        </Box>
-        {!isArchivedTab && (
-          <Button
-            variant="contained"
-            startIcon={<Plus size={18} />}
-            sx={{ px: 3, py: 1.2, fontWeight: 700 }}
-            onClick={() => navigate('/staff/add')}
-          >
-            {t('addNewEmployee')}
-          </Button>
-        )}
-      </Box>
+  // ── Loading skeleton ─────────────────────────────────────────────────────
+  const LoadingSkeleton = () => (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="bg-white rounded-2xl border border-gray-200 p-5">
+          <div className="flex flex-col items-center gap-3">
+            <Skeleton variant="circular" width={64} height={64} />
+            <Skeleton variant="text" width="60%" height={20} />
+            <Skeleton variant="text" width="40%" height={16} />
+            <Skeleton variant="rounded" height={30} width="100%" sx={{ borderRadius: 2 }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
-      {/* ── Tabs ──────────────────────────────────────────────── */}
-      <Card sx={{ mb: 3, borderRadius: 3, overflow: 'hidden' }}>
-        <Box sx={{ px: 2, pt: 1.5, pb: 0, bgcolor: 'background.paper' }}>
+  // ── Main render ──────────────────────────────────────────────────────────
+  return (
+    <Box sx={{ p: { xs: 2, md: 4 } }} dir="rtl">
+
+      {/* ── Page header ───────────────────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
+        <div>
+          <h1 className="text-2xl font-extrabold text-gray-900">{t('staffDirectory')}</h1>
+          <p className="text-sm text-gray-500 mt-0.5">{t('manageStaffAccess')}</p>
+        </div>
+        {!isArchived && (
+          <button
+            onClick={() => navigate('/staff/add')}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors shadow-sm"
+          >
+            <Plus size={16} />
+            {t('addNewEmployee')}
+          </button>
+        )}
+      </div>
+
+      {/* ── Tabs + search + view toggle ───────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-gray-200 mb-5 overflow-hidden">
+        {/* Tabs */}
+        <div className="px-4 pt-1">
           <Tabs
             value={activeTab}
             onChange={(_, v) => setActiveTab(v)}
             sx={{
-              '& .MuiTabs-indicator': {
-                height: 3,
-                borderRadius: '3px 3px 0 0',
-              },
-              '& .MuiTab-root': {
-                fontWeight: 700,
-                fontSize: '0.875rem',
-                textTransform: 'none',
-                minHeight: 52,
-                px: 3,
-                gap: 1,
-              },
+              '& .MuiTabs-indicator': { height: 3, borderRadius: '3px 3px 0 0', backgroundColor: '#6366f1' },
+              '& .MuiTab-root': { fontWeight: 700, fontSize: '0.875rem', textTransform: 'none', minHeight: 52, px: 3, gap: 1 },
+              '& .Mui-selected': { color: '#6366f1 !important' },
             }}
           >
             <Tab
-              icon={<Users size={17} />}
+              icon={<Users size={16} />}
               iconPosition="start"
               label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <div className="flex items-center gap-2">
                   {t('activeEmployees')}
                   {!loading && activeTab === 0 && (
-                    <Chip
-                      label={staffRows.length}
-                      size="small"
-                      sx={{ height: 20, fontWeight: 800, fontSize: 11,
-                        bgcolor: 'primary.main', color: 'white',
-                        '& .MuiChip-label': { px: 1 } }}
-                    />
+                    <span className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold">
+                      {staffRows.length}
+                    </span>
                   )}
-                </Box>
+                </div>
               }
             />
             <Tab
-              icon={<UserX size={17} />}
+              icon={<UserX size={16} />}
               iconPosition="start"
               label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <div className="flex items-center gap-2">
                   {t('archivedEmployees')}
                   {!loading && activeTab === 1 && (
-                    <Chip
-                      label={staffRows.length}
-                      size="small"
-                      sx={{ height: 20, fontWeight: 800, fontSize: 11,
-                        bgcolor: 'error.main', color: 'white',
-                        '& .MuiChip-label': { px: 1 } }}
-                    />
+                    <span className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold">
+                      {staffRows.length}
+                    </span>
                   )}
-                </Box>
+                </div>
               }
             />
           </Tabs>
-        </Box>
+        </div>
         <Divider />
 
-        {/* Search + view toggle inside card */}
-        <Box sx={{ px: 2.5, py: 2, display: 'flex', gap: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <TextField
-            size="small"
-            placeholder={`${t('search')} ${isArchivedTab ? t('archivedEmployees') : t('activeEmployees')}…`}
-            value={search}
-            onChange={handleSearch}
-            InputProps={{ startAdornment: <InputAdornment position="start"><Search size={16} /></InputAdornment> }}
-            sx={{ width: { xs: '100%', sm: 300 } }}
-          />
-          <Box sx={{ display: { xs: 'none', sm: 'flex' }, gap: 0.5 }}>
+        {/* Search + view toggle */}
+        <div className="px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="relative w-full sm:w-72">
+            <Search size={15} className="absolute top-1/2 -translate-y-1/2 right-3 text-gray-400 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={e => { setSearch(e.target.value); setGridPage(1); setListPage(1); }}
+              placeholder={`گەڕان لە ${isArchived ? t('archivedEmployees') : t('activeEmployees')}…`}
+              className="w-full pr-9 pl-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 text-right"
+              dir="rtl"
+            />
+          </div>
+          <div className="hidden sm:flex gap-1 bg-gray-100 p-1 rounded-lg">
             {(['grid', 'list'] as const).map(m => (
-              <Button
+              <button
                 key={m}
-                size="small"
-                variant={viewMode === m ? 'contained' : 'text'}
                 onClick={() => setViewMode(m)}
-                sx={{ minWidth: 40, color: viewMode === m ? 'white' : 'text.secondary', px: 1.5 }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                  viewMode === m ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                }`}
               >
-                {m === 'grid' ? <LayoutGrid size={18} /> : <ListIcon size={18} />}
-              </Button>
+                {m === 'grid' ? <LayoutGrid size={16} /> : <ListIcon size={16} />}
+              </button>
             ))}
-          </Box>
-        </Box>
-      </Card>
+          </div>
+        </div>
+      </div>
 
-      {/* ── Error ─────────────────────────────────────────────── */}
-      {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>{error}</Alert>}
+      {/* ── Error ─────────────────────────────────────────────────────────── */}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>{error}</Alert>
+      )}
 
-      {/* ── Content ───────────────────────────────────────────── */}
+      {/* ── Content ───────────────────────────────────────────────────────── */}
       {loading ? (
-        <Grid container spacing={3}>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={i}>
-              <Card sx={{ borderRadius: 3, p: 2.5 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
-                  <Skeleton variant="circular" width={56} height={56} />
-                  <Box sx={{ flex: 1 }}>
-                    <Skeleton variant="text" width="70%" height={22} />
-                    <Skeleton variant="text" width="50%" height={18} />
-                  </Box>
-                </Box>
-                <Skeleton variant="text" width="60%" height={18} sx={{ mb: 0.5 }} />
-                <Skeleton variant="text" width="40%" height={18} sx={{ mb: 1.5 }} />
-                <Skeleton variant="rounded" height={36} sx={{ borderRadius: 2 }} />
-              </Card>
-            </Grid>
-          ))}
-        </Grid>
+        <LoadingSkeleton />
       ) : (
         <AnimatePresence mode="wait">
           <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 8 }}
+            key={`${activeTab}-${viewMode}`}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
           >
-            {/* ── List (DataGrid) view ─────────────────────── */}
+
+            {/* ══════════════════════════════════════════════════
+                LIST VIEW — custom RTL table
+            ══════════════════════════════════════════════════ */}
             {viewMode === 'list' && !isMobile && (
-              <Card sx={{ height: 520, width: '100%', borderRadius: 3 }}>
-                <DataGrid
-                  rows={staffRows}
-                  columns={columns}
-                  slots={{ toolbar: GridToolbar }}
-                  slotProps={{ toolbar: { showQuickFilter: true } }}
-                  initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
-                  pageSizeOptions={[5, 10, 25]}
-                  disableRowSelectionOnClick
-                  sx={{ border: 'none', '& .MuiDataGrid-columnHeaders': { bgcolor: 'action.hover' } }}
-                />
-              </Card>
+              <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm" dir="rtl">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-200 text-right">
+                        {[
+                          { label: '#',               w: 'w-10'  },
+                          { label: 'ناو و ئیمەیڵ',    w: 'min-w-[200px]' },
+                          { label: 'ڕۆڵ',             w: 'min-w-[130px]' },
+                          { label: 'بەش',             w: 'min-w-[120px]' },
+                          { label: 'ژمارەی مۆبایل',   w: 'min-w-[130px]' },
+                          { label: 'ئەزموون',         w: 'w-24'  },
+                          { label: 'بارودۆخ',         w: 'w-32'  },
+                          { label: 'کردارەکان',       w: 'w-32'  },
+                        ].map(col => (
+                          <th
+                            key={col.label}
+                            className={`${col.w} px-4 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap`}
+                          >
+                            {col.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {paginatedListRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={8}>
+                            <EmptyState archived={isArchived} />
+                          </td>
+                        </tr>
+                      ) : (
+                        paginatedListRows.map((person, i) => (
+                          <tr
+                            key={person.id}
+                            className="hover:bg-gray-50 transition-colors"
+                          >
+                            {/* # */}
+                            <td className="px-4 py-3 text-xs text-gray-400 font-medium">
+                              {(listPage - 1) * listPageSize + i + 1}
+                            </td>
+
+                            {/* ناو و ئیمەیڵ */}
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-3">
+                                <img
+                                  src={person.avatar}
+                                  alt={person.name}
+                                  className="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0"
+                                  onError={e => { (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name)}&background=6366f1&color=fff`; }}
+                                />
+                                <div>
+                                  <p className="font-semibold text-gray-900 whitespace-nowrap">{person.name}</p>
+                                  <p className="text-xs text-gray-400 mt-0.5">{person.email || person.employeeId}</p>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* ڕۆڵ */}
+                            <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{person.role}</td>
+
+                            {/* بەش */}
+                            <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{person.dept}</td>
+
+                            {/* ژمارەی مۆبایل */}
+                            <td className="px-4 py-3">
+                              {person.phone && person.phone !== '—' ? (
+                                <span className="flex items-center gap-1.5 text-gray-600 whitespace-nowrap">
+                                  <Phone size={12} className="text-gray-400" />
+                                  {person.phone}
+                                </span>
+                              ) : (
+                                <span className="text-gray-300">—</span>
+                              )}
+                            </td>
+
+                            {/* ئەزموون */}
+                            <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{person.exp}</td>
+
+                            {/* بارودۆخ */}
+                            <td className="px-4 py-3">
+                              <StatusBadge rawStatus={person.rawStatus} />
+                            </td>
+
+                            {/* کردارەکان */}
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-0.5">
+                                <ActionBtn title="مشاهدەی پرۆفایل" onClick={() => navigate('/profile', { state: { staffMember: person } })}>
+                                  <Eye size={15} />
+                                </ActionBtn>
+
+                                {canManageArchive && !isArchived && (
+                                  <ActionBtn title="دەستکاریکردن" onClick={() => openEdit(person)}>
+                                    <Edit2 size={15} />
+                                  </ActionBtn>
+                                )}
+
+                                {canManageArchive && !isArchived && (
+                                  <ActionBtn title={t('deactivateEmployee')} onClick={() => setArchiveTarget(person)} danger>
+                                    <Trash2 size={15} />
+                                  </ActionBtn>
+                                )}
+
+                                {canManageArchive && isArchived && (
+                                  <ActionBtn title={t('reactivateEmployee')} onClick={() => restoreMutation.mutate(person.dbId)}>
+                                    <RotateCcw size={15} />
+                                  </ActionBtn>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* List pagination */}
+                {staffRows.length > 0 && (
+                  <div className="px-4 pb-4">
+                    <PaginationBar
+                      total={staffRows.length}
+                      page={listPage}
+                      pageSize={listPageSize}
+                      onPageChange={setListPage}
+                      onPageSizeChange={setListPageSize}
+                      pageSizeOptions={[10, 25, 50]}
+                    />
+                  </div>
+                )}
+              </div>
             )}
 
-            {/* ── Grid (card) view ─────────────────────────── */}
+            {/* ══════════════════════════════════════════════════
+                GRID VIEW — 4-column card grid
+            ══════════════════════════════════════════════════ */}
             {(viewMode === 'grid' || isMobile) && (
               <>
                 {staffRows.length === 0 ? (
-                  <AnimatedState
-                    imageSrc={emptyImg}
-                    animationType="float"
-                    imageSize={180}
-                    title={isArchivedTab ? 'No archived employees' : 'No active employees'}
-                    description={isArchivedTab ? 'When employees are deactivated, they appear here.' : 'Add your first employee to get started.'}
-                    py={10}
-                  />
+                  <div className="bg-white rounded-2xl border border-gray-200">
+                    <EmptyState archived={isArchived} />
+                  </div>
                 ) : (
                   <>
-                    <Grid container spacing={3}>
-                      {paginatedRows.map((person, index) => (
-                        <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={person.id}>
-                          <EmployeeCard person={person} index={index} />
-                        </Grid>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                      {paginatedGridRows.map((person, index) => (
+                        <EmployeeCard key={person.id} person={person} index={index} />
                       ))}
-                    </Grid>
+                    </div>
 
-                    <Box sx={{ mt: 5, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        {t('showing')}{' '}
-                        <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                          {Math.min((page - 1) * pageSize + 1, staffRows.length)}
-                        </Box>
-                        {' '}{t('to')}{' '}
-                        <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                          {Math.min(page * pageSize, staffRows.length)}
-                        </Box>
-                        {' '}{t('of')}{' '}
-                        <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                          {staffRows.length}
-                        </Box>
-                        {' '}{t('results')}
-                      </Typography>
-                      <Pagination
-                        count={Math.ceil(staffRows.length / pageSize)}
-                        page={page}
-                        onChange={(_, v) => setPage(v)}
-                        color="primary"
-                        shape="rounded"
-                        size="small"
-                        siblingCount={0}
-                      />
-                    </Box>
+                    <PaginationBar
+                      total={staffRows.length}
+                      page={gridPage}
+                      pageSize={gridPageSize}
+                      onPageChange={setGridPage}
+                      onPageSizeChange={setGridPageSize}
+                      pageSizeOptions={[12, 24, 48]}
+                    />
                   </>
                 )}
               </>
             )}
+
           </motion.div>
         </AnimatePresence>
       )}
 
-      {/* ── Edit Employee Dialog ───────────────────────────────── */}
+      {/* ── Edit Employee Dialog ───────────────────────────────────────────── */}
       <Dialog
         open={Boolean(editTarget)}
         onClose={() => !editLoading && setEditTarget(null)}
-        maxWidth="sm"
-        fullWidth
+        maxWidth="sm" fullWidth
         PaperProps={{ sx: { borderRadius: 4 } }}
       >
         <DialogTitle sx={{ fontWeight: 700, pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -634,120 +715,57 @@ export default function StaffDirectory() {
         </DialogTitle>
 
         <DialogContent dividers sx={{ pt: 2 }}>
-          <Grid container spacing={2}>
-
-            {/* Department */}
-            <Grid size={{ xs: 12 }}>
-              <TextField
-                select fullWidth
-                label="بەش (Department)"
-                value={editForm.departmentId}
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+            <Box sx={{ gridColumn: '1 / -1' }}>
+              <TextField select fullWidth label="بەش" value={editForm.departmentId}
                 onChange={e => setEditForm(f => ({ ...f, departmentId: e.target.value }))}
-                size="small"
-                disabled={isDeptHead}
-              >
-                {departments.map(d => (
-                  <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
-                ))}
+                size="small" disabled={isDeptHead}>
+                {departments.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
               </TextField>
-            </Grid>
-
-            {/* Job Title */}
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                fullWidth
-                label="ناونیشانی کار (Job Title)"
-                value={editForm.jobTitle}
-                onChange={e => setEditForm(f => ({ ...f, jobTitle: e.target.value }))}
-                size="small"
-              />
-            </Grid>
-
-            {/* Status */}
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                select fullWidth
-                label="بارودۆخ (Status)"
-                value={editForm.status}
-                onChange={e => setEditForm(f => ({ ...f, status: e.target.value }))}
-                size="small"
-              >
-                <MenuItem value="ACTIVE">Active</MenuItem>
-                <MenuItem value="ON_LEAVE">On Leave</MenuItem>
-                <MenuItem value="SUSPENDED">Suspended</MenuItem>
-              </TextField>
-            </Grid>
-
-            {/* Employment Type */}
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                select fullWidth
-                label="جۆری دامەزراندن (Employment Type)"
-                value={editForm.employmentType}
-                onChange={e => setEditForm(f => ({ ...f, employmentType: e.target.value }))}
-                size="small"
-              >
-                <MenuItem value="FULL_TIME">Full Time</MenuItem>
-                <MenuItem value="PART_TIME">Part Time</MenuItem>
-                <MenuItem value="CONTRACT">Contract</MenuItem>
-              </TextField>
-            </Grid>
-
-            {/* Gender */}
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                select fullWidth
-                label="ڕەگەز (Gender)"
-                value={editForm.gender}
-                onChange={e => setEditForm(f => ({ ...f, gender: e.target.value }))}
-                size="small"
-              >
-                <MenuItem value="male">نێر (Male)</MenuItem>
-                <MenuItem value="female">مێ (Female)</MenuItem>
-              </TextField>
-            </Grid>
-
-            {/* Phone */}
-            <Grid size={{ xs: 12 }}>
-              <TextField
-                fullWidth
-                label="ژمارەی تەلەفۆن (Phone)"
-                value={editForm.phone}
-                onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))}
-                size="small"
-              />
-            </Grid>
-
-          </Grid>
+            </Box>
+            <TextField fullWidth label="ناونیشانی کار" value={editForm.jobTitle}
+              onChange={e => setEditForm(f => ({ ...f, jobTitle: e.target.value }))} size="small" />
+            <TextField select fullWidth label="بارودۆخ" value={editForm.status}
+              onChange={e => setEditForm(f => ({ ...f, status: e.target.value }))} size="small">
+              <MenuItem value="ACTIVE">چالاک</MenuItem>
+              <MenuItem value="ON_LEAVE">مۆڵەت</MenuItem>
+              <MenuItem value="SUSPENDED">هاوەڵداخراو</MenuItem>
+            </TextField>
+            <TextField select fullWidth label="جۆری دامەزراندن" value={editForm.employmentType}
+              onChange={e => setEditForm(f => ({ ...f, employmentType: e.target.value }))} size="small">
+              <MenuItem value="FULL_TIME">تەواو کاتژمێر</MenuItem>
+              <MenuItem value="PART_TIME">نیوەکاتژمێر</MenuItem>
+              <MenuItem value="CONTRACT">گرێبەست</MenuItem>
+            </TextField>
+            <TextField select fullWidth label="ڕەگەز" value={editForm.gender}
+              onChange={e => setEditForm(f => ({ ...f, gender: e.target.value }))} size="small">
+              <MenuItem value="male">نێر</MenuItem>
+              <MenuItem value="female">مێ</MenuItem>
+            </TextField>
+            <Box sx={{ gridColumn: '1 / -1' }}>
+              <TextField fullWidth label="ژمارەی تەلەفۆن" value={editForm.phone}
+                onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))} size="small" />
+            </Box>
+          </Box>
         </DialogContent>
 
         <DialogActions sx={{ p: 2.5, gap: 1 }}>
-          <Button
-            onClick={() => setEditTarget(null)}
-            variant="outlined"
-            disabled={editLoading}
-            sx={{ flex: 1 }}
-          >
+          <Button onClick={() => setEditTarget(null)} variant="outlined" disabled={editLoading} sx={{ flex: 1 }}>
             پاشگەزبوونەوە
           </Button>
-          <Button
-            onClick={handleEditSave}
-            variant="contained"
-            disabled={editLoading}
+          <Button onClick={handleEditSave} variant="contained" disabled={editLoading}
             startIcon={editLoading ? <CircularProgress size={14} color="inherit" /> : <Edit2 size={14} />}
-            sx={{ flex: 1, fontWeight: 700 }}
-          >
+            sx={{ flex: 1, fontWeight: 700 }}>
             {editLoading ? 'پاشەکەوتکردن…' : 'پاشەکەوتکردن'}
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* ── Archive Confirmation Dialog ────────────────────────── */}
+      {/* ── Archive Confirmation Dialog ────────────────────────────────────── */}
       <Dialog
         open={Boolean(archiveTarget)}
         onClose={() => !archiveLoading && setArchiveTarget(null)}
-        maxWidth="xs"
-        fullWidth
+        maxWidth="xs" fullWidth
         PaperProps={{ sx: { borderRadius: 4 } }}
       >
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 700, pb: 1 }}>
@@ -758,35 +776,23 @@ export default function StaffDirectory() {
         </DialogTitle>
         <DialogContent>
           <Typography variant="body1" sx={{ mb: 2 }}>
-            You are about to archive{' '}
-            <Box component="span" sx={{ fontWeight: 800 }}>{archiveTarget?.name}</Box>.
+            دەتەوێت کارمەندی{' '}
+            <Box component="span" sx={{ fontWeight: 800 }}>{archiveTarget?.name}</Box>
+            {' '}هاوەڵبداتەوە؟
           </Typography>
-          <Alert severity="warning" sx={{ borderRadius: 2 }}>
-            {t('archiveConfirmText')}
-          </Alert>
+          <Alert severity="warning" sx={{ borderRadius: 2 }}>{t('archiveConfirmText')}</Alert>
         </DialogContent>
         <DialogActions sx={{ p: 2.5, gap: 1 }}>
-          <Button
-            onClick={() => setArchiveTarget(null)}
-            variant="outlined"
-            disabled={archiveLoading}
-            sx={{ flex: 1 }}
-          >
-            Cancel
+          <Button onClick={() => setArchiveTarget(null)} variant="outlined" disabled={archiveLoading} sx={{ flex: 1 }}>
+            پاشگەزبوونەوە
           </Button>
-          <Button
-            onClick={handleArchive}
-            variant="contained"
-            color="error"
-            disabled={archiveLoading}
+          <Button onClick={handleArchive} variant="contained" color="error" disabled={archiveLoading}
             startIcon={archiveLoading ? <CircularProgress size={16} color="inherit" /> : <Archive size={16} />}
-            sx={{ flex: 1, fontWeight: 700 }}
-          >
+            sx={{ flex: 1, fontWeight: 700 }}>
             {t('confirmArchive')}
           </Button>
         </DialogActions>
       </Dialog>
-
 
     </Box>
   );

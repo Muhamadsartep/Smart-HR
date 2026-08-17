@@ -222,15 +222,37 @@ export default function LeaveDashboard() {
   // ── Chart data ───────────────────────────────────────────────────────────
   const pendingLeaves = leaveRequests.filter(r => r.status === 'PENDING_HEAD' || r.status === 'PENDING_HR');
 
-  const typeChartData = Object.entries(
+  const DUMMY_TYPE_CHART = [
+    { name: 'مۆڵەتی ساڵانە',     value: 42 },
+    { name: 'مۆڵەتی نەخۆشی',     value: 28 },
+    { name: 'مۆڵەتی فریاکەوتن',  value: 14 },
+    { name: 'مۆڵەتی ئەنجوومان',  value: 10 },
+    { name: 'مۆڵەتی بێ مووچە',   value: 6  },
+  ];
+  const rawTypeChartData = Object.entries(
     leaveRequests.reduce<Record<string, number>>((acc, r) => {
       acc[r.type] = (acc[r.type] || 0) + 1;
       return acc;
     }, {})
   ).map(([name, value]) => ({ name: TYPE_LABEL[name] || name, value }));
+  const typeChartData = rawTypeChartData.length > 0 ? rawTypeChartData : DUMMY_TYPE_CHART;
 
-  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const trendData = MONTHS.map((month, idx) => {
+  const KU_MONTHS_SHORT = ['کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران','تەممووز','ئاب','ئەیلوول','تشرینی١','تشرینی٢','کانوونی١'];
+  const DUMMY_TREND = [
+    { name: 'کانوونی دووەم', sick: 3, annual: 5, emergency: 1 },
+    { name: 'شوبات',          sick: 2, annual: 7, emergency: 2 },
+    { name: 'ئازار',          sick: 4, annual: 6, emergency: 1 },
+    { name: 'نیسان',          sick: 1, annual: 9, emergency: 3 },
+    { name: 'ئایار',          sick: 5, annual: 8, emergency: 2 },
+    { name: 'حوزەیران',       sick: 2, annual: 4, emergency: 1 },
+    { name: 'تەممووز',        sick: 3, annual: 11, emergency: 0 },
+    { name: 'ئاب',            sick: 1, annual: 10, emergency: 2 },
+    { name: 'ئەیلوول',        sick: 4, annual: 6,  emergency: 1 },
+    { name: 'تشرینی١',       sick: 6, annual: 5,  emergency: 3 },
+    { name: 'تشرینی٢',       sick: 5, annual: 7,  emergency: 2 },
+    { name: 'کانوونی١',      sick: 3, annual: 9,  emergency: 1 },
+  ];
+  const rawTrendData = KU_MONTHS_SHORT.map((month, idx) => {
     const inMonth = leaveRequests.filter(r => new Date(r.startDate).getMonth() === idx);
     return {
       name: month,
@@ -239,6 +261,8 @@ export default function LeaveDashboard() {
       emergency: inMonth.filter(r => r.type === 'EMERGENCY').length,
     };
   });
+  const hasRealTrendData = rawTrendData.some(d => d.sick + d.annual + d.emergency > 0);
+  const trendData = hasRealTrendData ? rawTrendData : DUMMY_TREND;
 
   const hasFilters = !!(filterStartDate || filterEndDate || (isAdmin && filterDeptId));
   const lockedDeptName = isDeptHead ? (departments.find(d => d.id === filterDeptId)?.name || 'بەشەکەت') : null;
@@ -311,7 +335,7 @@ export default function LeaveDashboard() {
               value={filterStartDate}
               onChange={e => setFilterStartDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
-              inputProps={{ max: filterEndDate || undefined }}
+              inputProps={{ max: filterEndDate || undefined, placeholder: 'ساڵ/مانگ/ڕۆژ' }}
               sx={{ minWidth: 160 }}
             />
 
@@ -323,7 +347,7 @@ export default function LeaveDashboard() {
               value={filterEndDate}
               onChange={e => setFilterEndDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
-              inputProps={{ min: filterStartDate || undefined }}
+              inputProps={{ min: filterStartDate || undefined, placeholder: 'ساڵ/مانگ/ڕۆژ' }}
               sx={{ minWidth: 160 }}
             />
 
@@ -442,15 +466,15 @@ export default function LeaveDashboard() {
                 </Box>
                 <Box sx={{ height: 340 }}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={trendData} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
+                    <BarChart data={trendData} margin={{ top: 10, right: 20, left: 0, bottom: 40 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(15,23,42,0.06)" />
-                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} dy={8} />
+                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 9 }} dy={8} angle={-35} textAnchor="end" interval={0} />
                       <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} allowDecimals={false} />
-                      <RechartTooltip cursor={{ fill: 'rgba(15,23,42,0.03)' }} contentStyle={{ borderRadius: 10, border: 'none', boxShadow: '0 4px 20px rgba(0,0,0,0.1)', fontSize: 12 }} />
-                      <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-                      <Bar dataKey="sick" name={t('sickLeave')} stackId="a" fill="#ef4444" radius={[0,0,4,4]} barSize={18} />
-                      <Bar dataKey="emergency" name={t('emergency')} stackId="a" fill="#f59e0b" barSize={18} />
-                      <Bar dataKey="annual" name={t('annualLeave')} stackId="a" fill="#10b981" radius={[4,4,0,0]} barSize={18} />
+                      <RechartTooltip cursor={{ fill: 'rgba(15,23,42,0.03)' }} contentStyle={{ borderRadius: 10, border: '1px solid #E5E7EB', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', fontSize: 12 }} />
+                      <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 16 }} />
+                      <Bar dataKey="sick" name="مۆڵەتی نەخۆشی" stackId="a" fill="#ef4444" radius={[0,0,4,4]} barSize={20} />
+                      <Bar dataKey="emergency" name="مۆڵەتی فریاکەوتن" stackId="a" fill="#f59e0b" barSize={20} />
+                      <Bar dataKey="annual" name="مۆڵەتی ساڵانە" stackId="a" fill="#10b981" radius={[4,4,0,0]} barSize={20} />
                     </BarChart>
                   </ResponsiveContainer>
                 </Box>
@@ -465,20 +489,16 @@ export default function LeaveDashboard() {
                   <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('leaveTypeDistribution')}</Typography>
                   <IconButton size="small"><MoreVertical size={16} /></IconButton>
                 </Box>
-                <Box sx={{ height: 290, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                  {typeChartData?.length > 0 ? (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <RePieChart>
-                        <Pie data={typeChartData} cx="50%" cy="50%" innerRadius={52} outerRadius={78} paddingAngle={4} dataKey="value">
-                          {typeChartData?.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />) || []}
-                        </Pie>
-                        <RechartTooltip />
-                        <Legend verticalAlign="bottom" height={36} iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-                      </RePieChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <Typography color="text.secondary" variant="body2">هیچ داتایەک نییە</Typography>
-                  )}
+                <Box sx={{ height: 290 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <RePieChart>
+                      <Pie data={typeChartData} cx="50%" cy="45%" innerRadius={55} outerRadius={82} paddingAngle={4} dataKey="value">
+                        {typeChartData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                      </Pie>
+                      <RechartTooltip contentStyle={{ borderRadius: 10, border: '1px solid #E5E7EB', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', fontSize: 12 }} />
+                      <Legend verticalAlign="bottom" height={36} iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+                    </RePieChart>
+                  </ResponsiveContainer>
                 </Box>
               </CardContent>
             </Card>

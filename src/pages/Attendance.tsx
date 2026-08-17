@@ -22,8 +22,15 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { attendanceApi, departmentsApi, employeesApi } from '../services/api';
 import { useOfflineClock } from '../hooks/useOfflineClock';
 
-const fmtBaghdadDate = (isoStr: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(isoStr));
-const fmtBaghdadTime = (isoStr: string, hour12 = false) => new Intl.DateTimeFormat(hour12 ? 'en-US' : 'en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12 }).format(new Date(isoStr));
+const KU_MONTHS = ['کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران','تەممووز','ئاب','ئەیلوول','تشرینی یەکەم','تشرینی دووەم','کانوونی یەکەم'];
+const KU_DAYS   = ['یەکشەممە','دووشەممە','سێشەممە','چوارشەممە','پێنجشەممە','هەینی','شەممە'];
+
+const fmtBaghdadDate = (isoStr: string) => {
+  const d = new Date(new Date(isoStr).toLocaleString('en-US', { timeZone: 'Asia/Baghdad' }));
+  return `${KU_DAYS[d.getDay()]} ${d.getDate()} ${KU_MONTHS[d.getMonth()]}`;
+};
+const fmtBaghdadTime = (isoStr: string, _hour12 = false) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(isoStr));
 
 /**
  * Format a raw hoursWorked value (float from DB / Prisma Decimal serialised as
@@ -48,8 +55,37 @@ function formatHours(raw: string | number | null | undefined): string {
   // If we clamped a suspicious value, still show '—' so the table clearly
   // signals the record needs review rather than showing a plausible lie.
   if (total > MAX_REALISTIC_HOURS) return '—';
-  return `${h}h ${m}m`;
+  return `${h}کژ ${m}خ`;
 }
+
+// ── Live clock component ────────────────────────────────────────────────────
+const LiveClock = () => {
+  const [time, setTime] = React.useState('');
+  const [dateStr, setDateStr] = React.useState('');
+  React.useEffect(() => {
+    const tick = () => {
+      const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Baghdad' }));
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      setTime(`${hh}:${mm}:${ss}`);
+      setDateStr(`${KU_DAYS[now.getDay()]}، ${now.getDate()} ${KU_MONTHS[now.getMonth()]} ${now.getFullYear()}`);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <Box sx={{ textAlign: 'center' }}>
+      <Typography sx={{ fontFamily: 'monospace', fontWeight: 800, fontSize: { xs: '2.4rem', md: '2.8rem' }, lineHeight: 1, letterSpacing: 2, color: 'text.primary' }}>
+        {time}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, fontWeight: 500, fontSize: '0.8rem' }}>
+        {dateStr}
+      </Typography>
+    </Box>
+  );
+};
 
 const containerVariants: any = {
   hidden: { opacity: 0 },
@@ -159,7 +195,11 @@ export default function Attendance() {
   const [loading, setLoading]               = useState(true);
 
   // Filters
-  const [startDate,    setStartDate]    = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }));
+  const [startDate,    setStartDate]    = useState(() => {
+    const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Baghdad' }));
+    d.setDate(d.getDate() - 6);
+    return d.toLocaleDateString('en-CA');
+  });
   const [endDate,      setEndDate]      = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }));
   const [departmentId, setDepartmentId] = useState(() => (isDeptHead && user?.departmentId) ? user.departmentId : '');
   const [employeeFilter, setEmployeeFilter] = useState<any | null>(null);
@@ -402,9 +442,6 @@ export default function Attendance() {
             <MagneticButton variant="outlined" startIcon={<Download size={18} />} onClick={handleDownloadPDF}>
               {t('exportReport')}
             </MagneticButton>
-            <MagneticButton variant="contained" startIcon={<Clock size={18} />} onClick={() => setClockInOpen(true)}>
-              {t('clockIn')}
-            </MagneticButton>
           </Box>
         </Box>
       </motion.div>
@@ -581,15 +618,19 @@ export default function Attendance() {
         </Grid>
       </motion.div>
 
-      {/* ── Filter + Table Card ───────────────────────────────────────────── */}
-      <Card>
+      {/* ── Split Layout: Clock Card (right) + Table (left) ─────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        {/* ── Left col-span-2: Filter + Table ──────────────────────────────── */}
+        <div className="lg:col-span-2">
+        <Card>
         <CardContent sx={{ p: { xs: 2, md: 3 } }}>
 
           {/* Table title row */}
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2.5, flexWrap: 'wrap', gap: 1 }}>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('attendance')}</Typography>
+            <Typography variant="h6" sx={{ fontWeight: 700 }}>تۆمارەکانی ٧ ڕۆژی ڕابردوو</Typography>
             <Typography variant="caption" color="text.secondary">
-              {loading ? 'Loading…' : `${filteredData.length} record${filteredData.length !== 1 ? 's' : ''}`}
+              {loading ? 'چاوەڕوان...' : `${filteredData.length} تۆمار`}
             </Typography>
           </Box>
 
@@ -614,7 +655,7 @@ export default function Attendance() {
             <TextField
               size="small"
               type="date"
-              label="Start Date"
+              label="لە بەرواری"
               value={startDate}
               onChange={e => setStartDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
@@ -626,7 +667,7 @@ export default function Attendance() {
             <TextField
               size="small"
               type="date"
-              label="End Date"
+              label="تا بەرواری"
               value={endDate}
               onChange={e => setEndDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
@@ -644,7 +685,7 @@ export default function Attendance() {
                   startAdornment={<Building2 size={14} style={{ marginRight: 6, color: '#94a3b8' }} />}
                   sx={{ fontSize: '0.85rem' }}
                 >
-                  <MenuItem value=""><em>All Project Sites</em></MenuItem>
+                  <MenuItem value=""><em>هەموو شوێنەکان</em></MenuItem>
                   {departments.map(d => (
                     <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
                   ))}
@@ -664,7 +705,7 @@ export default function Attendance() {
               renderInput={params => (
                 <TextField
                   {...params}
-                  placeholder="All Field Workers"
+                  placeholder="هەموو کارمەندەکان"
                   sx={filterInputSx}
                   InputProps={{
                     ...params.InputProps,
@@ -701,11 +742,11 @@ export default function Attendance() {
                 onChange={e => { setStatusFilter(e.target.value); setAttPage(1); }}
                 sx={{ fontSize: '0.85rem' }}
               >
-                <MenuItem value="All">All Statuses</MenuItem>
-                <MenuItem value="ON_TIME">On Time</MenuItem>
-                <MenuItem value="LATE">Late</MenuItem>
-                <MenuItem value="ABSENT">Absent</MenuItem>
-                <MenuItem value="DAY_OFF">Day Off</MenuItem>
+                <MenuItem value="All">هەموو بارودۆخەکان</MenuItem>
+                <MenuItem value="ON_TIME">لە کاتی خۆیەتی</MenuItem>
+                <MenuItem value="LATE">درەنگ هاتووە</MenuItem>
+                <MenuItem value="ABSENT">نەهاتوو</MenuItem>
+                <MenuItem value="DAY_OFF">ڕۆژی پشوو</MenuItem>
               </Select>
             </FormControl>
 
@@ -717,7 +758,7 @@ export default function Attendance() {
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.85 }}
                 >
-                  <Tooltip title="Reset all filters">
+                  <Tooltip title="ڕووندانەوەی فلتەرەکان">
                     <Button
                       size="small"
                       variant="outlined"
@@ -734,7 +775,7 @@ export default function Attendance() {
                         },
                       }}
                     >
-                      Reset Filters
+                      ڕووندانەوەی فلتەرەکان
                     </Button>
                   </Tooltip>
                 </motion.div>
@@ -744,17 +785,17 @@ export default function Attendance() {
 
           {/* ── Table ───────────────────────────────────────────────────── */}
           {loading ? (
-            <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={160} title="Loading attendance…" py={6} />
+            <AnimatedState imageSrc={loadingImg} animationType="pulse" imageSize={160} title="چاوەڕوان بە بارکردنی تۆمارەکان..." py={6} />
           ) : filteredData.length === 0 ? (
             <AnimatedState
               imageSrc={emptyImg}
               animationType="float"
               imageSize={160}
-              title="No records found"
+              title="هیچ تۆمارێک نەدۆزرایەوە"
               description={
                 hasActiveFilters
-                  ? 'No attendance records match the selected filters.'
-                  : 'No attendance records found for this period.'
+                  ? 'هیچ تۆماری ئامادەبوونێک لەگەڵ فلتەرەکانت نەهاتەوە.'
+                  : 'هیچ تۆماری ئامادەبوونێک بۆ ئەم ماوەیە نەدۆزرایەوە.'
               }
               py={6}
             />
@@ -764,7 +805,7 @@ export default function Attendance() {
                 <table className="table-premium" style={{ width: '100%', minWidth: 720 }}>
                   <thead>
                     <tr>
-                      {['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'دواکەوتن', 'Status'].map(h => (
+                      {['کارمەند', 'شوێنی پرۆژە', 'بەروار', 'دەستپێکردن', 'کۆتایی', 'کاتژمێرەکان', 'دواکەوتن', 'بارودۆخ'].map(h => (
                         <th key={h} style={{ textAlign: 'start' }}>
                           {h === 'دواکەوتن'
                             ? (
@@ -865,11 +906,11 @@ export default function Attendance() {
                   px: 2, py: 1.5, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}`,
                 }}>
                   <Typography variant="caption" color="text.secondary">
-                    {(attPage - 1) * attPageSize + 1}–{Math.min(attPage * attPageSize, filteredData.length)} of {filteredData.length}
+                    {(attPage - 1) * attPageSize + 1}–{Math.min(attPage * attPageSize, filteredData.length)} لە کۆی {filteredData.length}
                   </Typography>
                   <Box sx={{ display: 'flex', gap: 1 }}>
-                    <Button size="small" disabled={attPage === 1} onClick={() => setAttPage(p => p - 1)} sx={{ minWidth: 32 }}>←</Button>
-                    <Button size="small" disabled={attPage * attPageSize >= filteredData.length} onClick={() => setAttPage(p => p + 1)} sx={{ minWidth: 32 }}>→</Button>
+                    <Button size="small" disabled={attPage === 1} onClick={() => setAttPage(p => p - 1)} sx={{ minWidth: 32 }}>›</Button>
+                    <Button size="small" disabled={attPage * attPageSize >= filteredData.length} onClick={() => setAttPage(p => p + 1)} sx={{ minWidth: 32 }}>‹</Button>
                   </Box>
                 </Box>
               )}
@@ -877,6 +918,102 @@ export default function Attendance() {
           )}
         </CardContent>
       </Card>
+        </div>{/* end left col-span-2 */}
+
+        {/* ── Right col-span-1: Clock + Check-in Card ──────────────────────── */}
+        <div className="lg:col-span-1 flex flex-col gap-4">
+
+          {/* Live Clock Card */}
+          <Card sx={{ border: '1px solid #E5E7EB', overflow: 'hidden' }}>
+            <Box sx={{
+              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+              p: 3, textAlign: 'center',
+            }}>
+              <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
+                <Box sx={{ p: 1.25, bgcolor: 'rgba(255,255,255,0.1)', borderRadius: '50%' }}>
+                  <Clock size={20} color="white" />
+                </Box>
+              </Box>
+              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)', letterSpacing: 2, textTransform: 'uppercase', fontSize: 10, fontWeight: 700 }}>
+                ئامادەبوونی من
+              </Typography>
+              <Box sx={{ mt: 1.5 }}>
+                <LiveClock />
+              </Box>
+            </Box>
+
+            <CardContent sx={{ p: 2.5 }}>
+              {/* Today's quick stats */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mb: 2.5 }}>
+                {[
+                  { label: 'ئەمڕۆ هاتوو', value: computedStats.present, color: '#10b981' },
+                  { label: 'درەنگ هاتووە', value: computedStats.late,    color: '#f59e0b' },
+                  { label: 'نەهاتوو',      value: computedStats.absent,  color: '#ef4444' },
+                  { label: 'مۆڵەت',        value: computedStats.onLeave, color: '#6366f1' },
+                ].map(s => (
+                  <Box key={s.label} sx={{
+                    p: 1.25, borderRadius: 2, textAlign: 'center',
+                    bgcolor: `${s.color}10`, border: `1px solid ${s.color}25`,
+                  }}>
+                    <Typography sx={{ fontWeight: 800, fontSize: '1.4rem', color: s.color, lineHeight: 1 }}>{s.value}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500, fontSize: 10 }}>{s.label}</Typography>
+                  </Box>
+                ))}
+              </Box>
+
+              {/* Shift selector */}
+              <Box sx={{ mb: 2 }}>
+                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 1 }}>
+                  جۆری شیفت
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  {(['day', 'night'] as const).map(s => (
+                    <Box
+                      key={s}
+                      onClick={() => setShiftType(s)}
+                      sx={{
+                        flex: 1, py: 1, borderRadius: 2, textAlign: 'center', cursor: 'pointer',
+                        border: '1px solid',
+                        borderColor: shiftType === s ? (s === 'day' ? '#f59e0b' : '#6366f1') : '#E5E7EB',
+                        bgcolor: shiftType === s ? (s === 'day' ? '#fffbeb' : '#eef2ff') : 'transparent',
+                        transition: 'all 0.15s',
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                        {s === 'day' ? <Sun size={13} color="#f59e0b" /> : <Moon size={13} color="#6366f1" />}
+                        <Typography variant="caption" sx={{ fontWeight: 700, color: shiftType === s ? (s === 'day' ? '#b45309' : '#4f46e5') : 'text.secondary' }}>
+                          {s === 'day' ? 'ڕۆژانە' : 'شەوانە'}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  ))}
+                </Box>
+              </Box>
+
+              {/* Clock-in button */}
+              <Button
+                variant="contained"
+                fullWidth
+                startIcon={<Upload size={16} />}
+                onClick={() => setClockInOpen(true)}
+                sx={{
+                  py: 1.4, fontWeight: 700, borderRadius: 2,
+                  background: 'linear-gradient(135deg, #0f172a 0%, #334155 100%)',
+                  '&:hover': { background: 'linear-gradient(135deg, #1e293b 0%, #475569 100%)' },
+                }}
+              >
+                دەستپێکردنی کاتژمێر
+              </Button>
+
+              <Typography variant="caption" sx={{ display: 'block', textAlign: 'center', mt: 1.5, color: 'text.secondary', fontSize: 10 }}>
+                شوێنگەی GPS دەخرێتە ئەژمار بۆ دەوام دەستپێکردن
+              </Typography>
+            </CardContent>
+          </Card>
+
+        </div>{/* end right col-span-1 */}
+      </div>{/* end outer grid */}
+
     </Box>
   );
 }

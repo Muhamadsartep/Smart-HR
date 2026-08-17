@@ -39,6 +39,16 @@ interface Department {
 }
 
 const DEPT_STYLES: Record<string, { color: string; icon: React.ReactNode }> = {
+  // Kurdish names
+  'بەشی کارگێڕی':      { color: '#64748b', icon: <Building2 size={24} /> },
+  'بەشی تەکنەلۆجیا':   { color: '#06b6d4', icon: <Layers size={24} /> },
+  'بەشی دارایی':       { color: '#10b981', icon: <BarChart3 size={24} /> },
+  'بەشی کارمەندی':     { color: '#8b5cf6', icon: <Users size={24} /> },
+  'بەشی کارگەیی':      { color: '#f59e0b', icon: <Cog size={24} /> },
+  'بەشی فرۆشتن':       { color: '#ef4444', icon: <Briefcase size={24} /> },
+  'بەشی مارکەتینگ':    { color: '#ec4899', icon: <Briefcase size={24} /> },
+  'بەشی هەڵگرتن':      { color: '#f97316', icon: <Users size={24} /> },
+  // English fallbacks (codes / legacy)
   Administration: { color: '#64748b', icon: <Building2 size={24} /> },
   ADMIN:          { color: '#64748b', icon: <Building2 size={24} /> },
   HR:             { color: '#8b5cf6', icon: <Users size={24} /> },
@@ -245,8 +255,8 @@ export default function Departments() {
 
       <Grid container spacing={3}>
         {loading
-          ? Array.from({ length: 6 }).map((_, i) => (
-              <Grid size={{ xs: 12, md: 6, lg: 4 }} key={i}>
+          ? Array.from({ length: 8 }).map((_, i) => (
+              <Grid size={{ xs: 12, sm: 6, lg: 4, xl: 3 }} key={i}>
                 <Card sx={{ height: '100%' }}>
                   <CardContent sx={{ p: 3 }}>
                     <Skeleton variant="rounded" width={48} height={48} sx={{ mb: 2 }} />
@@ -263,7 +273,7 @@ export default function Departments() {
               const isDeleting = deleting === dept.id;
 
               return (
-                <Grid size={{ xs: 12, md: 6, lg: 4 }} key={dept.id}>
+                <Grid size={{ xs: 12, sm: 6, lg: 4, xl: 3 }} key={dept.id}>
                   <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -360,12 +370,50 @@ export default function Departments() {
       </Grid>
 
       {!loading && departments.length === 0 && (
-        <Box sx={{ textAlign: 'center', py: 10 }}>
-          <Building2 size={48} color="#cbd5e1" />
-          <Typography variant="h6" color="text.secondary" sx={{ mt: 2, fontWeight: 600 }}>{t('noDataAvailable')}</Typography>
-          <Typography variant="body2" color="text.disabled" sx={{ mb: 3 }}>{t('addDepartmentPrompt')}</Typography>
-          <Button variant="contained" startIcon={<Plus size={18} />} onClick={handleOpen}>{t('addDepartment')}</Button>
-        </Box>
+        <>
+          {/* Kurdish dummy preview cards shown when no real data */}
+          {[
+            { name: 'بەشی کارگێڕی',    code: 'ADMIN',  count: 12 },
+            { name: 'بەشی تەکنەلۆجیا', code: 'TECH',   count: 8  },
+            { name: 'بەشی دارایی',      code: 'FIN',    count: 6  },
+            { name: 'بەشی کارمەندی',    code: 'HR',     count: 5  },
+          ].map((d, i) => {
+            const { color, icon } = getDeptStyle(d.name, d.code);
+            return (
+              <Grid size={{ xs: 12, sm: 6, lg: 4, xl: 3 }} key={d.code}>
+                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: i * 0.07 }} style={{ height: '100%' }}>
+                  <Card sx={{ height: '100%', opacity: 0.55, pointerEvents: 'none', border: '1.5px dashed #E5E7EB' }}>
+                    <CardContent sx={{ p: 3 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
+                        <Box sx={{ p: 1.5, bgcolor: `${color}15`, color, borderRadius: 3 }}>{icon}</Box>
+                      </Box>
+                      <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>{d.name}</Typography>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
+                        <Chip label={d.code} size="small" sx={{ fontWeight: 700, fontSize: '0.7rem', bgcolor: `${color}15`, color }} />
+                        <Typography variant="caption" color="text.secondary">{t('departmentCode')}</Typography>
+                      </Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
+                        <Users size={16} color="#64748b" />
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>{d.count}</Typography>
+                        <Typography variant="body2" color="text.secondary">{t('staff')}</Typography>
+                      </Box>
+                      <LinearProgress variant="determinate" value={(d.count / 60) * 100}
+                        sx={{ height: 6, borderRadius: 3, bgcolor: 'grey.100', '& .MuiLinearProgress-bar': { bgcolor: color } }} />
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              </Grid>
+            );
+          })}
+          <Grid size={12}>
+            <Box sx={{ textAlign: 'center', py: 6 }}>
+              <Building2 size={40} color="#cbd5e1" />
+              <Typography variant="h6" color="text.secondary" sx={{ mt: 2, fontWeight: 600 }}>{t('noDataAvailable')}</Typography>
+              <Typography variant="body2" color="text.disabled" sx={{ mb: 3 }}>{t('addDepartmentPrompt')}</Typography>
+              <Button variant="contained" startIcon={<Plus size={18} />} onClick={handleOpen}>{t('addDepartment')}</Button>
+            </Box>
+          </Grid>
+        </>
       )}
 
       {/* ── Department Details Modal ─────────────────────── */}

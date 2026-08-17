@@ -147,7 +147,6 @@ export default function Header() {
   const [openMenu, setOpenMenu]         = useState<string | null>(null);
   const [mobileOpen, setMobileOpen]     = useState(false);
   const [bellAnchor, setBellAnchor]     = useState<HTMLButtonElement | null>(null);
-  const [userAnchor, setUserAnchor]     = useState<HTMLElement | null>(null);
 
   const navRef = useRef<HTMLElement>(null);
 
@@ -211,7 +210,7 @@ export default function Header() {
   };
 
   const handleLogout = () => {
-    setUserAnchor(null);
+    setOpenMenu(null);
     logout();
     navigate('/login');
   };
@@ -365,7 +364,7 @@ export default function Header() {
               className="flex items-center gap-2 select-none"
             >
               <img
-                src="/icon-512.png"
+                src="/icon-512_2.png"
                 alt="AL-SHAHD"
                 className="h-10 w-auto object-contain"
                 onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
@@ -406,68 +405,125 @@ export default function Header() {
           </nav>
 
           {/* ── Col 3 — Actions (left in RTL) ── */}
-          <div className="flex items-center gap-0.5 flex-shrink-0 ml-auto min-w-[140px] justify-end" dir="ltr">
-          <div className="hidden sm:flex">
-            <InstallAppButton />
-          </div>
+          <div className="flex items-center gap-1 flex-shrink-0 ml-auto justify-end" dir="ltr">
 
-          <Tooltip title={isDark ? 'مۆدی ڕووناک' : 'مۆدی تاریک'} arrow>
-            <IconButton size="small" onClick={toggleTheme} sx={iconBtnSx}>
-              {isDark ? <Sun size={17} /> : <Moon size={17} />}
-            </IconButton>
-          </Tooltip>
+            {/* Install PWA (hidden on small) */}
+            <div className="hidden sm:flex">
+              <InstallAppButton />
+            </div>
 
-          <Tooltip title={t('notifications')} arrow>
-            <IconButton
-              size="small"
+            {/* ── Theme toggle ── */}
+            <button
+              onClick={toggleTheme}
+              title={isDark ? 'مۆدی ڕووناک' : 'مۆدی تاریک'}
+              className={`p-2 rounded-full transition-colors ${
+                isDark
+                  ? 'text-gray-400 hover:bg-white/10 hover:text-gray-200'
+                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+              }`}
+            >
+              {isDark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+
+            {/* ── Bell with badge ── */}
+            <button
               onClick={e => setBellAnchor(e.currentTarget)}
-              sx={iconBtnSx}
+              title={t('notifications')}
+              className={`relative p-2 rounded-full transition-colors ${
+                isDark
+                  ? 'text-gray-400 hover:bg-white/10 hover:text-gray-200'
+                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+              }`}
             >
-              <Badge
-                badgeContent={unreadCount} color="error" max={99}
-                sx={{ '& .MuiBadge-badge': { fontSize: '0.6rem', minWidth: 16, height: 16, fontWeight: 600 } }}
+              <Bell size={18} />
+              {unreadCount > 0 && (
+                <span className="absolute top-0.5 right-0.5 h-4 w-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+
+            {/* ── Vertical divider ── */}
+            <div className={`w-px h-6 mx-1 ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
+
+            {/* ── Profile trigger + dropdown ── */}
+            <div className="relative">
+              <button
+                onClick={() => setOpenMenu(openMenu === 'profile' ? null : 'profile')}
+                className={`flex items-center gap-2 pl-1 pr-2 py-1 rounded-xl transition-colors ${
+                  openMenu === 'profile'
+                    ? isDark ? 'bg-white/10' : 'bg-gray-100'
+                    : isDark ? 'hover:bg-white/[0.07]' : 'hover:bg-gray-100'
+                }`}
               >
-                <Bell size={17} />
-              </Badge>
-            </IconButton>
-          </Tooltip>
+                {/* Avatar circle */}
+                <span
+                  className="flex items-center justify-center w-8 h-8 rounded-full text-white text-xs font-bold flex-shrink-0"
+                  style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                >
+                  {initials || 'SA'}
+                </span>
+                {/* Name */}
+                <span className={`hidden sm:block text-sm font-semibold whitespace-nowrap ${isDark ? 'text-gray-200' : 'text-gray-800'}`}>
+                  {user?.name?.split(' ')[0] ?? 'System Admin'}
+                </span>
+                <ChevronDown
+                  size={14}
+                  className={`flex-shrink-0 transition-transform duration-200 ${isDark ? 'text-gray-500' : 'text-gray-400'} ${openMenu === 'profile' ? 'rotate-180' : ''}`}
+                />
+              </button>
 
-          {/* Divider */}
-          <div className={`w-px h-6 mx-1 ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
+              {/* Profile dropdown panel */}
+              {openMenu === 'profile' && (
+                <div
+                  className={`absolute top-full mt-2 w-52 rounded-xl border shadow-2xl py-1.5 px-1.5 ${dropBg}`}
+                  style={{ right: 0, direction: 'rtl', zIndex: 9999, animation: 'ddFadeIn 0.12s ease-out' }}
+                >
+                  {/* پڕۆفایلی من */}
+                  <button
+                    onClick={() => { go('/profile'); }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-right ${textMuted} ${itemHover}`}
+                  >
+                    <User size={15} className={isDark ? 'text-gray-500' : 'text-gray-400'} />
+                    پڕۆفایلی من
+                  </button>
 
-          {/* User avatar */}
-          <Box
-            onClick={e => setUserAnchor(e.currentTarget)}
-            sx={{
-              display: 'flex', alignItems: 'center', gap: 1,
-              px: 1, py: 0.5, borderRadius: '8px', cursor: 'pointer',
-              border: `1px solid ${Boolean(userAnchor) ? (isDark ? 'rgba(255,255,255,0.15)' : '#D1D5DB') : 'transparent'}`,
-              bgcolor: Boolean(userAnchor) ? (isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB') : 'transparent',
-              '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB' },
-            }}
-          >
-            <Avatar
-              src={user?.avatar || undefined}
-              sx={{ width: 28, height: 28, bgcolor: isDark ? '#374151' : '#E5E7EB', fontSize: '0.7rem', fontWeight: 600, color: isDark ? '#D1D5DB' : '#374151' }}
+                  {/* ڕێکخستنەکان */}
+                  <button
+                    onClick={() => { go('/settings'); }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-right ${textMuted} ${itemHover}`}
+                  >
+                    <Settings size={15} className={isDark ? 'text-gray-500' : 'text-gray-400'} />
+                    ڕێکخستنەکان
+                  </button>
+
+                  {/* Divider */}
+                  <div className={`my-1.5 border-t ${isDark ? 'border-white/[0.08]' : 'border-gray-100'}`} />
+
+                  {/* چوونەدەرەوە */}
+                  <button
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-right text-red-500 hover:bg-red-50"
+                  >
+                    <LogOut size={15} className="text-red-400" />
+                    چوونەدەرەوە
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* ── Mobile hamburger ── */}
+            <button
+              onClick={() => setMobileOpen(v => !v)}
+              className={`md:hidden p-2 rounded-full transition-colors ${
+                isDark
+                  ? 'text-gray-400 hover:bg-white/10 hover:text-gray-200'
+                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+              }`}
             >
-              {!user?.avatar && initials}
-            </Avatar>
-            <Typography
-              sx={{ display: { xs: 'none', sm: 'block' }, fontWeight: 600, fontSize: '0.78rem', lineHeight: 1.2, color: isDark ? '#E2E8F0' : '#111827' }}
-            >
-              {user?.name?.split(' ')[0] ?? 'User'}
-            </Typography>
-            <ChevronDown size={14} style={{ color: '#9CA3AF', flexShrink: 0, transform: Boolean(userAnchor) ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
-          </Box>
+              <MenuIcon size={20} />
+            </button>
 
-          {/* Mobile hamburger */}
-          <IconButton
-            size="small"
-            onClick={() => setMobileOpen(v => !v)}
-            sx={{ display: { xs: 'flex', md: 'none' }, ...iconBtnSx }}
-          >
-            <MenuIcon size={20} />
-          </IconButton>
           </div>{/* end Col 3 */}
         </div>{/* end 3-col flex */}
       </header>
@@ -610,60 +666,6 @@ export default function Header() {
         </List>
       </Popover>
 
-      {/* ── User popover ───────────────────────────────────────────────────── */}
-      <Popover
-        open={Boolean(userAnchor)}
-        anchorEl={userAnchor}
-        onClose={() => setUserAnchor(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        PaperProps={{ sx: { ...popoverSx, width: 260, mt: 0.75, overflow: 'hidden' } }}
-      >
-        <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5, borderBottom: `1px solid ${borderColor}` }}>
-          <Avatar
-            src={user?.avatar || undefined}
-            sx={{ width: 40, height: 40, bgcolor: isDark ? '#374151' : '#E5E7EB', fontSize: '0.875rem', fontWeight: 600, color: isDark ? '#D1D5DB' : '#374151' }}
-          >
-            {!user?.avatar && initials}
-          </Avatar>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 600, fontSize: '0.8125rem', color: isDark ? '#F1F5F9' : '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {user?.name ?? 'Unknown User'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.75rem', color: '#9CA3AF', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {user?.email}
-            </Typography>
-          </Box>
-        </Box>
-
-        <Box sx={{ p: 0.75 }}>
-          {[
-            { icon: <User size={15} />, label: t('myProfile') || 'پڕۆفایلی من', action: () => { navigate('/profile'); setUserAnchor(null); } },
-            { icon: <Settings size={15} />, label: t('settings'), action: () => { navigate('/settings'); setUserAnchor(null); } },
-          ].map(({ icon, label, action }) => (
-            <ListItemButton
-              key={label}
-              onClick={action}
-              sx={{ borderRadius: '6px', gap: 1.5, py: 0.75, color: isDark ? '#9CA3AF' : '#6B7280', '&:hover': { bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB', color: isDark ? '#E2E8F0' : '#111827' } }}
-            >
-              {icon}
-              <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500 }}>{label}</Typography>
-            </ListItemButton>
-          ))}
-        </Box>
-
-        <Divider sx={{ borderColor }} />
-
-        <Box sx={{ p: 0.75 }}>
-          <ListItemButton
-            onClick={handleLogout}
-            sx={{ borderRadius: '6px', gap: 1.5, py: 0.75, color: '#EF4444', '&:hover': { bgcolor: 'rgba(239,68,68,0.06)' } }}
-          >
-            <LogOut size={15} />
-            <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500, color: '#EF4444' }}>{t('logout')}</Typography>
-          </ListItemButton>
-        </Box>
-      </Popover>
     </>
   );
 }

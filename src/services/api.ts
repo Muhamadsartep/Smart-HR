@@ -624,6 +624,12 @@ export const announcementsApi = {
 // ─────────────────────────────────────────────────
 export const dashboardApi = {
   getStats: () => request<any>('/dashboard/stats'),
+  getTrends: () =>
+    request<{
+      weekly: Array<{ week: string; present: number; absent: number; late: number }>;
+      departments: Array<{ dept: string; total: number; present: number; leave: number }>;
+      deptRates: Array<{ name: string; rate: number }>;
+    }>('/dashboard/trends'),
 };
 
 // ─────────────────────────────────────────────────

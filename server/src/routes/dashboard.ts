@@ -217,4 +217,139 @@ router.get('/stats', async (req: Request, res: Response) => {
   }
 });
 
+// ── GET /dashboard/trends ─────────────────────────────────────────────────
+// Real data for the dashboard charts:
+//  - weekly:      last 8 ISO weeks of attendance (present / absent / late)
+//  - departments: headcount per department (total, present today, on leave today)
+//  - deptRates:   attendance rate per department over the last 30 days
+router.get('/trends', async (req: Request, res: Response) => {
+  try {
+    const role = (req.user.role || '').toUpperCase();
+    const isDeptHead = role === 'DEPARTMENT_HEAD' || role === 'DEPT_HEAD';
+    const deptId = isDeptHead ? req.user.departmentId : null;
+
+    const cacheKey = isDeptHead && deptId ? `dashboard-trends-${deptId}` : 'dashboard-trends';
+    const cached = cache.get(cacheKey);
+    if (cached) return res.json(cached);
+
+    const now = new Date();
+    const today = new Date(Date.UTC(
+      now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0
+    ));
+    const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+    const DAY = 24 * 60 * 60 * 1000;
+
+    // Start of the current ISO week (Monday, UTC midnight)
+    const dow = (today.getUTCDay() + 6) % 7; // 0 = Monday
+    const thisWeekStart = new Date(today.getTime() - dow * DAY);
+    const eightWeeksAgo = new Date(thisWeekStart.getTime() - 7 * 7 * DAY);
+    const thirtyDaysAgo = new Date(today.getTime() - 30 * DAY);
+
+    const attendanceScope: any = {};
+    if (isDeptHead && deptId) attendanceScope.employee = { departmentId: deptId };
+
+    const deptWhere: any = {};
+    if (isDeptHead && deptId) deptWhere.id = deptId;
+
+    const [weeklyAttendance, periodAttendance, departments, todayAttendance, activeLeaves] =
+      await Promise.all([
+        prisma.attendance.findMany({
+          where: { ...attendanceScope, date: { gte: eightWeeksAgo, lt: tomorrow } },
+          select: { date: true, status: true },
+        }),
+        prisma.attendance.findMany({
+          where: { ...attendanceScope, date: { gte: thirtyDaysAgo, lt: tomorrow } },
+          select: { status: true, employee: { select: { departmentId: true } } },
+        }),
+        prisma.department.findMany({
+          where: deptWhere,
+          select: {
+            id: true, name: true,
+            employees: {
+              where: { isActive: true, status: EmployeeStatus.ACTIVE },
+              select: { id: true },
+            },
+          },
+          orderBy: { name: 'asc' },
+        }),
+        prisma.attendance.findMany({
+          where: { ...attendanceScope, date: { gte: today, lt: tomorrow } },
+          select: { status: true, employee: { select: { departmentId: true } } },
+        }),
+        prisma.leave.findMany({
+          where: {
+            status: 'APPROVED',
+            startDate: { lt: tomorrow },
+            endDate: { gte: today },
+            ...(isDeptHead && deptId ? { employee: { departmentId: deptId } } : {}),
+          },
+          select: { employee: { select: { departmentId: true } } },
+        }),
+      ]);
+
+    const PRESENT_STATUSES = new Set(['ON_TIME', 'EARLY', 'COMPLETED', 'EARLY_LEAVE']);
+
+    // ── Weekly trend buckets (8 weeks, oldest first) ─────────────────────
+    const weekly = Array.from({ length: 8 }, (_, i) => {
+      const start = new Date(eightWeeksAgo.getTime() + i * 7 * DAY);
+      return { start, week: `Wk ${i + 1}`, present: 0, absent: 0, late: 0 };
+    });
+    for (const a of weeklyAttendance) {
+      const idx = Math.floor((new Date(a.date).getTime() - eightWeeksAgo.getTime()) / (7 * DAY));
+      if (idx < 0 || idx > 7) continue;
+      if (a.status === 'LATE') weekly[idx].late++;
+      else if (a.status === 'ABSENT') weekly[idx].absent++;
+      else if (PRESENT_STATUSES.has(a.status)) weekly[idx].present++;
+    }
+
+    // ── Department headcount (total / present today / on leave today) ────
+    const presentTodayByDept = new Map<string, number>();
+    for (const a of todayAttendance) {
+      if (a.status === 'ABSENT' || a.status === 'DAY_OFF') continue;
+      const d = a.employee?.departmentId;
+      if (d) presentTodayByDept.set(d, (presentTodayByDept.get(d) || 0) + 1);
+    }
+    const onLeaveByDept = new Map<string, number>();
+    for (const l of activeLeaves) {
+      const d = l.employee?.departmentId;
+      if (d) onLeaveByDept.set(d, (onLeaveByDept.get(d) || 0) + 1);
+    }
+    const deptData = departments.map(d => ({
+      dept: d.name,
+      total: d.employees.length,
+      present: presentTodayByDept.get(d.id) || 0,
+      leave: onLeaveByDept.get(d.id) || 0,
+    }));
+
+    // ── Department attendance rate over last 30 days ─────────────────────
+    const rateAgg = new Map<string, { present: number; total: number }>();
+    for (const a of periodAttendance) {
+      const d = a.employee?.departmentId;
+      if (!d || a.status === 'DAY_OFF') continue;
+      const agg = rateAgg.get(d) || { present: 0, total: 0 };
+      agg.total++;
+      if (PRESENT_STATUSES.has(a.status) || a.status === 'LATE') agg.present++;
+      rateAgg.set(d, agg);
+    }
+    const deptRates = departments.map(d => {
+      const agg = rateAgg.get(d.id);
+      return {
+        name: d.name,
+        rate: agg && agg.total > 0 ? Math.round((agg.present / agg.total) * 100) : 0,
+      };
+    });
+
+    const result = {
+      weekly: weekly.map(({ start, ...rest }) => rest),
+      departments: deptData,
+      deptRates,
+    };
+    cache.set(cacheKey, result, DASHBOARD_TTL);
+    res.json(result);
+  } catch (error) {
+    console.error('Dashboard trends error:', error);
+    res.status(500).json({ error: 'Failed to fetch dashboard trends' });
+  }
+});
+
 export default router;

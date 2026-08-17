@@ -44,6 +44,12 @@ interface DashboardData {
   alerts: any[];
 }
 
+interface TrendsData {
+  weekly:      Array<{ week: string; present: number; absent: number; late: number }>;
+  departments: Array<{ dept: string; total: number; present: number; leave: number }>;
+  deptRates:   Array<{ name: string; rate: number }>;
+}
+
 // ─── Realistic attendance trend data (8 weeks) ───────────────────────────────
 const TREND_DATA = [
   { week: "Wk 1", present: 38, absent: 12, late: 6 },
@@ -209,6 +215,7 @@ export default function Dashboard() {
     roster: [],
     alerts: [],
   });
+  const [trends, setTrends] = useState<TrendsData>({ weekly: [], departments: [], deptRates: [] });
   const [pendingSwaps, setPendingSwaps] = useState<any[]>([]);
   const [swapActingId, setSwapActingId] = useState("");
 
@@ -235,7 +242,11 @@ export default function Dashboard() {
     const fetch = async () => {
       try {
         setLoading(true);
-        const stats = await dashboardApi.getStats();
+        const [stats, trendsRes] = await Promise.all([
+          dashboardApi.getStats(),
+          dashboardApi.getTrends().catch(() => null),
+        ]);
+        if (trendsRes) setTrends(trendsRes);
         setDashboard({
           activeStaffCount:      stats.totalActiveEmployees ?? 0,
           openShiftsCount:       stats.todayShiftsCount ?? 0,
@@ -361,8 +372,12 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => { setLoading(true); dashboardApi.getStats().then(s => {
+            onClick={() => { setLoading(true); Promise.all([
+              dashboardApi.getStats(),
+              dashboardApi.getTrends().catch(() => null),
+            ]).then(([s, tr]) => {
               setDashboard({ activeStaffCount: s.totalActiveEmployees ?? 0, openShiftsCount: s.todayShiftsCount ?? 0, expiringLicensesCount: s.expiringLicensesCount ?? 0, pendingLeavesCount: s.pendingLeavesCount ?? 0, roster: s.roster || [], alerts: s.alerts || [] });
+              if (tr) setTrends(tr);
             }).finally(() => setLoading(false)); }}
             className="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white px-3 py-1.5 rounded-lg hover:bg-gray-50 transition-colors shadow-sm"
           >
@@ -420,7 +435,7 @@ export default function Dashboard() {
             </div>
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={TREND_DATA} margin={{ top: 4, right: 8, bottom: 0, left: -24 }}>
+                <LineChart data={trends.weekly} margin={{ top: 4, right: 8, bottom: 0, left: -24 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridLine} />
                   <XAxis dataKey="week" tick={{ fontSize: 11, fill: axisColor }} tickLine={false} axisLine={false} />
                   <YAxis tick={{ fontSize: 11, fill: axisColor }} tickLine={false} axisLine={false} />
@@ -442,7 +457,7 @@ export default function Dashboard() {
               <p className="text-xs text-gray-400 mb-4">Total, present &amp; on leave</p>
               <div className="h-44">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={DEPT_DATA} margin={{ top: 0, right: 0, bottom: 0, left: -28 }} barSize={10}>
+                  <BarChart data={trends.departments} margin={{ top: 0, right: 0, bottom: 0, left: -28 }} barSize={10}>
                     <CartesianGrid strokeDasharray="3 3" stroke={gridLine} vertical={false} />
                     <XAxis dataKey="dept" tick={{ fontSize: 11, fill: axisColor }} tickLine={false} axisLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: axisColor }} tickLine={false} axisLine={false} />
@@ -463,9 +478,13 @@ export default function Dashboard() {
               <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-0.5">Attendance by Department</h2>
               <p className="text-xs text-gray-400 mb-4">Current period attendance rate</p>
               <div className="flex flex-col gap-3.5">
-                {DEPT_RATES.map(d => (
-                  <ProgressRow key={d.name} {...d} />
-                ))}
+                {trends.deptRates.length === 0 ? (
+                  <p className="text-sm text-gray-400">No attendance data yet</p>
+                ) : (
+                  trends.deptRates.map((d, i) => (
+                    <ProgressRow key={d.name} name={d.name} rate={d.rate} color={RATE_COLORS[i % RATE_COLORS.length]} />
+                  ))
+                )}
               </div>
             </div>
 
@@ -632,3 +651,5 @@ export default function Dashboard() {
     </div>
   );
 }
+
+const RATE_COLORS = ["#6366f1", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#14b8a6"];

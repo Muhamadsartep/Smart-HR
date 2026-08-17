@@ -671,9 +671,6 @@ export default function Settings() {
         <Box sx={{ display: { xs: 'block', md: 'none' }, mt: 4 }}>
           <Card sx={{
             borderRadius: 3,
-            border: '1.5px solid #fecaca',
-            bgcolor: '#fff5f5',
-            boxShadow: 'none',
           }}>
             <CardContent sx={{ p: 2.5 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#dc2626', mb: 0.4, fontSize: 14 }}>

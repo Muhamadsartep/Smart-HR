@@ -428,7 +428,7 @@ export default function StaffDirectory() {
       </Box>
 
       {/* ── Tabs ──────────────────────────────────────────────── */}
-      <Card sx={{ mb: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
+      <Card sx={{ mb: 3, borderRadius: 3, overflow: 'hidden' }}>
         <Box sx={{ px: 2, pt: 1.5, pb: 0, bgcolor: 'background.paper' }}>
           <Tabs
             value={activeTab}
@@ -522,7 +522,7 @@ export default function StaffDirectory() {
         <Grid container spacing={3}>
           {Array.from({ length: 6 }).map((_, i) => (
             <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={i}>
-              <Card sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider', p: 2.5 }}>
+              <Card sx={{ borderRadius: 3, p: 2.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
                   <Skeleton variant="circular" width={56} height={56} />
                   <Box sx={{ flex: 1 }}>
@@ -548,7 +548,7 @@ export default function StaffDirectory() {
           >
             {/* ── List (DataGrid) view ─────────────────────── */}
             {viewMode === 'list' && !isMobile && (
-              <Card sx={{ height: 520, width: '100%', borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+              <Card sx={{ height: 520, width: '100%', borderRadius: 3 }}>
                 <DataGrid
                   rows={staffRows}
                   columns={columns}

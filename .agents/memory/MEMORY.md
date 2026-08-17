@@ -1,1 +1,2 @@
 - [Single-tenant conversion](single-tenant-conversion.md) — multi-tenant middleware stripped; prismaWithTenant now re-exports global prisma; login requires email+password only.
+- [Design System](design-system.md) — bg-gray-50 canvas + white cards + border-gray-200 (NOT heavy shadows); sidebar is flush panel with borderRight; dashboard uses asymmetric Recharts grid.

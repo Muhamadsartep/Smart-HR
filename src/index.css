@@ -49,13 +49,12 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    /* Base canvas — blue-gray so white cards unmistakably float */
-    background-color: #E2E8F3;
+    background-color: #F9FAFB; /* bg-gray-50 */
   }
 
   body {
     @apply text-slate-900 antialiased;
-    background-color: #E2E8F3;
+    background-color: #F9FAFB;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -92,14 +91,14 @@
 
 .glass-sidebar {
   background: #ffffff !important;
-  border-radius: 20px !important;
-  box-shadow: 0 4px 24px rgba(2,6,23,0.08), 0 0 0 1px rgba(15,23,42,0.04) !important;
+  border-right: 1px solid #E5E7EB !important;
+  box-shadow: none !important;
 }
 
 .dark .glass-sidebar {
   background: #111318 !important;
-  border-radius: 20px !important;
-  box-shadow: 0 8px 30px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.05) !important;
+  border-right: 1px solid rgba(255,255,255,0.07) !important;
+  box-shadow: none !important;
 }
 
 .glass-header {
@@ -152,58 +151,41 @@
    premium SaaS look (Gusto / Rippling style).
    ────────────────────────────────────────────────────────────────────────── */
 
-/* App background — clearly visible blue-gray canvas so white cards float */
+/* App background — bg-gray-50 canvas, white cards float with subtle borders */
 .app-canvas {
-  background:
-    radial-gradient(1400px 700px at 0% 0%, rgba(99,102,241,0.08), transparent 60%),
-    radial-gradient(1000px 600px at 100% 100%, rgba(16,185,129,0.06), transparent 60%),
-    linear-gradient(145deg, #E8EDF6 0%, #DEE6F0 50%, #E4EAF5 100%);
+  background-color: #F9FAFB;
   min-height: 100%;
   min-height: 100dvh;
 }
 .dark .app-canvas {
-  background:
-    radial-gradient(1200px 600px at 0% 0%, rgba(99,102,241,0.12), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, rgba(16,185,129,0.08), transparent 60%),
-    linear-gradient(180deg, #09090B 0%, #0B1220 100%);
+  background-color: #09090B;
 }
 
-/* Surface — white card floating on blue-gray canvas — shadows must be clearly visible */
+/* Surface — white card with border-gray-200, minimal shadow (reference spec) */
 .surface {
   background: #ffffff;
-  border-radius: 20px;
-  box-shadow:
-    0 0 0 1px rgba(15,23,42,0.04),
-    0 2px 4px rgba(15,23,42,0.04),
-    0 8px 24px rgba(15,23,42,0.08);
+  border-radius: 12px;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
 }
 .surface-soft {
   background: #ffffff;
-  border-radius: 16px;
-  box-shadow:
-    0 0 0 1px rgba(15,23,42,0.04),
-    0 1px 3px rgba(15,23,42,0.05),
-    0 4px 12px rgba(15,23,42,0.06);
+  border-radius: 10px;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
 }
 .surface-raised {
   background: #ffffff;
-  border-radius: 24px;
-  box-shadow:
-    0 0 0 1px rgba(15,23,42,0.04),
-    0 4px 8px rgba(15,23,42,0.06),
-    0 16px 48px rgba(15,23,42,0.10);
+  border-radius: 12px;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.06);
 }
-.dark .surface {
-  background: #1a1d24;
-  box-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 4px 16px rgba(0,0,0,0.4);
-}
-.dark .surface-soft {
-  background: #1a1d24;
-  box-shadow: 0 0 0 1px rgba(255,255,255,0.05), 0 2px 8px rgba(0,0,0,0.35);
-}
+.dark .surface,
+.dark .surface-soft,
 .dark .surface-raised {
   background: #1a1d24;
-  box-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 8px 32px rgba(0,0,0,0.5);
+  border-color: rgba(255,255,255,0.07);
+  box-shadow: none;
 }
 
 /* Hero / page-header gradient */

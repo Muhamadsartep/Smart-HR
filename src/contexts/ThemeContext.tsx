@@ -71,7 +71,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const accentHover = isDark ? colors.light : colors.hover;
 
     // ── Palette tokens ────────────────────────────────────────────
-    const bgDefault   = isDark ? '#09090B'  : '#E2E8F3';   // blue-gray canvas
+    const bgDefault   = isDark ? '#09090B'  : '#F9FAFB';   // bg-gray-50
     const bgPaper     = isDark ? '#111318'  : '#FFFFFF';
     const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'; // slate-200
 
@@ -236,23 +236,21 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Card ── (white card floating on blue-gray canvas) ───────
+        // ── Card ── (white + border-gray-200, reference spec) ───────
         MuiCard: {
           defaultProps: { elevation: 0 },
           styleOverrides: {
             root: {
-              borderRadius: 20,
+              borderRadius: 12,
               background: isDark ? '#1a1d24' : '#ffffff',
-              border: 'none',
-              boxShadow: isDark
-                ? '0 0 0 1px rgba(255,255,255,0.06), 0 4px 16px rgba(0,0,0,0.40)'
-                : '0 0 0 1px rgba(15,23,42,0.04), 0 2px 4px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.08)',
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#E5E7EB'}`,
+              boxShadow: isDark ? 'none' : '0 1px 3px rgba(0,0,0,0.04)',
               backgroundImage: 'none',
-              transition: 'box-shadow 0.25s ease, transform 0.25s ease',
+              transition: 'box-shadow 0.2s ease',
               '&:hover': {
                 boxShadow: isDark
-                  ? '0 0 0 1px rgba(255,255,255,0.08), 0 8px 32px rgba(0,0,0,0.55)'
-                  : '0 0 0 1px rgba(15,23,42,0.06), 0 4px 12px rgba(15,23,42,0.08), 0 16px 40px rgba(15,23,42,0.12)',
+                  ? '0 4px 16px rgba(0,0,0,0.3)'
+                  : '0 4px 12px rgba(0,0,0,0.08)',
               },
             },
           },
@@ -279,14 +277,13 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             rounded: { borderRadius: 20 },
             elevation0: {
               boxShadow: 'none',
-              border: 'none',
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#E5E7EB'}`,
+              borderRadius: 12,
             },
             elevation1: {
-              boxShadow: isDark
-                ? '0 0 0 1px rgba(255,255,255,0.06), 0 4px 16px rgba(0,0,0,0.40)'
-                : '0 0 0 1px rgba(15,23,42,0.04), 0 2px 4px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.08)',
-              border: 'none',
-              borderRadius: 20,
+              boxShadow: isDark ? 'none' : '0 1px 3px rgba(0,0,0,0.04)',
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#E5E7EB'}`,
+              borderRadius: 12,
             },
             elevation2: {
               boxShadow: shadowMd,
@@ -324,15 +321,13 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Table ── (borderless premium) ──────────────────────────
+        // ── Table ── (white + border-gray-200) ─────────────────────
         MuiTableContainer: {
           styleOverrides: {
             root: {
-              borderRadius: 20,
-              border: 'none',
-              boxShadow: isDark
-                ? '0 0 0 1px rgba(255,255,255,0.06), 0 4px 16px rgba(0,0,0,0.40)'
-                : '0 0 0 1px rgba(15,23,42,0.04), 0 2px 4px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.08)',
+              borderRadius: 12,
+              border: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : '#E5E7EB'}`,
+              boxShadow: isDark ? 'none' : '0 1px 3px rgba(0,0,0,0.04)',
               overflow: 'hidden',
               background: isDark ? '#1a1d24' : '#ffffff',
             },

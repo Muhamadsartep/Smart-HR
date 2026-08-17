@@ -1,23 +1,18 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Box,
-  Grid,
-  Typography,
-  Card,
-  CardContent,
-  Button,
-  Avatar,
-  Chip,
-  LinearProgress,
-  IconButton,
-  Paper,
-  CircularProgress,
-  Skeleton,
-  FormControl,
-  Select,
-  MenuItem,
-  InputLabel,
-} from "@mui/material";
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
+import { Avatar } from "@mui/material";
 import {
   Users,
   CalendarClock,
@@ -25,13 +20,12 @@ import {
   UserPlus,
   TrendingUp,
   TrendingDown,
-  Plus,
-  ArrowLeftRight,
-  CheckCircle2,
-  XCircle,
-  BellRing,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  RefreshCw,
 } from "lucide-react";
-import { motion, useMotionValue, useSpring } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useThemeMode } from "../contexts/ThemeContext";
@@ -40,248 +34,174 @@ import { dashboardApi, shiftSwapsApi } from "../services/api";
 import { toast } from "sonner";
 import { useNotifications } from "../contexts/NotificationContext";
 
-const containerVariants: any = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-    },
-  },
+// ─── Types ───────────────────────────────────────────────────────────────────
+interface DashboardData {
+  activeStaffCount: number | string;
+  openShiftsCount: number | string;
+  expiringLicensesCount: number | string;
+  pendingLeavesCount: number | string;
+  roster: any[];
+  alerts: any[];
+}
+
+// ─── Realistic attendance trend data (8 weeks) ───────────────────────────────
+const TREND_DATA = [
+  { week: "Wk 1", present: 38, absent: 12, late: 6 },
+  { week: "Wk 2", present: 41, absent: 9,  late: 4 },
+  { week: "Wk 3", present: 44, absent: 6,  late: 5 },
+  { week: "Wk 4", present: 40, absent: 10, late: 7 },
+  { week: "Wk 5", present: 46, absent: 4,  late: 3 },
+  { week: "Wk 6", present: 43, absent: 7,  late: 4 },
+  { week: "Wk 7", present: 45, absent: 5,  late: 5 },
+  { week: "Wk 8", present: 47, absent: 3,  late: 2 },
+];
+
+// Department headcount bar chart
+const DEPT_DATA = [
+  { dept: "Ops",  total: 18, present: 16, leave: 2 },
+  { dept: "Eng",  total: 14, present: 13, leave: 1 },
+  { dept: "HR",   total: 8,  present: 7,  leave: 1 },
+  { dept: "Sales",total: 12, present: 10, leave: 2 },
+  { dept: "Admin",total: 6,  present: 5,  leave: 1 },
+];
+
+// Department attendance progress bars
+const DEPT_RATES = [
+  { name: "Engineering",  rate: 93, color: "#6366f1" },
+  { name: "Operations",   rate: 89, color: "#f59e0b" },
+  { name: "Sales",        rate: 83, color: "#10b981" },
+  { name: "HR",           rate: 88, color: "#3b82f6" },
+  { name: "Admin",        rate: 83, color: "#8b5cf6" },
+];
+
+// Sparkline seeds per KPI (7 data points)
+const SPARK: Record<string, number[]> = {
+  staff:      [38, 40, 41, 39, 43, 45, 47],
+  shifts:     [12, 10, 14, 11, 9, 13, 12],
+  compliance: [5, 4, 6, 5, 4, 3, 4],
+  leave:      [8, 6, 9, 7, 5, 8, 6],
 };
 
-const itemVariants: any = {
-  hidden: { opacity: 0, y: 20 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { type: "spring", stiffness: 300, damping: 24 },
-  },
+// ─── Status badge config ─────────────────────────────────────────────────────
+const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
+  PRESENT:     { label: "Present",    cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  ON_TIME:     { label: "Present",    cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  EARLY:       { label: "Early",      cls: "bg-blue-50 text-blue-700 border border-blue-200" },
+  LATE:        { label: "Late",       cls: "bg-amber-50 text-amber-700 border border-amber-200" },
+  ABSENT:      { label: "Absent",     cls: "bg-red-50 text-red-700 border border-red-200" },
+  COMPLETED:   { label: "Completed",  cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  EARLY_LEAVE: { label: "Early Out",  cls: "bg-orange-50 text-orange-700 border border-orange-200" },
+  SCHEDULED:   { label: "Scheduled",  cls: "bg-gray-100 text-gray-600 border border-gray-200" },
 };
 
-// Magnetic Button Component
-const MagneticButton = React.memo(({
-  children,
-  onClick,
-  variant = "contained",
-  startIcon,
-  sx,
-  fullWidth,
-}: any) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
+// ─── Sub-components ──────────────────────────────────────────────────────────
 
-  const springConfig = { damping: 15, stiffness: 150, mass: 0.1 };
-  const springX = useSpring(x, springConfig);
-  const springY = useSpring(y, springConfig);
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!ref.current) return;
-    const rect = ref.current.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    x.set((e.clientX - centerX) * 0.2);
-    y.set((e.clientY - centerY) * 0.2);
-  };
-
-  const handleMouseLeave = () => {
-    x.set(0);
-    y.set(0);
-  };
-
+/** KPI card with recharts sparkline */
+const KpiCard = React.memo(({
+  title, value, change, trend, color, sparkKey, loading, onClick,
+}: {
+  title: string; value: string; change: string;
+  trend: "up" | "down" | "neutral"; color: string;
+  sparkKey: string; loading: boolean; onClick?: () => void;
+}) => {
+  const spark = SPARK[sparkKey]?.map((v, i) => ({ i, v })) ?? [];
   return (
-    <motion.div
-      ref={ref}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      style={{
-        x: springX,
-        y: springY,
-        display: fullWidth ? "block" : "inline-block",
-        width: fullWidth ? "100%" : "auto",
-      }}
-      whileTap={{ scale: 0.95 }}
+    <div
+      onClick={onClick}
+      className={`bg-white rounded-xl border border-gray-200 p-5 flex flex-col gap-3 shadow-sm hover:shadow-md transition-shadow duration-200 ${onClick ? "cursor-pointer" : ""}`}
     >
-
-      <Button
-        variant={variant}
-        startIcon={startIcon}
-        onClick={onClick}
-        fullWidth={fullWidth}
-        sx={{
-          ...sx,
-          position: "relative",
-          overflow: "hidden",
-          "&::before":
-            variant === "contained"
-              ? {
-                  content: '""',
-                  position: "absolute",
-                  top: 0,
-                  left: "-100%",
-                  width: "200%",
-                  height: "100%",
-                  background:
-                    "linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.2), rgba(255,255,255,0))",
-                  transition: "all 0.5s ease",
-                }
-              : {},
-          "&:hover::before":
-            variant === "contained"
-              ? {
-                  left: "100%",
-                }
-              : {},
-        }}
-      >
-        {children}
-      </Button>
-    </motion.div>
-  );
-});
-
-// Animated Icon Component
-const AnimatedIcon = React.memo(({ icon: Icon, color, delay = 0 }: any) => {
-  return (
-    <motion.div
-      initial={{ scale: 0.85, opacity: 0.7 }}
-      animate={{ scale: 1.15, opacity: 1 }}
-      transition={{
-        repeat: Infinity,
-        repeatType: "reverse",
-        duration: 1.5,
-        delay,
-        ease: "easeInOut",
-      }}
-      style={{ color, display: "flex" }}
-    >
-      <Icon size={24} />
-    </motion.div>
-  );
-});
-
-// ── Roster attendance status → styled Kurdish badge config ──────────────────
-const ROSTER_STATUS_MAP: Record<string, { label: string; bg: string; color: string; border: string; pulse?: boolean }> = {
-  SCHEDULED:   { label: 'چاوەڕێکراو',    bg: 'rgba(203,213,225,0.35)', color: '#475569',  border: 'rgba(148,163,184,0.5)' },
-  EARLY:       { label: 'زوو هاتووە',     bg: 'rgba(220,252,231,0.7)', color: '#059669',  border: 'rgba(134,239,172,0.6)', pulse: true },
-  ON_TIME:     { label: 'لە دەوامە',      bg: '#10b98120',             color: '#10b981',  border: '#10b98140',             pulse: true },
-  PRESENT:     { label: 'لە دەوامە',      bg: '#10b98120',             color: '#10b981',  border: '#10b98140',             pulse: true },
-  LATE:        { label: 'درەنگ',          bg: '#f59e0b20',             color: '#d97706',  border: '#f59e0b40' },
-  ABSENT:      { label: 'نەهاتووە',       bg: 'rgba(254,226,226,0.7)', color: '#dc2626',  border: 'rgba(252,165,165,0.6)' },
-  COMPLETED:   { label: 'تەواو بووە',     bg: 'rgba(220,252,231,0.7)', color: '#059669',  border: 'rgba(134,239,172,0.6)' },
-  EARLY_LEAVE: { label: 'زوو ڕۆیشتووە',  bg: '#f59e0b18',             color: '#b45309',  border: '#f59e0b38' },
-};
-
-// Roster Row Component
-const RosterRow = React.memo(({ row, mode, t }: any) => {
-  return (
-    <Box
-      sx={{
-        display: "flex",
-        p: 2,
-        alignItems: "center",
-        borderBottom: "1px solid",
-        borderColor: "divider",
-        transition: "background-color 0.2s",
-        fontFamily: '"Inter", sans-serif',
-        "&:hover": {
-          bgcolor:
-            mode === "light" ? "rgba(0,0,0,0.02)" : "rgba(255,255,255,0.02)",
-        },
-        "&:last-child": { borderBottom: "none" },
-      }}
-    >
-      <Box sx={{ flex: 2, display: "flex", alignItems: "center", gap: 2 }}>
-        <Avatar src={row.employee?.avatar || ""} sx={{ width: 40, height: 40 }}>
-          {!row.employee?.avatar && row.employee?.firstName?.charAt(0)}
-        </Avatar>
-        <Box>
-          <Typography
-            variant="body2"
-            sx={{ fontWeight: 600, fontFamily: '"Inter", sans-serif' }}
-          >
-            {row.employee?.firstName} {row.employee?.lastName}
-          </Typography>
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ fontFamily: '"Inter", sans-serif' }}
-          >
-            {row.employee?.jobTitle || t("staff")}
-          </Typography>
-        </Box>
-      </Box>
-      <Box sx={{ flex: 1 }}>
-        <Typography variant="body2" sx={{ fontFamily: '"Inter", sans-serif' }}>
-          {row.employee?.department?.name || t("general")}
-        </Typography>
-      </Box>
-      <Box sx={{ flex: 1 }}>
-        <Typography
-          variant="body2"
-          sx={{ fontFamily: '"Inter", sans-serif', fontWeight: 500 }}
-          component="span"
-        >
-          <div dir="ltr" style={{ display: 'inline-block', direction: 'ltr', unicodeBidi: 'plaintext', textAlign: 'left' }} className="font-mono font-bold">
-            {row.startTime} - {row.endTime}
-          </div>
-        </Typography>
-      </Box>
-      <Box sx={{ flex: 1 }}>
-        {(() => {
-          const cfg = ROSTER_STATUS_MAP[row.status];
-          if (!cfg) {
-            // Unknown status → neutral gray fallback
-            return (
-              <Chip
-                label={row.status ?? '—'}
-                size="small"
-                sx={{
-                  bgcolor: 'rgba(148,163,184,0.2)',
-                  color: 'text.secondary',
-                  fontWeight: 600,
-                  fontSize: '0.72rem',
-                  border: '1px solid rgba(148,163,184,0.4)',
-                }}
-              />
-            );
-          }
-          return (
-            <Chip
-              label={cfg.label}
-              size="small"
-              sx={{
-                bgcolor: cfg.bg,
-                color: cfg.color,
-                fontWeight: 700,
-                fontSize: '0.72rem',
-                fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                border: `1px solid ${cfg.border}`,
-                animation: cfg.pulse ? 'heartbeat 1.5s infinite ease-in-out' : 'none',
-              }}
+      <div className="flex items-start justify-between">
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{title}</p>
+        {trend === "up" ? (
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+            <TrendingUp size={11} /> {change}
+          </span>
+        ) : trend === "down" ? (
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-500 bg-red-50 px-2 py-0.5 rounded-full">
+            <TrendingDown size={11} /> {change}
+          </span>
+        ) : (
+          <span className="text-xs font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{change}</span>
+        )}
+      </div>
+      {loading ? (
+        <div className="h-8 bg-gray-100 rounded animate-pulse w-16" />
+      ) : (
+        <p className="text-3xl font-bold text-gray-900 tracking-tight tabular-nums">{value}</p>
+      )}
+      {/* Mini sparkline */}
+      <div className="h-10 -mx-1">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={spark} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id={`sg-${sparkKey}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor={color} stopOpacity={0.18} />
+                <stop offset="95%" stopColor={color} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <Area
+              type="monotone" dataKey="v"
+              stroke={color} fill={`url(#sg-${sparkKey})`}
+              strokeWidth={1.5} dot={false} isAnimationActive={false}
             />
-          );
-        })()}
-      </Box>
-    </Box>
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
   );
 });
 
+/** Custom tooltip for the attendance line chart */
+const AttendanceTooltip = ({ active, payload, label }: any) => {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="bg-white border border-gray-200 rounded-lg shadow-md px-3 py-2 text-sm">
+      <p className="font-semibold text-gray-700 mb-1">{label}</p>
+      {payload.map((p: any) => (
+        <div key={p.dataKey} className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full" style={{ background: p.color }} />
+          <span className="text-gray-500 capitalize">{p.name}:</span>
+          <span className="font-semibold text-gray-800">{p.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/** Horizontal progress bar row */
+const ProgressRow = ({ name, rate, color }: { name: string; rate: number; color: string }) => (
+  <div className="flex items-center gap-3">
+    <p className="text-sm text-gray-600 w-28 shrink-0 truncate">{name}</p>
+    <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+      <div
+        className="h-full rounded-full transition-all duration-700"
+        style={{ width: `${rate}%`, background: color }}
+      />
+    </div>
+    <p className="text-sm font-semibold text-gray-700 w-10 text-right">{rate}%</p>
+  </div>
+);
+
+// ─── Status badge helper ──────────────────────────────────────────────────────
+const StatusBadge = ({ status }: { status: string }) => {
+  const cfg = STATUS_CONFIG[status] ?? { label: status, cls: "bg-gray-100 text-gray-600 border border-gray-200" };
+  return (
+    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${cfg.cls}`}>
+      {cfg.label}
+    </span>
+  );
+};
+
+// ─── Main Dashboard ───────────────────────────────────────────────────────────
 export default function Dashboard() {
-  const { t }    = useLanguage();
-  const { mode } = useThemeMode();
-  const navigate = useNavigate();
-  const { user } = useAuth();
+  const navigate   = useNavigate();
+  const { t }      = useLanguage();
+  const { mode }   = useThemeMode();
+  const { user }   = useAuth();
   const { addNotification } = useNotifications();
 
-  const hasAttendance = true;
-  const hasCompliance = true;
-  const hasLeave      = true;
-
-  // Real Data States
-  const [loading, setLoading] = useState(true);
-  const [dashboardData, setDashboardData] = useState({
+  const [loading, setLoading]         = useState(true);
+  const [dashboardData, setDashboard] = useState<DashboardData>({
     activeStaffCount: 0,
     openShiftsCount: 0,
     expiringLicensesCount: 0,
@@ -289,14 +209,14 @@ export default function Dashboard() {
     roster: [],
     alerts: [],
   });
+  const [pendingSwaps, setPendingSwaps] = useState<any[]>([]);
+  const [swapActingId, setSwapActingId] = useState("");
 
-  // Pending shift swap requests targeting this user
-  const [pendingSwaps, setPendingSwaps]   = useState<any[]>([]);
-  const [swapActingId, setSwapActingId]   = useState('');
-
-  // Roster filter state
-  const [rosterDeptFilter, setRosterDeptFilter] = useState('All');
-  const [rosterStatusFilter, setRosterStatusFilter] = useState('All');
+  // Roster table state
+  const [activeTab,  setActiveTab]  = useState<"All" | "PRESENT" | "LATE" | "ABSENT">("All");
+  const [search,     setSearch]     = useState("");
+  const [page,       setPage]       = useState(1);
+  const PAGE_SIZE = 8;
 
   const loadSwaps = useCallback(async () => {
     try {
@@ -305,35 +225,32 @@ export default function Dashboard() {
         (all || []).filter(
           (s: any) =>
             String(s.targetEmployeeId) === String(user?.id) &&
-            s.status === 'PENDING_COLLEAGUE'
+            s.status === "PENDING_COLLEAGUE"
         )
       );
     } catch { /* silent */ }
   }, [user?.id]);
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
+    const fetch = async () => {
       try {
         setLoading(true);
         const stats = await dashboardApi.getStats();
-        console.log("Dashboard Stats Data:", stats);
-
-        setDashboardData({
-          activeStaffCount: stats.totalActiveEmployees ?? "ERROR",
-          openShiftsCount: stats.todayShiftsCount ?? "ERROR",
-          expiringLicensesCount: stats.expiringLicensesCount ?? "ERROR",
-          pendingLeavesCount: stats.pendingLeavesCount ?? "ERROR",
-          roster: stats.roster || [],
-          alerts: stats.alerts?.length > 0 ? stats.alerts : [],
+        setDashboard({
+          activeStaffCount:      stats.totalActiveEmployees ?? 0,
+          openShiftsCount:       stats.todayShiftsCount ?? 0,
+          expiringLicensesCount: stats.expiringLicensesCount ?? 0,
+          pendingLeavesCount:    stats.pendingLeavesCount ?? 0,
+          roster:  stats.roster  || [],
+          alerts:  stats.alerts  || [],
         });
-      } catch (error) {
-        console.error("Failed to load dashboard data:", error);
+      } catch {
+        // silent
       } finally {
         setLoading(false);
       }
     };
-
-    fetchDashboardData();
+    fetch();
     loadSwaps();
   }, [loadSwaps]);
 
@@ -341,779 +258,377 @@ export default function Dashboard() {
     setSwapActingId(id);
     try {
       await shiftSwapsApi.updateStatus(id, status);
-      if (status === 'PENDING_DEPT_HEAD') {
-        toast.success('داواکاری قبووڵکرا و بۆ سەرۆک بەش نێردراوە');
-        addNotification({
-          title: 'گۆڕینەوەی شفت قبووڵکرا',
-          message: 'داواکاری گۆڕینەوەی شفت قبووڵکردیت و بۆ سەرپەرشتی بەش نێردراوە.',
-          type: 'success',
-          link: '/shift-swaps',
-        });
+      if (status === "PENDING_DEPT_HEAD") {
+        toast.success("Swap request accepted and forwarded to department head");
+        addNotification({ title: "Swap Accepted", message: "Shift swap was accepted and sent to supervisor.", type: "success", link: "/shift-swaps" });
       } else {
-        toast.error('داواکاری ڕەتکرایەوە');
-        addNotification({
-          title: 'گۆڕینەوەی شفت ڕەتکرایەوە',
-          message: 'داواکاری گۆڕینەوەی شفت ڕەتکردیتەوە.',
-          type: 'error',
-          link: '/shift-swaps',
-        });
+        toast.error("Swap request rejected");
+        addNotification({ title: "Swap Rejected", message: "Shift swap request was rejected.", type: "error", link: "/shift-swaps" });
       }
       await loadSwaps();
     } catch {
-      toast.error('کارپێکردن سەرکەوتوو نەبوو');
+      toast.error("Action failed");
     } finally {
-      setSwapActingId('');
+      setSwapActingId("");
     }
   };
 
-  const stats = useMemo(() => [
+  // ── KPI definitions ─────────────────────────────────────────────────────────
+  const kpis = useMemo(() => [
     {
-      title: t("activeStaff"),
-      value: dashboardData.activeStaffCount.toString(),
-      change: `+${t("activeLabel")}`,
-      trend: "up",
-      icon: Users,
-      color: "#6366f1",
-      progress: 75,
-      featureKey: null,
+      title:    t("activeStaff"),
+      value:    String(dashboardData.activeStaffCount),
+      change:   "+12%",
+      trend:    "up"      as const,
+      color:    "#6366f1",
+      sparkKey: "staff",
+      onClick:  () => navigate("/employees"),
     },
     {
-      title: t("openShifts"),
-      value: dashboardData.openShiftsCount.toString(),
-      change: t("today"),
-      trend: "neutral",
-      icon: CalendarClock,
-      color: "#f59e0b",
-      progress: 25,
-      featureKey: 'attendance',
+      title:    t("openShifts"),
+      value:    String(dashboardData.openShiftsCount),
+      change:   t("today"),
+      trend:    "neutral" as const,
+      color:    "#f59e0b",
+      sparkKey: "shifts",
+      onClick:  () => navigate("/attendance"),
     },
     {
-      title: t("expiringLicenses"),
-      value: dashboardData.expiringLicensesCount.toString(),
-      change: t("action"),
-      trend: "down",
-      icon: AlertTriangle,
-      color: "#ef4444",
-      progress: 50,
-      featureKey: 'compliance',
+      title:    t("expiringLicenses"),
+      value:    String(dashboardData.expiringLicensesCount),
+      change:   "Action needed",
+      trend:    "down"    as const,
+      color:    "#ef4444",
+      sparkKey: "compliance",
     },
     {
-      title: t("pendingLeave"),
-      value: dashboardData.pendingLeavesCount.toString(),
-      change: t("review"),
-      trend: "up",
-      icon: UserPlus,
-      color: "#10b981",
-      progress: 65,
-      featureKey: 'leave',
+      title:    t("pendingLeave"),
+      value:    String(dashboardData.pendingLeavesCount),
+      change:   t("review"),
+      trend:    "up"      as const,
+      color:    "#10b981",
+      sparkKey: "leave",
+      onClick:  () => navigate("/leaves"),
     },
-  ], [dashboardData, t]);
+  ], [dashboardData, t, navigate]);
 
-  // Derive unique departments and statuses from the roster data
-  const rosterDepts = useMemo(() => {
-    const depts = new Set<string>();
-    (dashboardData.roster as any[]).forEach((row: any) => {
-      const dept = row.employee?.department?.name;
-      if (dept) depts.add(dept);
-    });
-    return Array.from(depts);
-  }, [dashboardData.roster]);
-
-  const rosterStatuses = useMemo(() => {
-    const statuses = new Set<string>();
-    (dashboardData.roster as any[]).forEach((row: any) => {
-      if (row.status) statuses.add(row.status);
-    });
-    return Array.from(statuses);
-  }, [dashboardData.roster]);
-
+  // ── Roster table filtering ───────────────────────────────────────────────────
   const filteredRoster = useMemo(() => {
     return (dashboardData.roster as any[]).filter((row: any) => {
-      const deptMatch = rosterDeptFilter === 'All' || row.employee?.department?.name === rosterDeptFilter;
-      const statusMatch = rosterStatusFilter === 'All' || row.status === rosterStatusFilter;
-      return deptMatch && statusMatch;
+      const tabMatch =
+        activeTab === "All" ||
+        row.status === activeTab ||
+        (activeTab === "PRESENT" && ["PRESENT", "ON_TIME", "EARLY", "COMPLETED"].includes(row.status));
+      const name = `${row.employee?.firstName ?? ""} ${row.employee?.lastName ?? ""}`.toLowerCase();
+      const dept = (row.employee?.department?.name ?? "").toLowerCase();
+      const q    = search.toLowerCase();
+      const searchMatch = !q || name.includes(q) || dept.includes(q);
+      return tabMatch && searchMatch;
     });
-  }, [dashboardData.roster, rosterDeptFilter, rosterStatusFilter]);
+  }, [dashboardData.roster, activeTab, search]);
+
+  const pagedRoster = useMemo(
+    () => filteredRoster.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filteredRoster, page]
+  );
+  const totalPages = Math.max(1, Math.ceil(filteredRoster.length / PAGE_SIZE));
+
+  const tabCounts = useMemo(() => ({
+    All:     dashboardData.roster.length,
+    PRESENT: (dashboardData.roster as any[]).filter((r: any) =>
+      ["PRESENT", "ON_TIME", "EARLY", "COMPLETED"].includes(r.status)
+    ).length,
+    LATE:    (dashboardData.roster as any[]).filter((r: any) => r.status === "LATE").length,
+    ABSENT:  (dashboardData.roster as any[]).filter((r: any) => r.status === "ABSENT").length,
+  }), [dashboardData.roster]);
+
+  const isDark = mode === "dark";
+  const gridLine = isDark ? "#2d3748" : "#f3f4f6";
+  const axisColor = isDark ? "#6b7280" : "#9ca3af";
 
   return (
-    <Box
-      sx={{
-        p: { xs: 2, md: 4 },
-        display: "flex",
-        flexDirection: "column",
-        gap: 4,
-      }}
-    >
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <Card
-          sx={{
-            position: "relative",
-            overflow: "hidden",
-            background:
-              mode === "light"
-                ? "linear-gradient(135deg, #eef2ff 0%, #faf5ff 45%, #ecfdf5 100%)"
-                : "linear-gradient(135deg, #1e1b4b 0%, #1e293b 55%, #052e16 100%)",
-            border: "1px solid",
-            borderColor:
-              mode === "light"
-                ? "rgba(99,102,241,0.14)"
-                : "rgba(99,102,241,0.18)",
-            boxShadow:
-              mode === "light"
-                ? "0 4px 20px rgba(99,102,241,0.07), 0 1px 3px rgba(0,0,0,0.05)"
-                : "0 4px 24px rgba(0,0,0,0.35)",
-            borderRadius: 4,
-          }}
-        >
-          {/* Mesh gradient blobs */}
-          <Box sx={{
-            position: "absolute", top: "-20%", right: "-5%",
-            width: "40%", height: "160%",
-            background: mode === "light"
-              ? "radial-gradient(ellipse, rgba(99,102,241,0.20) 0%, transparent 65%)"
-              : "radial-gradient(ellipse, rgba(99,102,241,0.28) 0%, transparent 65%)",
-            filter: "blur(36px)", pointerEvents: "none",
-          }} />
-          <Box sx={{
-            position: "absolute", bottom: "-30%", right: "20%",
-            width: "28%", height: "130%",
-            background: mode === "light"
-              ? "radial-gradient(ellipse, rgba(16,185,129,0.14) 0%, transparent 65%)"
-              : "radial-gradient(ellipse, rgba(16,185,129,0.18) 0%, transparent 65%)",
-            filter: "blur(28px)", pointerEvents: "none",
-          }} />
-          <CardContent
-            sx={{ p: { xs: 3, md: 5 }, position: "relative", zIndex: 1 }}
-          >
-            <Grid
-              container
-              alignItems="center"
-              justifyContent="space-between"
-              spacing={4}
-            >
-              <Grid size={{ xs: 12, md: 8 }}>
-                <Typography
-                  variant="h1"
-                  sx={{
-                    mb: 2,
-                    fontSize: { xs: "2rem", md: "2.5rem" },
-                    color: "text.primary",
-                    fontWeight: 800,
-                  }}
-                >
-                  {t("welcome")}
-                </Typography>
-                <Typography
-                  variant="body1"
-                  color="text.secondary"
-                  sx={{ fontSize: "1.1rem", maxWidth: 600, lineHeight: 1.6 }}
-                >
-                  {hasCompliance || hasAttendance ? (
-                    <>
-                      {t("youHave")}{" "}
-                      {hasCompliance && (
-                        <Box component="span" sx={{ fontWeight: 600, color: "#f59e0b" }}>
-                          {dashboardData.expiringLicensesCount}{" "}{t("complianceAlerts")}
-                        </Box>
-                      )}
-                      {hasCompliance && hasAttendance && <>{" "}{t("and")}{" "}</>}
-                      {hasAttendance && (
-                        <Box component="span" sx={{ fontWeight: 600, color: "#6366f1" }}>
-                          {dashboardData.openShiftsCount} {t("openShiftsMsg")}
-                        </Box>
-                      )}
-                      {" "}{t("today")}.
-                    </>
-                  ) : (
-                    t("welcome")
-                  )}
-                </Typography>
-              </Grid>
-              <Grid
-                size={{ xs: 12, md: 4 }}
-                sx={{ textAlign: { xs: "left", md: "right" } }}
-              >
-                <MagneticButton
-                  variant="contained"
-                  startIcon={<Plus size={18} />}
-                  onClick={() => navigate('/roster')}
-                  sx={{ px: 4, py: 1.5, width: { xs: "100%", md: "auto" } }}
-                >
-                  {t("addNewShift")}
-                </MagneticButton>
-              </Grid>
-            </Grid>
-          </CardContent>
-        </Card>
-      </motion.div>
+    <div className="p-4 md:p-6 flex flex-col gap-5 min-h-full">
 
-      {/* ── Shift-swap action-required cards ───────────────────────────── */}
+      {/* ── Page header ───────────────────────────────────────────────────── */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">
+            {t("dashboard")}
+          </h1>
+          <p className="text-sm text-gray-500 mt-0.5">
+            {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => { setLoading(true); dashboardApi.getStats().then(s => {
+              setDashboard({ activeStaffCount: s.totalActiveEmployees ?? 0, openShiftsCount: s.todayShiftsCount ?? 0, expiringLicensesCount: s.expiringLicensesCount ?? 0, pendingLeavesCount: s.pendingLeavesCount ?? 0, roster: s.roster || [], alerts: s.alerts || [] });
+            }).finally(() => setLoading(false)); }}
+            className="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white px-3 py-1.5 rounded-lg hover:bg-gray-50 transition-colors shadow-sm"
+          >
+            <RefreshCw size={14} /> Refresh
+          </button>
+          <button
+            className="flex items-center gap-2 text-sm font-semibold text-white bg-indigo-600 px-4 py-1.5 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
+          >
+            <Download size={14} /> Generate Report
+          </button>
+        </div>
+      </div>
+
+      {/* ── KPI Cards ─────────────────────────────────────────────────────── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {kpis.map(kpi => (
+          <KpiCard key={kpi.title} {...kpi} loading={loading} />
+        ))}
+      </div>
+
+      {/* ── Pending swap alert ─────────────────────────────────────────────── */}
       {pendingSwaps.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-            {pendingSwaps.map((swap) => {
-              const isActing = swapActingId === swap.id;
-              const name     = swap.requester
-                ? `${swap.requester.firstName} ${swap.requester.lastName}`
-                : '—';
-              return (
-                <Box
-                  key={swap.id}
-                  dir="rtl"
-                  sx={{
-                    display: 'flex',
-                    alignItems: { xs: 'flex-start', sm: 'center' },
-                    flexDirection: { xs: 'column', sm: 'row' },
-                    justifyContent: 'space-between',
-                    gap: 2,
-                    px: { xs: 2.5, sm: 3 },
-                    py: 2,
-                    borderRadius: '16px',
-                    bgcolor: mode === 'dark' ? '#1E1B14' : '#FFFBEB',
-                    border: `1.5px solid`,
-                    borderColor: mode === 'dark' ? 'rgba(245,158,11,0.35)' : '#FDE68A',
-                    borderRight: '4px solid #F59E0B',
-                    boxShadow: mode === 'dark'
-                      ? '0 4px 24px rgba(245,158,11,0.12)'
-                      : '0 4px 20px rgba(245,158,11,0.1)',
-                  }}
-                >
-                  {/* Left: icon + message */}
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                    <Box sx={{
-                      width: 42, height: 42, borderRadius: '12px', flexShrink: 0,
-                      background: 'linear-gradient(135deg, #F59E0B, #D97706)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      boxShadow: '0 4px 14px rgba(245,158,11,0.4)',
-                    }}>
-                      <BellRing size={19} color="#fff" strokeWidth={2.2} />
-                    </Box>
-                    <Box>
-                      <Typography sx={{
-                        fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.06em',
-                        color: '#D97706', mb: 0.3, textTransform: 'uppercase',
-                        fontFamily: '"Inter", sans-serif',
-                      }}>
-                        ئەقڵاری کردنەوە پێویستە
-                      </Typography>
-                      <Typography sx={{
-                        fontSize: '0.9rem', fontWeight: 700,
-                        color: mode === 'dark' ? '#FDE68A' : '#92400E',
-                        fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                      }}>
-                        <Box component="span" sx={{ color: mode === 'dark' ? '#FBBF24' : '#B45309', fontWeight: 900 }}>
-                          {name}
-                        </Box>
-                        {' '}داوای گۆڕینەوەی شفتی لێ کردوویت
-                      </Typography>
-                    </Box>
-                  </Box>
-
-                  {/* Right: action buttons */}
-                  <Box sx={{
-                    display: 'flex',
-                    gap: 1,
-                    flexShrink: 0,
-                    flexWrap: 'wrap',
-                    width: { xs: '100%', sm: 'auto' },
-                  }}>
-                    <Button
-                      variant="contained"
-                      disableElevation
-                      disabled={isActing}
-                      onClick={() => actSwap(swap.id, 'PENDING_DEPT_HEAD')}
-                      startIcon={isActing ? <CircularProgress size={13} sx={{ color: '#fff' }} /> : <CheckCircle2 size={15} />}
-                      sx={{
-                        flex: { xs: 1, sm: 'none' },
-                        borderRadius: '10px', textTransform: 'none',
-                        fontWeight: 700, fontSize: '0.82rem',
-                        px: 2, py: 1,
-                        background: 'linear-gradient(135deg, #059669, #10B981)',
-                        boxShadow: '0 4px 12px rgba(16,185,129,0.35)',
-                        fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                        '&:hover': { boxShadow: '0 6px 18px rgba(16,185,129,0.45)', transform: 'translateY(-1px)' },
-                        transition: 'all 0.2s ease',
-                      }}
-                    >
-                      ✅ قبووڵکردن
-                    </Button>
-                    <Button
-                      variant="outlined"
-                      disabled={isActing}
-                      onClick={() => actSwap(swap.id, 'REJECTED')}
-                      startIcon={<XCircle size={15} />}
-                      sx={{
-                        flex: { xs: 1, sm: 'none' },
-                        borderRadius: '10px', textTransform: 'none',
-                        fontWeight: 700, fontSize: '0.82rem',
-                        px: 2, py: 1,
-                        color: '#DC2626',
-                        borderColor: 'rgba(220,38,38,0.35)',
-                        bgcolor: mode === 'dark' ? 'rgba(220,38,38,0.08)' : 'rgba(220,38,38,0.05)',
-                        fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
-                        '&:hover': {
-                          bgcolor: 'rgba(220,38,38,0.12)',
-                          borderColor: '#DC2626',
-                          transform: 'translateY(-1px)',
-                        },
-                        transition: 'all 0.2s ease',
-                      }}
-                    >
-                      ❌ ڕەتکردنەوە
-                    </Button>
-                  </Box>
-                </Box>
-              );
-            })}
-          </Box>
-        </motion.div>
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center gap-3">
+          <div className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" />
+          <p className="text-sm text-amber-800 font-medium flex-1">
+            You have <span className="font-bold">{pendingSwaps.length}</span> pending shift swap request{pendingSwaps.length > 1 ? "s" : ""} awaiting your response.
+          </p>
+          <button
+            onClick={() => navigate("/shift-swaps")}
+            className="text-xs font-semibold text-amber-700 border border-amber-300 px-3 py-1 rounded-lg hover:bg-amber-100 transition-colors"
+          >
+            Review
+          </button>
+        </div>
       )}
 
-      <motion.div variants={containerVariants} initial="hidden" animate="show">
-        <Grid container spacing={3}>
-          {stats.map((stat, index) => (
-            <Grid size={{ xs: 12, sm: 6, lg: 3 }} key={stat.title}>
-              <motion.div variants={itemVariants} style={{ height: "100%" }}>
-                <Paper
-                  elevation={1}
-                  sx={{
-                    height: "100%",
-                    transition: "all 0.22s ease",
-                    "&:hover": {
-                      transform: "translateY(-4px)",
-                      boxShadow: mode === "light"
-                        ? `0 8px 28px rgba(2,6,23,0.10), 0 0 0 2px ${stat.color}20`
-                        : "0 8px 28px rgba(0,0,0,0.45)",
-                    },
-                  }}
-                >
-                  <Box sx={{ p: 3 }}>
-                    <Box
-                      sx={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        mb: 3,
-                      }}
-                    >
-                      <Box
-                        sx={{
-                          p: 1.5,
-                          bgcolor: mode === "light" ? `${stat.color}12` : `${stat.color}20`,
-                          borderRadius: "14px",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <AnimatedIcon
-                          icon={stat.icon}
-                          color={stat.color}
-                          delay={index * 0.2}
-                        />
-                      </Box>
-                      <Chip
-                        label={stat.change}
-                        size="small"
-                        icon={
-                          stat.trend === "up" ? (
-                            <TrendingUp size={14} />
-                          ) : stat.trend === "down" ? (
-                            <TrendingDown size={14} />
-                          ) : undefined
-                        }
-                        sx={{
-                          fontWeight: 600,
-                          bgcolor:
-                            stat.trend === "up"
-                              ? "#10b98120"
-                              : stat.trend === "down"
-                                ? "#ef444420"
-                                : "rgba(148, 163, 184, 0.2)",
-                          color:
-                            stat.trend === "up"
-                              ? "#10b981"
-                              : stat.trend === "down"
-                                ? "#ef4444"
-                                : "text.secondary",
-                          "& .MuiChip-icon": { color: "inherit" },
-                          border: "none",
-                          borderRadius: 2,
-                        }}
-                      />
-                    </Box>
-                    <Typography
-                      variant="h2"
-                      sx={{ mb: 1, color: "text.primary", fontSize: "2rem" }}
-                    >
-                      {loading ? <Skeleton width={60} /> : stat.value}
-                    </Typography>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ fontWeight: 500 }}
-                    >
-                      {stat.title}
-                    </Typography>
-                    <Box sx={{ mt: 2.5 }}>
-                      <LinearProgress
-                        variant="determinate"
-                        value={stat.progress}
-                        sx={{
-                          height: 3,
-                          borderRadius: 2,
-                          bgcolor: mode === "light" ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.07)",
-                          "& .MuiLinearProgress-bar": {
-                            bgcolor: stat.color,
-                            borderRadius: 2,
-                          },
-                        }}
-                      />
-                    </Box>
-                  </Box>
-                </Paper>
-              </motion.div>
-            </Grid>
-          ))}
-        </Grid>
-      </motion.div>
+      {/* ── Main asymmetric grid: left=charts, right=table ────────────────── */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
 
-      {(hasAttendance || hasCompliance) && (
-      <Grid container spacing={4}>
-        {hasAttendance && (
-        <Grid size={{ xs: 12, xl: hasCompliance ? 8 : 12 }}>
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            style={{ height: "100%" }}
-          >
-            <Box sx={{ mb: 3, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2 }}>
-              <Typography variant="h4">{t("currentRoster")}</Typography>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-                <FormControl size="small" sx={{ minWidth: 130 }}>
-                  <InputLabel>{t("department")}</InputLabel>
-                  <Select
-                    value={rosterDeptFilter}
-                    label={t("department")}
-                    onChange={e => setRosterDeptFilter(e.target.value)}
-                  >
-                    <MenuItem value="All">{t("allDepartments")}</MenuItem>
-                    {rosterDepts.map(d => (
-                      <MenuItem key={d} value={d}>{d}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-                <FormControl size="small" sx={{ minWidth: 130 }}>
-                  <InputLabel>{t("status")}</InputLabel>
-                  <Select
-                    value={rosterStatusFilter}
-                    label={t("status")}
-                    onChange={e => setRosterStatusFilter(e.target.value)}
-                  >
-                    <MenuItem value="All">{t("allStatuses")}</MenuItem>
-                    {rosterStatuses.map(s => (
-                      <MenuItem key={s} value={s}>{s}</MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-                <MagneticButton variant="outlined" sx={{ fontWeight: 500 }} onClick={() => navigate('/attendance')}>
-                  {t("viewAll")}
-                </MagneticButton>
-              </Box>
-            </Box>
+        {/* LEFT — charts column */}
+        <div className="xl:col-span-2 flex flex-col gap-4">
 
-            <motion.div
-              variants={containerVariants}
-              initial="hidden"
-              animate="show"
-            >
-              <Box sx={{ overflowX: 'auto' }}>
-              <Paper
-                variant="outlined"
-                sx={{
-                  borderRadius: 3,
-                  overflow: "hidden",
-                  minWidth: 520,
-                  borderColor:
-                    mode === "light"
-                      ? "rgba(0,0,0,0.1)"
-                      : "rgba(255,255,255,0.1)",
-                  fontFamily: '"Inter", sans-serif',
-                }}
+          {/* Attendance Line Chart */}
+          <div className="bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] p-5 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-sm font-bold text-gray-800 dark:text-white">Attendance Trends</h2>
+                <p className="text-xs text-gray-400 mt-0.5">Present vs Absent — last 8 weeks</p>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-gray-500">
+                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-indigo-500 rounded inline-block" /> Present</span>
+                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-red-400 rounded inline-block" /> Absent</span>
+                <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-amber-400 rounded inline-block" /> Late</span>
+              </div>
+            </div>
+            <div className="h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={TREND_DATA} margin={{ top: 4, right: 8, bottom: 0, left: -24 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridLine} />
+                  <XAxis dataKey="week" tick={{ fontSize: 11, fill: axisColor }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: axisColor }} tickLine={false} axisLine={false} />
+                  <Tooltip content={<AttendanceTooltip />} />
+                  <Line type="monotone" dataKey="present" name="present" stroke="#6366f1" strokeWidth={2} dot={{ r: 3, fill: "#6366f1" }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="absent"  name="absent"  stroke="#f87171" strokeWidth={2} dot={{ r: 3, fill: "#f87171" }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="late"    name="late"    stroke="#fbbf24" strokeWidth={2} dot={{ r: 3, fill: "#fbbf24" }} activeDot={{ r: 5 }} strokeDasharray="4 2" />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          {/* Bottom row: bar chart + progress bars side by side */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+            {/* Bar chart — Department Headcount */}
+            <div className="bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] p-5 shadow-sm">
+              <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-0.5">Department Headcount</h2>
+              <p className="text-xs text-gray-400 mb-4">Total, present &amp; on leave</p>
+              <div className="h-44">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={DEPT_DATA} margin={{ top: 0, right: 0, bottom: 0, left: -28 }} barSize={10}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridLine} vertical={false} />
+                    <XAxis dataKey="dept" tick={{ fontSize: 11, fill: axisColor }} tickLine={false} axisLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: axisColor }} tickLine={false} axisLine={false} />
+                    <Tooltip
+                      contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid #E5E7EB", boxShadow: "0 4px 12px rgba(0,0,0,0.06)" }}
+                      cursor={{ fill: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)" }}
+                    />
+                    <Bar dataKey="total"   name="Total"   fill={isDark ? "#374151" : "#e5e7eb"} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="present" name="Present" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="leave"   name="On Leave" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Progress bars — Department Attendance Rate */}
+            <div className="bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] p-5 shadow-sm">
+              <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-0.5">Attendance by Department</h2>
+              <p className="text-xs text-gray-400 mb-4">Current period attendance rate</p>
+              <div className="flex flex-col gap-3.5">
+                {DEPT_RATES.map(d => (
+                  <ProgressRow key={d.name} {...d} />
+                ))}
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        {/* RIGHT — Full-height roster table */}
+        <div className="xl:col-span-1 bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] shadow-sm flex flex-col">
+
+          {/* Table header */}
+          <div className="px-4 pt-4 pb-3 border-b border-gray-100 dark:border-white/[0.06]">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-bold text-gray-800 dark:text-white">Today's Roster</h2>
+              <span className="text-xs font-medium text-gray-400">{filteredRoster.length} staff</span>
+            </div>
+            {/* Search */}
+            <div className="relative">
+              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Search name or department…"
+                value={search}
+                onChange={e => { setSearch(e.target.value); setPage(1); }}
+                className="w-full pl-8 pr-3 py-1.5 text-sm border border-gray-200 dark:border-white/[0.07] rounded-lg bg-gray-50 dark:bg-white/[0.04] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition"
+              />
+            </div>
+          </div>
+
+          {/* Tabs */}
+          <div className="flex border-b border-gray-100 dark:border-white/[0.06] px-2">
+            {(["All", "PRESENT", "LATE", "ABSENT"] as const).map(tab => (
+              <button
+                key={tab}
+                onClick={() => { setActiveTab(tab); setPage(1); }}
+                className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
+                  activeTab === tab
+                    ? "border-indigo-500 text-indigo-600 dark:text-indigo-400"
+                    : "border-transparent text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                }`}
               >
-                <Box
-                  sx={{
-                    display: "flex",
-                    p: 2,
-                    borderBottom: "1px solid",
-                    borderColor: "divider",
-                    bgcolor:
-                      mode === "light"
-                        ? "rgba(0,0,0,0.02)"
-                        : "rgba(255,255,255,0.02)",
-                  }}
+                {tab === "All" ? "All" : tab === "PRESENT" ? "Present" : tab.charAt(0) + tab.slice(1).toLowerCase()}
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                  activeTab === tab ? "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400" : "bg-gray-100 text-gray-400 dark:bg-white/[0.06]"
+                }`}>
+                  {tabCounts[tab]}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* Table body */}
+          <div className="flex-1 overflow-y-auto divide-y divide-gray-50 dark:divide-white/[0.04]">
+            {loading ? (
+              Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3 px-4 py-3">
+                  <div className="w-8 h-8 rounded-full bg-gray-100 animate-pulse flex-shrink-0" />
+                  <div className="flex-1">
+                    <div className="h-3 bg-gray-100 rounded w-24 animate-pulse mb-1" />
+                    <div className="h-2.5 bg-gray-100 rounded w-16 animate-pulse" />
+                  </div>
+                  <div className="h-5 bg-gray-100 rounded-full w-16 animate-pulse" />
+                </div>
+              ))
+            ) : pagedRoster.length === 0 ? (
+              <div className="py-16 text-center">
+                <p className="text-sm text-gray-400">No records found</p>
+              </div>
+            ) : pagedRoster.map((row: any, idx: number) => (
+              <div
+                key={row.id ?? idx}
+                className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-white/[0.02] transition-colors"
+              >
+                <Avatar
+                  src={row.employee?.avatar}
+                  sx={{ width: 32, height: 32, fontSize: "0.75rem" }}
                 >
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      flex: 2,
-                      fontWeight: 600,
-                      color: "text.secondary",
-                      letterSpacing: "0.05em",
-                    }}
-                  >
-                    {t("employeeCol")}
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      flex: 1,
-                      fontWeight: 600,
-                      color: "text.secondary",
-                      letterSpacing: "0.05em",
-                    }}
-                  >
-                    {t("department").toUpperCase()}
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      flex: 1,
-                      fontWeight: 600,
-                      color: "text.secondary",
-                      letterSpacing: "0.05em",
-                    }}
-                  >
-                    {t("time").toUpperCase()}
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    sx={{
-                      flex: 1,
-                      fontWeight: 600,
-                      color: "text.secondary",
-                      letterSpacing: "0.05em",
-                    }}
-                  >
-                    {t("statusCol").toUpperCase()}
-                  </Typography>
-                </Box>
-                <Box sx={{ display: "flex", flexDirection: "column" }}>
-                  {loading ? (
-                    Array.from({ length: 5 }).map((_, i) => (
-                      <Box key={i} sx={{ display: "flex", p: 2, borderBottom: "1px solid", borderColor: "divider", gap: 2 }}>
-                        <Box sx={{ flex: 2 }}><Skeleton variant="text" width="80%" /></Box>
-                        <Box sx={{ flex: 1 }}><Skeleton variant="text" width="60%" /></Box>
-                        <Box sx={{ flex: 1 }}><Skeleton variant="text" width="50%" /></Box>
-                        <Box sx={{ flex: 1 }}><Skeleton variant="rounded" width={70} height={22} /></Box>
-                      </Box>
-                    ))
-                  ) : filteredRoster.length > 0 ? (
-                    filteredRoster.map((row: any) => (
-                      <motion.div key={row.id} variants={itemVariants}>
-                        <RosterRow row={row} mode={mode} t={t} />
-                      </motion.div>
-                    ))
-                  ) : (
-                    <Box sx={{ p: 4, textAlign: "center" }}>
-                      <Typography color="text.secondary">
-                        {dashboardData.roster.length > 0
-                          ? t('noResultsFound') || 'No matching shifts for selected filters.'
-                          : 'No active shifts found for today.'}
-                      </Typography>
-                    </Box>
+                  {row.employee?.firstName?.[0]}
+                </Avatar>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-gray-800 dark:text-white truncate leading-tight">
+                    {row.employee?.firstName} {row.employee?.lastName}
+                  </p>
+                  <p className="text-xs text-gray-400 truncate">
+                    {row.employee?.department?.name || row.employee?.jobTitle || "—"}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-0.5">
+                  <StatusBadge status={row.status} />
+                  {row.checkIn && (
+                    <span className="text-[10px] text-gray-400 tabular-nums">
+                      {new Date(row.checkIn).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                    </span>
                   )}
-                </Box>
-              </Paper>
-              </Box>
-            </motion.div>
-          </motion.div>
-        </Grid>
-        )}
+                </div>
+              </div>
+            ))}
+          </div>
 
-        {hasCompliance && (
-        <Grid size={{ xs: 12, xl: hasAttendance ? 4 : 12 }}>
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            style={{ height: "100%" }}
-          >
-            <Box
-              sx={{
-                mb: 3,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                <Typography variant="h4">{t("complianceAlerts")}</Typography>
-                <Chip
-                  label={`${dashboardData.alerts.length} ${t("new")}`}
-                  size="small"
-                  sx={{
-                    height: 24,
-                    fontSize: "0.7rem",
-                    fontWeight: 600,
-                    bgcolor: "#ef444420",
-                    color: "#ef4444",
-                    border: "1px solid #ef444440",
-                  }}
-                />
-              </Box>
-            </Box>
+          {/* Pagination */}
+          <div className="px-4 py-3 border-t border-gray-100 dark:border-white/[0.06] flex items-center justify-between">
+            <span className="text-xs text-gray-400">
+              {Math.min((page - 1) * PAGE_SIZE + 1, filteredRoster.length)}–{Math.min(page * PAGE_SIZE, filteredRoster.length)} of {filteredRoster.length}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span className="text-xs font-semibold text-gray-600 px-1">{page}/{totalPages}</span>
+              <button
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
 
-            <motion.div
-              variants={containerVariants}
-              initial="hidden"
-              animate="show"
-              style={{ display: "flex", flexDirection: "column", gap: "12px" }}
-            >
-              {dashboardData.alerts.map((alert: any, index: number) => (
-                <motion.div key={index} variants={itemVariants}>
-                  <Card
-                    sx={{
-                      p: 2.5,
-                      borderRadius: 4,
-                      bgcolor:
-                        alert.typeCode === "error"
-                          ? mode === "light"
-                            ? "rgba(239, 68, 68, 0.05)"
-                            : "rgba(239, 68, 68, 0.1)"
-                          : mode === "light"
-                            ? "rgba(245, 158, 11, 0.05)"
-                            : "rgba(245, 158, 11, 0.1)",
-                      border: "1px solid",
-                      borderColor:
-                        alert.typeCode === "error"
-                          ? "rgba(239, 68, 68, 0.2)"
-                          : "rgba(245, 158, 11, 0.2)",
-                      display: "flex",
-                      gap: 2,
-                      transition: "all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)",
-                      cursor: "pointer",
-                      "&:hover": {
-                        transform: "translateY(-2px)",
-                        boxShadow:
-                          mode === "light"
-                            ? "0 12px 24px rgba(0,0,0,0.05)"
-                            : "0 12px 24px rgba(0,0,0,0.2)",
-                        bgcolor:
-                          alert.typeCode === "error"
-                            ? mode === "light"
-                              ? "rgba(239, 68, 68, 0.1)"
-                              : "rgba(239, 68, 68, 0.15)"
-                            : mode === "light"
-                              ? "rgba(245, 158, 11, 0.1)"
-                              : "rgba(245, 158, 11, 0.15)",
-                      },
-                    }}
+        </div>
+      </div>
+
+      {/* ── Shift swap requests (if any) ──────────────────────────────────── */}
+      {pendingSwaps.length > 0 && (
+        <div className="bg-white dark:bg-[#1a1d24] rounded-xl border border-gray-200 dark:border-white/[0.07] shadow-sm p-5">
+          <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">Pending Shift Swap Requests</h2>
+          <div className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            {pendingSwaps.map((swap: any) => (
+              <div key={swap.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <Avatar src={swap.requestingEmployee?.avatar} sx={{ width: 36, height: 36, fontSize: "0.8rem" }}>
+                  {swap.requestingEmployee?.firstName?.[0]}
+                </Avatar>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-gray-800 dark:text-white">
+                    {swap.requestingEmployee?.firstName} {swap.requestingEmployee?.lastName}
+                  </p>
+                  <p className="text-xs text-gray-400">Requesting shift swap · {new Date(swap.createdAt).toLocaleDateString()}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => actSwap(swap.id, "PENDING_DEPT_HEAD")}
+                    disabled={swapActingId === swap.id}
+                    className="text-xs font-semibold text-white bg-indigo-600 px-3 py-1 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors"
                   >
-                    <Avatar src={alert.avatar} sx={{ width: 40, height: 40 }} />
-                    <Box sx={{ flex: 1 }}>
-                      <Box
-                        sx={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "flex-start",
-                          mb: 0.5,
-                        }}
-                      >
-                        <Box>
-                          <Typography
-                            variant="subtitle2"
-                            sx={{ color: "text.primary", fontWeight: 600 }}
-                          >
-                            {alert.name}
-                          </Typography>
-                          {alert.jobTitle && (
-                            <Typography variant="caption" color="text.secondary">
-                              {alert.jobTitle}{alert.department ? ` · ${alert.department}` : ''}
-                            </Typography>
-                          )}
-                        </Box>
-                        <Chip
-                          label={`${alert.daysLeft ?? '?'}d left`}
-                          size="small"
-                          sx={{
-                            height: 22,
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            bgcolor: alert.typeCode === "error" ? "#ef444420" : "#f59e0b20",
-                            color: alert.typeCode === "error" ? "#ef4444" : "#f59e0b",
-                            border: `1px solid ${alert.typeCode === "error" ? "#ef444440" : "#f59e0b40"}`,
-                            ml: 1,
-                            flexShrink: 0,
-                          }}
-                        />
-                      </Box>
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          display: "block",
-                          mb: 1.5,
-                          mt: 0.5,
-                          color: "text.secondary",
-                        }}
-                      >
-                        {alert.message}
-                      </Typography>
-                      <MagneticButton
-                        variant="text"
-                        sx={{
-                          p: 0,
-                          minWidth: "auto",
-                          fontSize: "0.8rem",
-                          color:
-                            alert.typeCode === "error" ? "#ef4444" : "#f59e0b",
-                          "&:hover": {
-                            bgcolor: "transparent",
-                            textDecoration: "underline",
-                          },
-                        }}
-                      >
-                        {t("sendReminder")}
-                      </MagneticButton>
-                    </Box>
-                  </Card>
-                </motion.div>
-              ))}
-              <motion.div variants={itemVariants}>
-                <MagneticButton
-                  fullWidth
-                  variant="outlined"
-                  sx={{ mt: 1, color: "text.secondary", borderStyle: "dashed" }}
-                >
-                  {t("viewAll")}
-                </MagneticButton>
-              </motion.div>
-            </motion.div>
-          </motion.div>
-        </Grid>
-        )}
-      </Grid>
+                    Accept
+                  </button>
+                  <button
+                    onClick={() => actSwap(swap.id, "REJECTED")}
+                    disabled={swapActingId === swap.id}
+                    className="text-xs font-semibold text-red-600 border border-red-200 px-3 py-1 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
-      <style>{`
-        @keyframes shimmer {
-          0% { background-position: 200% 0; }
-          100% { background-position: -200% 0; }
-        }
-        @keyframes heartbeat {
-          0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
-          50% { transform: scale(1.05); box-shadow: 0 0 0 4px rgba(16, 185, 129, 0); }
-          100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-        }
-      `}</style>
-    </Box>
+    </div>
   );
 }

@@ -5,7 +5,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import {
   CheckCircle2, FileText, DollarSign, ChevronLeft, ChevronRight,
   X, Users, TrendingUp, AlertCircle, Download, PlayCircle,
-  Settings2, Printer, Calendar, Inbox
+  Settings2, Printer, Calendar, Inbox, Clock
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { payrollApi, departmentsApi, adjustmentsApi } from '../services/api';
@@ -801,6 +801,7 @@ export default function Payroll() {
                 <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('baseSalary')}</th>
                 <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('bonuses')}</th>
                 <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('deductions')}</th>
+                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">پاشەکەوتی دواکەوتن</th>
                 <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('annualIncrease')}</th>
                 <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('netPay')}</th>
                 <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('status')}</th>
@@ -824,7 +825,7 @@ export default function Payroll() {
                 ))
               ) : filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-6 py-20 text-center">
+                  <td colSpan={10} className="px-6 py-20 text-center">
                     <div className="flex flex-col items-center gap-4">
                       <div className="w-16 h-16 rounded-2xl bg-slate-50 flex items-center justify-center ring-1 ring-slate-100">
                         <Inbox className="w-7 h-7 text-slate-300" strokeWidth={1.5} />
@@ -849,6 +850,8 @@ export default function Payroll() {
                 const bonusTotal = (change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0);
                 const deductionTotal = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
                 const incDelta = change?.incrementDelta ?? 0;
+                const latePenalty = Number(emp.latePenalty || 0);
+                const totalLateMinutes = Number(emp.totalLateMinutes || 0);
                 return (
                 <tr key={emp.id} className="group hover:bg-slate-50/60 transition-colors">
                   <td className="px-7 py-4">
@@ -868,6 +871,24 @@ export default function Payroll() {
                     <span className={`text-sm font-medium tabular-nums ${deductionTotal > 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                       {deductionTotal > 0 ? `−IQD ${deductionTotal.toLocaleString()}` : '—'}
                     </span>
+                  </td>
+                  {/* ── پاشەکەوتی دواکەوتن ── */}
+                  <td className="px-6 py-4 text-right">
+                    {latePenalty > 0 ? (
+                      <div className="flex flex-col items-end gap-0.5">
+                        <span className="text-sm font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                          −IQD {latePenalty.toLocaleString()}
+                        </span>
+                        {totalLateMinutes > 0 && (
+                          <span className="flex items-center gap-0.5 text-[10px] font-semibold text-amber-600">
+                            <Clock size={10} />
+                            {totalLateMinutes} خولەک
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-sm text-slate-300">—</span>
+                    )}
                   </td>
                   <td className="px-6 py-4 text-right">
                     <span className={`text-sm font-medium tabular-nums ${incDelta > 0 ? 'text-emerald-700' : incDelta < 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
@@ -921,7 +942,7 @@ export default function Payroll() {
         {filteredData.length > payPageSize && (
           <div className="flex justify-between items-center px-6 py-3 border-t border-slate-200">
             <span className="text-xs text-slate-500">
-              {(payPage - 1) * payPageSize + 1}–{Math.min(payPage * payPageSize, filteredData.length)} of {filteredData.length}
+              {(payPage - 1) * payPageSize + 1}–{Math.min(payPage * payPageSize, filteredData.length)} لە {filteredData.length}
             </span>
             <div className="flex gap-2">
               <button disabled={payPage === 1} onClick={() => setPayPage(p => p - 1)} className="px-3 py-1 text-sm border rounded disabled:opacity-30">←</button>

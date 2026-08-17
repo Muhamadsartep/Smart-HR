@@ -10,10 +10,10 @@ import {
 import { alpha } from '@mui/material/styles';
 import {
   Clock, ChevronLeft, ChevronRight, Calendar, CheckCircle, XCircle,
-  Hourglass, Settings, Trash2, Plus, Save,
+  Hourglass, Settings, Trash2, Plus, Save, AlertTriangle, Timer,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { shiftsApi, employeesApi, departmentsApi, shiftTypesApi } from '../services/api';
+import { shiftsApi, employeesApi, departmentsApi, shiftTypesApi, attendanceApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { format, parseISO } from 'date-fns';
@@ -42,6 +42,7 @@ const COLOR_PRESETS = [
 
 const DAY_KU = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
 const DAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const KU_MONTHS_SM = ['کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران','تەممووز','ئاب','ئەیلوول','تشرینی١','تشرینی٢','کانوونی١'];
 
 function getWeekStart(date: Date) {
   const d = new Date(date);
@@ -102,6 +103,14 @@ export default function ShiftManagement() {
   const [pendingLoading, setPendingLoading] = useState(false);
   const [actioning, setActioning]         = useState<Set<string>>(new Set());
 
+  // ── Attendance Issues state ──────────────────────────────────────────────
+  const [issuesData, setIssuesData]       = useState<any[]>([]);
+  const [issuesLoading, setIssuesLoading] = useState(false);
+  const [issuesStart, setIssuesStart]     = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() - 6); return toDateStr(d);
+  });
+  const [issuesEnd, setIssuesEnd]         = useState(() => toDateStr(new Date()));
+
   // ── Snackbar ────────────────────────────────────────────────────────────
   const [snackbar, setSnackbar] = useState({
     open: false, message: '', severity: 'success' as 'success' | 'error',
@@ -160,6 +169,23 @@ export default function ShiftManagement() {
     } finally { setPendingLoading(false); }
   }, [canApprove]);
 
+  // ── Load attendance issues ────────────────────────────────────────────────
+  const loadIssues = useCallback(async () => {
+    setIssuesLoading(true);
+    try {
+      const params: any = { startDate: issuesStart, endDate: issuesEnd };
+      if (isDeptHead && user?.departmentId) params.department = user.departmentId;
+      const data = await attendanceApi.getAll(params);
+      setIssuesData(
+        (Array.isArray(data) ? data : []).filter(
+          (r: any) => r.status === 'LATE' || r.status === 'ABSENT'
+        )
+      );
+    } catch {
+      showSnack('بەدەستهێنانی کێشەکانی ئامادەبوون سەرکەوتوو نەبوو', 'error');
+    } finally { setIssuesLoading(false); }
+  }, [issuesStart, issuesEnd, isDeptHead, user?.departmentId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Load shift templates ─────────────────────────────────────────────────
   const loadTemplates = useCallback(async () => {
     setTemplatesLoading(true);
@@ -173,7 +199,9 @@ export default function ShiftManagement() {
 
   useEffect(() => { loadData(); }, [loadData]);
   useEffect(() => { loadTemplates(); }, [loadTemplates]);
-  useEffect(() => { if (activeTab === 1 && canApprove) loadPending(); }, [activeTab, loadPending, canApprove]);
+  useEffect(() => { if (activeTab === 2 && canApprove) loadPending(); }, [activeTab, loadPending, canApprove]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (activeTab === 1) loadIssues(); }, [activeTab]);
 
   // ── Prebuilt lookup map: "employeeId|dateStr" → shift ─────────────────────
   const shiftMap = useMemo(() => {
@@ -320,7 +348,7 @@ export default function ShiftManagement() {
           size="small"
           variant="outlined"
           startIcon={<Settings size={15} />}
-          onClick={() => setActiveTab(2)}
+          onClick={() => setActiveTab(canApprove ? 3 : 2)}
           sx={{ fontWeight: 600, borderRadius: 2 }}
         >
           ڕێکخستنی کاتەکانی شەفت
@@ -365,6 +393,21 @@ export default function ShiftManagement() {
           sx={{ '& .MuiTab-root': { fontWeight: 700, fontFamily: 'inherit' } }}
         >
           <Tab label="خشتەی شفت" />
+          <Tab
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                <AlertTriangle size={14} color="#ef4444" />
+                کێشەکانی ئامادەبوون
+                {issuesData.length > 0 && (
+                  <Chip
+                    label={issuesData.length}
+                    size="small"
+                    sx={{ height: 18, fontSize: 11, bgcolor: '#fee2e2', color: '#991b1b', fontWeight: 700, border: '1px solid #ef4444' }}
+                  />
+                )}
+              </Box>
+            }
+          />
           {canApprove && (
             <Tab
               label={
@@ -772,9 +815,192 @@ export default function ShiftManagement() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
-          TAB 1 — Pending Approvals (HR / SUPER_ADMIN only)
+          TAB 1 — Attendance Issues
       ══════════════════════════════════════════════════════════════════ */}
-      {activeTab === 1 && canApprove && (
+      {activeTab === 1 && (
+        <>
+          {/* Header + date filters */}
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2, mb: 3 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+              <AlertTriangle size={20} color="#ef4444" />
+              <Typography variant="h6" fontWeight={700}>کێشەکانی ئامادەبوون</Typography>
+              {issuesData.length > 0 && (
+                <Chip label={issuesData.length} size="small" sx={{ bgcolor: '#fee2e2', color: '#991b1b', fontWeight: 700, border: '1px solid #ef4444' }} />
+              )}
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+              <TextField
+                size="small" type="date" label="لە بەرواری"
+                value={issuesStart} onChange={e => setIssuesStart(e.target.value)}
+                InputLabelProps={{ shrink: true }} sx={{ width: 148 }}
+              />
+              <TextField
+                size="small" type="date" label="تا بەرواری"
+                value={issuesEnd} onChange={e => setIssuesEnd(e.target.value)}
+                InputLabelProps={{ shrink: true }} sx={{ width: 148 }}
+              />
+              <Button
+                size="small" variant="outlined" onClick={loadIssues} disabled={issuesLoading}
+                startIcon={issuesLoading ? <CircularProgress size={14} /> : <AlertTriangle size={14} />}
+              >
+                فلتەرکردن
+              </Button>
+            </Box>
+          </Box>
+
+          {/* Summary badges */}
+          <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap' }}>
+            <Box sx={{ px: 2.5, py: 1.25, borderRadius: 2.5, bgcolor: '#fee2e2', border: '1px solid #fca5a5', display: 'flex', alignItems: 'center', gap: 1 }}>
+              <XCircle size={15} color="#ef4444" />
+              <Typography variant="body2" fontWeight={700} sx={{ color: '#b91c1c' }}>
+                {issuesData.filter(r => r.status === 'ABSENT').length} نەهاتوو
+              </Typography>
+            </Box>
+            <Box sx={{ px: 2.5, py: 1.25, borderRadius: 2.5, bgcolor: '#fef3c7', border: '1px solid #fcd34d', display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Timer size={15} color="#d97706" />
+              <Typography variant="body2" fontWeight={700} sx={{ color: '#92400e' }}>
+                {issuesData.filter(r => r.status === 'LATE').length} درەنگ هاتووە
+              </Typography>
+            </Box>
+          </Box>
+
+          {issuesLoading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}><CircularProgress /></Box>
+          ) : issuesData.length === 0 ? (
+            <Paper variant="outlined" sx={{ borderRadius: 4, py: 10, textAlign: 'center', borderStyle: 'dashed' }}>
+              <CheckCircle size={40} color="#22c55e" style={{ marginBottom: 12 }} />
+              <Typography variant="h6" fontWeight={700} gutterBottom>هیچ کێشەیەک نییە</Typography>
+              <Typography variant="body2" color="text.secondary">هەموو کارمەندەکان لە کاتی خۆیان هاتوون</Typography>
+            </Paper>
+          ) : (
+            <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4, overflow: 'hidden' }}>
+              <TableContainer sx={{ overflowX: 'auto' }}>
+                <Table size="small" sx={{ minWidth: 750 }}>
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: 'background.paper' }}>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 180 }}>ناو</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>بەش</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 110 }}>بەروار</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 120 }} align="center">کاتی پێشبینیکراو</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 120 }} align="center">کاتی راستەقینە</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 140 }} align="center">ماوەی دواکەوتن</TableCell>
+                      <TableCell sx={{ fontWeight: 700, minWidth: 110 }} align="center">بارودۆخ</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {issuesData.map((record, idx) => {
+                      // Resolve expected time from shift + template
+                      const dateKey = toDateStr(new Date(record.date));
+                      const shift = shiftMap.get(`${record.employeeId}|${dateKey}`);
+                      const tpl = shiftTemplates.find(t => t.name === shift?.type);
+                      const expectedTime = tpl?.startTime ?? '—';
+
+                      // Actual check-in formatted in Baghdad TZ
+                      const actualTime = record.checkIn
+                        ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(record.checkIn))
+                        : '—';
+
+                      // Delay string
+                      const lateMin = Number(record.lateMinutes ?? 0);
+                      const delayStr = lateMin >= 60
+                        ? `${Math.floor(lateMin / 60)}کژ ${lateMin % 60}خ`
+                        : `${lateMin} خولەک`;
+
+                      // Kurdish date
+                      const d = new Date(record.date);
+                      const formattedDate = `${d.getDate()} ${KU_MONTHS_SM[d.getMonth()]}`;
+
+                      const isAbsent = record.status === 'ABSENT';
+                      const isLate   = record.status === 'LATE';
+
+                      return (
+                        <motion.tr
+                          key={record.id ?? idx}
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: idx * 0.03 }}
+                        >
+                          <TableCell>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                              <Avatar src={record.employee?.avatar} sx={{ width: 32, height: 32, fontSize: '0.72rem' }}>
+                                {record.employee?.firstName?.[0]}
+                              </Avatar>
+                              <Box>
+                                <Typography variant="body2" fontWeight={600} noWrap>
+                                  {record.employee?.firstName} {record.employee?.lastName}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" noWrap>
+                                  {record.employee?.jobTitle || '—'}
+                                </Typography>
+                              </Box>
+                            </Box>
+                          </TableCell>
+                          <TableCell>
+                            <Typography variant="body2" color="text.secondary">
+                              {record.employee?.department?.name ?? '—'}
+                            </Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Typography variant="body2" fontWeight={600}>{formattedDate}</Typography>
+                          </TableCell>
+                          <TableCell align="center">
+                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                              <Clock size={13} color="#64748b" />
+                              <Typography variant="body2" fontWeight={600} sx={{ fontFamily: 'monospace' }}>
+                                {expectedTime}
+                              </Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell align="center">
+                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                              <Clock size={13} color={isAbsent ? '#ef4444' : isLate ? '#f59e0b' : '#10b981'} />
+                              <Typography
+                                variant="body2" fontWeight={600}
+                                sx={{ fontFamily: 'monospace', color: isAbsent ? '#ef4444' : isLate ? '#d97706' : 'text.primary' }}
+                              >
+                                {isAbsent ? 'نەهاتوو' : actualTime}
+                              </Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell align="center">
+                            {lateMin > 0 ? (
+                              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.5, borderRadius: 99, bgcolor: '#fef3c7', border: '1px solid #fcd34d' }}>
+                                <Timer size={13} color="#d97706" />
+                                <Typography variant="caption" fontWeight={700} sx={{ color: '#92400e' }}>
+                                  {delayStr}
+                                </Typography>
+                              </Box>
+                            ) : (
+                              <Typography variant="body2" color="text.disabled">—</Typography>
+                            )}
+                          </TableCell>
+                          <TableCell align="center">
+                            <Chip
+                              label={isAbsent ? 'نەهاتوو' : 'درەنگ هاتووە'}
+                              size="small"
+                              sx={{
+                                fontWeight: 700,
+                                bgcolor: isAbsent ? '#fee2e2' : '#fef3c7',
+                                color:   isAbsent ? '#991b1b' : '#92400e',
+                                border: `1px solid ${isAbsent ? '#fca5a5' : '#fcd34d'}`,
+                              }}
+                            />
+                          </TableCell>
+                        </motion.tr>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Card>
+          )}
+        </>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════
+          TAB 2 — Pending Approvals (HR / SUPER_ADMIN only)
+      ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 2 && canApprove && (
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -914,9 +1140,9 @@ export default function ShiftManagement() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
-          TAB 2 — Shift Template Manager
+          TAB 3 — Shift Template Manager
       ══════════════════════════════════════════════════════════════════ */}
-      {activeTab === 2 && (
+      {(canApprove ? activeTab === 3 : activeTab === 2) && (
         <Box sx={{ maxWidth: 900, mx: 'auto' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
             <Settings size={22} color="#6366f1" />

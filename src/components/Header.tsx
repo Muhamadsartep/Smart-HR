@@ -321,13 +321,12 @@ export default function Header() {
 
         {isOpen && (
           <div
-            className={`absolute top-full mt-2 min-w-[200px] w-max rounded-xl border shadow-xl z-50 py-1.5 px-1.5 ${dropBg}`}
+            className={`absolute top-full mt-2 min-w-[210px] w-max rounded-xl border shadow-2xl py-1.5 px-1.5 ${dropBg}`}
             style={{
-              // In RTL the menu should drop to the right of the trigger; align right edge
               right: 0,
               direction: 'rtl',
-              // Smooth entrance
               animation: 'ddFadeIn 0.12s ease-out',
+              zIndex: 9999,          /* FIX: float above all page content */
             }}
           >
             {cat.items!.map(item => (
@@ -353,58 +352,61 @@ export default function Header() {
       <header
         ref={navRef}
         dir="rtl"
-        className={`sticky top-0 z-[1100] flex items-center h-16 px-4 md:px-6 gap-2 border-b flex-shrink-0 ${headerBg}`}
-        style={{ boxShadow: 'none' }}
+        className={`sticky top-0 z-[1100] h-16 border-b flex-shrink-0 ${headerBg}`}
+        style={{ boxShadow: 'none', overflow: 'visible' }}
       >
-        {/* ── Logo (right side in RTL) ── */}
-        <button
-          onClick={() => go('/')}
-          className="flex items-center gap-2 flex-shrink-0 select-none"
-        >
-          <div
-            className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
-            style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
-          >
-            <span className="text-white text-[0.6rem] font-black tracking-tight">HR</span>
+        {/* 3-column grid: [Logo] [Nav] [Actions] */}
+        <div className="flex items-center h-full px-4 md:px-6 gap-2">
+
+          {/* ── Col 1 — Logo (right in RTL) ── */}
+          <div className="flex items-center gap-2 flex-shrink-0 min-w-[140px]">
+            <button
+              onClick={() => go('/')}
+              className="flex items-center gap-2 select-none"
+            >
+              <img
+                src="/icon-512.png"
+                alt="AL-SHAHD"
+                className="h-10 w-auto object-contain"
+                onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+              />
+              <span
+                className={`font-black text-[0.9rem] tracking-tight hidden sm:block ${isDark ? 'text-gray-100' : 'text-gray-900'}`}
+              >
+                AL-SHAHD
+              </span>
+            </button>
           </div>
-          <span
-            className={`font-black text-[0.9rem] tracking-tight hidden sm:block ${isDark ? 'text-gray-100' : 'text-gray-900'}`}
-          >
-            AL-SHAHD
-          </span>
-        </button>
 
-        {/* ── Separator ── */}
-        <div className={`hidden md:block w-px h-5 flex-shrink-0 ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
+          {/* ── Col 2 — Desktop nav (5 categories) centered ── */}
+          {/* FIX: no overflow on this element — overflow clips absolute dropdowns */}
+          <nav className="hidden md:flex flex-1 justify-center items-center gap-x-1">
+            {isStaff
+              ? visibleStaffLinks.map(link => {
+                  const active = isActive(link.path);
+                  return (
+                    <button
+                      key={link.path}
+                      onClick={() => go(link.path)}
+                      className={`relative px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
+                        active ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 hover:bg-gray-100'}`
+                      }`}
+                    >
+                      {link.label}
+                      {active && (
+                        <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-0.5 rounded-full bg-indigo-500" />
+                      )}
+                    </button>
+                  );
+                })
+              : visibleCategories.map(cat => (
+                  <CategoryNav key={cat.id} cat={cat} />
+                ))
+            }
+          </nav>
 
-        {/* ── Desktop nav (5 categories) ── */}
-        <nav className="hidden md:flex items-center gap-0.5 flex-1 overflow-x-auto scrollbar-none">
-          {isStaff
-            ? visibleStaffLinks.map(link => {
-                const active = isActive(link.path);
-                return (
-                  <button
-                    key={link.path}
-                    onClick={() => go(link.path)}
-                    className={`relative px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
-                      active ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 hover:bg-gray-100'}`
-                    }`}
-                  >
-                    {link.label}
-                    {active && (
-                      <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-0.5 rounded-full bg-indigo-500" />
-                    )}
-                  </button>
-                );
-              })
-            : visibleCategories.map(cat => (
-                <CategoryNav key={cat.id} cat={cat} />
-              ))
-          }
-        </nav>
-
-        {/* ── Right actions (left side in RTL = visually left) ── */}
-        <div className="flex items-center gap-0.5 flex-shrink-0 mr-auto" dir="ltr">
+          {/* ── Col 3 — Actions (left in RTL) ── */}
+          <div className="flex items-center gap-0.5 flex-shrink-0 ml-auto min-w-[140px] justify-end" dir="ltr">
           <div className="hidden sm:flex">
             <InstallAppButton />
           </div>
@@ -466,7 +468,8 @@ export default function Header() {
           >
             <MenuIcon size={20} />
           </IconButton>
-        </div>
+          </div>{/* end Col 3 */}
+        </div>{/* end 3-col flex */}
       </header>
 
       {/* ── Mobile full-width panel ─────────────────────────────────────────── */}

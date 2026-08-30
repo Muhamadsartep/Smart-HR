@@ -1,7 +1,7 @@
-import { EmployeeStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin } from '../middleware/rbac.js';
 
 const router = Router();
 
@@ -16,7 +16,7 @@ router.get('/expiring', async (req: Request, res: Response) => {
     const expiring = await prisma.employee.findMany({
       where: {
         licenseExpiryDate: { gte: today, lte: cutoff },
-        status: EmployeeStatus.ACTIVE,
+        status: 'ACTIVE',
       },
       select: {
         id: true, firstName: true, lastName: true,
@@ -56,7 +56,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/documents ───────────────────────────────────────────────────────
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:compliance'), async (req: Request, res: Response) => {
   try {
     const { employeeId, documentType, fileName, fileUrl, expiryDate } = req.body;
     if (!employeeId || !documentType || !fileName || !fileUrl) {
@@ -65,19 +65,21 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 
     const doc = await prisma.document.create({
       data: {
-        employeeId, documentType, fileName, fileUrl,
+        documentType, fileName, fileUrl,
         expiryDate: expiryDate ? new Date(expiryDate) : undefined,
-      } as any,
+        employee: { connect: { id: employeeId } },
+        tenant: { connect: { id: req.user.tenantId } },
+      },
     });
     res.status(201).json(doc);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to create document' });
+  } catch (error: any) {
+    console.error('[POST /documents] Error:', error);
+    res.status(500).json({ error: error.message || 'Failed to create document' });
   }
 });
 
 // ── DELETE /api/documents/:id ─────────────────────────────────────────────────
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('page:compliance'), async (req: Request, res: Response) => {
   try {
     await prisma.document.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'Document deleted' });

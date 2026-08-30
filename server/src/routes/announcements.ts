@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import multer from 'multer';
 import path from 'path';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requireAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
@@ -51,18 +51,23 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const { user } = req;
 
-    let innerWhere: any = {};
-    if (user.isTenantAdmin || user.permissions.includes('announcement:view_all')) {
-      innerWhere = {};
-    } else if (user.departmentId) {
-      innerWhere = {
-        OR: [
+    let innerWhere: any = { tenantId: user.tenantId };
+    
+    const canViewAll = user.isTenantAdmin || (user.permissions && user.permissions.includes('announcement:view_all'));
+
+    if (!canViewAll) {
+      if (user.departmentId) {
+        innerWhere.OR = [
           { targetDepartmentId: null },
           { targetDepartmentId: user.departmentId },
-        ],
-      };
-    } else {
-      innerWhere = { targetDepartmentId: null };
+          { senderId: user.id },
+        ];
+      } else {
+        innerWhere.OR = [
+          { targetDepartmentId: null },
+          { senderId: user.id },
+        ];
+      }
     }
 
     const announcements = await prisma.announcement.findMany({
@@ -88,10 +93,13 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/announcements ───────────────────────────────────────────────────
-router.post('/', requireAdmin, upload.single('image'), async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:announcements'), upload.single('image'), async (req: Request, res: Response) => {
   try {
     const { user } = req;
-    const canPost = user.isTenantAdmin || user.permissions.includes('announcement:create');
+    const allowedRoles = ['SUPER_ADMIN', 'HR_MANAGER', 'ACCOUNTING', 'ADMIN'];
+    const userRole = typeof user.role === 'string' ? user.role : (user.role as any)?.name;
+    const canPost = user.isTenantAdmin || (userRole && allowedRoles.includes(userRole)) || (user.permissions && user.permissions.includes('announcement:create'));
+    
     if (!canPost) {
       if (req.file) fs.unlink(req.file.path, () => {});
       return res.status(403).json({ error: 'You do not have permission to post announcements' });
@@ -107,12 +115,13 @@ router.post('/', requireAdmin, upload.single('image'), async (req: Request, res:
 
     const announcement = await prisma.announcement.create({
       data: {
+        tenantId: user.tenantId,
         senderId: user.id,
         title:    title.trim(),
         content:  content.trim(),
         imageUrl,
         targetDepartmentId: targetDepartmentId || null,
-      } as any,
+      },
       include: {
         sender: {
           select: {
@@ -126,16 +135,19 @@ router.post('/', requireAdmin, upload.single('image'), async (req: Request, res:
 
     res.status(201).json(announcement);
   } catch (error) {
-    console.error(error);
+    console.error('[Announcements POST Error]:', error);
     res.status(500).json({ error: 'Failed to create announcement' });
   }
 });
 
 // ── DELETE /api/announcements/:id ─────────────────────────────────────────────
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { user } = req;
-    const canDelete = user.isTenantAdmin || user.permissions.includes('announcement:delete');
+    const allowedRoles = ['SUPER_ADMIN', 'HR_MANAGER', 'ADMIN'];
+    const userRole = typeof user.role === 'string' ? user.role : (user.role as any)?.name;
+    const canDelete = user.isTenantAdmin || (userRole && allowedRoles.includes(userRole)) || (user.permissions && user.permissions.includes('announcement:delete'));
+    
     if (!canDelete) {
       return res.status(403).json({ error: 'Forbidden' });
     }

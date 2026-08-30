@@ -1,8 +1,8 @@
-import { EmployeeStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin } from '../middleware/rbac.js';
 import prisma from '../prisma.js';
 
 const router = Router();
@@ -17,7 +17,7 @@ const CANDIDATE_STATUS_TRANSITIONS: Record<string, string[]> = {
 };
 
 // ── GET /api/candidates ───────────────────────────────────────────────────────
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin('page:recruitment'), async (req: Request, res: Response) => {
   try {
     const { status, departmentId } = req.query;
     const where: any = {};
@@ -37,7 +37,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── GET /api/candidates/:id ───────────────────────────────────────────────────
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', requirePermissionOrAdmin('page:recruitment'), async (req: Request, res: Response) => {
   try {
     const candidate = await prisma.candidate.findFirst({
       where: { id: String(req.params.id) },
@@ -51,7 +51,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/candidates ──────────────────────────────────────────────────────
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:recruitment'), async (req: Request, res: Response) => {
   try {
     const { firstName, lastName, email, phone, cvUrl, cvFileName, appliedDepartmentId, notes } = req.body;
     if (!firstName || !lastName || !email || !appliedDepartmentId) {
@@ -73,7 +73,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 });
 
 // ── PATCH /api/candidates/:id/status ─────────────────────────────────────────
-router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) => {
+router.patch('/:id/status', requirePermissionOrAdmin('page:recruitment'), async (req: Request, res: Response) => {
   try {
     const { status, probationEndDate, notes } = req.body;
 
@@ -105,7 +105,7 @@ router.patch('/:id/status', requireAdmin, async (req: Request, res: Response) =>
 });
 
 // ── POST /api/candidates/:id/hire ─────────────────────────────────────────────
-router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
+router.post('/:id/hire', requirePermissionOrAdmin('page:recruitment'), async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user;
 
@@ -139,7 +139,7 @@ router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
           departmentId:       candidate.appliedDepartmentId,
           joiningDate:        new Date(),
           baseSalary:         parseFloat(String(baseSalary)),
-          status:             EmployeeStatus.ACTIVE,
+          status:             'ACTIVE',
           passwordHash,
           mustChangePassword: true,
           annualLeaveBalance: 14,
@@ -166,7 +166,7 @@ router.post('/:id/hire', requireAdmin, async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/candidates/:id ────────────────────────────────────────────────
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('page:recruitment'), async (req: Request, res: Response) => {
   try {
     await prisma.candidate.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });

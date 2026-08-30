@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin } from '../middleware/rbac.js';
 
 const router = Router();
 
@@ -20,7 +20,9 @@ router.get('/', async (req: Request, res: Response) => {
 
     // Seed defaults on first run for this tenant
     if (templates.length === 0) {
-      await prisma.shiftTemplate.createMany({ data: DEFAULT_TEMPLATES as any });
+      const tenantId = (req as any).user?.tenantId;
+      const dataWithTenant = DEFAULT_TEMPLATES.map(t => ({ ...t, tenantId }));
+      await prisma.shiftTemplate.createMany({ data: dataWithTenant as any });
       templates = await prisma.shiftTemplate.findMany({
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
       });
@@ -34,7 +36,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/shift-types ─────────────────────────────────────────────────────
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
     const { name, label, startTime, endTime, color, bgColor } = req.body;
     if (!name || !label || !startTime || !endTime) {
@@ -68,7 +70,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/shift-types/:id ───────────────────────────────────────────────
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
     const template = await prisma.shiftTemplate.findFirst({ where: { id: String(req.params.id) } });
     if (!template) return res.status(404).json({ error: 'Not found' });

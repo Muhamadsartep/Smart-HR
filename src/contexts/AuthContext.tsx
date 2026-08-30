@@ -16,6 +16,8 @@ function mapRoleNameToEnum(roleName: string): UserRole {
   const mapping: Record<string, UserRole> = {
     ADMIN: UserRole.SUPER_ADMIN,
     SUPER_ADMIN: UserRole.SUPER_ADMIN,
+    'سەرپەرشتیار': UserRole.SUPER_ADMIN,
+    'SUPER ADMIN': UserRole.SUPER_ADMIN,
     HR_MANAGER: UserRole.HR_MANAGER,
     'HR MANAGER': UserRole.HR_MANAGER,
     HR: UserRole.HR_MANAGER,
@@ -46,7 +48,20 @@ function userFromPayload(u: any): User {
     twoFactorEnabled: !!u.twoFactorEnabled,
     isTenantAdmin: !!u.isTenantAdmin || isHRManager,
     isPlatformAdmin: !!u.isPlatformAdmin || isHRManager,
+    customPermissions: u.customPermissions || {},
   } as User;
+}
+
+// ── Shared role-detection helper ─────────────────────────────────────────────
+function isSuperUser(u: User | null): boolean {
+  if (!u) return false;
+  if (u.isPlatformAdmin || u.isTenantAdmin) return true;
+  const role = (
+    typeof u.role === 'string' ? u.role : u.roleName ?? ''
+  ).toUpperCase();
+  const roleName = (u.roleName ?? '').toUpperCase();
+  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR'];
+  return superRoles.includes(role) || superRoles.includes(roleName);
 }
 
 /** Outcome of step 1 of login. */
@@ -81,6 +96,8 @@ interface AuthContextType {
   /** Re-fetches /me to pick up server-side changes (e.g. avatar, role). */
   updateSession: () => Promise<void>;
   isAuthenticated: boolean;
+  hasPermission: (key: string) => boolean;
+  canSeeMenu: (key: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -129,6 +146,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!userRef.current) return; // no active session — ignore (e.g. boot 401)
       setUser(null);
       window.location.replace('/login');
+    });
+    return () => { unsub(); };
+  }, []);
+
+  // Global 403 interceptor: when any API call returns 403, the user's
+  // permissions might have changed. Re-fetch the session to update the
+  // frontend state without logging them out.
+  useEffect(() => {
+    const unsub = sessionStore.subscribeForbidden(() => {
+      if (!userRef.current) return;
+      authApi.me().then(({ user: u }) => {
+        setUser(userFromPayload(u));
+      }).catch(() => {
+        // Ignore errors here, if it's 401 the other interceptor catches it
+      });
     });
     return () => { unsub(); };
   }, []);
@@ -191,11 +223,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const hasPermission = (key: string): boolean => {
+    if (!user) return false;
+    if (isSuperUser(user)) return true;
+    const perms = user.customPermissions || {};
+    return perms[key] === true;
+  };
+
+  const canSeeMenu = (key: string): boolean => {
+    return hasPermission(key);
+  };
+
   if (!ready) return null;
 
   return (
     <AuthContext.Provider
-      value={{ user, token: null, login, verify2Fa, changeInitialPassword, logout, updateSession, isAuthenticated: !!user }}
+      value={{ user, token: null, login, verify2Fa, changeInitialPassword, logout, updateSession, isAuthenticated: !!user, hasPermission, canSeeMenu }}
     >
       {children}
     </AuthContext.Provider>

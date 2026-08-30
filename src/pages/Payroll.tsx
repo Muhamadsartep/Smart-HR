@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { PermissionGate } from '../hooks/usePermission';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import {
   CheckCircle2, FileText, DollarSign, ChevronLeft, ChevronRight,
-  X, Users, TrendingUp, AlertCircle, Download, PlayCircle,
-  Settings2, Printer, Calendar, Inbox, Clock
+  X, Users, TrendingUp, AlertCircle, AlertTriangle, Download, PlayCircle,
+  Settings2, Printer, Calendar, Inbox, Clock, Lock
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { payrollApi, departmentsApi, adjustmentsApi } from '../services/api';
 import { toast } from '../lib/toast';
+import { PayslipModal } from '../components/PayslipModal';
 
 const KU_MONTHS = [
   'کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران',
@@ -135,208 +137,6 @@ const IconAction = ({
   );
 };
 
-// ─── Per-row payslip modal with print support ────────────────────────
-const RowPayslipModal = ({
-  isOpen,
-  onClose,
-  row,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  row: any | null;
-}) => {
-  const { t, isRTL, language } = useLanguage();
-  if (!row) return null;
-
-  const emp = row.employee || {};
-  const monthLabel = (language === 'ku' ? KU_MONTHS : EN_MONTHS_SHORT)[(row.periodMonth ?? 1) - 1];
-  const period = `${monthLabel} ${row.periodYear ?? new Date().getFullYear()}`;
-  const fmt = (n: any) =>
-    Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-  const earningsRows: Array<[string, number]> = [
-    [t('baseSalary'),          Number(row.baseSalary || 0)],
-    [t('overtimePay'),         Number(row.overtimePay || 0)],
-    [t('nightShiftAllowance'), Number(row.nightShiftAllowance || 0)],
-    [t('hazardAllowance'),     Number(row.hazardAllowance || 0)],
-    [t('otherAllowances'),     Number(row.otherAllowances || 0)],
-  ];
-  const otherDeductions    = Number(row.otherDeductions   || 0);
-  const latePenalty        = Number(row.latePenalty        || 0);
-  const totalLateMinutes   = Number(row.totalLateMinutes   || 0);
-  const netPay             = Number(row.netPay             || 0);
-
-  const handlePrint = () => {
-    // give the dialog a tick to settle, then trigger native print
-    setTimeout(() => window.print(), 50);
-  };
-
-  // numeric values: lock to LTR, tabular figures, no wrapping
-  const numStyle: React.CSSProperties = {
-    direction: 'ltr',
-    unicodeBidi: 'isolate',
-    fontVariantNumeric: 'tabular-nums',
-    fontFeatureSettings: '"tnum"',
-    whiteSpace: 'nowrap',
-  };
-
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          {/* Print stylesheet — only the payslip prints */}
-          <style>{`
-            @media print {
-              body * { visibility: hidden !important; }
-              #payslip-print-area, #payslip-print-area * { visibility: visible !important; }
-              #payslip-print-area {
-                position: fixed !important;
-                inset: 0 !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                margin: 0 !important;
-                padding: 24px !important;
-                background: #ffffff !important;
-                box-shadow: none !important;
-                overflow: visible !important;
-                z-index: 99999 !important;
-              }
-              .no-print { display: none !important; }
-              @page { size: A4; margin: 12mm; }
-            }
-          `}</style>
-
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 no-print"
-            onClick={onClose}
-          />
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print-wrapper">
-            <motion.div
-              dir={isRTL ? 'rtl' : 'ltr'}
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ type: 'spring', damping: 22, stiffness: 240 }}
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto border border-slate-200"
-            >
-              {/* Header (hidden on print) */}
-              <div className="no-print flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50/70 sticky top-0">
-                <div className="flex flex-col">
-                  <h2 className="text-base font-bold text-slate-900">{t('payslip')}</h2>
-                  <span className="text-xs text-slate-500" style={numStyle}>{period}</span>
-                </div>
-                <button
-                  onClick={onClose}
-                  className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 rounded-full transition"
-                  aria-label="close"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Printable area */}
-              <div id="payslip-print-area" className="p-6">
-                <h3 className="text-lg font-bold text-center text-slate-900 mb-1">
-                  {t('payrollSlip')}
-                </h3>
-                <p className="text-xs text-center text-slate-500 mb-4" style={numStyle}>{period}</p>
-                <div className="border-t border-slate-200 mb-3" />
-
-                {/* Employee meta */}
-                <div className="space-y-2 mb-4">
-                  {[
-                    [t('employee'),    `${emp.firstName ?? ''} ${emp.lastName ?? ''}`.trim() || '—', false],
-                    [t('employeeId'),  emp.employeeId ?? '—', true],
-                    [t('jobTitle'),    emp.jobTitle ?? '—', false],
-                    [t('department'),  emp.department?.name ?? '—', false],
-                    [t('period'),      period, true],
-                  ].map(([label, value, ltr]) => (
-                    <div key={String(label)} className="flex justify-between items-baseline gap-3 py-1.5 border-b border-dashed border-slate-200">
-                      <span className="text-sm font-semibold text-slate-600">{String(label)}</span>
-                      <span className="text-sm font-medium text-slate-900" style={ltr ? numStyle : undefined}>{String(value)}</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Earnings */}
-                <h4 className="text-sm font-bold text-emerald-700 mb-2">{t('earnings')}</h4>
-                <div className="space-y-1.5 mb-4">
-                  {earningsRows.map(([label, val]) => (
-                    <div key={label} className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
-                      <span className="text-sm text-slate-700">{label}</span>
-                      <span className="text-sm font-semibold text-slate-900" style={numStyle}>IQD {fmt(val)}</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Deductions */}
-                <h4 className="text-sm font-bold text-red-700 mb-2">{t('deductions')}</h4>
-                <div className="space-y-1.5 mb-4">
-                  {otherDeductions > 0 && (
-                    <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
-                      <span className="text-sm text-slate-700">{t('otherDeductions')}</span>
-                      <span className="text-sm font-semibold text-red-600" style={numStyle}>−IQD {fmt(otherDeductions)}</span>
-                    </div>
-                  )}
-                  {/* Late-arrival penalty — سزای دواکەوتن */}
-                  <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
-                    <span className="text-sm text-slate-700 flex items-center gap-1.5">
-                      سزای دواکەوتن
-                      {totalLateMinutes > 0 && (
-                        <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 tabular-nums">
-                          {totalLateMinutes} خولەک
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-sm font-semibold text-red-600" style={numStyle}>
-                      {latePenalty > 0 ? `−IQD ${fmt(latePenalty)}` : '—'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Net pay */}
-                <div className="flex justify-between items-center bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 mt-2">
-                  <span className="text-base font-bold text-emerald-800">{t('netPay')}</span>
-                  <span className="text-lg font-extrabold text-emerald-800" style={numStyle}>IQD {fmt(netPay)}</span>
-                </div>
-
-                <div className="border-t border-slate-200 mt-5 pt-3 space-y-1.5">
-                  <div className="flex justify-between text-xs text-slate-500">
-                    <span>{t('status')}</span>
-                    <span style={numStyle}>{row.status ?? '—'}</span>
-                  </div>
-                  <div className="flex justify-between text-xs text-slate-500">
-                    <span>{t('generatedOn')}</span>
-                    <span style={numStyle}>{new Date().toLocaleDateString('en-GB')}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Footer (hidden on print) */}
-              <div className="no-print px-6 py-4 border-t border-slate-200 bg-white sticky bottom-0 flex items-center justify-end gap-2">
-                <button
-                  onClick={onClose}
-                  className="px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition"
-                >
-                  {t('close')}
-                </button>
-                <button
-                  onClick={handlePrint}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2"
-                >
-                  <Printer className="w-4 h-4" />
-                  {t('downloadAsPdf')}
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        </>
-      )}
-    </AnimatePresence>
-  );
-};
-
 const RowAdjustmentModal = ({
   isOpen, onClose, row, onSaved
 }: { isOpen: boolean; onClose: () => void; row: any; onSaved: () => void }) => {
@@ -407,6 +207,133 @@ const RowAdjustmentModal = ({
   );
 };
 
+const PayrollListPrintModal = ({
+  isOpen, onClose, data, periodLabel, totalNetPayout
+}: { isOpen: boolean; onClose: () => void; data: any[]; periodLabel: string; totalNetPayout: number }) => {
+  const { isRTL } = useLanguage();
+
+  const handlePrint = () => {
+    setTimeout(() => window.print(), 50);
+  };
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <>
+          <style>{`
+            @media print {
+              body * { visibility: hidden !important; }
+              #payroll-list-print-area, #payroll-list-print-area * { visibility: visible !important; }
+              #payroll-list-print-area {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                background: #ffffff !important;
+              }
+              .no-print { display: none !important; }
+              @page { size: A4 landscape; margin: 10mm; }
+            }
+          `}</style>
+          
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] no-print" onClick={onClose} />
+          
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 no-print-wrapper pointer-events-none">
+            <motion.div
+              dir={isRTL ? 'rtl' : 'ltr'}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              className="bg-slate-100 rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] overflow-y-auto border border-slate-300 pointer-events-auto flex flex-col"
+            >
+              <div className="no-print flex items-center justify-between px-6 py-4 border-b border-slate-300 bg-white sticky top-0 z-[80] shadow-sm">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2"><Printer className="w-5 h-5 text-slate-500" /> Export Payroll List</h2>
+                  <span className="text-sm text-slate-500 font-medium">{periodLabel}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button onClick={handlePrint} className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl shadow-sm transition flex items-center gap-2">
+                    <Printer className="w-4 h-4" /> Print Document
+                  </button>
+                  <button onClick={onClose} className="p-2 bg-slate-100 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded-full transition"><X className="w-5 h-5" /></button>
+                </div>
+              </div>
+
+              <div id="payroll-list-print-area" className="p-8 bg-white" dir="rtl">
+                <div className="text-center mb-8 pb-4 border-b-2 border-slate-800">
+                  <h1 className="text-2xl font-bold text-slate-900 mb-2">لیستی مووچەی کارمەندان (Payroll List)</h1>
+                  <p className="text-base text-slate-600 font-bold" style={{ direction: 'ltr' }}>Period: {periodLabel}</p>
+                </div>
+
+                <table className="w-full text-[13px] border-collapse border border-slate-800">
+                  <thead>
+                    <tr className="bg-slate-100 font-bold text-slate-900">
+                      <th className="border border-slate-800 p-2 text-right">#</th>
+                      <th className="border border-slate-800 p-2 text-right">ناو (Name)</th>
+                      <th className="border border-slate-800 p-2 text-right">بەش (Department)</th>
+                      <th className="border border-slate-800 p-2 text-right">بنەڕەتی (Base)</th>
+                      <th className="border border-slate-800 p-2 text-right">پاداشتەکان (Allowances)</th>
+                      <th className="border border-slate-800 p-2 text-right">لێبڕینەکان (Deductions)</th>
+                      <th className="border border-slate-800 p-2 text-right">سزای دواکەوتن (Penalty)</th>
+                      <th className="border border-slate-800 p-2 text-right bg-emerald-50">کۆی وەرگیراو (Net Pay)</th>
+                      <th className="border border-slate-800 p-2 text-center w-40">واژوو (Signature)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.map((row, idx) => {
+                      const base = Number(row.baseSalary || 0);
+                      const allowances = Number(row.otherAllowances || 0) + Number(row.nightShiftAllowance || 0) + Number(row.hazardAllowance || 0) + Number(row.overtimePay || 0);
+                      const deductions = Number(row.otherDeductions || 0) + Number(row.taxDeduction || 0) + Number(row.insuranceDeduction || 0);
+                      const penalty = Number(row.latePenalty || 0);
+                      const net = Number(row.netPay || 0);
+
+                      return (
+                        <tr key={row.id || idx} className="text-slate-900 text-right">
+                          <td className="border border-slate-800 p-2 text-slate-500">{idx + 1}</td>
+                          <td className="border border-slate-800 p-2 font-bold">{row.employee?.firstName} {row.employee?.lastName}</td>
+                          <td className="border border-slate-800 p-2 text-slate-700">{row.employee?.department?.name || '—'}</td>
+                          <td className="border border-slate-800 p-2 font-mono" dir="ltr">{base.toLocaleString()}</td>
+                          <td className="border border-slate-800 p-2 font-mono text-emerald-800" dir="ltr">{allowances > 0 ? allowances.toLocaleString() : '—'}</td>
+                          <td className="border border-slate-800 p-2 font-mono text-red-800" dir="ltr">{deductions > 0 ? deductions.toLocaleString() : '—'}</td>
+                          <td className="border border-slate-800 p-2 font-mono text-red-800" dir="ltr">{penalty > 0 ? penalty.toLocaleString() : '—'}</td>
+                          <td className="border border-slate-800 p-2 font-mono font-bold bg-emerald-50/50" dir="ltr">{net.toLocaleString()}</td>
+                          <td className="border border-slate-800 p-2"></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-800 text-white font-bold text-right text-[15px]">
+                      <td colSpan={7} className="border border-slate-800 p-3 text-left">کۆی گشتی (Total):</td>
+                      <td className="border border-slate-800 p-3 text-emerald-300 font-mono" dir="ltr">
+                        {totalNetPayout.toLocaleString()} IQD
+                      </td>
+                      <td className="border border-slate-800 p-3"></td>
+                    </tr>
+                  </tfoot>
+                </table>
+
+                <div className="mt-20 flex justify-between px-16 text-sm font-bold text-slate-800">
+                  <div className="text-center">
+                    <p>ژمێریار (Accountant)</p>
+                    <p className="mt-12 border-t border-slate-800 w-48"></p>
+                  </div>
+                  <div className="text-center">
+                    <p>سەرچاوە مرۆییەکان (HR Manager)</p>
+                    <p className="mt-12 border-t border-slate-800 w-48"></p>
+                  </div>
+                  <div className="text-center">
+                    <p>بەڕێوەبەری گشتی (General Manager)</p>
+                    <p className="mt-12 border-t border-slate-800 w-48"></p>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+};
+
 const PayslipSlideOver = ({
   isOpen,
   onClose,
@@ -440,8 +367,8 @@ const PayslipSlideOver = ({
   };
 
   const chartData = summary ? [
-    { name: 'Total Earnings', value: summary.totalGross, color: '#10b981' },
-    { name: 'Total Deductions', value: summary.totalGross - summary.totalNet, color: '#ef4444' },
+    { name: 'Net Payout', value: summary.totalNet, color: '#10b981' },
+    { name: 'Total Deductions', value: summary.totalDeductions, color: '#ef4444' },
   ] : [];
 
   return (
@@ -456,9 +383,9 @@ const PayslipSlideOver = ({
           <motion.div
             initial={{ x: isRTL ? '-100%' : '100%' }} animate={{ x: 0 }} exit={{ x: isRTL ? '-100%' : '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className={`fixed top-0 ${isRTL ? 'left-0 border-r' : 'right-0 border-l'} h-full w-full max-w-md bg-white shadow-2xl z-50 overflow-y-auto border-slate-200 flex flex-col`}
+            className={`fixed top-0 ${isRTL ? 'left-0 border-r' : 'right-0 border-l'} h-full w-full max-w-[360px] bg-white shadow-2xl z-50 overflow-y-auto border-slate-200 flex flex-col`}
           >
-            <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 sticky top-0 z-10">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 sticky top-0 z-10">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">{t('payrollRunPreview')}</h2>
                 <p className="text-xs text-slate-500 font-medium mt-1">
@@ -470,8 +397,8 @@ const PayslipSlideOver = ({
               </button>
             </div>
 
-            <div className="p-6 flex-1">
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm mb-6">
+            <div className="p-4 flex-1">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm mb-5">
                 <h3 className="text-sm font-semibold text-slate-800 mb-4">{t('earningsVsDeductions')}</h3>
                 <div className="h-[200px] w-full relative">
                   <ResponsiveContainer width="100%" height="100%">
@@ -491,7 +418,7 @@ const PayslipSlideOver = ({
                   {chartData.map(item => (
                     <div key={item.name} className="flex items-center gap-2">
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="text-xs font-medium text-slate-600">{item.name === 'Total Earnings' ? t('totalEarnings') : t('totalDeductions')}</span>
+                      <span className="text-xs font-medium text-slate-600">{item.name === 'Net Payout' ? 'پوختەی مووچە' : 'کۆی لێبڕینەکان'}</span>
                     </div>
                   ))}
                 </div>
@@ -504,16 +431,18 @@ const PayslipSlideOver = ({
                     <span className="text-sm text-slate-600">{t('baseSalaries')}</span>
                     <span className="text-sm font-semibold text-slate-900">IQD {(summary?.totalBase || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
-                  <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200">
-                    <span className="text-sm text-slate-600">{t('totalEarnings')}</span>
-                    <span className="text-sm font-semibold text-slate-900">IQD {(summary?.totalGross || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="text-sm text-slate-600">کۆی زیادبوونی ساڵانە</span>
+                    <span className="text-sm font-semibold text-emerald-600">+IQD {(summary?.totalAnnualIncreases || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
-                  {(summary?.totalDeductions || 0) > 0 && (
-                    <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200">
-                      <span className="text-sm text-slate-600">{t('totalDeductions')}</span>
-                      <span className="text-sm font-semibold text-red-600">-IQD {(summary?.totalDeductions || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                    </div>
-                  )}
+                  <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200">
+                    <span className="text-sm text-slate-600">کۆی پاداشتەکان</span>
+                    <span className="text-sm font-semibold text-emerald-600">+IQD {(summary?.totalBonuses || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200">
+                    <span className="text-sm text-slate-600">کۆی لێبڕینەکان / سزادانەکان</span>
+                    <span className="text-sm font-semibold text-red-600">-IQD {(summary?.totalDeductions || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  </div>
                   <div className="flex justify-between items-center">
                     <span className="text-base font-bold text-slate-900">{t('totalNetPayout')}</span>
                     <span className="text-lg font-bold text-emerald-600">IQD {(summary?.totalNet || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
@@ -522,14 +451,14 @@ const PayslipSlideOver = ({
               </div>
             </div>
 
-            <div className="p-6 border-t border-slate-200 bg-white sticky bottom-0">
+            <div className="p-4 border-t border-slate-200 bg-white sticky bottom-0">
               <button
                 onClick={handleSubmit}
                 disabled={isSubmitting}
-                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2"
+                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 text-sm"
               >
                 <CheckCircle2 className="w-5 h-5" />
-                {isSubmitting ? 'خەریکی ناردنە...' : t('submitForHRApproval')}
+                {isSubmitting ? 'خەریکی ناردنە...' : 'سابت کردنی مووچە'}
               </button>
             </div>
           </motion.div>
@@ -544,6 +473,7 @@ export default function Payroll() {
   const { t, isRTL, language } = useLanguage();
   const [isLoading, setIsLoading] = useState(true);
   const [isSlideOverOpen, setIsSlideOverOpen] = useState(false);
+  const [isPrintListOpen, setIsPrintListOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('All');
   const [payrollData, setPayrollData] = useState<any[]>([]);
@@ -569,6 +499,7 @@ export default function Payroll() {
   const today = new Date();
   const [periodMonth, setPeriodMonth] = useState<number>(today.getMonth() + 1);
   const [periodYear, setPeriodYear]   = useState<number>(today.getFullYear());
+  const [isInitialized, setIsInitialized] = useState(false);
 
   // Guards against out-of-order responses when the user switches month rapidly.
   const reqSeqRef = useRef(0);
@@ -587,7 +518,6 @@ export default function Payroll() {
       // A newer request was kicked off — discard this stale payload.
       if (seq !== reqSeqRef.current) return;
       setPayrollData(result.records || []);
-      setSummary(result.summary);
       setDepartments(Array.isArray(depts) ? depts : []);
 
       // Build per-employee change map for the current period
@@ -616,6 +546,19 @@ export default function Payroll() {
         }
       }
       setEmpChanges(map);
+      const totalAnnualIncreases = Object.values(map).reduce((s, c) => s + c.incrementDelta, 0);
+      const totalBonuses = Object.values(map).reduce((s, c) => s + c.bonusTotal, 0);
+      
+      const strictGross = (result.summary?.totalBase || 0) + totalAnnualIncreases + totalBonuses;
+      const strictNet = strictGross - (result.summary?.totalDeductions || 0);
+
+      setSummary({
+        ...result.summary,
+        totalAnnualIncreases,
+        totalBonuses,
+        totalGross: strictGross,
+        totalNet: strictNet,
+      });
     } catch (err) {
       console.error('Failed to load payroll:', err);
     } finally {
@@ -624,13 +567,19 @@ export default function Payroll() {
   };
 
   useEffect(() => {
+    if (!isInitialized) {
+      payrollApi.getLatestPeriod().then((res) => {
+        setPeriodMonth(res.periodMonth);
+        setPeriodYear(res.periodYear);
+        setIsInitialized(true);
+      }).catch(() => {
+        setIsInitialized(true);
+      });
+      return;
+    }
     loadPayroll();
     setPayPage(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [periodMonth, periodYear]);
-
-  // Deprecated parent function now that SlideOver handles it locally
-  const handleProcessAll = async () => {};
+  }, [periodMonth, periodYear, isInitialized]);
 
   const filteredData = payrollData.filter(emp => {
     const name = `${emp.employee?.firstName} ${emp.employee?.lastName}`.toLowerCase();
@@ -652,16 +601,29 @@ export default function Payroll() {
     return true;
   });
 
-  const totalNetPayout = filteredData.reduce((s, e) => s + Number(e.netPay), 0);
+  const isLocked = filteredData.length > 0 && filteredData.every(e => e.status === 'PROCESSED');
+
+  // Deprecated parent function now that SlideOver handles it locally
+  const handleProcessAll = async () => {};
+
+  const totalNetPayout = summary?.totalNet || 0;
   const totalEmployees = filteredData.length;
   const processedEmployees = filteredData.filter(e => e.status === 'READY' || e.status === 'PROCESSED').length;
   const requiresReview = filteredData.filter(e => e.status === 'REVIEW_NEEDED').length;
+
+  const totalDeductionsSum = filteredData.reduce((s, emp) => {
+    const empId = emp.employee?.id;
+    const change = empId ? empChanges[empId] : undefined;
+    const deductionTotal = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
+    const latePenalty = Number(emp.latePenalty || 0);
+    return s + deductionTotal + latePenalty;
+  }, 0);
 
   const isCurrentPeriod = periodMonth === today.getMonth() + 1 && periodYear === today.getFullYear();
   const periodLongLabel = `${(language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG)[periodMonth - 1]} ${periodYear}`;
 
   return (
-    <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen">
+    <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen px-4 sm:px-6 lg:px-8 py-8" dir={isRTL ? 'rtl' : 'ltr'}>
       {notification && (
         <div className="mb-4 p-4 bg-blue-50/80 backdrop-blur border border-blue-100 text-blue-900 rounded-2xl text-sm font-medium flex justify-between items-center shadow-[0_4px_14px_rgb(2,6,23,0.04)]">
           <span>{notification}</span>
@@ -691,18 +653,34 @@ export default function Payroll() {
           <IconAction onClick={() => navigate('/payroll/adjustments')} title={t('adjustments')}>
             <Settings2 className="w-[18px] h-[18px]" />
           </IconAction>
-          <IconAction title={t('exportReport')}>
-            <Download className="w-[18px] h-[18px]" />
-          </IconAction>
-          <IconAction primary disabled={isLoading || payrollData.length === 0} onClick={() => setIsSlideOverOpen(true)} title={t('processCurrentMonth')}>
-            <PlayCircle className="w-4 h-4" />
-            <span className="hidden sm:inline">{t('processCurrentMonth')}</span>
-          </IconAction>
+          
+          <button
+            onClick={() => setIsPrintListOpen(true)}
+            disabled={isLoading || filteredData.length === 0}
+            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full text-sm font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:text-slate-900 transition-all shadow-[0_4px_14px_rgb(2,6,23,0.04)] disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Printer className="w-4 h-4" />
+            <span className="hidden sm:inline">لیستی مووچە</span>
+          </button>
+
+          {isLocked ? (
+            <div className="inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-bold bg-slate-100 text-slate-500 border border-slate-200 shadow-sm cursor-not-allowed">
+              <Lock className="w-4 h-4" />
+              <span className="hidden sm:inline">قفڵ کراوە</span>
+            </div>
+          ) : (
+            <PermissionGate permission="action:payroll:edit">
+              <IconAction primary disabled={isLoading || payrollData.length === 0} onClick={() => setIsSlideOverOpen(true)} title={t('processCurrentMonth')}>
+                <PlayCircle className="w-4 h-4" />
+                <span className="hidden sm:inline">{t('processCurrentMonth')}</span>
+              </IconAction>
+            </PermissionGate>
+          )}
         </div>
       </div>
 
       {/* ── Summary cards ─────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-10">
         {/* Estimated Net Payout — feature card */}
         <div className="relative overflow-hidden rounded-3xl p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white shadow-[0_20px_50px_rgb(2,6,23,0.18)]">
           <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-blue-500/20 blur-2xl pointer-events-none" />
@@ -725,47 +703,30 @@ export default function Payroll() {
           </div>
         </div>
 
-        {/* Processed employees */}
-        <div className="rounded-3xl p-6 bg-white shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_4px_16px_rgba(2,6,23,0.05)]">
+        {/* Total Deductions Card */}
+        <div className="rounded-3xl p-6 bg-gradient-to-br from-red-50 to-white shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_24px_rgba(239,68,68,0.07)]">
           <div className="flex items-center justify-between mb-5">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center">
-              <Users className="w-5 h-5 text-indigo-600" />
+            <div className="w-10 h-10 rounded-xl bg-red-100/80 flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5 text-red-600" />
             </div>
           </div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">{t('processedEmployees')}</p>
+          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">کۆی گشتیی لێبڕینەکان</p>
           {isLoading
-            ? <div className="h-9 bg-slate-100 rounded-lg animate-pulse w-32" />
-            : <h3 className="text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
-                {processedEmployees}
-                <span className="text-base font-medium text-slate-400 ml-1.5">/ {totalEmployees}</span>
-              </h3>}
-        </div>
-
-        {/* Requires review */}
-        <div className="rounded-3xl p-6 bg-gradient-to-br from-amber-50 to-white shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_24px_rgba(245,158,11,0.07)]">
-          <div className="flex items-center justify-between mb-5">
-            <div className="w-10 h-10 rounded-xl bg-amber-100/80 flex items-center justify-center">
-              <AlertCircle className="w-5 h-5 text-amber-600" />
-            </div>
-          </div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">{t('requiresReview')}</p>
-          {isLoading
-            ? <div className="h-9 bg-amber-100/40 rounded-lg animate-pulse w-24" />
-            : <h3 className="text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
-                {requiresReview}
-                <span className="text-sm font-medium text-slate-400 ml-1.5">{t('staffMembers')}</span>
+            ? <div className="h-9 bg-red-100/40 rounded-lg animate-pulse w-32" />
+            : <h3 className="text-3xl font-bold text-slate-900 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                IQD {totalDeductionsSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </h3>}
         </div>
       </div>
 
       <div className="bg-white rounded-3xl shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_30px_rgba(2,6,23,0.06)] overflow-hidden">
-        <div className="px-7 py-5 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="px-6 py-5 border-b border-slate-100 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
           <div>
-            <h3 className="text-[15px] font-bold text-slate-900 tracking-tight">{t('employeePayrollRoster')}</h3>
-            <p className="text-xs text-slate-500 mt-0.5">{periodLongLabel}</p>
+            <h3 className="text-lg font-bold text-slate-900 tracking-tight">خشتەی مووچەی کارمەندان</h3>
+            <p className="text-sm text-slate-500 mt-1">{periodLongLabel}</p>
           </div>
-          <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 select-none cursor-pointer px-3 py-2 border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:w-auto">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 select-none cursor-pointer px-4 py-2 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 transition shadow-sm h-11">
               <input
                 type="checkbox"
                 checked={changesOnly}
@@ -777,7 +738,7 @@ export default function Payroll() {
             <select
               value={selectedDepartment}
               onChange={(e) => { setSelectedDepartment(e.target.value); setPayPage(1); }}
-              className="py-2 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white w-full sm:w-44"
+              className="px-4 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white w-full sm:w-48 shadow-sm h-11 font-medium text-slate-700"
             >
               <option value="All">{t('allDepartments')}</option>
               {departments.map(dept => (
@@ -788,30 +749,36 @@ export default function Payroll() {
               type="text" value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('searchEmployees')}
-              className="py-2 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-64"
+              className="px-4 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-full sm:w-64 shadow-sm h-11 font-medium placeholder-slate-400"
             />
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className={`w-full border-collapse ${isRTL ? 'text-right' : 'text-left'}`}>
-            <thead>
-              <tr className="border-b border-slate-100">
-                <th className="px-7 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('employee')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('department')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('baseSalary')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('bonuses')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('deductions')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">پاشەکەوتی دواکەوتن</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('annualIncrease')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] text-right">{t('netPay')}</th>
-                <th className="px-6 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em]">{t('status')}</th>
-                <th className={`px-7 py-3.5 text-[11px] font-bold text-slate-400 uppercase tracking-[0.08em] ${isRTL ? 'text-left' : 'text-right'}`}>{t('action')}</th>
+          <table className="w-full border-collapse">
+            <thead className="bg-slate-50/80 border-y border-slate-200">
+              <tr>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} w-12`}>#</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'}`}>{t('employee')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'}`}>{t('department')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('baseSalary')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('bonuses')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('deductions')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>
+                  <div className={`flex items-center gap-1.5 ${isRTL ? 'justify-end' : 'justify-start'}`}>
+                    پاشەکەوتی دواکەوتن
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+                  </div>
+                </th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('annualIncrease')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('netPay')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('action')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i}>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-4" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-36" /><div className="h-3 bg-slate-100 rounded animate-pulse w-24 mt-1" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-24" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
@@ -819,7 +786,6 @@ export default function Payroll() {
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
-                    <td className="px-6 py-4"><div className="h-5 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-10 ml-auto" /></td>
                   </tr>
                 ))
@@ -841,7 +807,8 @@ export default function Payroll() {
                     </div>
                   </td>
                 </tr>
-              ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp) => {
+              ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp, index) => {
+                const globalIndex = (payPage - 1) * payPageSize + index + 1;
                 const empId = emp.employee?.id;
                 const change = empId ? empChanges[empId] : undefined;
                 // Prefer the period-scoped change map; fall back to whatever
@@ -854,76 +821,67 @@ export default function Payroll() {
                 const totalLateMinutes = Number(emp.totalLateMinutes || 0);
                 return (
                 <tr key={emp.id} className="group hover:bg-slate-50/60 transition-colors">
+                  <td className="px-6 py-4 text-sm font-medium text-slate-400">{globalIndex}</td>
                   <td className="px-7 py-4">
                     <div className="flex flex-col">
-                      <Link to={`/payroll/${emp.employee?.id}`} className="text-[14px] font-semibold text-blue-600 hover:text-blue-800 hover:underline transition-colors">{emp.employee?.firstName} {emp.employee?.lastName}</Link>
+                      <span className="text-[14px] font-semibold text-slate-900">{emp.employee?.firstName} {emp.employee?.lastName}</span>
                       <span className="text-[11px] font-medium text-slate-400 mt-0.5 tabular-nums">{emp.employee?.employeeId} · {emp.employee?.jobTitle}</span>
                     </div>
                   </td>
-                  <td className="px-6 py-4"><span className="text-sm text-slate-600">{emp.employee?.department?.name || '—'}</span></td>
-                  <td className="px-6 py-4 text-right"><span className="text-sm font-medium text-slate-700 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span></td>
-                  <td className="px-6 py-4 text-right">
+                  <td className={`px-6 py-4 ${isRTL ? 'text-right' : 'text-left'}`}><span className="text-sm font-medium text-slate-700">{emp.employee?.department?.name || '—'}</span></td>
+                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}><span className="text-sm font-medium text-slate-700 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span></td>
+                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>
                     <span className={`text-sm font-medium tabular-nums ${bonusTotal > 0 ? 'text-emerald-700' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                       {bonusTotal > 0 ? `+IQD ${bonusTotal.toLocaleString()}` : '—'}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right">
+                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>
                     <span className={`text-sm font-medium tabular-nums ${deductionTotal > 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                       {deductionTotal > 0 ? `−IQD ${deductionTotal.toLocaleString()}` : '—'}
                     </span>
                   </td>
                   {/* ── پاشەکەوتی دواکەوتن ── */}
-                  <td className="px-6 py-4 text-right">
+                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>
                     {latePenalty > 0 ? (
-                      <div className="flex flex-col items-end gap-0.5">
-                        <span className="text-sm font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                      <div className={`flex flex-col gap-0.5 ${isRTL ? 'items-start' : 'items-end'}`}>
+                        <span className="text-[14px] font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                           −IQD {latePenalty.toLocaleString()}
                         </span>
                         {totalLateMinutes > 0 && (
-                          <span className="flex items-center gap-0.5 text-[10px] font-semibold text-amber-600">
-                            <Clock size={10} />
+                          <span className={`flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded mt-0.5 ${isRTL ? 'justify-start' : 'justify-end'}`}>
                             {totalLateMinutes} خولەک
+                            <Clock size={11} strokeWidth={2.5} />
                           </span>
                         )}
                       </div>
                     ) : (
-                      <span className="text-sm text-slate-300">—</span>
+                      <span className="text-sm font-medium text-slate-300">—</span>
                     )}
                   </td>
-                  <td className="px-6 py-4 text-right">
+                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>
                     <span className={`text-sm font-medium tabular-nums ${incDelta > 0 ? 'text-emerald-700' : incDelta < 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                       {incDelta !== 0 ? `${incDelta > 0 ? '+' : '−'}IQD ${Math.abs(incDelta).toLocaleString()}` : '—'}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right">
+                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>
                     <span
-                      className="inline-flex items-center justify-end text-[15px] font-bold text-emerald-700 tabular-nums bg-emerald-50/60 px-2.5 py-1 rounded-md ring-1 ring-emerald-100/80"
+                      className="inline-flex items-center justify-center text-[15px] font-bold text-emerald-700 tabular-nums bg-emerald-50/80 px-3 py-1.5 rounded-lg ring-1 ring-emerald-200"
                       style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
                     >
                       IQD {Number(emp.netPay).toLocaleString()}
                     </span>
                   </td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                      emp.status === 'READY' || emp.status === 'PROCESSED'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-amber-50 text-amber-700'
-                    }`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${
-                        emp.status === 'READY' || emp.status === 'PROCESSED' ? 'bg-emerald-500' : 'bg-amber-500'
-                      }`} />
-                      {emp.status === 'READY' || emp.status === 'PROCESSED' ? t('ready') : t('reviewNeeded')}
-                    </span>
-                  </td>
                   <td className={`px-7 py-4 flex items-center gap-1 ${isRTL ? 'justify-start' : 'justify-end'}`}>
-                    <button
-                      onClick={() => setAdjRow(emp)}
-                      title={t('adjustments')}
-                      aria-label={t('adjustments')}
-                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all"
-                    >
-                      <Settings2 size={17} />
-                    </button>
+                    <PermissionGate permission="action:payroll:edit">
+                      <button
+                        onClick={() => setAdjRow(emp)}
+                        title={t('adjustments')}
+                        aria-label={t('adjustments')}
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all"
+                      >
+                        <Settings2 size={17} />
+                      </button>
+                    </PermissionGate>
                     <button
                       onClick={() => setSlipRow(emp)}
                       title={t('payslip')}
@@ -956,15 +914,29 @@ export default function Payroll() {
         isOpen={isSlideOverOpen}
         onClose={() => setIsSlideOverOpen(false)}
         summary={summary}
-        onSaved={loadPayroll}
         periodMonth={periodMonth}
         periodYear={periodYear}
+        onSaved={() => {
+          setNotification(t('payrollSaved'));
+          const nextMonth = periodMonth === 12 ? 1 : periodMonth + 1;
+          const nextYear = periodMonth === 12 ? periodYear + 1 : periodYear;
+          setPeriodMonth(nextMonth);
+          setPeriodYear(nextYear);
+        }}
       />
 
-      <RowPayslipModal
+      <PayslipModal
         isOpen={!!slipRow}
         onClose={() => setSlipRow(null)}
         row={slipRow}
+      />
+
+      <PayrollListPrintModal
+        isOpen={isPrintListOpen}
+        onClose={() => setIsPrintListOpen(false)}
+        data={filteredData}
+        periodLabel={periodLongLabel}
+        totalNetPayout={totalNetPayout}
       />
 
       <RowAdjustmentModal

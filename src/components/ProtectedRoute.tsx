@@ -57,8 +57,8 @@ function isSuperUser(user: any): boolean {
  * 1. Not authenticated               → /login
  * 2. adminOnly                       → isSuperUser? pass : 403
  * 3. SUPER_ADMIN / tenant/platform admin → always pass
- * 4. permissionKey present           → user.permissions.includes(permissionKey)
- * 5. pageKey present                 → user.permissions.includes('page:<pageKey>')
+ * 4. permissionKey present           → user.customPermissions[permissionKey]
+ * 5. pageKey present                 → user.customPermissions['page:<pageKey>']
  *    (permission prop adds a secondary action check that is also satisfied by
  *    SUPER_ADMIN and ignored when user already cleared the pageKey check)
  * 6. No guard prop                   → open authenticated route → pass
@@ -101,16 +101,16 @@ export default function ProtectedRoute({
     return <>{children}</>;
   }
 
-  const perms: string[] = Array.isArray(user.permissions) ? user.permissions : [];
+  const perms = user.customPermissions || {};
 
   // ── 5. Explicit unified permissionKey ────────────────────────────────────────
   if (permissionKey) {
-    return perms.includes(permissionKey) ? <>{children}</> : <AccessDenied />;
+    return perms[permissionKey] === true ? <>{children}</> : <AccessDenied />;
   }
 
   // ── 6. Legacy pageKey → maps to 'page:<pageKey>' ─────────────────────────────
   if (pageKey) {
-    const hasPage = perms.includes(`page:${pageKey}`);
+    const hasPage = perms[`page:${pageKey}`] === true;
     return hasPage ? <>{children}</> : <AccessDenied />;
   }
 

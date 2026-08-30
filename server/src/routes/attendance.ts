@@ -1,9 +1,9 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requireAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import { calculateAttendance, GRACE_PERIOD_MINUTES } from '../businessLogic.js';
 import { distanceMetres } from '../lib/haversine.js';
-
+// imports removed
 const router = Router();
 
 function parseTimeToMinutes(timeStr: string): number {
@@ -20,9 +20,76 @@ function parseTimeToMinutes(timeStr: string): number {
   return hours * 60 + minutes;
 }
 
+// ── GET/PUT AUTOMATION SETTINGS ────────────────────────────────────────────────
+router.get('/automation-settings', async (req: Request, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) return res.status(401).json({ error: 'Unauthorized' });
+    
+    const departmentId = req.query.departmentId as string;
+    if (!departmentId) return res.status(400).json({ error: 'Department ID is required' });
+
+    const settings = await prisma.attendanceSetting.findUnique({
+      where: { 
+        tenantId_departmentId: {
+          tenantId,
+          departmentId
+        }
+      }
+    });
+
+    return res.json(settings || {});
+  } catch (error) {
+    console.error('Error fetching automation settings:', error);
+    res.status(500).json({ error: 'Failed to fetch automation settings' });
+  }
+});
+
+router.put('/automation-settings', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const data = req.body;
+    const departmentId = data.departmentId;
+    if (!departmentId) return res.status(400).json({ error: 'Department ID is required' });
+    
+    // Whitelist allowed fields to prevent arbitrary updates
+    const updateData = {
+      autoCheckOut: data.autoCheckOut ?? true,
+      autoCheckOutHours: data.autoCheckOutHours ?? 12,
+      overtimeRules: data.overtimeRules ?? true,
+      overtimeThresholdHours: data.overtimeThresholdHours ?? 8,
+      lateGracePeriod: data.lateGracePeriod ?? 15,
+      lateNotifications: data.lateNotifications ?? true,
+      lateAlertMinutes: data.lateAlertMinutes ?? 30,
+      enableMissedPunchAlert: data.enableMissedPunchAlert ?? false,
+      hrAbsenceAlerts: data.hrAbsenceAlerts ?? true,
+      absentAlertDays: data.absentAlertDays ?? 3,
+      biometricSync: data.biometricSync ?? true
+    };
+
+    const settings = await prisma.attendanceSetting.upsert({
+      where: { 
+        tenantId_departmentId: {
+          tenantId,
+          departmentId
+        }
+      },
+      update: updateData,
+      create: { tenantId, departmentId, ...updateData }
+    });
+
+    res.json(settings);
+  } catch (error) {
+    console.error('Error saving automation settings:', error);
+    res.status(500).json({ error: 'Failed to save automation settings' });
+  }
+});
+
 // ── GET ALL ───────────────────────────────────────────────────────────────────
 // GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&limit=&offset=]
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin('page:attendance'), async (req: Request, res: Response) => {
   try {
     const { employeeId, date, startDate, endDate, status, department } = req.query as Record<string, string>;
 
@@ -74,6 +141,7 @@ router.get('/', async (req: Request, res: Response) => {
               department: { select: { id: true, name: true } },
             },
           },
+          breaks: true,
           projectSite: { select: { id: true, name: true } },
         },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
@@ -121,6 +189,7 @@ router.get('/history', async (req: Request, res: Response) => {
             department: { select: { id: true, name: true } },
           },
         },
+        breaks: true,
         projectSite: { select: { id: true, name: true } },
       },
       orderBy: { date: 'desc' },
@@ -249,7 +318,7 @@ async function enforceGeofence(
   }
 
   res.status(403).json({
-    error: 'Outside geofence',
+    error: 'Distance exceeds allowed site radius. Check-in blocked.',
     nearest: { name: nearestSite.name, distance: Math.round(nearestDist) },
   });
   return null;
@@ -257,16 +326,24 @@ async function enforceGeofence(
 
 // ── CLOCK IN ──────────────────────────────────────────────────────────────────
 // POST /api/attendance/clock-in
-router.post('/clock-in', async (req: Request, res: Response) => {
+router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req: Request, res: Response) => {
   try {
-    const { shiftType = 'DAY', notes } = req.body;
+    const { shiftType = 'DAY', notes, offlineTimestamp } = req.body;
     const employeeId = req.user.id;
 
     // Geofence check — returns null when a response has already been sent
     const geo = await enforceGeofence(req, res);
     if (geo === null) return;
 
-    const now = new Date();
+    let now = new Date();
+    if (offlineTimestamp) {
+      const parsed = new Date(offlineTimestamp);
+      // Ensure the timestamp is valid and not in the future
+      if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
+        now = parsed;
+      }
+    }
+
     const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
     const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
@@ -346,13 +423,37 @@ router.post('/clock-out', async (req: Request, res: Response) => {
   if (geo === null) return;
 
   try {
+    const { offlineTimestamp } = req.body;
     const employeeId = req.user.id;
-    const now = new Date();
+    let now = new Date();
+    
+    if (offlineTimestamp) {
+      const parsed = new Date(offlineTimestamp);
+      if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
+        now = parsed;
+      }
+    }
     const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
     const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
-    const existing = await prisma.attendance.findFirst({ where: { employeeId, date: today } });
+    const existing = await prisma.attendance.findFirst({ 
+      where: { employeeId, date: today },
+      include: { breaks: true } 
+    });
     if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
+
+    let finalBreakMinutes = existing.breakMinutes;
+
+    // Auto-close any active break
+    const activeBreak = existing.breaks.find(b => b.endTime === null);
+    if (activeBreak) {
+      const elapsed = Math.floor((now.getTime() - activeBreak.startTime.getTime()) / 60000);
+      finalBreakMinutes += Math.max(0, elapsed);
+      await prisma.attendanceBreak.update({
+        where: { id: activeBreak.id },
+        data: { endTime: now }
+      });
+    }
 
     const assignedShift = await prisma.shift.findFirst({ where: { employeeId, date: today } });
     const template = assignedShift ? await prisma.shiftTemplate.findUnique({
@@ -366,12 +467,13 @@ router.post('/clock-out', async (req: Request, res: Response) => {
       now,
       existing.shiftType as 'DAY' | 'NIGHT',
       Math.floor(startMins / 60),
-      startMins % 60
+      startMins % 60,
+      finalBreakMinutes
     );
 
     const record = await prisma.attendance.update({
       where: { id: existing.id },
-      data: { checkOut: now, hoursWorked: calc.hoursWorked, status: calc.status, lateMinutes: calc.lateMinutes }
+      data: { checkOut: now, hoursWorked: calc.hoursWorked, status: calc.status, lateMinutes: calc.lateMinutes, breakMinutes: finalBreakMinutes }
     });
 
     res.json({ message: 'Clock-out recorded.', record });
@@ -381,9 +483,113 @@ router.post('/clock-out', async (req: Request, res: Response) => {
   }
 });
 
+// ── PAUSE / BREAK ─────────────────────────────────────────────────────────────
+// POST /api/attendance/pause
+router.post('/pause', async (req: Request, res: Response) => {
+  if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
+
+  // Optional: Enforce Geofence on pause too
+  const geo = await enforceGeofence(req, res);
+  if (geo === null) return;
+
+  try {
+    const { offlineTimestamp, latitude, longitude } = req.body;
+    const employeeId = req.user.id;
+    let now = new Date();
+    
+    if (offlineTimestamp) {
+      const parsed = new Date(offlineTimestamp);
+      if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
+        now = parsed;
+      }
+    }
+    const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
+
+    const existing = await prisma.attendance.findFirst({ 
+      where: { employeeId, date: today },
+      include: { breaks: true } 
+    });
+    
+    if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
+    if (existing.checkOut) return res.status(400).json({ error: 'Already clocked out' });
+
+    const activeBreak = existing.breaks.find(b => b.endTime === null);
+    if (activeBreak) return res.status(409).json({ error: 'Already on a break' });
+
+    await prisma.attendanceBreak.create({
+      data: {
+        attendanceId: existing.id,
+        startTime: now,
+        latitude: latitude ? parseFloat(latitude) : null,
+        longitude: longitude ? parseFloat(longitude) : null,
+      }
+    });
+
+    res.json({ message: 'Break started.' });
+  } catch (error) {
+    console.error('POST /attendance/pause error:', error);
+    res.status(500).json({ error: 'Failed to start break' });
+  }
+});
+
+// ── RESUME ───────────────────────────────────────────────────────────────────
+// POST /api/attendance/resume
+router.post('/resume', async (req: Request, res: Response) => {
+  if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
+
+  // Optional: Enforce Geofence on resume too
+  const geo = await enforceGeofence(req, res);
+  if (geo === null) return;
+
+  try {
+    const { offlineTimestamp } = req.body;
+    const employeeId = req.user.id;
+    let now = new Date();
+    
+    if (offlineTimestamp) {
+      const parsed = new Date(offlineTimestamp);
+      if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
+        now = parsed;
+      }
+    }
+    const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
+
+    const existing = await prisma.attendance.findFirst({ 
+      where: { employeeId, date: today },
+      include: { breaks: true } 
+    });
+    
+    if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
+    
+    const activeBreak = existing.breaks.find(b => b.endTime === null);
+    if (!activeBreak) return res.status(400).json({ error: 'Not currently on a break' });
+
+    const elapsed = Math.floor((now.getTime() - activeBreak.startTime.getTime()) / 60000);
+    const newTotalBreaks = existing.breakMinutes + Math.max(0, elapsed);
+
+    await prisma.$transaction([
+      prisma.attendanceBreak.update({
+        where: { id: activeBreak.id },
+        data: { endTime: now }
+      }),
+      prisma.attendance.update({
+        where: { id: existing.id },
+        data: { breakMinutes: newTotalBreaks }
+      })
+    ]);
+
+    res.json({ message: 'Break ended.' });
+  } catch (error) {
+    console.error('POST /attendance/resume error:', error);
+    res.status(500).json({ error: 'Failed to resume shift' });
+  }
+});
+
 // ── CREATE (admin manual entry) ───────────────────────────────────────────────
 // POST /api/attendance
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('action:attendance:edit'), async (req: Request, res: Response) => {
   try {
     const { employeeId, date, checkIn, checkOut, shiftType, status, hoursWorked, lateMinutes, breakMinutes, notes } = req.body;
 
@@ -459,7 +665,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 
 // ── UPDATE ────────────────────────────────────────────────────────────────────
 // PUT /api/attendance/:id
-router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.put('/:id', requirePermissionOrAdmin('action:attendance:edit'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 
@@ -515,7 +721,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
 
 // ── DELETE ────────────────────────────────────────────────────────────────────
 // DELETE /api/attendance/:id
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('action:attendance:edit'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
 

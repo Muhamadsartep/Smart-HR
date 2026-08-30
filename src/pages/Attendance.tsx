@@ -3,15 +3,15 @@ import {
   Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip,
   TextField, InputAdornment, IconButton, Dialog, DialogContent,
   ToggleButton, ToggleButtonGroup, MenuItem, Select, FormControl,
-  Alert, Snackbar, CircularProgress, Autocomplete, Tooltip,
+  Alert, Snackbar, CircularProgress, Autocomplete, Tooltip, Popover,
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
 import loadingImg from '@assets/loading.png';
 import emptyImg   from '@assets/empty.png';
 import {
-  Clock, Search, Download, Calendar, CheckCircle2, XCircle,
-  AlertCircle, X, Sun, Moon, Upload, RotateCcw, Users, Building2,
-  MapPin, ShieldX, Timer,
+  Clock, Search, Printer, Calendar, CheckCircle2, XCircle,
+  AlertCircle, AlertTriangle, X, Sun, Moon, Upload, RotateCcw, Users, Building2,
+  MapPin, ShieldX, Timer, ArrowUpDown, ArrowUp, ArrowDown, Filter,
 } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { format } from 'date-fns';
@@ -58,75 +58,6 @@ function formatHours(raw: string | number | null | undefined): string {
   return `${h}کژ ${m}خ`;
 }
 
-// ── Live clock component ────────────────────────────────────────────────────
-const LiveClock = () => {
-  const [time, setTime] = React.useState('');
-  const [dateStr, setDateStr] = React.useState('');
-  React.useEffect(() => {
-    const tick = () => {
-      const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Baghdad' }));
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      const ss = String(now.getSeconds()).padStart(2, '0');
-      setTime(`${hh}:${mm}:${ss}`);
-      setDateStr(`${KU_DAYS[now.getDay()]}، ${now.getDate()} ${KU_MONTHS[now.getMonth()]} ${now.getFullYear()}`);
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, []);
-  return (
-    <Box sx={{ textAlign: 'center' }}>
-      <Typography sx={{ fontFamily: 'monospace', fontWeight: 800, fontSize: { xs: '2.4rem', md: '2.8rem' }, lineHeight: 1, letterSpacing: 2, color: 'text.primary' }}>
-        {time}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, fontWeight: 500, fontSize: '0.8rem' }}>
-        {dateStr}
-      </Typography>
-    </Box>
-  );
-};
-
-const containerVariants: any = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.1 } },
-};
-
-const itemVariants: any = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } },
-};
-
-const MagneticButton = ({ children, onClick, variant = 'contained', startIcon, sx, fullWidth }: any) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const springConfig = { damping: 15, stiffness: 150, mass: 0.1 };
-  const springX = useSpring(x, springConfig);
-  const springY = useSpring(y, springConfig);
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!ref.current) return;
-    const rect = ref.current.getBoundingClientRect();
-    x.set((e.clientX - (rect.left + rect.width / 2)) * 0.2);
-    y.set((e.clientY - (rect.top + rect.height / 2)) * 0.2);
-  };
-
-  return (
-    <motion.div
-      ref={ref}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={() => { x.set(0); y.set(0); }}
-      style={{ x: springX, y: springY, display: fullWidth ? 'block' : 'inline-block', width: fullWidth ? '100%' : 'auto' }}
-      whileTap={{ scale: 0.95 }}
-    >
-      <Button variant={variant} startIcon={startIcon} onClick={onClick} fullWidth={fullWidth} sx={sx}>
-        {children}
-      </Button>
-    </motion.div>
-  );
-};
-
 // ── Attendance status → Kurdish label mapping ─────────────────────────────────
 const STATUS_MAP: Record<string, string> = {
   EARLY:       'زوو هاتووە',
@@ -156,10 +87,12 @@ const PulsingChip = ({ label, status, mode, lateMinutes = 0 }: any) => {
       animate={{ boxShadow: [`0 0 0 0 ${hexColor}40`, `0 0 0 6px ${hexColor}00`] }}
       transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
       style={{ borderRadius: 8 }}
+      className="print:!shadow-none print:transform-none"
     >
       <Chip
         label={displayLabel}
         size="small"
+        className="print:!border-none print:!bg-transparent print:!text-slate-800 print:!p-0 print:!h-auto print:!text-xs"
         sx={{
           fontSize: '0.75rem', fontWeight: 600, bgcolor: bgColor,
           color: hexColor, border: '1px solid', borderColor: `${hexColor}40`,
@@ -195,12 +128,9 @@ export default function Attendance() {
   const [loading, setLoading]               = useState(true);
 
   // Filters
-  const [startDate,    setStartDate]    = useState(() => {
-    const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Baghdad' }));
-    d.setDate(d.getDate() - 6);
-    return d.toLocaleDateString('en-CA');
-  });
-  const [endDate,      setEndDate]      = useState(() => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' }));
+  const todayBaghdad = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+  const [startDate,    setStartDate]    = useState(() => todayBaghdad());
+  const [endDate,      setEndDate]      = useState(() => todayBaghdad());
   const [departmentId, setDepartmentId] = useState(() => (isDeptHead && user?.departmentId) ? user.departmentId : '');
   const [employeeFilter, setEmployeeFilter] = useState<any | null>(null);
   const [statusFilter, setStatusFilter] = useState('All');
@@ -215,6 +145,31 @@ export default function Attendance() {
   // Table
   const [attPage, setAttPage] = useState(1);
   const attPageSize = 15;
+
+  // Sorting
+  type SortKey = 'employee' | 'checkIn' | 'checkOut' | 'date' | 'status';
+  const [sortKey, setSortKey]   = useState<SortKey | null>(null);
+  const [sortDir, setSortDir]   = useState<'asc' | 'desc'>('asc');
+  const handleSort = (key: SortKey) => {
+    if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    else { setSortKey(key); setSortDir('asc'); }
+  };
+  const SortIcon = ({ col }: { col: SortKey }) => {
+    if (sortKey !== col) return <ArrowUpDown size={13} className="text-slate-400 inline-block ml-1 print:hidden" />;
+    return sortDir === 'asc'
+      ? <ArrowUp size={13} className="text-blue-500 inline-block ml-1 print:hidden" />
+      : <ArrowDown size={13} className="text-blue-500 inline-block ml-1 print:hidden" />;
+  };
+
+  // Range Filters
+  type HoursFilter = '< 8' | '8-10' | '> 10' | null;
+  type DelayFilter = 'none' | '1-15' | '15+' | null;
+  const [hoursFilter, setHoursFilter] = useState<HoursFilter>(null);
+  const [delayFilter, setDelayFilter] = useState<DelayFilter>(null);
+  const [hoursAnchorEl, setHoursAnchorEl] = useState<HTMLButtonElement | null>(null);
+  const [delayAnchorEl, setDelayAnchorEl] = useState<HTMLButtonElement | null>(null);
+  const [locationFilter, setLocationFilter] = useState<string | null>(null);
+  const [locationAnchorEl, setLocationAnchorEl] = useState<HTMLButtonElement | null>(null);
 
   const [snackbar, setSnackbar] = useState<{
     open: boolean; message: string; severity: 'success' | 'error' | 'info';
@@ -340,21 +295,81 @@ export default function Attendance() {
   }, [attendanceData]);
 
   const statCards = [
-    { label: t('presentToday'),  value: computedStats.present,  icon: CheckCircle2, color: '#10b981' },
-    { label: t('lateArrival'),   value: computedStats.late,      icon: AlertCircle,  color: '#f59e0b' },
-    { label: t('absent'),        value: computedStats.absent,    icon: XCircle,      color: '#ef4444' },
-    { label: t('onLeave'),       value: computedStats.onLeave,   icon: Calendar,     color: '#6366f1' },
+    { label: t('presentToday'),  value: computedStats.present,  icon: CheckCircle2,   color: '#10b981', bg: '#d1fae5' },
+    { label: t('lateArrival'),   value: computedStats.late,      icon: AlertTriangle,  color: '#f59e0b', bg: '#fef3c7' },
+    { label: t('absent'),        value: computedStats.absent,    icon: XCircle,        color: '#ef4444', bg: '#fee2e2' },
+    { label: t('onLeave'),       value: computedStats.onLeave,   icon: Clock,          color: '#6366f1', bg: '#ede9fe' },
   ];
 
   // ── Client-side search filter ──────────────────────────────────────────────
+  const parseDelay = (val: any) => { if (!val || val === '—' || String(val).includes('لە کاتی خۆیەتی')) return 0; const match = String(val).match(/(\d+)/); return match ? parseInt(match[1], 10) : 0; };
+  const parseHours = (val: any) => { if (!val || val === '—') return 0; const match = String(val).match(/(\d+)/); return match ? parseInt(match[1], 10) : 0; };
+
+  const uniqueLocations = useMemo(() => {
+    const locs = attendanceData.map(row => row.projectSite?.name).filter(Boolean);
+    return Array.from(new Set(locs)).filter(loc => loc !== '—');
+  }, [attendanceData]);
+
   const filteredData = useMemo(() => {
-    if (!searchTerm) return attendanceData;
-    const q = searchTerm.toLowerCase();
-    return attendanceData.filter(row => {
-      const name = `${row.employee?.firstName} ${row.employee?.lastName}`.toLowerCase();
-      return name.includes(q) || (row.employee?.jobTitle || '').toLowerCase().includes(q);
-    });
-  }, [attendanceData, searchTerm]);
+    let data = attendanceData;
+    if (searchTerm) {
+      const q = searchTerm.toLowerCase();
+      data = data.filter(row => {
+        const name = `${row.employee?.firstName} ${row.employee?.lastName}`.toLowerCase();
+        return name.includes(q) || (row.employee?.jobTitle || '').toLowerCase().includes(q);
+      });
+    }
+
+    if (locationFilter) {
+      data = data.filter(row => row.projectSite?.name === locationFilter);
+    }
+
+    if (hoursFilter) {
+      data = data.filter(row => {
+        const parsedHours = parseHours(row.hoursWorked ?? '—');
+        if (hoursFilter === '< 8') return parsedHours < 8;
+        if (hoursFilter === '8-10') return parsedHours >= 8 && parsedHours <= 10;
+        if (hoursFilter === '> 10') return parsedHours > 10;
+        return true;
+      });
+    }
+
+    if (delayFilter) {
+      data = data.filter(row => {
+        const parsedDelay = parseDelay(row.lateMinutes ?? '—');
+        if (delayFilter === 'none') return parsedDelay === 0;
+        if (delayFilter === '1-15') return parsedDelay >= 1 && parsedDelay <= 15;
+        if (delayFilter === '15+') return parsedDelay > 15;
+        return true;
+      });
+    }
+
+    if (sortKey) {
+      data = [...data].sort((a, b) => {
+        let aVal: any, bVal: any;
+        if (sortKey === 'employee') {
+          aVal = `${a.employee?.firstName} ${a.employee?.lastName}`;
+          bVal = `${b.employee?.firstName} ${b.employee?.lastName}`;
+        } else if (sortKey === 'checkIn') {
+          aVal = a.checkIn ? new Date(a.checkIn).getTime() : 0;
+          bVal = b.checkIn ? new Date(b.checkIn).getTime() : 0;
+        } else if (sortKey === 'checkOut') {
+          aVal = a.checkOut ? new Date(a.checkOut).getTime() : 0;
+          bVal = b.checkOut ? new Date(b.checkOut).getTime() : 0;
+        } else if (sortKey === 'date') {
+          aVal = new Date(a.date).getTime();
+          bVal = new Date(b.date).getTime();
+        } else if (sortKey === 'status') {
+          aVal = a.status || '';
+          bVal = b.status || '';
+        }
+        if (aVal < bVal) return sortDir === 'asc' ? -1 : 1;
+        if (aVal > bVal) return sortDir === 'asc' ? 1 : -1;
+        return 0;
+      });
+    }
+    return data;
+  }, [attendanceData, searchTerm, sortKey, sortDir, hoursFilter, delayFilter, locationFilter]);
 
   // ── Reset all filters ──────────────────────────────────────────────────────
   const handleReset = () => {
@@ -364,9 +379,12 @@ export default function Attendance() {
     setEmployeeFilter(null);
     setStatusFilter('All');
     setSearchTerm('');
+    setHoursFilter(null);
+    setDelayFilter(null);
+    setLocationFilter(null);
   };
 
-  const hasActiveFilters = startDate || endDate || (isDeptHead ? false : departmentId) || employeeFilter || statusFilter !== 'All' || searchTerm;
+  const hasActiveFilters = startDate || endDate || (isDeptHead ? false : departmentId) || employeeFilter || statusFilter !== 'All' || searchTerm || hoursFilter || delayFilter || locationFilter;
 
   // ── PDF export ─────────────────────────────────────────────────────────────
   const handleDownloadPDF = async () => {
@@ -388,17 +406,26 @@ export default function Attendance() {
     }
     autoTable(doc, {
       startY: departmentId ? 44 : 38,
-      head: [['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Hours', 'Late (min)', 'Status']],
-      body: filteredData.map(row => [
-        `${row.employee?.firstName} ${row.employee?.lastName}`,
-        row.projectSite?.name || '—',
-        fmtBaghdadDate(row.date),
-        row.checkIn  ? fmtBaghdadTime(row.checkIn, true) : '—',
-        row.checkOut ? fmtBaghdadTime(row.checkOut, true) : '—',
-        formatHours(row.hoursWorked),
-        (row.lateMinutes ?? 0) > 0 ? String(row.lateMinutes) : '—',
-        row.status?.replace('_', ' '),
-      ]),
+      head: [['Field Worker', 'Project Site', 'Date', 'Check In', 'Check Out', 'Gross Hrs', 'Breaks (min)', 'Net Hrs', 'Late (min)', 'Status']],
+      body: filteredData.map(row => {
+        let grossHrs = 0;
+        if (row.checkIn && row.checkOut) {
+          const ms = new Date(row.checkOut).getTime() - new Date(row.checkIn).getTime();
+          grossHrs = ms / (1000 * 60 * 60);
+        }
+        return [
+          `${row.employee?.firstName} ${row.employee?.lastName}`,
+          row.projectSite?.name || '—',
+          fmtBaghdadDate(row.date),
+          row.checkIn  ? fmtBaghdadTime(row.checkIn, true) : '—',
+          row.checkOut ? fmtBaghdadTime(row.checkOut, true) : '—',
+          row.checkOut ? formatHours(grossHrs) : '—',
+          row.breakMinutes > 0 ? String(row.breakMinutes) : '0',
+          formatHours(row.hoursWorked),
+          (row.lateMinutes ?? 0) > 0 ? String(row.lateMinutes) : '—',
+          row.status?.replace('_', ' '),
+        ];
+      }),
       theme: 'grid',
       headStyles: { fillColor: [66, 66, 66] },
     });
@@ -421,27 +448,32 @@ export default function Attendance() {
         <Alert severity={snackbar.severity} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>{snackbar.message}</Alert>
       </Snackbar>
 
+      <style type="text/css">{`
+        @media print {
+          body * { visibility: hidden !important; }
+          #printable-area, #printable-area * { visibility: visible !important; }
+          #printable-area { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+          @page { size: landscape; margin: 15mm; }
+        }
+      `}</style>
       {/* ── Page Header ──────────────────────────────────────────────────── */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="print:hidden">
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
           <Box>
             <Typography variant="h1" sx={{ mb: 1, fontSize: { xs: '2rem', md: '2.5rem' } }}>
               {t('timeAttendance')}
             </Typography>
-            <Typography variant="body1" color="text.secondary">{t('trackAttendance')}</Typography>
+            
           </Box>
-          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-            <Button
-              variant="text"
-              startIcon={<Clock size={18} />}
-              onClick={() => navigate('/attendance')}
-              sx={{ fontWeight: 700, color: '#3B82F6', mr: 1 }}
+<Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm font-medium transition-all"
             >
-              ئامادەبوونی من
-            </Button>
-            <MagneticButton variant="outlined" startIcon={<Download size={18} />} onClick={handleDownloadPDF}>
-              {t('exportReport')}
-            </MagneticButton>
+              <Printer size={16} />
+              چاپکردن
+            </button>
           </Box>
         </Box>
       </motion.div>
@@ -593,49 +625,46 @@ export default function Attendance() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Summary Cards ────────────────────────────────────────────────── */}
-      <motion.div variants={containerVariants} initial="hidden" animate="show">
-        <Grid container spacing={3}>
+      {/* ── Summary Cards (compact horizontal grid) ──────────────────────── */}
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {statCards.map((stat) => (
-            <Grid size={{ xs: 12, sm: 6, lg: 3 }} key={stat.label}>
-              <motion.div variants={itemVariants} style={{ height: '100%' }}>
-                <Card sx={{ height: '100%', transition: 'all 0.3s', '&:hover': { transform: 'translateY(-4px)' } }}>
-                  <CardContent sx={{ p: 3 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-                      <Box sx={{ p: 1.5, bgcolor: `${stat.color}20`, borderRadius: 2, color: stat.color }}>
-                        <stat.icon size={24} />
-                      </Box>
-                    </Box>
-                    <Typography variant="h3" sx={{ fontWeight: 800, fontSize: '2.5rem', color: stat.color }}>
-                      {stat.value}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{stat.label}</Typography>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            </Grid>
+            <div
+              key={stat.label}
+              className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
+            >
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                style={{ backgroundColor: stat.bg, color: stat.color }}
+              >
+                <stat.icon size={20} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xl font-bold text-slate-800 leading-none">{stat.value}</p>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">{stat.label}</p>
+              </div>
+            </div>
           ))}
-        </Grid>
+        </div>
       </motion.div>
 
-      {/* ── Split Layout: Clock Card (right) + Table (left) ─────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* ── Main Layout ─────────────── */}
+      <div className="w-full">
 
-        {/* ── Left col-span-2: Filter + Table ──────────────────────────────── */}
-        <div className="lg:col-span-2">
-        <Card>
-        <CardContent sx={{ p: { xs: 2, md: 3 } }}>
+        {/* ── Table Container ──────────────────────────────── */}
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full">
+          <div className="p-4 md:p-6">
 
           {/* Table title row */}
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2.5, flexWrap: 'wrap', gap: 1 }}>
-            <Typography variant="h6" sx={{ fontWeight: 700 }}>تۆمارەکانی ٧ ڕۆژی ڕابردوو</Typography>
+            
             <Typography variant="caption" color="text.secondary">
               {loading ? 'چاوەڕوان...' : `${filteredData.length} تۆمار`}
             </Typography>
           </Box>
 
           {/* ── Filter Bar ─────────────────────────────────────────────── */}
-          <Box sx={{
+          <Box className="print:hidden" sx={{
             display: 'flex', gap: 1.5, mb: 3, flexWrap: 'wrap', alignItems: 'center',
             p: 2, borderRadius: 3,
             bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC',
@@ -801,43 +830,179 @@ export default function Attendance() {
             />
           ) : (
             <>
-              <Box sx={{ overflowX: 'auto' }}>
-                <table className="table-premium" style={{ width: '100%', minWidth: 720 }}>
-                  <thead>
-                    <tr>
-                      {['کارمەند', 'شوێنی پرۆژە', 'بەروار', 'دەستپێکردن', 'کۆتایی', 'کاتژمێرەکان', 'دواکەوتن', 'بارودۆخ'].map(h => (
-                        <th key={h} style={{ textAlign: 'start' }}>
-                          {h === 'دواکەوتن'
-                            ? (
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <Timer size={12} />
-                                <span>دواکەوتن</span>
-                              </Box>
-                            )
-                            : h}
-                        </th>
-                      ))}
+              <div id="printable-area" className="w-full border border-slate-300 rounded-lg overflow-hidden print:border-none print:overflow-visible">
+                <style>{`
+                  @media print {
+                    @page { size: A4 landscape; margin: 15mm; }
+                    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                  }
+                `}</style>
+                <div className="hidden print:block text-center pt-8 pb-4 border-b border-slate-300 bg-white">
+                  <h2 className="text-2xl font-bold text-slate-800">ڕاپۆرتی ئامادەبوونی کارمەندان</h2>
+                  <p className="text-slate-500 mt-2">بەرواری دەرکردن: {new Date().toLocaleDateString('en-GB')}</p>
+                </div>
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table className="w-full text-left border-collapse min-w-[800px] print:w-full print:min-w-0 print:border-collapse print:border print:border-black">
+                      <thead>
+                        <tr className="bg-slate-50">
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 w-12 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">#</th>
+                          <th
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            onClick={() => handleSort('employee')}
+                          >
+                            <span className="flex items-center gap-1">کارمەند <SortIcon col="employee" /></span>
+                          </th>
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100">
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <span>شوێنی پرۆژە</span>
+                              <IconButton className="print:hidden" size="small" onClick={(e) => setLocationAnchorEl(e.currentTarget)}>
+                                <Filter size={14} color={locationFilter ? '#3b82f6' : '#94a3b8'} />
+                              </IconButton>
+                              <Popover
+                                open={Boolean(locationAnchorEl)}
+                                anchorEl={locationAnchorEl}
+                                onClose={() => setLocationAnchorEl(null)}
+                                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                                PaperProps={{ sx: { borderRadius: '1rem', p: 0, boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)', border: '1px solid #f1f5f9' } }}
+                              >
+                                <div className="p-5 bg-white flex flex-col gap-3 min-w-[240px]">
+                                  <Typography variant="caption" fontWeight={600} className="text-slate-500">شوێنی پرۆژە</Typography>
+                                  <div className="flex flex-wrap gap-2">
+                                    {['هەمووی', ...uniqueLocations].map(loc => {
+                                      const isActive = loc === 'هەمووی' ? locationFilter === null : locationFilter === loc;
+                                      return (
+                                        <div
+                                          key={loc}
+                                          onClick={() => { setLocationFilter(loc === 'هەمووی' ? null : loc as string); setLocationAnchorEl(null); }}
+                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}
+                                        >
+                                          {loc}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </Popover>
+                            </Box>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            onClick={() => handleSort('date')}
+                          >
+                            <span className="flex items-center gap-1">بەروار <SortIcon col="date" /></span>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            onClick={() => handleSort('checkIn')}
+                          >
+                            <span className="flex items-center gap-1">دەستپێکردن <SortIcon col="checkIn" /></span>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            onClick={() => handleSort('checkOut')}
+                          >
+                            <span className="flex items-center gap-1">کۆتایی <SortIcon col="checkOut" /></span>
+                          </th>
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
+                            کۆی گشتی
+                          </th>
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
+                            پشووەکان
+                          </th>
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <span>کاتی پوخت</span>
+                              <IconButton className="print:hidden" size="small" onClick={(e) => setHoursAnchorEl(e.currentTarget)}>
+                                <Filter size={14} color={hoursFilter ? '#3b82f6' : '#94a3b8'} />
+                              </IconButton>
+                              <Popover
+                                open={Boolean(hoursAnchorEl)}
+                                anchorEl={hoursAnchorEl}
+                                onClose={() => setHoursAnchorEl(null)}
+                                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                                PaperProps={{ sx: { borderRadius: '1rem', p: 0, boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)', border: '1px solid #f1f5f9' } }}
+                              >
+                                <div className="p-5 bg-white flex flex-col gap-3 min-w-[240px]">
+                                  <Typography variant="caption" fontWeight={600} className="text-slate-500">مەودای کاتژمێرەکان</Typography>
+                                  <div className="flex flex-wrap gap-2">
+                                    {(['< 8', '8-10', '> 10'] as const).map(preset => {
+                                      const label = preset === '< 8' ? 'کەمتر لە ٨ کاتژمێر' : preset === '8-10' ? '٨ بۆ ١٠ کاتژمێر' : 'زیاتر لە ١٠ کاتژمێر';
+                                      const isActive = hoursFilter === preset;
+                                      return (
+                                        <div
+                                          key={preset}
+                                          onClick={() => { setHoursFilter(isActive ? null : preset); setHoursAnchorEl(null); }}
+                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}
+                                        >
+                                          {label}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </Popover>
+                            </Box>
+                          </th>
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <Timer size={13} className="print:hidden" />
+                              <span>دواکەوتن</span>
+                              <IconButton className="print:hidden" size="small" onClick={(e) => setDelayAnchorEl(e.currentTarget)}>
+                                <Filter size={14} color={delayFilter ? '#3b82f6' : '#94a3b8'} />
+                              </IconButton>
+                              <Popover
+                                open={Boolean(delayAnchorEl)}
+                                anchorEl={delayAnchorEl}
+                                onClose={() => setDelayAnchorEl(null)}
+                                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                                PaperProps={{ sx: { borderRadius: '1rem', p: 0, boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)', border: '1px solid #f1f5f9' } }}
+                              >
+                                <div className="p-5 bg-white flex flex-col gap-3 min-w-[240px]">
+                                  <Typography variant="caption" fontWeight={600} className="text-slate-500">مەودای دواکەوتن</Typography>
+                                  <div className="flex flex-wrap gap-2">
+                                    {(['none', '1-15', '15+'] as const).map(preset => {
+                                      const label = preset === 'none' ? 'بێ دواکەوتن' : preset === '1-15' ? '١ بۆ ١٥ خولەک' : 'زیاتر لە ١٥ خولەک';
+                                      const isActive = delayFilter === preset;
+                                      return (
+                                        <div
+                                          key={preset}
+                                          onClick={() => { setDelayFilter(isActive ? null : preset); setDelayAnchorEl(null); }}
+                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}
+                                        >
+                                          {label}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </Popover>
+                            </Box>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            onClick={() => handleSort('status')}
+                          >
+                            <span className="flex items-center gap-1">بارودۆخ <SortIcon col="status" /></span>
+                          </th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {filteredData.slice((attPage - 1) * attPageSize, attPage * attPageSize).map(row => (
-                      <tr key={row.id}>
-                        <td>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                            <Avatar src={row.employee?.avatar} sx={{ width: 36, height: 36, fontSize: '0.8rem' }}>
-                              {row.employee?.firstName?.[0]}
-                            </Avatar>
-                            <Box>
-                              <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
-                                {row.employee?.firstName} {row.employee?.lastName}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary">
-                                {row.employee?.jobTitle || '—'}
-                              </Typography>
-                            </Box>
-                          </Box>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredData.slice((attPage - 1) * attPageSize, attPage * attPageSize).map((row, index) => (
+                      <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start font-medium print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                          {index + 1}
                         </td>
-                        <td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                          <div className="flex flex-col text-start w-full print:whitespace-normal print:break-words">
+                            <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
+                              {row.employee?.firstName} {row.employee?.lastName}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {row.employee?.jobTitle || '—'}
+                            </Typography>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             {row.projectSite?.name
                               ? <MapPin size={13} color="#6366f1" style={{ flexShrink: 0 }} />
@@ -847,31 +1012,54 @@ export default function Attendance() {
                             </Typography>
                           </Box>
                         </td>
-                        <td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2">{fmtBaghdadDate(row.date)}</Typography>
                         </td>
-                        <td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {row.checkIn ? fmtBaghdadTime(row.checkIn) : '—'}
                           </Typography>
                         </td>
-                        <td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2">
                             {row.checkOut ? fmtBaghdadTime(row.checkOut) : '—'}
                           </Typography>
                         </td>
-                        <td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {formatHours(row.hoursWorked)}
-                            {row.breakMinutes > 0 && (
-                              <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
-                                (−{row.breakMinutes}m)
+                            {(() => {
+                              if (row.checkIn && row.checkOut) {
+                                const ms = new Date(row.checkOut).getTime() - new Date(row.checkIn).getTime();
+                                return formatHours(ms / (1000 * 60 * 60));
+                              }
+                              return '—';
+                            })()}
+                          </Typography>
+                        </td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                          {row.breakMinutes > 0 ? (
+                            <Tooltip title={
+                              row.breaks?.length > 0
+                                ? row.breaks.map((b: any) => 
+                                    `${fmtBaghdadTime(b.startTime)} - ${b.endTime ? fmtBaghdadTime(b.endTime) : 'ئێستا'}`
+                                  ).join(' | ')
+                                : 'Break duration'
+                            }>
+                              <Typography variant="body2" sx={{ color: '#d97706', fontWeight: 600, cursor: 'help' }}>
+                                {row.breakMinutes} خولەک
                               </Typography>
-                            )}
+                            </Tooltip>
+                          ) : (
+                            <Typography variant="body2" color="text.disabled">—</Typography>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                          <Typography variant="body2" sx={{ fontWeight: 600, color: '#10b981' }}>
+                            {formatHours(row.hoursWorked)}
                           </Typography>
                         </td>
                         {/* ── Penalty minutes column ──────────────────────── */}
-                        <td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           {(row.lateMinutes ?? 0) > 0 ? (
                             <Tooltip title={`${row.lateMinutes} خولەک درەنگ هاتووە`}>
                               <Box sx={{
@@ -890,129 +1078,66 @@ export default function Attendance() {
                             <Typography variant="body2" color="text.disabled">—</Typography>
                           )}
                         </td>
-                        <td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} />
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </Box>
+              </div>
+            </div>
 
               {/* Pagination */}
-              {filteredData.length > attPageSize && (
-                <Box sx={{
-                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                  px: 2, py: 1.5, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#E2E8F0'}`,
-                }}>
-                  <Typography variant="caption" color="text.secondary">
-                    {(attPage - 1) * attPageSize + 1}–{Math.min(attPage * attPageSize, filteredData.length)} لە کۆی {filteredData.length}
-                  </Typography>
-                  <Box sx={{ display: 'flex', gap: 1 }}>
-                    <Button size="small" disabled={attPage === 1} onClick={() => setAttPage(p => p - 1)} sx={{ minWidth: 32 }}>›</Button>
-                    <Button size="small" disabled={attPage * attPageSize >= filteredData.length} onClick={() => setAttPage(p => p + 1)} sx={{ minWidth: 32 }}>‹</Button>
-                  </Box>
-                </Box>
-              )}
+              {filteredData.length > attPageSize && (() => {
+                const totalPages = Math.ceil(filteredData.length / attPageSize);
+                return (
+                  <div className="print:hidden flex flex-wrap gap-4 items-center justify-between px-6 py-4 border-t border-slate-200">
+                    <Typography variant="caption" color="text.secondary">
+                      {(attPage - 1) * attPageSize + 1}–{Math.min(attPage * attPageSize, filteredData.length)} لە کۆی {filteredData.length}
+                    </Typography>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={attPage === 1}
+                        onClick={() => setAttPage(p => p - 1)}
+                        className="w-8 h-8 flex items-center justify-center text-slate-500 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        ›
+                      </button>
+                      
+                      {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                        <button
+                          key={page}
+                          type="button"
+                          onClick={() => setAttPage(page)}
+                          className={
+                            page === attPage
+                              ? "bg-blue-600 text-white shadow-sm rounded-md w-8 h-8 flex items-center justify-center text-sm font-medium"
+                              : "text-slate-600 hover:bg-slate-100 rounded-md w-8 h-8 flex items-center justify-center text-sm font-medium transition-colors"
+                          }
+                        >
+                          {page}
+                        </button>
+                      ))}
+
+                      <button
+                        type="button"
+                        disabled={attPage >= totalPages}
+                        onClick={() => setAttPage(p => p + 1)}
+                        className="w-8 h-8 flex items-center justify-center text-slate-500 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        ‹
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </>
           )}
-        </CardContent>
-      </Card>
-        </div>{/* end left col-span-2 */}
-
-        {/* ── Right col-span-1: Clock + Check-in Card ──────────────────────── */}
-        <div className="lg:col-span-1 flex flex-col gap-4">
-
-          {/* Live Clock Card */}
-          <Card sx={{ border: '1px solid #E5E7EB', overflow: 'hidden' }}>
-            <Box sx={{
-              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-              p: 3, textAlign: 'center',
-            }}>
-              <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-                <Box sx={{ p: 1.25, bgcolor: 'rgba(255,255,255,0.1)', borderRadius: '50%' }}>
-                  <Clock size={20} color="white" />
-                </Box>
-              </Box>
-              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)', letterSpacing: 2, textTransform: 'uppercase', fontSize: 10, fontWeight: 700 }}>
-                ئامادەبوونی من
-              </Typography>
-              <Box sx={{ mt: 1.5 }}>
-                <LiveClock />
-              </Box>
-            </Box>
-
-            <CardContent sx={{ p: 2.5 }}>
-              {/* Today's quick stats */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mb: 2.5 }}>
-                {[
-                  { label: 'ئەمڕۆ هاتوو', value: computedStats.present, color: '#10b981' },
-                  { label: 'درەنگ هاتووە', value: computedStats.late,    color: '#f59e0b' },
-                  { label: 'نەهاتوو',      value: computedStats.absent,  color: '#ef4444' },
-                  { label: 'مۆڵەت',        value: computedStats.onLeave, color: '#6366f1' },
-                ].map(s => (
-                  <Box key={s.label} sx={{
-                    p: 1.25, borderRadius: 2, textAlign: 'center',
-                    bgcolor: `${s.color}10`, border: `1px solid ${s.color}25`,
-                  }}>
-                    <Typography sx={{ fontWeight: 800, fontSize: '1.4rem', color: s.color, lineHeight: 1 }}>{s.value}</Typography>
-                    <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 500, fontSize: 10 }}>{s.label}</Typography>
-                  </Box>
-                ))}
-              </Box>
-
-              {/* Shift selector */}
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 1 }}>
-                  جۆری شیفت
-                </Typography>
-                <Box sx={{ display: 'flex', gap: 1 }}>
-                  {(['day', 'night'] as const).map(s => (
-                    <Box
-                      key={s}
-                      onClick={() => setShiftType(s)}
-                      sx={{
-                        flex: 1, py: 1, borderRadius: 2, textAlign: 'center', cursor: 'pointer',
-                        border: '1px solid',
-                        borderColor: shiftType === s ? (s === 'day' ? '#f59e0b' : '#6366f1') : '#E5E7EB',
-                        bgcolor: shiftType === s ? (s === 'day' ? '#fffbeb' : '#eef2ff') : 'transparent',
-                        transition: 'all 0.15s',
-                      }}
-                    >
-                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
-                        {s === 'day' ? <Sun size={13} color="#f59e0b" /> : <Moon size={13} color="#6366f1" />}
-                        <Typography variant="caption" sx={{ fontWeight: 700, color: shiftType === s ? (s === 'day' ? '#b45309' : '#4f46e5') : 'text.secondary' }}>
-                          {s === 'day' ? 'ڕۆژانە' : 'شەوانە'}
-                        </Typography>
-                      </Box>
-                    </Box>
-                  ))}
-                </Box>
-              </Box>
-
-              {/* Clock-in button */}
-              <Button
-                variant="contained"
-                fullWidth
-                startIcon={<Upload size={16} />}
-                onClick={() => setClockInOpen(true)}
-                sx={{
-                  py: 1.4, fontWeight: 700, borderRadius: 2,
-                  background: 'linear-gradient(135deg, #0f172a 0%, #334155 100%)',
-                  '&:hover': { background: 'linear-gradient(135deg, #1e293b 0%, #475569 100%)' },
-                }}
-              >
-                دەستپێکردنی کاتژمێر
-              </Button>
-
-              <Typography variant="caption" sx={{ display: 'block', textAlign: 'center', mt: 1.5, color: 'text.secondary', fontSize: 10 }}>
-                شوێنگەی GPS دەخرێتە ئەژمار بۆ دەوام دەستپێکردن
-              </Typography>
-            </CardContent>
-          </Card>
-
-        </div>{/* end right col-span-1 */}
-      </div>{/* end outer grid */}
+          </div>
+        </div>
+      </div>
 
     </Box>
   );

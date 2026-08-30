@@ -13,6 +13,7 @@ type Listener = () => void;
 
 let fired = false;
 const listeners = new Set<Listener>();
+const forbiddenListeners = new Set<Listener>();
 
 export const sessionStore = {
   /**
@@ -27,6 +28,14 @@ export const sessionStore = {
     listeners.forEach(l => { try { l(); } catch { /* noop */ } });
   },
 
+  /**
+   * Signal that the server returned 403 Forbidden.
+   * Used to trigger a background session refresh without logging the user out.
+   */
+  signalForbidden: () => {
+    forbiddenListeners.forEach(l => { try { l(); } catch { /* noop */ } });
+  },
+
   /** Reset the de-bounce flag — called by AuthContext after a successful login. */
   reset: () => {
     fired = false;
@@ -35,5 +44,10 @@ export const sessionStore = {
   subscribe: (l: Listener) => {
     listeners.add(l);
     return () => listeners.delete(l);
+  },
+
+  subscribeForbidden: (l: Listener) => {
+    forbiddenListeners.add(l);
+    return () => forbiddenListeners.delete(l);
   },
 };

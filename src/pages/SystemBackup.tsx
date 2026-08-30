@@ -10,7 +10,7 @@ import {
   Clock, HardDrive, Download, RefreshCw,
 } from 'lucide-react';
 import { toast } from '../lib/toast';
-import { backupApi, SavedBackupFile } from '../services/api';
+import { backupApi, settingsApi, SavedBackupFile } from '../services/api';
 
 const CONFIRM_WORD = 'دڵنیام';
 
@@ -31,7 +31,6 @@ const SystemBackup: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [warningOpen, setWarningOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
-  const [downloading, setDownloading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [lastResult, setLastResult] = useState<{
     counts?: Record<string, number>;
@@ -40,7 +39,8 @@ const SystemBackup: React.FC = () => {
 
   const [savedBackups, setSavedBackups] = useState<SavedBackupFile[]>([]);
   const [loadingSaved, setLoadingSaved] = useState(false);
-  const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const loadSavedBackups = useCallback(async () => {
     setLoadingSaved(true);
@@ -54,49 +54,63 @@ const SystemBackup: React.FC = () => {
     }
   }, []);
 
+  const [backupPath, setBackupPath] = useState('');
+  const [backupTime, setBackupTime] = useState('00:00');
+  const [retentionDays, setRetentionDays] = useState(30);
+  const [savingPath, setSavingPath] = useState(false);
+  const [pathLoading, setPathLoading] = useState(true);
+
   useEffect(() => {
+    const loadPath = async () => {
+      try {
+        const { backupDirectoryPath, backupTime, retentionDays } = await settingsApi.getBackupConfig();
+        setBackupPath(backupDirectoryPath);
+        setBackupTime(backupTime || '00:00');
+        setRetentionDays(retentionDays ?? 30);
+      } catch (err) {
+        toast.error('هەڵە لە هێنانی ڕێڕەوی باکئەپ');
+      } finally {
+        setPathLoading(false);
+      }
+    };
+    loadPath();
     loadSavedBackups();
   }, [loadSavedBackups]);
 
   /* ── Download fresh backup to browser ───────────────────────────── */
   const handleDownload = async () => {
-    setDownloading(true);
     try {
-      const blob = await backupApi.download();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `HR_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      toast.success('باکئەپ بە سەرکەوتوویی داگیرا');
+      toast.success('داگرتن دەستی پێکرد، چاوەڕێ بکە...');
+      await backupApi.triggerExportDownload();
+      toast.success('باکئەپ داگیرا (سەیری فایلی داگیراوی وێبگەڕەکەت بکە)');
     } catch (err: any) {
       toast.error(err.message || 'هەڵە لە داگرتن');
-    } finally {
-      setDownloading(false);
     }
   };
 
   /* ── Download a saved backup file ───────────────────────────────── */
   const handleDownloadSaved = async (filename: string) => {
-    setDownloadingFile(filename);
     try {
-      const blob = await backupApi.downloadSaved(filename);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      toast.success('داگرتن دەستی پێکرد، چاوەڕێ بکە...');
+      await backupApi.triggerSavedDownload(filename);
       toast.success('فایلی باکئەپ داگیرا');
     } catch (err: any) {
       toast.error(err.message || 'هەڵە لە داگرتنی فایل');
+    }
+  };
+
+  const handleSavePath = async () => {
+    setSavingPath(true);
+    try {
+      const res = await settingsApi.updateBackupConfig(backupPath, backupTime, retentionDays);
+      setBackupPath(res.backupDirectoryPath);
+      setBackupTime(res.backupTime);
+      setRetentionDays(res.retentionDays);
+      toast.success('ڕێکخستنەکانی باکئەپ نوێکرایەوە');
+    } catch (err: any) {
+      toast.error(err.message || 'هەڵە لە گۆڕینی ڕێڕەوی باکئەپ');
     } finally {
-      setDownloadingFile(null);
+      setSavingPath(false);
     }
   };
 
@@ -132,6 +146,9 @@ const SystemBackup: React.FC = () => {
 
   const confirmEnabled = confirmText.trim() === CONFIRM_WORD;
 
+  const totalPages = Math.ceil(savedBackups.length / pageSize);
+  const paginatedBackups = savedBackups.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 980, mx: 'auto' }} dir="rtl">
       <Stack direction="row" alignItems="center" spacing={1.5} mb={3}>
@@ -153,6 +170,94 @@ const SystemBackup: React.FC = () => {
           </Typography>
         </Box>
       </Stack>
+
+      {/* ── Settings card ──────────────────────────────────────── */}
+      <Card
+        sx={{
+          mb: 3, borderRadius: 4,
+          boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 32px rgba(15,23,42,0.06)',
+          border: '1px solid rgba(15,23,42,0.06)',
+        }}
+      >
+        <CardContent sx={{ p: { xs: 2.5, md: 3.5 } }}>
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems="flex-start">
+            <Box
+              sx={{
+                width: 56, height: 56, borderRadius: '18px',
+                display: 'grid', placeItems: 'center', flexShrink: 0,
+                bgcolor: 'rgba(59,130,246,0.12)', color: '#3B82F6',
+              }}
+            >
+              <HardDrive size={28} />
+            </Box>
+            <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
+              <Typography variant="h6" fontWeight={700} mb={0.5}>
+                ڕێکخستنەکانی باکئەپ
+              </Typography>
+              <Typography variant="body2" color="text.secondary" mb={2.5}>
+                ڕێڕەوی هەڵگرتن، کاتی باکئەپ، و ماوەی هێشتنەوەی فایلەکان دیاری بکە.
+              </Typography>
+              
+              {pathLoading ? (
+                <Skeleton variant="rounded" height={180} width="100%" />
+              ) : (
+                <Stack spacing={2.5}>
+                  <Box>
+                    <Typography variant="body2" fontWeight={600} mb={1}>ڕێڕەوی هەڵگرتن (نموونە: D:\Backups)</Typography>
+                    <TextField 
+                      fullWidth 
+                      value={backupPath} 
+                      onChange={e => setBackupPath(e.target.value)} 
+                      placeholder="C:\backups"
+                      InputProps={{ sx: { borderRadius: 3, fontFamily: 'monospace', textAlign: 'left' }, dir: 'ltr' }}
+                      size="small"
+                    />
+                  </Box>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                    <Box sx={{ flex: 1 }}>
+                      <Typography variant="body2" fontWeight={600} mb={1}>کاتی ڕۆژانە (بە کاتی ناوخۆ)</Typography>
+                      <TextField 
+                        fullWidth 
+                        type="time"
+                        value={backupTime} 
+                        onChange={e => setBackupTime(e.target.value)} 
+                        InputProps={{ sx: { borderRadius: 3 } }}
+                        size="small"
+                      />
+                    </Box>
+                    <Box sx={{ flex: 1 }}>
+                      <Typography variant="body2" fontWeight={600} mb={1}>ماوەی هێشتنەوە (ڕۆژ)</Typography>
+                      <TextField 
+                        fullWidth 
+                        type="number"
+                        value={retentionDays} 
+                        onChange={e => setRetentionDays(Number(e.target.value))} 
+                        InputProps={{ sx: { borderRadius: 3 } }}
+                        size="small"
+                        inputProps={{ min: 1, max: 365 }}
+                      />
+                    </Box>
+                  </Stack>
+                  <Box display="flex" justifyContent="flex-end" pt={1}>
+                    <Button
+                      variant="contained"
+                      onClick={handleSavePath}
+                      disabled={savingPath || !backupPath.trim() || retentionDays < 1}
+                      sx={{
+                        borderRadius: 3, px: 4, py: 1.2, textTransform: 'none', fontWeight: 600,
+                        bgcolor: '#3B82F6', width: { xs: '100%', sm: 'auto' },
+                        '&:hover': { bgcolor: '#2563EB' },
+                      }}
+                    >
+                      {savingPath ? 'خەزن دەکرێت...' : 'پاشەکەوتکردنی ڕێکخستنەکان'}
+                    </Button>
+                  </Box>
+                </Stack>
+              )}
+            </Box>
+          </Stack>
+        </CardContent>
+      </Card>
 
       {/* ── Manual backup card ──────────────────────────────────────── */}
       <Card
@@ -194,14 +299,13 @@ const SystemBackup: React.FC = () => {
                 size="large"
                 startIcon={<DownloadCloud size={20} />}
                 onClick={handleDownload}
-                disabled={downloading}
                 sx={{
                   borderRadius: 999, px: 3, py: 1.2, textTransform: 'none', fontWeight: 600,
                   bgcolor: '#10B981',
                   '&:hover': { bgcolor: '#059669' },
                 }}
               >
-                {downloading ? 'دادەگیرێت…' : 'داگرتنی باکئەپ'}
+                داگرتنی باکئەپ
               </Button>
             </Box>
           </Stack>
@@ -238,9 +342,11 @@ const SystemBackup: React.FC = () => {
               </Box>
             </Stack>
             <Tooltip title="نوێکردنەوەی لیست">
-              <IconButton onClick={loadSavedBackups} disabled={loadingSaved} size="small">
-                <RefreshCw size={16} />
-              </IconButton>
+              <span>
+                <IconButton onClick={loadSavedBackups} disabled={loadingSaved} size="small">
+                  <RefreshCw size={16} />
+                </IconButton>
+              </span>
             </Tooltip>
           </Stack>
 
@@ -262,7 +368,8 @@ const SystemBackup: React.FC = () => {
               </Typography>
             </Box>
           ) : (
-            <Box sx={{ overflowX: 'auto' }}>
+            <>
+              <Box sx={{ overflowX: 'auto' }}>
               <Table size="small">
                 <TableHead>
                   <TableRow>
@@ -274,7 +381,7 @@ const SystemBackup: React.FC = () => {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {savedBackups.map(backup => (
+                  {paginatedBackups.map(backup => (
                     <TableRow
                       key={backup.filename}
                       hover
@@ -305,7 +412,6 @@ const SystemBackup: React.FC = () => {
                           <IconButton
                             size="small"
                             onClick={() => handleDownloadSaved(backup.filename)}
-                            disabled={downloadingFile === backup.filename}
                             sx={{ color: '#6366F1' }}
                           >
                             <Download size={16} />
@@ -317,6 +423,58 @@ const SystemBackup: React.FC = () => {
                 </TableBody>
               </Table>
             </Box>
+
+            <Stack direction={{ xs: 'column', sm: 'row' }} alignItems="center" justifyContent="space-between" mt={2.5} spacing={2}>
+              <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                کۆی گشتی: {savedBackups.length} باکئەپ
+              </Typography>
+              <Stack direction="row" alignItems="center" spacing={3}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Typography variant="body2" color="text.secondary">بڕ لە پەڕەیەکدا:</Typography>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setCurrentPage(1);
+                    }}
+                    style={{
+                      padding: '4px 12px', borderRadius: '8px', border: '1px solid #E5E7EB',
+                      outline: 'none', backgroundColor: '#fff', cursor: 'pointer', fontFamily: 'inherit',
+                      fontSize: '14px', color: '#374151',
+                    }}
+                  >
+                    <option value={5}>٥</option>
+                    <option value={10}>١٠</option>
+                    <option value={20}>٢٠</option>
+                    <option value={50}>٥٠</option>
+                  </select>
+                </Box>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Button 
+                    size="small" 
+                    variant="outlined" 
+                    disabled={currentPage === 1}
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    sx={{ borderRadius: 2, textTransform: 'none' }}
+                  >
+                    پێشوو
+                  </Button>
+                  <Typography variant="body2" color="text.secondary" sx={{ minWidth: 70, textAlign: 'center' }}>
+                    {currentPage} / {totalPages || 1}
+                  </Typography>
+                  <Button 
+                    size="small" 
+                    variant="outlined" 
+                    disabled={currentPage >= totalPages || totalPages === 0}
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    sx={{ borderRadius: 2, textTransform: 'none' }}
+                  >
+                    دواتر
+                  </Button>
+                </Stack>
+              </Stack>
+            </Stack>
+            </>
           )}
         </CardContent>
       </Card>

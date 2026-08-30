@@ -70,6 +70,10 @@ async function flushQueue(): Promise<void> {
       try {
         if (entry.type === 'clock-in') {
           await attendanceApi.clockIn(entry.payload as any);
+        } else if (entry.type === 'pause') {
+          await attendanceApi.pause(entry.payload as any);
+        } else if (entry.type === 'resume') {
+          await attendanceApi.resume(entry.payload as any);
         } else {
           await attendanceApi.clockOut(entry.payload as any);
         }

@@ -1,0 +1,1 @@
+import prisma from './prisma.js'; prisma.attendanceSetting.deleteMany({}).then(() => console.log('Deleted')).finally(() => prisma.$disconnect());

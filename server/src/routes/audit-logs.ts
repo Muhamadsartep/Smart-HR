@@ -1,18 +1,18 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin } from '../middleware/rbac.js';
 
 const router = Router();
 
 /**
  * GET /api/audit-logs
  * Returns the most recent 100 audit-log entries for the caller's tenant.
- * Admin-only — enforced by `requireAdmin`.
+ * Admin-only — enforced by `requirePermissionOrAdmin('page:reports')`.
  *
  * Each row includes the linked employee's first/last name + email when the
  * actor still exists; otherwise we fall back to the snapshotted `userEmail`.
  */
-router.get('/', requireAdmin, async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin('page:reports'), async (req: Request, res: Response) => {
   try {
 
     const logs = await prisma.auditLog.findMany({

@@ -16,7 +16,7 @@ import { UserRole } from '../types';
 import {
   Calendar, Clock, CheckCircle, XCircle, Plus, Download, MoreVertical,
   User, PieChart, Users, Info, Filter, KeyRound, RotateCcw, Building2,
-  ChevronLeft, ChevronRight, Lock,
+  ChevronLeft, ChevronRight, Lock, Printer,
 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, ResponsiveContainer,
@@ -55,34 +55,36 @@ const StatCard = ({
 }: {
   title: string; value: number; total?: number; icon: any; color: string; loading?: boolean;
 }) => (
-  <Card sx={{ height: '100%' }}>
-    <CardContent>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
-        <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: `${color}18`, color }}>
-          <Icon size={22} />
-        </Box>
+  <Card sx={{ height: '100%', borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.06)', transition: 'transform 0.3s', '&:hover': { transform: 'translateY(-4px)' } }}>
+    <CardContent sx={{ p: '16px !important', display: 'flex', alignItems: 'center', gap: 2 }}>
+      <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: `${color}18`, color, display: 'flex' }}>
+        <Icon size={24} />
+      </Box>
+      <Box sx={{ flex: 1 }}>
+        {loading ? (
+          <Skeleton width="60%" height={28} />
+        ) : (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="h5" sx={{ fontWeight: 800 }}>{value}</Typography>
+            {total !== undefined && (
+              <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>/ {total}</Typography>
+            )}
+          </Box>
+        )}
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mt: 0.5 }}>{title}</Typography>
         {total !== undefined && (
-          <Chip label={`${value}/${total}`} size="small" sx={{ bgcolor: `${color}12`, color, fontWeight: 700, fontSize: 11 }} />
+          <Box sx={{ mt: 1 }}>
+            <LinearProgress
+              variant="determinate"
+              value={total > 0 ? Math.min(100, (value / total) * 100) : 0}
+              sx={{
+                height: 4, borderRadius: 2, bgcolor: `${color}18`,
+                '& .MuiLinearProgress-bar': { bgcolor: color, borderRadius: 2 },
+              }}
+            />
+          </Box>
         )}
       </Box>
-      {loading ? (
-        <Skeleton width="55%" height={38} />
-      ) : (
-        <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5 }}>{value}</Typography>
-      )}
-      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>{title}</Typography>
-      {total !== undefined && (
-        <Box sx={{ mt: 2 }}>
-          <LinearProgress
-            variant="determinate"
-            value={total > 0 ? Math.min(100, (value / total) * 100) : 0}
-            sx={{
-              height: 5, borderRadius: 3, bgcolor: `${color}18`,
-              '& .MuiLinearProgress-bar': { bgcolor: color, borderRadius: 3 },
-            }}
-          />
-        </Box>
-      )}
     </CardContent>
   </Card>
 );
@@ -91,7 +93,7 @@ export default function LeaveDashboard() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const { leaveRequests, loading: leavesLoading, updateLeaveStatus } = useLeave();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const queryClient = useQueryClient();
 
   const [tabValue, setTabValue] = useState(0);
@@ -103,6 +105,7 @@ export default function LeaveDashboard() {
   const [filterStartDate, setFilterStartDate] = useState('');
   const [filterEndDate, setFilterEndDate] = useState('');
   const [filterDeptId, setFilterDeptId] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
   const [departments, setDepartments] = useState<any[]>([]);
   const [teamLeaves, setTeamLeaves] = useState<any[]>([]);
   const [teamLoading, setTeamLoading] = useState(false);
@@ -173,9 +176,17 @@ export default function LeaveDashboard() {
 
   const myRequests = leaveRequests.filter(r => r.employeeId === user?.id);
 
-  const teamFiltered = isDeptHead
+  let teamFiltered = isDeptHead
     ? teamLeaves
     : teamLeaves.filter(r => r.status === 'PENDING_HR' || r.status === 'APPROVED' || r.status === 'REJECTED' || r.status === 'PENDING_HEAD');
+
+  if (filterStatus) {
+    if (filterStatus === 'PENDING') {
+      teamFiltered = teamFiltered.filter(r => r.status === 'PENDING_HEAD' || r.status === 'PENDING_HR');
+    } else {
+      teamFiltered = teamFiltered.filter(r => r.status === filterStatus);
+    }
+  }
 
   // ── Reset pages when filtered data changes ───────────────────────────────
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,23 +281,111 @@ export default function LeaveDashboard() {
   const clearFilters = () => {
     setFilterStartDate('');
     setFilterEndDate('');
+    setFilterStatus('');
     if (isAdmin) setFilterDeptId('');
   };
 
-  return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1600, mx: 'auto' }}>
+  const reportData = canSeeTeam ? teamFiltered : myRequests;
+  const printHeaderImage = localStorage.getItem('shahd_hr_header');
+  const printFooterImage = localStorage.getItem('shahd_hr_footer');
 
+  return (
+    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1280, mx: 'auto' }}>
+      <style>{`
+        @media print {
+          header, nav, aside, .sidebar { display: none !important; }
+          .no-print { display: none !important; }
+          .print-only { display: block !important; }
+          html, body, #root { height: auto !important; min-height: auto !important; background-color: white; margin: 0; padding: 0; }
+          @page { size: portrait; margin: 10mm; }
+        }
+        .print-only { display: none; }
+        
+        .print-table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 12px; }
+        .print-table th, .print-table td { border: 1px solid #ddd; padding: 8px; text-align: right; }
+        .print-table th { background-color: #f3f4f6; font-weight: bold; }
+      `}</style>
+
+      {/* ── Print Only Layout ────────────────────────────────────────────── */}
+      <Box className="print-only">
+        {printHeaderImage ? (
+          <img src={printHeaderImage} alt="Header" style={{ width: '100%', objectFit: 'cover', display: 'block', marginBottom: '24px' }} />
+        ) : (
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderBottom: '2px solid #111', pb: 1, mb: 2 }} dir="ltr">
+            <Box sx={{ textAlign: 'left' }}>
+              <Typography variant="h4" sx={{ fontWeight: 900, color: '#111', letterSpacing: '0.05em', lineHeight: 1 }}>AL-SHAHD</Typography>
+              <Typography variant="caption" sx={{ color: '#555', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Hospital HRIS</Typography>
+            </Box>
+            <Box sx={{ textAlign: 'right' }} dir="rtl">
+              <Typography variant="caption" sx={{ color: '#555', fontWeight: 600, display: 'block' }}>
+                ڕێکەوتی چاپ: {new Date().toLocaleDateString('en-GB')}
+              </Typography>
+            </Box>
+          </Box>
+        )}
+
+        <Box sx={{ textAlign: 'center', mb: 3 }} dir="rtl">
+          <Typography variant="h5" sx={{ fontWeight: 800, mb: 0.5, color: '#111' }}>ڕاپۆرتی مۆڵەتەکان</Typography>
+          <Typography variant="body2" sx={{ color: '#444', fontWeight: 600 }}>
+            بەروار: {(!filterStartDate && !filterEndDate) ? 'هەموو کاتەکان' : `${filterStartDate || 'سەرەتا'} تا ${filterEndDate || 'کۆتایی'}`}
+          </Typography>
+        </Box>
+        <table className="print-table" dir="rtl">
+          <thead>
+            <tr>
+              <th>ناوی کارمەند</th>
+              <th>جۆری مۆڵەت</th>
+              <th>لە بەرواری</th>
+              <th>تا بەرواری</th>
+              <th>ماوە (ڕۆژ)</th>
+              <th>دۆخ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {reportData.map(leave => {
+              const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
+              return (
+                <tr key={leave.id}>
+                  <td>{leave?.employee?.firstName || '-'} {leave?.employee?.lastName || ''}</td>
+                  <td>{TYPE_LABEL[leave.type] || leave.type}</td>
+                  <td>{leave?.startDate?.slice(0, 10) || '-'}</td>
+                  <td>{leave?.endDate?.slice(0, 10) || '-'}</td>
+                  <td>{days}</td>
+                  <td>{STATUS_LABEL[leave.status] || leave.status}</td>
+                </tr>
+              );
+            })}
+            {reportData.length === 0 && (
+              <tr><td colSpan={6} style={{ textAlign: 'center' }}>هیچ داتایەک بوونی نییە</td></tr>
+            )}
+          </tbody>
+        </table>
+
+        {printFooterImage && (
+          <img src={printFooterImage} alt="Footer" style={{ width: '100%', objectFit: 'cover', display: 'block', marginTop: '30px' }} />
+        )}
+      </Box>
+
+      <Box className="no-print">
       {/* ── Page Header ─────────────────────────────────────────────── */}
       <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, mb: 3, gap: 2 }}>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5, color: 'primary.main' }}>
-            {t('leaveDashboard')}
+            مۆڵەت
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
             داواکارییەکانی مۆڵەت · {t('leaveOverview')}
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 1.5 }}>
+          <Button
+            variant="outlined"
+            onClick={() => window.print()}
+            startIcon={<Printer size={16} />}
+            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, fontSize: '0.85rem' }}
+          >
+            Print
+          </Button>
           <Button
             variant="outlined"
             startIcon={<Download size={16} />}
@@ -365,6 +464,23 @@ export default function LeaveDashboard() {
                   {departments?.map(d => (
                     <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
                   )) || []}
+                </Select>
+              </FormControl>
+            )}
+
+            {/* Status Filter */}
+            {canSeeTeam && (
+              <FormControl size="small" sx={{ minWidth: 140 }}>
+                <InputLabel>دۆخ</InputLabel>
+                <Select
+                  value={filterStatus}
+                  label="دۆخ"
+                  onChange={e => setFilterStatus(e.target.value)}
+                >
+                  <MenuItem value=""><em>هەمووی</em></MenuItem>
+                  <MenuItem value="PENDING">چاوەڕوانکراو</MenuItem>
+                  <MenuItem value="APPROVED">پەسەندکراو</MenuItem>
+                  <MenuItem value="REJECTED">ڕەتکراوە</MenuItem>
                 </Select>
               </FormControl>
             )}
@@ -458,7 +574,7 @@ export default function LeaveDashboard() {
       {tabValue === 0 && canSeeTeam && (
         <Grid container spacing={3}>
           <Grid size={{ xs: 12, md: 8 }}>
-            <Card sx={{ height: '100%' }}>
+            <Card sx={{ height: '100%', borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.04)' }}>
               <CardContent>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                   <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('leaveTrends')}</Typography>
@@ -483,7 +599,7 @@ export default function LeaveDashboard() {
           </Grid>
 
           <Grid size={{ xs: 12, md: 4 }}>
-            <Card sx={{ height: '100%' }}>
+            <Card sx={{ height: '100%', borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.04)' }}>
               <CardContent>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                   <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('leaveTypeDistribution')}</Typography>
@@ -506,7 +622,7 @@ export default function LeaveDashboard() {
 
           {canSeeTeam && (
             <Grid size={{ xs: 12 }}>
-              <Card>
+              <Card sx={{ borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.04)' }}>
                 <CardContent>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
                     <Typography variant="h6" sx={{ fontWeight: 700 }}>داواکارییەکانی چاوەڕوان</Typography>
@@ -523,7 +639,7 @@ export default function LeaveDashboard() {
                         const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
                         const sc = statusColor(leave.status);
                         return (
-                          <Box key={leave.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.75, bgcolor: 'action.hover', borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
+                          <Box key={leave.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.75, bgcolor: 'background.paper', borderRadius: 3, border: '1px solid', borderColor: 'divider', boxShadow: '0 2px 10px rgba(0,0,0,0.02)', transition: 'all 0.2s', '&:hover': { bgcolor: 'action.hover', transform: 'translateY(-2px)' } }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                               <Avatar src={leave?.employee?.avatar || undefined} sx={{ width: 36, height: 36, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 700, fontSize: 13 }}>
                                 {initials}
@@ -688,8 +804,8 @@ export default function LeaveDashboard() {
                       const sc = statusColor(leave.status);
                       const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
                       const canApprove =
-                        (leave.status === 'PENDING_HEAD' && user?.role === UserRole.DEPT_HEAD) ||
-                        (leave.status === 'PENDING_HR'   && (user?.role === UserRole.HR_MANAGER || user?.role === UserRole.SUPER_ADMIN));
+                        (leave.status === 'PENDING_HEAD' && hasPermission('action:leave:approve_head')) ||
+                        (leave.status === 'PENDING_HR'   && hasPermission('action:leave:approve_hr'));
                       const isActing = actionLoadingId === leave.id;
                       return (
                         <TableRow key={leave.id} hover>
@@ -792,6 +908,8 @@ export default function LeaveDashboard() {
           )}
         </Box>
       )}
+
+      </Box>
 
       <Snackbar
         open={snackbar.open}

@@ -66,3 +66,33 @@ export const processAllPayrollSchema = z.object({
 export const updatePayrollStatusSchema = z.object({
   status: z.enum(['DRAFT', 'READY', 'PROCESSED', 'CANCELLED']),
 });
+
+export const updatePayrollSchema = z.object({
+  overtimeHours: z.coerce.number().min(0).max(744).optional(),
+  nightShiftDays: z.coerce.number().min(0).max(31).optional(),
+  otherAllowances: z.coerce.number().min(0).optional(),
+  otherDeductions: z.coerce.number().min(0).optional(),
+  notes: z.string().optional().nullable(),
+});
+
+/* ── Payroll Adjustments ──────────────────────────────────────────────── */
+export const createBonusSchema = z.object({
+  employeeId: z.string().min(1),
+  amount: z.coerce.number().min(0),
+  reason: z.string().min(1),
+  date: z.union([z.string().min(1), z.date()]),
+});
+
+export const createDeductionSchema = z.object({
+  employeeId: z.string().min(1),
+  name: z.string().min(1),
+  amount: z.coerce.number().min(0),
+});
+
+export const createSalaryIncreaseSchema = z.object({
+  employeeId: z.string().min(1),
+  oldSalary: z.coerce.number().min(0),
+  newSalary: z.coerce.number().min(0),
+  effectiveDate: z.union([z.string().min(1), z.date()]),
+  reason: z.string().min(1),
+});

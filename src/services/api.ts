@@ -98,6 +98,20 @@ const KU_ERROR_MAP: Record<string, string> = {
     'پێویستە سەرەتا بچیتە ژوورەوە.',
   'Forbidden':
     'دەسەڵاتت نییە بۆ ئەم کارە.',
+  'This request was already updated by someone else. Please refresh.':
+    'ئەم داواکارییە پێشتر لەلایەن کەسێکی ترەوە نوێکراوەتەوە. تکایە پەڕەکە نوێ بکەرەوە.',
+  'Cannot complete swap: one or both shifts have been manually reassigned or deleted.':
+    'ناتوانرێت گۆڕینەوەکە ئەنجام بدرێت: یەکێک یان هەردوو شیفتەکە دەستکاری کراون یان سڕدراونەتەوە.',
+  'Cannot complete swap: target employee is already scheduled on that date.':
+    'ناتوانرێت گۆڕینەوەکە ئەنجام بدرێت: کارمەندی داواکراو پێشتر شیفتی هەیە لەم بەروارەدا.',
+  'One or more shifts are already part of a pending swap request.':
+    'یەکێک یان هەردوو شیفتەکە پێشتر لە داواکارییەکی هەڵپەسێردراودان.',
+  'This shift does not belong to you':
+    'ئەم شیفتە موڵکی تۆ نییە.',
+  'The target shift does not belong to the target employee':
+    'شیفتی داواکراو موڵکی ئەو کارمەندە نییە.',
+  'You cannot approve or reject your own shift swap request.':
+    'ناتوانیت داواکاری گۆڕینەوەی شیفتی خۆت پەسەند یان ڕەت بکەیتەوە.',
 };
 
 function translateError(raw: string | undefined, status: number): string {
@@ -150,6 +164,8 @@ async function buildApiError(res: Response): Promise<ApiError> {
   // every 401, including concurrent inflight requests.
   if (res.status === 401) {
     sessionStore.signalExpired();
+  } else if (res.status === 403) {
+    sessionStore.signalForbidden();
   }
   return new ApiError(translateError(raw, res.status), res.status, details, raw || `HTTP ${res.status}`);
 }
@@ -240,6 +256,17 @@ export const systemApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Settings
+// ─────────────────────────────────────────────────
+export const settingsApi = {
+  getBackupConfig: () => request<{ backupDirectoryPath: string; backupTime: string; retentionDays: number }>('/settings/backup-config'),
+  updateBackupConfig: (backupDirectoryPath: string, backupTime: string, retentionDays: number) =>
+    request<{ backupDirectoryPath: string; backupTime: string; retentionDays: number }>('/settings/backup-config', {
+      method: 'PUT', body: JSON.stringify({ backupDirectoryPath, backupTime, retentionDays }),
+    }),
+};
+
+// ─────────────────────────────────────────────────
 // Departments
 // ─────────────────────────────────────────────────
 export const departmentsApi = {
@@ -248,6 +275,19 @@ export const departmentsApi = {
   create: (data: any) => request<any>('/departments', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => request<any>(`/departments/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/departments/${id}`, { method: 'DELETE' }),
+};
+
+// ─────────────────────────────────────────────────
+// Permission Groups
+// ─────────────────────────────────────────────────
+export const permissionGroupsApi = {
+  getAll: () => request<any[]>('/permission-groups'),
+  getById: (id: string) => request<any>(`/permission-groups/${id}`),
+  create: (data: { name: string, permissions: any }) => request<any>('/permission-groups', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: any) => request<any>(`/permission-groups/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: string) => request<any>(`/permission-groups/${id}`, { method: 'DELETE' }),
+  assign: (id: string, employeeId: string) => request<any>(`/permission-groups/${id}/assign`, { method: 'POST', body: JSON.stringify({ employeeId }) }),
+  assignToDepartment: (id: string, departmentId: string) => request<any>(`/permission-groups/${id}/assign-department`, { method: 'POST', body: JSON.stringify({ departmentId }) }),
 };
 
 // ─────────────────────────────────────────────────
@@ -277,8 +317,8 @@ export const employeesApi = {
   restore: (id: string) => request<any>(`/employees/${id}/restore`, { method: 'PATCH' }),
   updateRole: (id: string, role: string) =>
     request<any>(`/employees/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
-  updatePermissions: (id: string, permissions: string[]) =>
-    request<any>(`/employees/${id}/permissions`, { method: 'PUT', body: JSON.stringify({ permissions }) }),
+  updatePermissions: (id: string, customPermissions: Record<string, boolean>) =>
+    request<any>(`/employees/${id}/permissions`, { method: 'PUT', body: JSON.stringify({ customPermissions }) }),
   uploadAvatar: (id: string, file: File): Promise<{ avatarUrl: string }> => {
     const formData = new FormData();
     formData.append('avatar', file);
@@ -290,6 +330,8 @@ export const employeesApi = {
 // Attendance
 // ─────────────────────────────────────────────────
 export const attendanceApi = {
+  getAutomationSettings: (departmentId: string) => request<any>(`/attendance/automation-settings?departmentId=${departmentId}`),
+  updateAutomationSettings: (data: any) => request<any>('/attendance/automation-settings', { method: 'PUT', body: JSON.stringify(data) }),
   getAll: (params?: {
     employeeId?: string;
     date?: string;
@@ -304,12 +346,16 @@ export const attendanceApi = {
   getHistory: (employeeId: string) =>
     request<any[]>(`/attendance/history?employeeId=${encodeURIComponent(employeeId)}`),
   getTodayStats: () => request<{ present: number; late: number; absent: number; onLeave: number }>('/attendance/stats/today'),
-  clockIn: (data: { employeeId: string; shiftType?: 'DAY' | 'NIGHT'; notes?: string; latitude?: number; longitude?: number }) =>
+  clockIn: (data: { employeeId: string; shiftType?: 'DAY' | 'NIGHT'; notes?: string; latitude?: number; longitude?: number; offlineTimestamp?: string }) =>
     request<any>('/attendance/clock-in', { method: 'POST', body: JSON.stringify(data) }),
   getGeofence: () =>
     request<{ latitude: number | null; longitude: number | null; attendanceRadius: number | null }>('/attendance/geofence'),
-  clockOut: (data: { employeeId: string; latitude?: number; longitude?: number }) =>
+  clockOut: (data: { employeeId: string; latitude?: number; longitude?: number; offlineTimestamp?: string }) =>
     request<any>('/attendance/clock-out', { method: 'POST', body: JSON.stringify(data) }),
+  pause: (data: { employeeId: string; latitude?: number; longitude?: number; offlineTimestamp?: string }) =>
+    request<any>('/attendance/pause', { method: 'POST', body: JSON.stringify(data) }),
+  resume: (data: { employeeId: string; latitude?: number; longitude?: number; offlineTimestamp?: string }) =>
+    request<any>('/attendance/resume', { method: 'POST', body: JSON.stringify(data) }),
   create: (data: any) => request<any>('/attendance', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => request<any>(`/attendance/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/attendance/${id}`, { method: 'DELETE' }),
@@ -319,6 +365,7 @@ export const attendanceApi = {
 // Payroll
 // ─────────────────────────────────────────────────
 export const payrollApi = {
+  getLatestPeriod: () => request<{ periodMonth: number; periodYear: number }>('/payroll/latest-period'),
   getAll: (params?: { month?: number; year?: number; department?: string; status?: string; employeeId?: string }) => {
     const qs = new URLSearchParams(
       Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
@@ -446,8 +493,12 @@ export const authApi = {
 // Payroll Adjustments (Bonus / Deduction / SalaryIncrease)
 // ─────────────────────────────────────────────────
 export const adjustmentsApi = {
-  getBonuses: (employeeId?: string) => {
-    const qs = employeeId ? `?employeeId=${employeeId}` : '';
+  getBonuses: (employeeId?: string, month?: number, year?: number) => {
+    const params = new URLSearchParams();
+    if (employeeId) params.append('employeeId', employeeId);
+    if (month) params.append('month', month.toString());
+    if (year) params.append('year', year.toString());
+    const qs = params.toString() ? `?${params.toString()}` : '';
     return request<any[]>(`/adjustments/bonuses${qs}`);
   },
   createBonus: (data: { employeeId: string; amount: number; reason: string; date: string }) =>
@@ -455,8 +506,12 @@ export const adjustmentsApi = {
   deleteBonus: (id: string) =>
     request<any>(`/adjustments/bonuses/${id}`, { method: 'DELETE' }),
 
-  getDeductions: (employeeId?: string) => {
-    const qs = employeeId ? `?employeeId=${employeeId}` : '';
+  getDeductions: (employeeId?: string, month?: number, year?: number) => {
+    const params = new URLSearchParams();
+    if (employeeId) params.append('employeeId', employeeId);
+    if (month) params.append('month', month.toString());
+    if (year) params.append('year', year.toString());
+    const qs = params.toString() ? `?${params.toString()}` : '';
     return request<any[]>(`/adjustments/deductions${qs}`);
   },
   createDeduction: (data: { employeeId: string; name: string; amount: number }) =>
@@ -536,6 +591,8 @@ export const shiftsApi = {
   },
   create: (data: { employeeId: string; date: string; type: string; status?: string; approvalStatus?: string }) =>
     request<any>('/shifts', { method: 'POST', body: JSON.stringify(data) }),
+  bulkCreate: (data: { startDate: string; endDate: string; departmentIds?: string[]; type: string }) =>
+    request<any>('/shifts/bulk', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: { type?: string; status?: string; approvalStatus?: string }) =>
     request<any>(`/shifts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   approve: (id: string) =>
@@ -600,6 +657,11 @@ export const reportsApi = {
     ).toString();
     return request<any>(`/reports/payroll${qs ? `?${qs}` : ''}`);
   },
+  getAdvancedReport: (params: { type: number; month: number; year: number; departmentId?: string }) => {
+    let url = `/reports/advanced?type=${params.type}&month=${params.month}&year=${params.year}`;
+    if (params.departmentId) url += `&departmentId=${params.departmentId}`;
+    return request<any>(url);
+  },
 };
 
 // ─────────────────────────────────────────────────
@@ -662,17 +724,25 @@ export interface SavedBackupFile {
 }
 
 export const backupApi = {
-  download: async (): Promise<Blob> => {
-    const res = await fetch(`${API_BASE}/backup/export`, {
-      method: 'GET',
-      credentials: 'include',
-    });
+  triggerExportDownload: async () => {
+    const url = `${API_BASE}/backup/export`;
+    const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) {
-      let msg = `HTTP ${res.status}`;
-      try { const e = await res.json(); msg = e.error || msg; } catch {}
+      let msg = 'Failed to download backup';
+      try { const body = await res.json(); msg = body.details || body.error || msg; } catch {}
       throw new Error(msg);
     }
-    return res.blob();
+    const blob = await res.blob();
+    const blobUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = blobUrl;
+    const date = new Date().toISOString().slice(0, 10);
+    a.download = `HR_Backup_${date}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(blobUrl);
+    a.remove();
   },
   restore: async (file: File): Promise<any> => {
     const fd = new FormData();
@@ -682,17 +752,24 @@ export const backupApi = {
   listSaved: async (): Promise<{ backups: SavedBackupFile[] }> => {
     return request<{ backups: SavedBackupFile[] }>('/backup/list');
   },
-  downloadSaved: async (filename: string): Promise<Blob> => {
-    const res = await fetch(`${API_BASE}/backup/download/${encodeURIComponent(filename)}`, {
-      method: 'GET',
-      credentials: 'include',
-    });
+  triggerSavedDownload: async (filename: string) => {
+    const url = `${API_BASE}/backup/download/${encodeURIComponent(filename)}`;
+    const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) {
-      let msg = `HTTP ${res.status}`;
-      try { const e = await res.json(); msg = e.error || msg; } catch {}
+      let msg = 'Failed to download backup';
+      try { const body = await res.json(); msg = body.details || body.error || msg; } catch {}
       throw new Error(msg);
     }
-    return res.blob();
+    const blob = await res.blob();
+    const blobUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(blobUrl);
+    a.remove();
   },
 };
 

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Box, Typography, Grid, Card, Button, Chip, IconButton,
-  CircularProgress, Tooltip, Alert, FormControl, Select, MenuItem, TextField,
+  CircularProgress, Tooltip, Alert, FormControl, Select, MenuItem, TextField, Dialog, DialogTitle, DialogContent, DialogActions
 } from '@mui/material';
-import { ChevronLeft, ChevronRight, Plus, CalendarX, Building2, Filter, Umbrella } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, CalendarX, Building2, Filter, Umbrella, Users, CalendarDays, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
   format, startOfMonth, endOfMonth, startOfWeek,
@@ -64,6 +64,28 @@ export default function ShiftRoster() {
   const [departmentId, setDepartmentId] = useState<string>('');   // '' = all
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ON_LEAVE'>('ALL');
 
+  // Bulk Assign States
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [bulkStart, setBulkStart] = useState('');
+  const [bulkEnd, setBulkEnd] = useState('');
+  const [bulkDept, setBulkDept] = useState('');
+  const [bulkType, setBulkType] = useState('');
+  const [bulkSubmitting, setBulkSubmitting] = useState(false);
+
+  const handleBulkAssign = async () => {
+    if (!bulkStart || !bulkEnd || !bulkType) return;
+    setBulkSubmitting(true);
+    // Placeholder API call
+    setTimeout(() => {
+      setBulkSubmitting(false);
+      setBulkModalOpen(false);
+      setBulkStart('');
+      setBulkEnd('');
+      setBulkDept('');
+      setBulkType('');
+    }, 1500);
+  };
+
   // Date-range filter — defaults to current month, syncs when user navigates
   const [rangeStart, setRangeStart] = useState<string>(() => format(startOfMonth(new Date()), 'yyyy-MM-dd'));
   const [rangeEnd,   setRangeEnd]   = useState<string>(() => format(endOfMonth(new Date()),   'yyyy-MM-dd'));
@@ -103,6 +125,13 @@ export default function ShiftRoster() {
   // Load shifts + approved leaves whenever range or department filter changes
   useEffect(() => {
     let cancelled = false;
+
+    if (!departmentId) {
+      setShifts([]);
+      setLeaves([]);
+      setLoading(false);
+      return;
+    }
 
     // While the user is in a typo state (start > end), don't refetch with an
     // invalid range — keep the previously-loaded shifts/leaves visible.
@@ -245,21 +274,25 @@ export default function ShiftRoster() {
             {monthLabel}
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Box sx={{
-              display: 'flex', alignItems: 'center',
-              bgcolor: 'background.paper', borderRadius: 2, p: 0.5,
-              border: '1px solid', borderColor: 'divider',
-            }}>
-              <IconButton size="small" onClick={() => setCursor(c => subMonths(c, 1))} aria-label="Previous month">
-                <ChevronLeft size={18} />
-              </IconButton>
-              <IconButton size="small" onClick={() => setCursor(c => addMonths(c, 1))} aria-label="Next month">
+            <div className={`flex items-center border rounded-full shadow-sm p-1 ${isDark ? 'bg-white/5 border-white/10' : 'bg-white border-gray-200'}`}>
+              <button 
+                onClick={() => setCursor(c => subMonths(c, 1))} 
+                className={`p-2 rounded-full transition-colors ${isDark ? 'text-gray-400 hover:bg-white/10 hover:text-white' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}
+                aria-label="Previous month"
+              >
                 <ChevronRight size={18} />
-              </IconButton>
-            </Box>
+              </button>
+              <button 
+                onClick={() => setCursor(c => addMonths(c, 1))} 
+                className={`p-2 rounded-full transition-colors ${isDark ? 'text-gray-400 hover:bg-white/10 hover:text-white' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}
+                aria-label="Next month"
+              >
+                <ChevronLeft size={18} />
+              </button>
+            </div>
             <Button
               variant="outlined" size="small"
-              sx={{ fontWeight: 600, display: { xs: 'none', sm: 'inline-flex' } }}
+              sx={{ fontWeight: 600, display: { xs: 'none', sm: 'inline-flex' }, borderRadius: '12px' }}
               onClick={() => setCursor(new Date())}
             >
               {t('today')}
@@ -268,13 +301,24 @@ export default function ShiftRoster() {
           </Box>
         </Box>
         <Box sx={{ display: 'flex', gap: 2, width: { xs: '100%', sm: 'auto' }, justifyContent: 'flex-end' }}>
-          <Button
-            variant="contained" startIcon={<Plus size={18} />}
-            onClick={() => navigate('/shifts')}
-            sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
-          >
-            {t('scheduleShift')}
-          </Button>
+          <div className="flex items-center gap-3">
+            <span className={`px-3 py-1.5 font-bold text-sm rounded-full shadow-sm border ${isDark ? 'bg-blue-900/30 text-blue-300 border-blue-800' : 'bg-blue-50 text-blue-700 border-blue-100'}`}>
+              {loading ? '…' : `${visibleShifts.length} شەفت`}
+            </span>
+            <button
+              onClick={() => setBulkModalOpen(true)}
+              className={`px-4 py-2 rounded-xl font-medium shadow-sm border transition-colors ${isDark ? 'bg-white/5 border-white/10 text-white hover:bg-white/10' : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'}`}
+            >
+              دانانی بەکۆمەڵ
+            </button>
+            <button
+              onClick={() => navigate('/shifts')}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl font-medium shadow-sm transition-colors flex items-center gap-2"
+            >
+              <Plus size={18} />
+              <span className="hidden sm:inline">زیادکردنی شەفت</span>
+            </button>
+          </div>
         </Box>
       </Box>
 
@@ -300,7 +344,7 @@ export default function ShiftRoster() {
             startAdornment={<Building2 size={14} style={{ marginInlineEnd: 6, color: '#94a3b8' }} />}
             sx={{ fontSize: '0.85rem', borderRadius: 2 }}
           >
-            <MenuItem value=""><em>بەش — هەمووی</em></MenuItem>
+            <MenuItem value="" disabled><em>تکایە بەشێک دیاری بکە (Select...)</em></MenuItem>
             {departments.map(d => (
               <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
             ))}
@@ -360,28 +404,47 @@ export default function ShiftRoster() {
             پاککردنەوەی پاڵێوەکان
           </Button>
         )}
-
-        <Box sx={{ ml: hasActiveFilters ? 0 : 'auto' }}>
-          <Chip
-            size="small"
-            label={loading ? '…' : `${visibleShifts.length} شفت`}
-            sx={{ fontWeight: 700, fontSize: '0.75rem' }}
-          />
-        </Box>
       </Box>
 
       <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: { xs: 400, md: 'auto' } }}>
-        {/* ── Desktop calendar grid ─────────────────────────────────────── */}
-        <Box sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', height: '100%' }}>
+        {!departmentId ? (
+          <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center' }}>
+            <div className={`w-24 h-24 mb-6 rounded-full flex items-center justify-center ${isDark ? 'bg-white/5' : 'bg-gray-50'}`}>
+              <Building2 size={48} className={isDark ? 'text-gray-600' : 'text-gray-300'} />
+            </div>
+            <Typography variant="h5" sx={{ fontWeight: 700, mb: 1, color: isDark ? 'text.primary' : 'text.secondary' }}>
+              تکایە بەشێک دیاری بکە بۆ بینینی خشتەی شەفتەکان
+            </Typography>
+            <Typography variant="body1" sx={{ color: 'text.disabled', maxWidth: 400 }}>
+              شەفتەکان بەپێی بەشەکان پۆلێن کراون. بۆ بینین و بەڕێوەبردنی شەفتەکان، تکایە لە سەرەوە بەشێک هەڵبژێرە.
+            </Typography>
+          </Box>
+        ) : (
+          <>
+            {/* ── Desktop calendar grid ─────────────────────────────────────── */}
+            <Box sx={{ 
+              display: { xs: 'none', md: 'flex' }, flexDirection: 'column', height: '100%',
+              overflowY: 'auto',
+              '&::-webkit-scrollbar': { width: '4px' },
+              '&::-webkit-scrollbar-track': { background: 'transparent' },
+              '&::-webkit-scrollbar-thumb': { 
+                backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : '#e5e7eb',
+                borderRadius: '4px' 
+              },
+              '&:hover::-webkit-scrollbar-thumb': { 
+                backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : '#d1d5db' 
+              }
+            }}>
           <Grid container sx={{
-            bgcolor: isDark ? 'rgba(255,255,255,0.04)' : 'grey.50',
-            borderBottom: '1px solid', borderColor: 'divider',
+            bgcolor: isDark ? '#1C1F26' : '#ffffff',
+            borderBottom: '1px solid', borderColor: isDark ? 'rgba(255,255,255,0.05)' : '#F3F4F6',
+            position: 'sticky', top: 0, zIndex: 10,
           }}>
             {DAY_LABELS.map(day => (
               <Grid size={12 / 7} key={day} sx={{ py: 1.5, textAlign: 'center' }}>
-                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 1 }}>
+                <span className={`font-medium text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
                   {day}
-                </Typography>
+                </span>
               </Grid>
             ))}
           </Grid>
@@ -415,16 +478,18 @@ export default function ShiftRoster() {
 
               return (
                 <Box key={key} sx={{
-                  p: 1, borderRight: '1px solid', borderBottom: '1px solid', borderColor: 'divider',
+                  p: 1, borderRight: '1px solid', borderBottom: '1px solid', 
+                  borderColor: isDark ? 'rgba(255,255,255,0.05)' : '#F3F4F6',
                   bgcolor: isToday
-                    ? (isDark ? 'rgba(99,102,241,0.12)' : 'rgba(99,102,241,0.08)')
+                    ? (isDark ? 'rgba(99,102,241,0.12)' : '#EEF2FF')
                     : inMonth
                       ? 'background.paper'
                       : 'transparent',
                   opacity: inMonth ? 1 : 0.5,
-                  position: 'relative', overflow: 'hidden',
+                  display: 'flex', flexDirection: 'column',
+                  height: '100%', overflow: 'hidden',
                 }}>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, flexShrink: 0 }}>
                     <Typography variant="caption" sx={{
                       fontWeight: 700,
                       color: isToday ? 'primary.main' : 'text.secondary',
@@ -439,8 +504,18 @@ export default function ShiftRoster() {
                     )}
                   </Box>
 
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    {dayShifts.slice(0, 4).map((shift) => {
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, flex: 1, overflowY: 'auto', pr: 0.5,
+                    '&::-webkit-scrollbar': { width: '4px' },
+                    '&::-webkit-scrollbar-track': { background: 'transparent' },
+                    '&::-webkit-scrollbar-thumb': { 
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : '#e5e7eb',
+                      borderRadius: '4px' 
+                    },
+                    '&:hover::-webkit-scrollbar-thumb': { 
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : '#d1d5db' 
+                    }
+                  }}>
+                    {dayShifts.map((shift) => {
                       const meta = getMeta(shift);
                       const fullName = `${shift?.employee?.firstName ?? ''} ${shift?.employee?.lastName ?? ''}`.trim() || '—';
                       const onLeave = isOnLeave(shift?.employee?.id, key);
@@ -455,42 +530,29 @@ export default function ShiftRoster() {
                         `${shift?.employee?.department?.name ?? ''}`;
                       return (
                         <Tooltip key={shift?.id} title={<span style={{ whiteSpace: 'pre-line' }}>{tipText}</span>} arrow>
-                          <Box
+                          <div
                             onClick={() => navigate('/shifts')}
-                            sx={{
-                              p: 0.5, px: 1, borderRadius: 1,
-                              background: onLeave ? stripeBg : `${meta.color}15`,
-                              border: '1px solid',
-                              borderColor: onLeave ? conflictColor : `${meta.color}40`,
-                              display: 'flex', alignItems: 'center', gap: 0.75,
-                              cursor: 'pointer',
-                              '&:hover': { background: onLeave ? stripeBg : `${meta.color}25`, opacity: 0.9 },
+                            className={`px-2 py-1 rounded-md flex items-center gap-1.5 cursor-pointer transition-colors border truncate flex-shrink-0 ${onLeave ? '' : 'hover:opacity-90'}`}
+                            style={{
+                              background: onLeave ? stripeBg : `${meta.color}10`,
+                              borderColor: onLeave ? conflictColor : 'transparent',
                             }}
                           >
                             {onLeave ? (
-                              <Umbrella size={11} color={conflictColor} style={{ flexShrink: 0 }} />
+                              <Umbrella size={12} color={conflictColor} className="flex-shrink-0" />
                             ) : (
-                              <Box sx={{ width: 3, height: 12, borderRadius: 1, bgcolor: meta.color, flexShrink: 0 }} />
+                              <div style={{ width: 4, height: 12, borderRadius: 2, backgroundColor: meta.color }} className="flex-shrink-0" />
                             )}
-                            <Typography
-                              variant="caption" noWrap
-                              sx={{
-                                fontSize: 10, fontWeight: 700,
-                                color: onLeave ? conflictColor : 'text.primary',
-                                textDecoration: onLeave ? 'line-through' : 'none',
-                              }}
+                            <span 
+                              className={`text-xs font-semibold truncate ${onLeave ? 'line-through' : ''}`}
+                              style={{ color: onLeave ? conflictColor : (isDark ? '#E2E8F0' : '#334155') }}
                             >
                               {fullName}
-                            </Typography>
-                          </Box>
+                            </span>
+                          </div>
                         </Tooltip>
                       );
                     })}
-                    {dayShifts.length > 4 && (
-                      <Typography variant="caption" sx={{ fontSize: 9, color: 'text.secondary', fontWeight: 600 }}>
-                        +{dayShifts.length - 4} more
-                      </Typography>
-                    )}
                   </Box>
                 </Box>
               );
@@ -578,7 +640,79 @@ export default function ShiftRoster() {
             {t('scheduleShift')}
           </Button>
         </Box>
+          </>
+        )}
       </Card>
+
+      {/* ── Bulk Assign Modal ─────────────────────────────────────────── */}
+      <Dialog open={bulkModalOpen} onClose={() => setBulkModalOpen(false)} maxWidth="sm" fullWidth PaperProps={{ className: 'bg-white rounded-2xl shadow-xl', sx: { borderRadius: 4 } }}>
+        <DialogTitle sx={{ fontWeight: 800, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Users size={22} className="text-blue-600" />
+            دانانی بەکۆمەڵ
+          </Box>
+          <IconButton size="small" onClick={() => setBulkModalOpen(false)}><X size={20} /></IconButton>
+        </DialogTitle>
+        <DialogContent dividers sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          <Grid container spacing={2}>
+            <Grid size={{ xs: 6 }}>
+              <TextField
+                fullWidth type="date" label="لە بەرواری (Start)" value={bulkStart}
+                onChange={e => setBulkStart(e.target.value)} InputLabelProps={{ shrink: true }}
+              />
+            </Grid>
+            <Grid size={{ xs: 6 }}>
+              <TextField
+                fullWidth type="date" label="بۆ بەرواری (End)" value={bulkEnd}
+                onChange={e => setBulkEnd(e.target.value)} InputLabelProps={{ shrink: true }}
+              />
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <FormControl fullWidth>
+                <Select
+                  displayEmpty
+                  value={bulkDept}
+                  onChange={e => setBulkDept(e.target.value)}
+                >
+                  <MenuItem value=""><em>هەموو کارمەندان (All Employees)</em></MenuItem>
+                  {departments.map(d => (
+                    <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <FormControl fullWidth>
+                <Select
+                  displayEmpty
+                  value={bulkType}
+                  onChange={e => setBulkType(e.target.value)}
+                >
+                  <MenuItem value="" disabled><em>جۆری شفت (Shift Type)</em></MenuItem>
+                  {templates.map(t => (
+                    <MenuItem key={t.id} value={t.id}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: t.color }} />
+                        {t.label}
+                      </Box>
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+          </Grid>
+        </DialogContent>
+        <DialogActions sx={{ p: 2.5 }}>
+          <Button onClick={() => setBulkModalOpen(false)} color="inherit" sx={{ fontWeight: 600 }}>پاشگەزبوونەوە</Button>
+          <Button
+            variant="contained" onClick={handleBulkAssign}
+            disabled={!bulkStart || !bulkEnd || !bulkType || bulkSubmitting}
+            sx={{ fontWeight: 700, px: 3, borderRadius: 2 }}
+          >
+            {bulkSubmitting ? <CircularProgress size={20} color="inherit" /> : 'جێبەجێکردن'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

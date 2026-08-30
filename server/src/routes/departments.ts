@@ -1,11 +1,18 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requireAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import cache, { CacheKeys, CacheTTL } from '../lib/cache.js';
+import { auditMiddleware } from '../middleware/audit.js';
 
 const router = Router();
 
-router.get('/', async (req: Request, res: Response) => {
+const SHARED_MANAGEMENT_PAGES = [
+  'page:departments', 'page:staff', 'page:attendance', 'page:payroll', 
+  'page:leaves', 'page:performance', 'page:roster', 'page:shifts', 
+  'page:recruitment', 'page:compliance', 'page:reports', 'page:accounting'
+];
+
+router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: Request, res: Response) => {
   try {
     const cacheKey = CacheKeys.departments();
 
@@ -27,7 +34,7 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', requirePermissionOrAdmin('page:departments'), async (req: Request, res: Response) => {
   try {
     const dept = await prisma.department.findFirst({
       where: { id: String(req.params.id) },
@@ -42,11 +49,13 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:departments'), async (req: Request, res: Response) => {
   try {
     const { name, code, headId } = req.body;
     if (!name || !code) return res.status(400).json({ error: 'Name and code required' });
-    const dept = await prisma.department.create({ data: { name, code, headId } as any });
+    const dept = await prisma.department.create({ 
+      data: { name, code, headId, tenantId: (req as any).user.tenantId } as any 
+    });
     cache.invalidate(CacheKeys.departments());
     res.status(201).json(dept);
   } catch (error: any) {
@@ -57,7 +66,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.put('/:id', requirePermissionOrAdmin('page:departments'), async (req: Request, res: Response) => {
   try {
     const { name, code, headId } = req.body;
     const dept = await prisma.department.update({
@@ -71,7 +80,7 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('page:departments'), async (req: Request, res: Response) => {
   try {
     await prisma.department.delete({ where: { id: String(req.params.id) } });
     cache.invalidate(CacheKeys.departments());

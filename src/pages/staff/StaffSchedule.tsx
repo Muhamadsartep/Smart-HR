@@ -90,6 +90,7 @@ export default function StaffSchedule() {
   const [shifts, setShifts]     = useState<any[]>([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
+  const [pendingSwapShiftIds, setPendingSwapShiftIds] = useState<Set<string>>(new Set());
 
   // ── Colleagues' shifts ────────────────────────────────────────
   const [colleagueShifts, setColleagueShifts]   = useState<any[]>([]);
@@ -115,11 +116,23 @@ export default function StaffSchedule() {
     try {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      const all = await shiftsApi.getAll({ employeeId: user.id });
+      const [all, swaps] = await Promise.all([
+        shiftsApi.getAll({ employeeId: user.id }),
+        shiftSwapsApi.getAll()
+      ]);
       const upcoming = all
         .filter((s: any) => new Date(s.date) >= today)
         .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
       setShifts(upcoming);
+      
+      const pendingIds = new Set<string>();
+      swaps.forEach((s: any) => {
+        if (['PENDING_COLLEAGUE', 'PENDING_DEPT_HEAD', 'PENDING_HR'].includes(s.status)) {
+          if (s.requestedShiftId) pendingIds.add(s.requestedShiftId);
+          if (s.targetShiftId) pendingIds.add(s.targetShiftId);
+        }
+      });
+      setPendingSwapShiftIds(pendingIds);
     } catch {
       setError('شیفتەکان بارنەبوون. تکایە دووبارە هەوڵبدەرەوە.');
     } finally {
@@ -493,9 +506,11 @@ export default function StaffSchedule() {
                 <MenuItem disabled>هیچ شیفتی بەردەست نییە</MenuItem>
               ) : swappableShifts.map(s => {
                 const disp = shiftDisplay(s.type, s.template);
+                const isPending = pendingSwapShiftIds.has(s.id);
                 return (
-                  <MenuItem key={s.id} value={s.id}>
+                  <MenuItem key={s.id} value={s.id} disabled={isPending} sx={{ opacity: isPending ? 0.5 : 1 }}>
                     {kuDate(s.date)}&nbsp;—&nbsp;{disp.time}&nbsp;({disp.label})
+                    {isPending ? ' (لە گۆڕینەوەدایە)' : ''}
                   </MenuItem>
                 );
               })}

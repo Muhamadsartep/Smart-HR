@@ -5,14 +5,14 @@ import {
   TextField, InputAdornment, useMediaQuery, useTheme,
   CircularProgress, Alert, Dialog, DialogTitle, DialogContent,
   DialogActions, Tooltip, Tabs, Tab, Divider,
-  Skeleton, MenuItem, Chip, Typography,
+  Skeleton, MenuItem, Chip, Typography, Menu,
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
 import emptyImg from '@assets/empty.png';
 import {
   Search, Plus, LayoutGrid, List as ListIcon, Briefcase, Clock,
   Archive, RotateCcw, AlertTriangle, Users, UserX, Edit2,
-  Eye, Trash2, Phone, ChevronLeft, ChevronRight, UserCircle2,
+  Eye, Trash2, Phone, ChevronLeft, ChevronRight, UserCircle2, MoreVertical
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -159,7 +159,7 @@ function EmptyState({ archived }: { archived: boolean }) {
 export default function StaffDirectory() {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const isDeptHead = user?.role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -168,8 +168,10 @@ export default function StaffDirectory() {
 
   const [activeTab, setActiveTab]   = useState(0);
   const [viewMode, setViewMode]     = useState<'grid' | 'list'>('grid');
+  const [enlargedAvatar, setEnlargedAvatar] = useState<string | null>(null);
   const [search, setSearch]         = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [selectedDepartment, setSelectedDepartment] = useState('');
 
   // Grid pagination
   const [gridPage, setGridPage]         = useState(1);
@@ -222,9 +224,12 @@ export default function StaffDirectory() {
 
   const staffRows: any[] = useMemo(() => {
     const data = employeesQuery.data || [];
-    const filtered = isDeptHead && user?.departmentId
+    let filtered = isDeptHead && user?.departmentId
       ? data.filter((e: any) => e.departmentId === user.departmentId)
       : data;
+    if (selectedDepartment) {
+      filtered = filtered.filter((e: any) => e.departmentId === selectedDepartment);
+    }
     return filtered.map((e: any) => ({
       id:             e.id,
       dbId:           e.id,
@@ -234,7 +239,8 @@ export default function StaffDirectory() {
       exp:            e.experience ? `${e.experience} سال` : '—',
       phone:          e.phone || '—',
       rawStatus:      e.status,
-      avatar:         e.avatar || `https://picsum.photos/seed/${e.firstName?.toLowerCase()}/100/100`,
+      avatar:         e.avatar || null,
+      firstName:      e.firstName || '',
       employeeId:     e.employeeId,
       email:          e.email || '',
       isActive:       e.isActive,
@@ -243,7 +249,7 @@ export default function StaffDirectory() {
       employmentType: e.employmentType || '',
       gender:         e.gender         || '',
     }));
-  }, [employeesQuery.data, isDeptHead, user?.departmentId]);
+  }, [employeesQuery.data, isDeptHead, user?.departmentId, selectedDepartment]);
 
   // ── Mutations ────────────────────────────────────────────────────────────
   const invalidateEmployees = () => {
@@ -309,96 +315,99 @@ export default function StaffDirectory() {
   const paginatedListRows = staffRows.slice((listPage - 1) * listPageSize, listPage * listPageSize);
 
   // ── Employee card (grid view) ────────────────────────────────────────────
-  const EmployeeCard = ({ person, index }: { person: any; index: number }) => (
-    <motion.div
-      key={person.id}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      transition={{ duration: 0.22, delay: index * 0.03 }}
-      className="h-full"
-    >
-      <div className={`relative bg-white rounded-2xl border border-gray-200 h-full flex flex-col overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:shadow-lg ${isArchived ? 'opacity-80' : ''}`}>
-        {/* Archived banner */}
-        {isArchived && (
-          <div className="bg-red-500 py-1 text-center">
-            <span className="text-white text-[10px] font-bold tracking-widest uppercase">● {t('archived')}</span>
+  const EmployeeCard = ({ person, index }: { person: any; index: number }) => {
+    const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+    const open = Boolean(anchorEl);
+    const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => setAnchorEl(e.currentTarget);
+    const handleClose = () => setAnchorEl(null);
+
+    return (
+      <motion.div
+        key={person.id}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95 }}
+        transition={{ duration: 0.22, delay: index * 0.03 }}
+        className="h-full"
+      >
+        <div className={`relative bg-white rounded-xl border border-gray-100 h-full flex flex-col p-4 shadow-sm hover:shadow-md transition-shadow ${isArchived ? 'opacity-80' : ''}`}>
+          {isArchived && (
+            <div className="absolute top-0 inset-x-0 bg-red-500 py-0.5 text-center rounded-t-xl">
+              <span className="text-white text-[9px] font-bold tracking-widest uppercase">● {t('archived')}</span>
+            </div>
+          )}
+
+          <div className="flex justify-between items-start mb-3">
+            <StatusBadge rawStatus={person.rawStatus} />
+            <div className="relative">
+              <button onClick={handleClick} className="text-gray-400 hover:text-gray-700 p-1 rounded-full hover:bg-gray-100 transition-colors">
+                <MoreVertical size={18} />
+              </button>
+              <Menu anchorEl={anchorEl} open={open} onClose={handleClose} PaperProps={{ sx: { minWidth: 150, borderRadius: 2, boxShadow: '0 4px 20px rgba(0,0,0,0.08)' } }}>
+                <MenuItem onClick={() => { handleClose(); navigate('/profile', { state: { staffMember: person } }); }} sx={{ fontSize: 13, gap: 1.5 }}>
+                  <Eye size={15} className="text-gray-500" /> بینینی پڕۆفایل
+                </MenuItem>
+                {canManageArchive && !isArchived && (
+                  <MenuItem onClick={() => { handleClose(); openEdit(person); }} sx={{ fontSize: 13, gap: 1.5 }}>
+                    <Edit2 size={15} className="text-gray-500" /> دەستکاریکردن
+                  </MenuItem>
+                )}
+                {canManageArchive && !isArchived && (
+                  <MenuItem onClick={() => { handleClose(); setArchiveTarget(person); }} sx={{ fontSize: 13, gap: 1.5, color: 'error.main' }}>
+                    <Archive size={15} className="text-red-500" /> ئەرشیف
+                  </MenuItem>
+                )}
+                {canManageArchive && isArchived && (
+                  <MenuItem onClick={() => { handleClose(); restoreMutation.mutate(person.dbId); }} sx={{ fontSize: 13, gap: 1.5, color: 'success.main' }}>
+                    <RotateCcw size={15} className="text-green-500" /> {t('reactivateEmployee')}
+                  </MenuItem>
+                )}
+              </Menu>
+            </div>
           </div>
-        )}
 
-        {/* Status badge top-right */}
-        <div className="absolute top-3 left-3">
-          <StatusBadge rawStatus={person.rawStatus} />
-        </div>
-
-        <div className="p-5 flex flex-col items-center text-center flex-1">
-          {/* Avatar */}
-          <div className="mt-4 mb-3">
-            <img
-              src={person.avatar}
+          <div 
+            className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 p-2 -mx-2 rounded-lg transition-colors"
+            onClick={() => navigate('/profile', { state: { staffMember: person } })}
+          >
+            <Avatar
+              src={person.avatar || undefined}
               alt={person.name}
-              className="w-16 h-16 rounded-full object-cover border-2 border-indigo-100"
-              onError={e => { (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name)}&background=6366f1&color=fff`; }}
-            />
-          </div>
-
-          {/* Name & role */}
-          <p className="font-bold text-gray-900 text-sm leading-tight">{person.name}</p>
-          <p className="text-xs text-gray-500 mt-0.5 mb-3">{person.role}</p>
-
-          {/* Meta pills */}
-          <div className="flex items-center gap-3 text-xs text-gray-500 mb-4">
-            <span className="flex items-center gap-1">
-              <Briefcase size={11} className="text-indigo-400" />
-              {person.dept}
-            </span>
-            <span className="w-1 h-1 rounded-full bg-gray-300" />
-            <span className="flex items-center gap-1">
-              <Clock size={11} className="text-indigo-400" />
-              {person.exp}
-            </span>
-          </div>
-
-          {/* Compact action buttons */}
-          <div className="w-full flex flex-col gap-1.5 mt-auto">
-            <button
-              onClick={() => navigate('/profile', { state: { staffMember: person } })}
-              className="w-full py-1.5 rounded-lg border border-indigo-200 text-indigo-600 text-xs font-semibold hover:bg-indigo-50 transition-colors flex items-center justify-center gap-1.5"
+              sx={{
+                width: 48, height: 48,
+                border: '1px solid #e5e7eb',
+                transition: 'all 0.3s ease',
+                '&:hover': { transform: 'scale(1.3)', zIndex: 10, boxShadow: 3 },
+                cursor: person.avatar ? 'pointer' : 'default',
+                bgcolor: person.avatar ? 'transparent' : 'primary.main',
+                color: 'white',
+                fontWeight: 'bold',
+                fontSize: 20
+              }}
+              onClick={(e) => { e.stopPropagation(); if (person.avatar) setEnlargedAvatar(person.avatar); }}
             >
-              <Eye size={13} /> مشاهدەی پرۆفایل
-            </button>
-
-            {canManageArchive && !isArchived && (
-              <button
-                onClick={() => openEdit(person)}
-                className="w-full py-1.5 rounded-lg border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-gray-50 transition-colors flex items-center justify-center gap-1.5"
-              >
-                <Edit2 size={13} /> دەستکاریکردن
-              </button>
-            )}
-
-            {canManageArchive && !isArchived && (
-              <button
-                onClick={() => setArchiveTarget(person)}
-                className="w-full py-1.5 rounded-lg border border-red-100 text-red-500 text-xs font-semibold hover:bg-red-50 transition-colors flex items-center justify-center gap-1.5"
-              >
-                <Archive size={13} /> {t('deactivateEmployee')}
-              </button>
-            )}
-
-            {canManageArchive && isArchived && (
-              <button
-                onClick={() => restoreMutation.mutate(person.dbId)}
-                className="w-full py-1.5 rounded-lg border border-green-200 text-green-600 text-xs font-semibold hover:bg-green-50 transition-colors flex items-center justify-center gap-1.5"
-              >
-                <RotateCcw size={13} /> {t('reactivateEmployee')}
-              </button>
+              {!person.avatar && person.firstName ? person.firstName.charAt(0).toUpperCase() : ''}
+            </Avatar>
+            <div className="flex-1 overflow-hidden">
+              <p className="font-bold text-gray-900 text-sm truncate">{person.name}</p>
+              <p className="text-xs text-gray-500 truncate">{person.role}</p>
+            </div>
+          </div>
+          
+          <div className="mt-4 flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 text-xs font-medium">
+              <Briefcase size={12} /> {person.dept}
+            </span>
+            {person.exp !== '—' && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-50 text-gray-700 text-xs font-medium">
+                <Clock size={12} /> {person.exp}
+              </span>
             )}
           </div>
         </div>
-      </div>
-    </motion.div>
-  );
+      </motion.div>
+    );
+  };
 
   // ── Loading skeleton ─────────────────────────────────────────────────────
   const LoadingSkeleton = () => (
@@ -424,14 +433,13 @@ export default function StaffDirectory() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-extrabold text-gray-900">{t('staffDirectory')}</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{t('manageStaffAccess')}</p>
         </div>
-        {!isArchived && (
+        {!isArchived && hasPermission('action:staff:create') && (
           <button
             onClick={() => navigate('/staff/add')}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors shadow-sm"
+            className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
           >
-            <Plus size={16} />
+            <UserPlus size={18} />
             {t('addNewEmployee')}
           </button>
         )}
@@ -484,16 +492,31 @@ export default function StaffDirectory() {
 
         {/* Search + view toggle */}
         <div className="px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div className="relative w-full sm:w-72">
-            <Search size={15} className="absolute top-1/2 -translate-y-1/2 right-3 text-gray-400 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={e => { setSearch(e.target.value); setGridPage(1); setListPage(1); }}
-              placeholder={`گەڕان لە ${isArchived ? t('archivedEmployees') : t('activeEmployees')}…`}
-              className="w-full pr-9 pl-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 text-right"
-              dir="rtl"
-            />
+          <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+            <div className="relative w-full sm:w-72">
+              <Search size={15} className="absolute top-1/2 -translate-y-1/2 right-3 text-gray-400 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={e => { setSearch(e.target.value); setGridPage(1); setListPage(1); }}
+                placeholder={`گەڕان لە ${isArchived ? t('archivedEmployees') : t('activeEmployees')}…`}
+                className="w-full pr-9 pl-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 text-right"
+                dir="rtl"
+              />
+            </div>
+            {!isDeptHead && (
+              <select
+                value={selectedDepartment}
+                onChange={(e) => { setSelectedDepartment(e.target.value); setGridPage(1); setListPage(1); }}
+                className="w-full sm:w-48 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white"
+                dir="rtl"
+              >
+                <option value="">هەموو بەشەکان</option>
+                {departments.map((d: any) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            )}
           </div>
           <div className="hidden sm:flex gap-1 bg-gray-100 p-1 rounded-lg">
             {(['grid', 'list'] as const).map(m => (
@@ -578,12 +601,24 @@ export default function StaffDirectory() {
                             {/* ناو و ئیمەیڵ */}
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-3">
-                                <img
-                                  src={person.avatar}
+                                <Avatar
+                                  src={person.avatar || undefined}
                                   alt={person.name}
-                                  className="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0"
-                                  onError={e => { (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(person.name)}&background=6366f1&color=fff`; }}
-                                />
+                                  sx={{
+                                    width: 36, height: 36, flexShrink: 0,
+                                    border: '1px solid #e5e7eb',
+                                    transition: 'all 0.3s ease',
+                                    '&:hover': { transform: 'scale(1.3)', zIndex: 10, boxShadow: 3 },
+                                    cursor: person.avatar ? 'pointer' : 'default',
+                                    bgcolor: person.avatar ? 'transparent' : 'primary.main',
+                                    color: 'white',
+                                    fontWeight: 'bold',
+                                    fontSize: 16
+                                  }}
+                                  onClick={(e) => { e.stopPropagation(); if (person.avatar) setEnlargedAvatar(person.avatar); }}
+                                >
+                                  {!person.avatar && person.firstName ? person.firstName.charAt(0).toUpperCase() : ''}
+                                </Avatar>
                                 <div>
                                   <p className="font-semibold text-gray-900 whitespace-nowrap">{person.name}</p>
                                   <p className="text-xs text-gray-400 mt-0.5">{person.email || person.employeeId}</p>
@@ -739,8 +774,8 @@ export default function StaffDirectory() {
             </TextField>
             <TextField select fullWidth label="ڕەگەز" value={editForm.gender}
               onChange={e => setEditForm(f => ({ ...f, gender: e.target.value }))} size="small">
-              <MenuItem value="male">نێر</MenuItem>
-              <MenuItem value="female">مێ</MenuItem>
+              <MenuItem value="MALE">نێر</MenuItem>
+              <MenuItem value="FEMALE">مێ</MenuItem>
             </TextField>
             <Box sx={{ gridColumn: '1 / -1' }}>
               <TextField fullWidth label="ژمارەی تەلەفۆن" value={editForm.phone}
@@ -794,6 +829,24 @@ export default function StaffDirectory() {
         </DialogActions>
       </Dialog>
 
+      {/* ── Enlarged Avatar Lightbox ─────────────────────────────────────── */}
+      <Dialog
+        open={Boolean(enlargedAvatar)}
+        onClose={() => setEnlargedAvatar(null)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 4, bgcolor: 'transparent', boxShadow: 'none' } }}
+      >
+        <DialogContent sx={{ p: 0, display: 'flex', justifyContent: 'center', alignItems: 'center' }} onClick={() => setEnlargedAvatar(null)}>
+          {enlargedAvatar && (
+            <img
+              src={enlargedAvatar}
+              alt="Enlarged avatar"
+              style={{ width: '100%', height: 'auto', maxHeight: '80vh', objectFit: 'contain', borderRadius: '1rem', cursor: 'pointer' }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </Box>
   );
 }

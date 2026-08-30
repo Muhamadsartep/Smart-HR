@@ -44,7 +44,7 @@ function formatTime(isoOrTime?: string | null): string {
   if (!isoOrTime) return '—:—';
   if (isoOrTime.includes('T')) {
     const d = new Date(isoOrTime);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
   }
   return isoOrTime;
 }

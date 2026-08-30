@@ -154,3 +154,51 @@ export function requireRole(allowedRoles: string[]) {
 export const requireAdminOrDeptHead = requireRole([
   'HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPARTMENT_HEAD',
 ]);
+
+/**
+ * Granular custom permission guard.
+ * Allows SUPER_ADMIN / isTenantAdmin / HR_MANAGER to pass unconditionally.
+ * For all others, fetches their current customPermissions from the DB and checks
+ * if customPermissions[key] === true.
+ */
+import prisma from '../prisma.js';
+
+export function requirePermissionOrAdmin(permissionKey: string | string[]) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const u = req.user;
+    if (!u) return res.status(401).json({ error: 'Authentication required.' });
+
+    // 1. Admins and HR Managers bypass granular checks
+    if (isStrictAdmin(req) || isHrManager(req)) {
+      return next();
+    }
+
+    // 2. Database lookup for real-time permissions
+    try {
+      const employee = await prisma.employee.findUnique({
+        where: { id: u.id },
+        select: { customPermissions: true }
+      });
+
+      if (!employee) {
+        return res.status(401).json({ error: 'User not found.' });
+      }
+
+      const customPerms = (employee.customPermissions as Record<string, boolean>) || {};
+      
+      const keys = Array.isArray(permissionKey) ? permissionKey : [permissionKey];
+      const hasPerm = keys.some(key => customPerms[key] === true);
+
+      if (hasPerm) {
+        return next();
+      }
+
+      return res.status(403).json({
+        error: `Forbidden: this action requires one of the following permissions: ${keys.join(', ')}`,
+      });
+    } catch (error) {
+      return res.status(500).json({ error: 'Error validating permissions.' });
+    }
+  };
+}
+

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import prisma from '../prisma.js';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -23,6 +24,7 @@ export interface AuthUser {
   departmentId?: string;
   /** Unified permission set: `page:*` + `action:*` strings. Source of truth. */
   permissions: string[];
+  customPermissions: Record<string, boolean>;
 }
 
 // ── Extend Express Request so TypeScript knows req.user exists ────────────────
@@ -63,6 +65,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       isPlatformAdmin: payload.isPlatformAdmin   ?? false,
       departmentId:    payload.departmentId,
       permissions:     payload.permissions       ?? [],
+      customPermissions: payload.customPermissions ?? {},
     };
 
     next();
@@ -93,22 +96,58 @@ export function requireTenantAdmin(req: Request, res: Response, next: NextFuncti
 //   4. permissions includes(p) → pass
 //   5. everything else         → 403 Forbidden, no exceptions
 export function requirePermission(requiredPermission: string) {
-  return (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     const u = req.user;
     if (!u) return res.status(401).json({ error: 'Not authenticated.' });
 
-    const roleName = (u.roleName || u.role || '').toUpperCase();
-    if (roleName === 'SUPER_ADMIN') return next();
+    try {
+      // Query DB for real-time permissions instead of relying on JWT payload
+      const employee = await prisma.employee.findUnique({
+        where: { id: u.id },
+        select: {
+          isActive: true,
+          permissions: true,
+          customPermissions: true,
+          role: { select: { name: true, isTenantAdmin: true } }
+        }
+      });
 
-    if (u.isTenantAdmin || u.isPlatformAdmin) return next();
+      if (!employee || !employee.isActive) {
+        return res.status(401).json({ error: 'User is inactive or not found.' });
+      }
 
-    if (Array.isArray(u.permissions) && u.permissions.includes(requiredPermission)) {
-      return next();
+      // 1. SUPER_ADMIN role -> bypass
+      const roleName = (employee.role?.name || '').toUpperCase();
+      const originalRoleName = employee.role?.name || '';
+      if (roleName === 'SUPER_ADMIN' || originalRoleName === 'سەرپەرشتیار' || roleName === 'SUPER ADMIN') {
+        return next();
+      }
+
+      // 2. Tenant/Platform Admin flag -> bypass
+      if (employee.role?.isTenantAdmin || u.isPlatformAdmin) {
+        return next();
+      }
+
+      // 3. customPermissions object -> pass
+      const customPerms = (employee.customPermissions as Record<string, boolean>) || {};
+      if (customPerms[requiredPermission] === true) {
+        return next();
+      }
+
+      // 4. standard permissions array -> pass
+      const permissions = (employee.permissions as string[]) || [];
+      if (permissions.includes(requiredPermission) || permissions.includes('*') || permissions.includes('all')) {
+        return next();
+      }
+
+      // 5. Everything else -> 403 Forbidden
+      return res.status(403).json({
+        error: `Forbidden: '${requiredPermission}' permission required.`,
+        code:  'PERMISSION_DENIED',
+      });
+    } catch (err) {
+      console.error('requirePermission db check error:', err);
+      return res.status(500).json({ error: 'Internal server error checking permissions.' });
     }
-
-    return res.status(403).json({
-      error: `Forbidden: '${requiredPermission}' permission required.`,
-      code:  'PERMISSION_DENIED',
-    });
   };
 }

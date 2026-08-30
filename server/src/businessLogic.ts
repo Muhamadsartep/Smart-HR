@@ -39,7 +39,8 @@ export function calculateAttendance(
   checkOut: Date | null,
   shiftType: 'DAY' | 'NIGHT',
   shiftStartHour: number,
-  shiftStartMinute: number
+  shiftStartMinute: number,
+  breakMinutes: number = 0
 ): {
   status: 'ON_TIME' | 'EARLY' | 'LATE' | 'EARLY_LEAVE' | 'COMPLETED';
   hoursWorked: number;
@@ -66,14 +67,12 @@ export function calculateAttendance(
 
   // Expected shift duration
   const expectedHours = shiftType === 'NIGHT' ? 10 : 8;
-  const breakMinutes = shiftType === 'NIGHT' ? 60 : 0;
 
   let hoursWorked = 0;
   if (checkOut) {
     const rawMs = checkOut.getTime() - checkIn.getTime();
     const rawHours = rawMs / (1000 * 60 * 60);
-    // Subtract break time for 10-hour shifts; clamp to [0, 24] — a single
-    // attendance record can never legitimately exceed one calendar day.
+    // Subtract dynamically calculated break time
     hoursWorked = Math.min(Math.max(0, rawHours - (breakMinutes / 60)), 24);
 
     // ── Shift completion / early-departure logic ────────────────────────────

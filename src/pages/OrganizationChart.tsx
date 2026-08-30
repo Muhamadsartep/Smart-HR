@@ -19,7 +19,12 @@ const roleOrder: Record<string, number> = {
 
 function roleLabel(role: any) {
   const name = typeof role === 'string' ? role : (role?.name ?? '');
-  return name.replace(/_/g, ' ');
+  const n = name.replace(/_/g, ' ');
+  if (n === 'SUPER ADMIN') return 'سوپەر ئەدمین';
+  if (n === 'HR MANAGER') return 'بەڕێوەبەری HR';
+  if (n === 'DEPT HEAD') return 'سەرۆکی بەش';
+  if (n === 'STAFF') return 'کارمەند';
+  return n;
 }
 
 function roleNameOf(role: any): string {
@@ -34,36 +39,25 @@ function OrgCard({ emp, color }: { emp: any; color: string }) {
       transition={{ duration: 0.2 }}
     >
       <Tooltip title={`${emp.jobTitle} · ${emp.email ?? ''}`} placement="top">
-        <Card sx={{
-          p: 1.5,
-          minWidth: 130,
-          maxWidth: 150,
-          textAlign: 'center',
-          border: '2px solid',
-          borderColor: color,
-          borderRadius: 3,
-          boxShadow: `0 4px 16px ${color}22`,
-          cursor: 'default',
-          transition: 'box-shadow .2s',
-          '&:hover': { boxShadow: `0 6px 24px ${color}44` },
-          bgcolor: 'background.paper',
-        }}>
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow relative overflow-hidden text-center cursor-default min-w-[140px] max-w-[160px] p-3">
+          {/* subtle top color bar */}
+          <div style={{ backgroundColor: color }} className="absolute top-0 left-0 right-0 h-1" />
           <Avatar
             src={emp.avatar}
-            sx={{ width: 44, height: 44, mx: 'auto', mb: 0.5, border: `2px solid ${color}` }}
+            sx={{ width: 48, height: 48, mx: 'auto', mb: 1, border: `2px solid ${color}40`, mt: 1 }}
           />
-          <Typography variant="caption" fontWeight={700} display="block" noWrap>
+          <Typography variant="caption" fontWeight={800} display="block" noWrap sx={{ color: '#111' }}>
             {emp.firstName} {emp.lastName}
           </Typography>
-          <Typography variant="caption" color="text.secondary" display="block" noWrap sx={{ fontSize: 10 }}>
+          <Typography variant="caption" display="block" noWrap sx={{ fontSize: 11, color: '#555', mb: 1 }}>
             {emp.jobTitle}
           </Typography>
           <Chip
             label={roleLabel(emp.role)}
             size="small"
-            sx={{ mt: 0.5, fontSize: 9, height: 18, bgcolor: color + '22', color }}
+            sx={{ fontSize: 10, height: 20, bgcolor: color + '15', color, fontWeight: 700 }}
           />
-        </Card>
+        </div>
       </Tooltip>
     </motion.div>
   );
@@ -81,34 +75,27 @@ function DeptSection({ dept, employees, color, idx }: { dept: any; employees: an
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: idx * 0.06, duration: 0.3 }}
     >
-      <Card sx={{
-        border: '2px solid',
-        borderColor: color,
-        borderRadius: 4,
-        overflow: 'hidden',
-        minWidth: 220,
-        bgcolor: 'background.paper',
-        boxShadow: `0 2px 12px ${color}18`,
-      }}>
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden min-w-[240px]">
         {/* Department header */}
         <Box
           sx={{
             display: 'flex', alignItems: 'center', gap: 1,
-            bgcolor: color, color: 'white', px: 2, py: 1.5, cursor: 'pointer',
+            bgcolor: color + '0f', color: color, px: 2.5, py: 2, cursor: 'pointer',
+            borderBottom: open ? '1px solid #f3f4f6' : 'none'
           }}
           onClick={() => setOpen(o => !o)}
         >
-          <Users size={16} />
-          <Typography variant="subtitle2" fontWeight={700} sx={{ flex: 1 }}>
+          <Users size={18} />
+          <Typography variant="subtitle2" fontWeight={800} sx={{ flex: 1 }}>
             {dept.name}
           </Typography>
           <Chip
             label={sorted.length}
             size="small"
-            sx={{ bgcolor: 'rgba(255,255,255,0.25)', color: 'white', fontWeight: 700, fontSize: 10 }}
+            sx={{ bgcolor: color, color: 'white', fontWeight: 700, fontSize: 11, height: 20 }}
           />
-          <IconButton size="small" sx={{ color: 'white' }}>
-            {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          <IconButton size="small" sx={{ color: color, p: 0.5 }}>
+            {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
           </IconButton>
         </Box>
 
@@ -121,9 +108,9 @@ function DeptSection({ dept, employees, color, idx }: { dept: any; employees: an
               transition={{ duration: 0.25 }}
               style={{ overflow: 'hidden' }}
             >
-              <Box sx={{ p: 2, display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'center' }}>
+              <Box sx={{ p: 2.5, display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'center', bgcolor: '#f9fafb' }}>
                 {sorted.length === 0 ? (
-                  <Typography variant="caption" color="text.secondary">No staff</Typography>
+                  <Typography variant="caption" color="text.secondary">هیچ کارمەندێک نییە</Typography>
                 ) : sorted.map(emp => (
                   <OrgCard key={emp.id} emp={emp} color={color} />
                 ))}
@@ -131,7 +118,7 @@ function DeptSection({ dept, employees, color, idx }: { dept: any; employees: an
             </motion.div>
           )}
         </AnimatePresence>
-      </Card>
+      </div>
     </motion.div>
   );
 }
@@ -196,7 +183,7 @@ export default function OrganizationChart() {
           {admins.length > 0 && (
             <Box sx={{ mb: 4 }}>
               <Typography variant="overline" color="text.secondary" sx={{ mb: 2, display: 'block', letterSpacing: 2 }}>
-                ORGANISATION LEADERSHIP
+                بەڕێوەبردنی ڕێکخراو
               </Typography>
               <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 {admins.map(a => <OrgCard key={a.id} emp={a} color="#2b7cee" />)}
@@ -210,7 +197,7 @@ export default function OrganizationChart() {
 
           {/* ── Departments grid ── */}
           <Typography variant="overline" color="text.secondary" sx={{ mb: 2, display: 'block', letterSpacing: 2 }}>
-            DEPARTMENTS ({filteredDepts.length})
+            بەشەکان ({filteredDepts.length})
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3, alignItems: 'flex-start' }}>
             {filteredDepts.map((dept, idx) => (
@@ -226,7 +213,7 @@ export default function OrganizationChart() {
 
           {filteredDepts.length === 0 && (
             <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 6 }}>
-              No departments match "{search}"
+              هیچ بەشێک نەدۆزرایەوە بۆ "{search}"
             </Typography>
           )}
         </>

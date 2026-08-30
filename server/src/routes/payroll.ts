@@ -1,12 +1,12 @@
-import { EmployeeStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import { calculatePayroll, departmentGetsHazardPay } from '../businessLogic.js';
-import { requireStrictAdmin, isStrictAdmin, isDeptHead } from '../middleware/rbac.js';
+import { requireStrictAdmin, isStrictAdmin, isDeptHead, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 import { auditMiddleware } from '../middleware/audit.js';
 import {
-  calculatePayrollSchema, processAllPayrollSchema, updatePayrollStatusSchema,
+  calculatePayrollSchema, processAllPayrollSchema, updatePayrollStatusSchema, updatePayrollSchema,
 } from '../schemas/index.js';
 
 const router = Router();
@@ -31,12 +31,13 @@ const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
 // manual update) requires SUPER_ADMIN.
 
 // ── GET payroll records ───────────────────────────────────────────────────────
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, res: Response) => {
   try {
     const { month, year, department, status, employeeId } = req.query;
     const now = new Date();
 
     const where: any = {
+      tenantId: req.user.tenantId,
       periodMonth: month ? parseInt(month as string) : now.getMonth() + 1,
       periodYear:  year  ? parseInt(year  as string) : now.getFullYear(),
     };
@@ -92,7 +93,8 @@ router.get('/', async (req: Request, res: Response) => {
     if ((strictAdmin || deptHead) && !employeeId) {
       const activeEmployees = await prisma.employee.findMany({
         where: {
-          status: EmployeeStatus.ACTIVE,
+          tenantId: req.user.tenantId,
+          status: 'ACTIVE',
           ...(deptHead ? { departmentId: req.user.departmentId } : {}),
         },
         include: { department: true },
@@ -108,7 +110,7 @@ router.get('/', async (req: Request, res: Response) => {
             overtimeHours: 0, grossPay: emp.baseSalary, netPay: emp.baseSalary,
             taxDeduction: 0, insuranceDeduction: 0, otherDeductions: 0,
             otherAllowances: 0, overtimePay: 0, nightShiftAllowance: 0,
-            hazardAllowance: 0, status: 'UNPROCESSED',
+            hazardAllowance: 0, totalLateMinutes: 0, latePenalty: 0, status: 'UNPROCESSED',
             processedAt: null, notes: null, createdAt: now,
             employeeId: emp.id,
             employee: {
@@ -125,12 +127,50 @@ router.get('/', async (req: Request, res: Response) => {
     const totalGross      = records.reduce((s, r) => s + Number(r.grossPay), 0);
     const totalNet        = records.reduce((s, r) => s + Number(r.netPay), 0);
     const totalDeductions = records.reduce((s, r) =>
-      s + Number(r.taxDeduction) + Number(r.insuranceDeduction) + Number(r.otherDeductions), 0);
+      s + Number(r.taxDeduction) + Number(r.insuranceDeduction) + Number(r.otherDeductions) + Number(r.latePenalty || 0), 0);
 
     res.json({ records, summary: { totalBase, totalGross, totalNet, totalDeductions, count: records.length } });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to fetch payroll' });
+  }
+});
+
+// ── GET latest active payroll period ──────────────────────────────────────────
+router.get('/latest-period', async (req: Request, res: Response) => {
+  try {
+    const now = new Date();
+    // Find the latest unprocessed payroll record
+    const latestUnprocessed = await prisma.payroll.findFirst({
+      where: { tenantId: req.user.tenantId, status: { not: 'PROCESSED' } },
+      orderBy: [ { periodYear: 'asc' }, { periodMonth: 'asc' } ],
+    });
+
+    if (latestUnprocessed) {
+      return res.json({ periodMonth: latestUnprocessed.periodMonth, periodYear: latestUnprocessed.periodYear });
+    }
+
+    // If all are processed, check the absolute latest record
+    const latest = await prisma.payroll.findFirst({
+      where: { tenantId: req.user.tenantId },
+      orderBy: [ { periodYear: 'desc' }, { periodMonth: 'desc' } ],
+    });
+
+    if (latest) {
+      let m = latest.periodMonth;
+      let y = latest.periodYear;
+      if (latest.status === 'PROCESSED') {
+        m = m === 12 ? 1 : m + 1;
+        y = m === 1 ? y + 1 : y;
+      }
+      return res.json({ periodMonth: m, periodYear: y });
+    }
+
+    // Default to current month
+    return res.json({ periodMonth: now.getMonth() + 1, periodYear: now.getFullYear() });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to get latest period' });
   }
 });
 
@@ -150,8 +190,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 
     if (!strictAdmin) {
       if (deptHead) {
-        const emp = await prisma.employee.findUnique({ where: { id: record.employeeId } });
-        if (!emp || emp.departmentId !== req.user.departmentId) {
+        if (!record.employee || record.employee.departmentId !== req.user.departmentId) {
           return res.status(403).json({ error: 'Forbidden: you may only access payslips for employees in your department.' });
         }
       } else if (record.employeeId !== req.user.id) {
@@ -166,9 +205,8 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// ── POST calculate payroll for a specific employee-month ──────────────────────
-// SUPER_ADMIN only — HR_MANAGER receives 403.
-router.post('/calculate', requireStrictAdmin, validate(calculatePayrollSchema), async (req: Request, res: Response) => {
+// ── Calculate individual payroll ──────────────────────────────────────────────
+router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), validate(calculatePayrollSchema), async (req: Request, res: Response) => {
   try {
     const {
       employeeId, month, year,
@@ -215,6 +253,7 @@ router.post('/calculate', requireStrictAdmin, validate(calculatePayrollSchema), 
         tenantId_employeeId_periodMonth_periodYear: { tenantId: req.user.tenantId, employeeId, periodMonth, periodYear },
       },
       create: {
+        tenantId: req.user.tenantId,
         employeeId, periodMonth, periodYear,
         baseSalary, overtimeHours: parseFloat(overtimeHours),
         ...calc, status: 'READY',
@@ -228,14 +267,13 @@ router.post('/calculate', requireStrictAdmin, validate(calculatePayrollSchema), 
 
     res.status(201).json({ message: 'Payroll calculated successfully', payroll });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to calculate payroll' });
+    console.error('[Payroll Process Error]:', error);
+    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to calculate payroll' });
   }
 });
 
-// ── POST process payroll for all active employees (bulk) ─────────────────────
-// SUPER_ADMIN only — HR_MANAGER receives 403.
-router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, validate(processAllPayrollSchema), async (req: Request, res: Response) => {
+// ── Bulk status update (Submit / Process) ───────────────────────────────────
+router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('action:payroll:edit'), validate(processAllPayrollSchema), async (req: Request, res: Response) => {
   try {
     const { month, year } = req.body;
     const now = new Date();
@@ -247,14 +285,14 @@ router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, valida
 
     const [employees, allAttendance] = await Promise.all([
       prisma.employee.findMany({
-        where: { status: EmployeeStatus.ACTIVE },
+        where: { tenantId: req.user.tenantId, status: 'ACTIVE' },
         select: {
           id: true, baseSalary: true,
           department: { select: { name: true } },
         },
       }),
       prisma.attendance.findMany({
-        where: { date: { gte: startDate, lte: endDate } },
+        where: { tenantId: req.user.tenantId, date: { gte: startDate, lte: endDate } },
         select: { employeeId: true, hoursWorked: true, shiftType: true, lateMinutes: true },
       }),
     ]);
@@ -271,33 +309,33 @@ router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, valida
     const results: any[] = [];
     for (let i = 0; i < employees.length; i += CHUNK_SIZE) {
       const chunk = employees.slice(i, i + CHUNK_SIZE);
-      const chunkResults = await Promise.all(
-        chunk.map(async (employee) => {
-          const baseSalary       = Number(employee.baseSalary);
-          const includeHazardPay = departmentGetsHazardPay((employee.department as any)?.name);
-          const attendances      = attendanceByEmployee.get(employee.id) || [];
+      const operations = chunk.map((employee) => {
+        const baseSalary       = Number(employee.baseSalary);
+        const includeHazardPay = departmentGetsHazardPay((employee.department as any)?.name);
+        const attendances      = attendanceByEmployee.get(employee.id) || [];
 
-          const totalHoursWorked = attendances.reduce((s, a) => s + Number(a.hoursWorked || 0), 0);
-          const overtimeHours    = Math.max(0, totalHoursWorked - 160);
-          const nightShiftDays   = attendances.filter(a => a.shiftType === 'NIGHT').length;
-          const totalLateMinutes = attendances.reduce((s, a) => s + (a.lateMinutes ?? 0), 0);
+        const totalHoursWorked = attendances.reduce((s, a) => s + Number(a.hoursWorked || 0), 0);
+        const overtimeHours    = Math.max(0, totalHoursWorked - 160);
+        const nightShiftDays   = attendances.filter(a => a.shiftType === 'NIGHT').length;
+        const totalLateMinutes = attendances.reduce((s, a) => s + (a.lateMinutes ?? 0), 0);
 
-          const calc = calculatePayroll({ baseSalary, overtimeHours, nightShiftDays, includeHazardPay, totalLateMinutes });
+        const calc = calculatePayroll({ baseSalary, overtimeHours, nightShiftDays, includeHazardPay, totalLateMinutes });
 
-          return prisma.payroll.upsert({
-            where: {
-              tenantId_employeeId_periodMonth_periodYear: { tenantId: req.user.tenantId, employeeId: employee.id, periodMonth, periodYear },
-            },
-            create: {
-              employeeId: employee.id, periodMonth, periodYear,
-              baseSalary, overtimeHours, ...calc, status: 'REVIEW_NEEDED',
-            } as any,
-            update: {
-              baseSalary, overtimeHours, ...calc, status: 'REVIEW_NEEDED', processedAt: null,
-            } as any,
-          });
-        })
-      );
+        return prisma.payroll.upsert({
+          where: {
+            tenantId_employeeId_periodMonth_periodYear: { tenantId: req.user.tenantId, employeeId: employee.id, periodMonth, periodYear },
+          },
+          create: {
+            tenantId: req.user.tenantId,
+            employeeId: employee.id, periodMonth, periodYear,
+            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date(),
+          } as any,
+          update: {
+            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date(),
+          } as any,
+        });
+      });
+      const chunkResults = await prisma.$transaction(operations);
       results.push(...chunkResults);
     }
 
@@ -307,14 +345,13 @@ router.post(['/process-all', '/submit-for-approval'], requireStrictAdmin, valida
       totalNet: results.reduce((s, r) => s + Number(r.netPay), 0),
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to process payroll' });
+    console.error('[Payroll Process Error]:', error);
+    res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to process payroll' });
   }
 });
 
-// ── PATCH update payroll status ───────────────────────────────────────────────
-// SUPER_ADMIN only — HR_MANAGER receives 403.
-router.patch('/:id/status', requireStrictAdmin, validate(updatePayrollStatusSchema), async (req: Request, res: Response) => {
+// ── Update individual status ──────────────────────────────────────────────────
+router.patch('/:id/status', requirePermissionOrAdmin('action:payroll:edit'), validate(updatePayrollStatusSchema), async (req: Request, res: Response) => {
   try {
     const { status } = req.body;
 
@@ -344,9 +381,8 @@ router.patch('/:id/status', requireStrictAdmin, validate(updatePayrollStatusSche
   }
 });
 
-// ── PUT update payroll record (manual adjustments) ────────────────────────────
-// SUPER_ADMIN only — HR_MANAGER receives 403.
-router.put('/:id', requireStrictAdmin, async (req: Request, res: Response) => {
+// ── Update specific payroll fields (manual adjustment) ────────────────────────
+router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(updatePayrollSchema), async (req: Request, res: Response) => {
   try {
     const { overtimeHours, nightShiftDays, otherAllowances, otherDeductions, notes } = req.body;
 

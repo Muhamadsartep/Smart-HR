@@ -81,8 +81,8 @@ const ADMIN_CATEGORIES: NavCategory[] = [
     items: [
       { label: 'لیستی کارمەندان',       path: '/staff',           icon: <Users size={15} />,         permissionKey: 'page:staff' },
       { label: 'ئامادەبوون',            path: '/attendance',      icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance' },
-      { label: 'تەختەی زانیاری مۆڵەت', path: '/leave-dashboard', icon: <CalendarDays size={15} />,   permissionKey: 'page:leave-dashboard' },
-      { label: 'دابەشەکان',             path: '/departments',     icon: <Building2 size={15} />,      permissionKey: 'page:departments' },
+      { label: 'مۆڵەتەکان', path: '/leave-dashboard', icon: <CalendarDays size={15} />,   permissionKey: 'page:leave-dashboard' },
+      { label: 'بەشەکان',             path: '/departments',     icon: <Building2 size={15} />,      permissionKey: 'page:departments' },
       { label: 'هەڵسەنگاندن و پاداشت', path: '/performance',      icon: <Star size={15} />,           permissionKey: 'page:performance' },
       { label: 'چاوپێکەوتنەکان',        path: '/recruitment',     icon: <UserPlus size={15} />,       permissionKey: 'page:recruitment' },
       { label: 'هێڵکاری کارگێڕی',       path: '/org-chart',       icon: <Network size={15} />,        permissionKey: 'page:orgchart' },
@@ -115,8 +115,7 @@ const ADMIN_CATEGORIES: NavCategory[] = [
     label: 'ڕێکخستنەکان',
     items: [
       { label: 'ڕێکخستنەکان',             path: '/settings',        icon: <Settings size={15} />,    permissionKey: 'page:settings' },
-      { label: 'کۆنترۆڵی دەستپێگەیشتن', path: '/access-control',  icon: <ShieldCheck size={15} />, permissionKey: 'page:access-control' },
-      { label: 'دەسەڵاتەکان',             path: '/permissions',     icon: <Lock size={15} />,        permissionKey: 'page:permissions' },
+      { label: 'بەڕێوەبردنی بەکارهێنەران', path: '/user-management',  icon: <ShieldCheck size={15} />, permissionKey: 'page:user-management' },
       { label: 'ڕێکخستنی چاپ',           path: '/settings/print',  icon: <Printer size={15} />,     permissionKey: 'page:print-settings' },
       { label: 'پشتگیری سیستەم',         path: '/system-backup',   icon: <HardDrive size={15} />,   permissionKey: 'page:system-backup' },
     ],

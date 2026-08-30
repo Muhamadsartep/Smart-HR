@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdminOrDeptHead, isDeptHead } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
 
 const router = Router();
 
@@ -177,7 +177,7 @@ router.get('/upcoming', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/shifts (upsert) ────────────────────────────────────────────────────
-router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
     const { employeeId, date, type, status, approvalStatus } = req.body;
     if (isDeptHead(req)) {
@@ -193,21 +193,28 @@ router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => 
     const resolvedApproval = approvalStatus ?? 'APPROVED';
     const resolvedDate     = new Date(date);
 
-    // Overlap detection: reject if the employee already has a shift on this date
-    const conflicting = await prisma.shift.findFirst({
-      where: { employeeId, date: resolvedDate },
-      select: { id: true, type: true },
-    });
-    if (conflicting) {
-      return res.status(409).json({
-        error:    `Employee already has a ${conflicting.type} shift assigned on this date.`,
-        shiftId:  conflicting.id,
-      });
-    }
-
-    const shift = await prisma.shift.create({
-      data: { tenantId: req.user.tenantId, employeeId, date: resolvedDate, type, status: status || 'SCHEDULED', approvalStatus: resolvedApproval } as any,
-      include: { employee: { select: EMPLOYEE_SELECT } },
+    const shift = await prisma.shift.upsert({
+      where: {
+        tenantId_employeeId_date: {
+          tenantId: req.user.tenantId,
+          employeeId: employeeId,
+          date: resolvedDate,
+        }
+      },
+      update: {
+        type,
+        status: status || 'SCHEDULED',
+        approvalStatus: resolvedApproval
+      },
+      create: {
+        tenantId: req.user.tenantId,
+        employeeId: employeeId,
+        date: resolvedDate,
+        type,
+        status: status || 'SCHEDULED',
+        approvalStatus: resolvedApproval
+      },
+      include: { employee: { select: EMPLOYEE_SELECT } }
     });
 
     res.status(201).json(shift);
@@ -217,8 +224,89 @@ router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => 
   }
 });
 
+// ── POST /api/shifts/bulk ─────────────────────────────────────────────────────────
+router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
+  try {
+    const { startDate, endDate, departmentId, departmentIds, type } = req.body;
+    if (!startDate || !endDate || !type) {
+      return res.status(400).json({ error: 'startDate, endDate, and type are required' });
+    }
+
+    const resolvedStart = new Date(startDate);
+    const resolvedEnd = new Date(endDate);
+    resolvedEnd.setHours(23, 59, 59, 999);
+
+    const empWhere: any = { tenantId: req.user.tenantId, isActive: true };
+
+    if (isDeptHead(req)) {
+      empWhere.departmentId = req.user.departmentId;
+    } else if (departmentIds && Array.isArray(departmentIds) && departmentIds.length > 0) {
+      empWhere.departmentId = { in: departmentIds };
+    } else if (departmentId) {
+      empWhere.departmentId = departmentId;
+    }
+
+    const employees = await prisma.employee.findMany({ where: empWhere, select: { id: true } });
+    const employeeIds = employees.map((e: any) => e.id);
+
+    if (employeeIds.length === 0) {
+      return res.status(404).json({ error: 'No active employees found for the given criteria.' });
+    }
+
+    const isAdmin = req.user.isTenantAdmin || req.user.isPlatformAdmin ||
+      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes((req.user.roleName || '').toUpperCase());
+    const approvalStatus = !isAdmin && isDeptHead(req) ? 'PENDING_HR' : 'APPROVED';
+
+    // Build upsert operations
+    const upsertOperations: any[] = [];
+    const currentDate = new Date(resolvedStart);
+    currentDate.setHours(0, 0, 0, 0);
+    const endDateOnly = new Date(resolvedEnd);
+    endDateOnly.setHours(0, 0, 0, 0);
+
+    while (currentDate <= endDateOnly) {
+      for (const empId of employeeIds) {
+        const shiftDate = new Date(currentDate);
+        upsertOperations.push(
+          prisma.shift.upsert({
+            where: {
+              tenantId_employeeId_date: {
+                tenantId: req.user.tenantId,
+                employeeId: empId,
+                date: shiftDate,
+              },
+            },
+            update: {
+              type,
+              status: 'SCHEDULED',
+              approvalStatus,
+            },
+            create: {
+              tenantId: req.user.tenantId,
+              employeeId: empId,
+              date: shiftDate,
+              type,
+              status: 'SCHEDULED',
+              approvalStatus,
+            },
+          })
+        );
+      }
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+
+    // Execute all upserts safely inside a transaction
+    await prisma.$transaction(upsertOperations);
+
+    res.status(201).json({ success: true, count: upsertOperations.length });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to bulk assign shifts' });
+  }
+});
+
 // ── PUT /api/shifts/:id/approve ────────────────────────────────────────────────
-router.put('/:id/approve', requireAdminOrDeptHead, async (req: Request, res: Response) => {
+router.put('/:id/approve', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
     if (isDeptHead(req)) {
       const targetShift = await prisma.shift.findUnique({
@@ -243,7 +331,7 @@ router.put('/:id/approve', requireAdminOrDeptHead, async (req: Request, res: Res
 });
 
 // ── PUT /api/shifts/:id/reject ────────────────────────────────────────────────────
-router.put('/:id/reject', requireAdminOrDeptHead, async (req: Request, res: Response) => {
+router.put('/:id/reject', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
     if (isDeptHead(req)) {
       const targetShift = await prisma.shift.findUnique({
@@ -268,7 +356,7 @@ router.put('/:id/reject', requireAdminOrDeptHead, async (req: Request, res: Resp
 });
 
 // ── PUT /api/shifts/:id ────────────────────────────────────────────────────────────
-router.put('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) => {
+router.put('/:id', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
     const { type, status, approvalStatus } = req.body;
     if (isDeptHead(req)) {
@@ -292,7 +380,7 @@ router.put('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) =
 });
 
 // ── DELETE /api/shifts/:id ────────────────────────────────────────────────────────────
-router.delete('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
     if (isDeptHead(req)) {
       const targetShift = await prisma.shift.findUnique({

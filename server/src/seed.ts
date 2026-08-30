@@ -1,10 +1,10 @@
-import { PrismaClient, EmployeeStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-
-const prisma = new PrismaClient();
+import prisma from './prisma.js';
 
 async function main() {
   console.log('🧹 Cleaning existing data...');
+  await prisma.auditLog.deleteMany();
   await prisma.announcement.deleteMany();
   await prisma.performanceReview.deleteMany();
   await prisma.shift.deleteMany();
@@ -61,7 +61,7 @@ async function main() {
       tenantId: tenant.id, name: 'کارگێڕی', code: 'ADM' },
   });
 
-  const hash = await bcrypt.hash('password123', 10);
+  const hash = await bcrypt.hash('admin123', 10);
 
   console.log('👤 Creating employees...');
 
@@ -71,13 +71,13 @@ async function main() {
       employeeId: 'GMC-001',
       firstName: 'بەڕێوەبەری',
       lastName: 'سیستەم',
-      email: 'admin@gmc.com',
+      email: 'admin@admin.com',
       phone: '07501234567',
       gender: 'پیاو',
       roleId: roleMap['SUPER_ADMIN'],
       jobTitle: 'بەڕێوەبەری گشتی',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptAdmin.id,
       joiningDate: new Date('2020-01-15'),
       baseSalary: 3500000,
@@ -100,7 +100,7 @@ async function main() {
       roleId: roleMap['HR_MANAGER'],
       jobTitle: 'بەڕێوەبەری چاودێری کارمەندان',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptAdmin.id,
       joiningDate: new Date('2021-03-10'),
       baseSalary: 2800000,
@@ -123,7 +123,7 @@ async function main() {
       roleId: roleMap['DEPT_HEAD'],
       jobTitle: 'سەرۆکی بەشی فریاکەوتن',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptEmergency.id,
       joiningDate: new Date('2019-07-01'),
       baseSalary: 3000000,
@@ -146,7 +146,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'پەرستار',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptEmergency.id,
       joiningDate: new Date('2022-01-20'),
       baseSalary: 1800000,
@@ -169,7 +169,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'پزیشکی نەشتەرگەری',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptSurgery.id,
       joiningDate: new Date('2020-06-15'),
       baseSalary: 2500000,
@@ -195,7 +195,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'تەکنیشنی ڕۆنتگن',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptICU.id,
       joiningDate: new Date('2021-09-01'),
       baseSalary: 1600000,
@@ -218,7 +218,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'دەرمانساز',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptAdmin.id,
       joiningDate: new Date('2023-02-15'),
       baseSalary: 1500000,
@@ -241,7 +241,7 @@ async function main() {
       roleId: roleMap['DEPT_HEAD'],
       jobTitle: 'سەرۆکی بەشی نەشتەرگەری',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptSurgery.id,
       joiningDate: new Date('2018-11-01'),
       baseSalary: 3200000,
@@ -264,7 +264,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'پەرستاری چاودێری چڕ',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptICU.id,
       joiningDate: new Date('2022-05-10'),
       baseSalary: 2000000,
@@ -287,7 +287,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'بەشداری لابۆراتوار',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptSurgery.id,
       joiningDate: new Date('2023-08-01'),
       baseSalary: 1400000,
@@ -310,7 +310,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'پەرستاری نەشتەرگەری',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptSurgery.id,
       joiningDate: new Date('2021-11-15'),
       baseSalary: 1700000,
@@ -333,7 +333,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'فەرمانبەری ئیداری',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptAdmin.id,
       joiningDate: new Date('2024-01-10'),
       baseSalary: 1200000,
@@ -356,7 +356,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'پزیشکی گشتی',
       employmentType: 'PART_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptEmergency.id,
       joiningDate: new Date('2023-06-01'),
       baseSalary: 1300000,
@@ -379,7 +379,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'بینایی بەندی',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptICU.id,
       joiningDate: new Date('2022-10-15'),
       baseSalary: 1900000,
@@ -405,7 +405,7 @@ async function main() {
       roleId: roleMap['STAFF'],
       jobTitle: 'پەرستاری فریاکەوتن',
       employmentType: 'FULL_TIME',
-      status: EmployeeStatus.ACTIVE,
+      status: 'ACTIVE',
       departmentId: deptEmergency.id,
       joiningDate: new Date('2024-03-01'),
       baseSalary: 1600000,
@@ -527,31 +527,45 @@ async function main() {
     const overtimePay = overtimeHours * hourlyRate * 1.5;
     const nightAllowance = Math.random() < 0.3 ? base * 0.1 : 0;
     const hazardAllowance = [deptEmergency.id, deptICU.id].includes(emp.departmentId) ? base * 0.05 : 0;
-    const gross = base + overtimePay + nightAllowance + hazardAllowance;
+    
+    const otherAllowances = Math.floor(base * (Math.random() * 0.05 + 0.02)); // 2-7% bonuses
+    const annualIncrease = Math.floor(base * 0.05); // 5% annual increase
+    const finalAllowances = otherAllowances + annualIncrease;
+    
+    const otherDeductions = Math.floor(base * (Math.random() * 0.03 + 0.01)); // 1-4% deductions
+    const totalLateMinutes = Math.floor(Math.random() * 120 + 15); // 15-135 minutes late
+    const perMinuteWage = base / 30 / 8 / 60;
+    const latePenalty = Math.round(totalLateMinutes * perMinuteWage);
+
+    const gross = base + overtimePay + nightAllowance + hazardAllowance + finalAllowances;
     const tax = gross * 0.07;
     const insurance = gross * 0.05;
-    const net = gross - tax - insurance;
+    const net = gross - tax - insurance - otherDeductions - latePenalty;
 
     try {
-    await prisma.payroll.create({
-      data: {
-      tenantId: tenant.id,
-        employeeId: emp.id,
-        periodMonth: currentMonth,
-        periodYear: currentYear,
-        baseSalary: base,
-        overtimeHours,
-        overtimePay: parseFloat(overtimePay.toFixed(2)),
-        nightShiftAllowance: parseFloat(nightAllowance.toFixed(2)),
-        hazardAllowance: parseFloat(hazardAllowance.toFixed(2)),
-        taxDeduction: parseFloat(tax.toFixed(2)),
-        insuranceDeduction: parseFloat(insurance.toFixed(2)),
-        grossPay: parseFloat(gross.toFixed(2)),
-        netPay: parseFloat(net.toFixed(2)),
-        status: 'DRAFT',
-      },
-    });
-    } catch(e) { console.warn("Failed seed record", e.message || e); }
+      await prisma.payroll.create({
+        data: {
+          tenantId: tenant.id,
+          employeeId: emp.id,
+          periodMonth: currentMonth,
+          periodYear: currentYear,
+          baseSalary: base,
+          overtimeHours,
+          overtimePay: parseFloat(overtimePay.toFixed(2)),
+          nightShiftAllowance: parseFloat(nightAllowance.toFixed(2)),
+          hazardAllowance: parseFloat(hazardAllowance.toFixed(2)),
+          otherAllowances: parseFloat(finalAllowances.toFixed(2)),
+          otherDeductions: parseFloat(otherDeductions.toFixed(2)),
+          taxDeduction: parseFloat(tax.toFixed(2)),
+          insuranceDeduction: parseFloat(insurance.toFixed(2)),
+          totalLateMinutes,
+          latePenalty: parseFloat(latePenalty.toFixed(2)),
+          grossPay: parseFloat(gross.toFixed(2)),
+          netPay: parseFloat(net.toFixed(2)),
+          status: 'DRAFT',
+        },
+      });
+    } catch(e: any) { console.warn("Failed seed record", e.message || e); }
   }
 
   console.log('⭐ Creating performance reviews...');

@@ -19,6 +19,7 @@ export interface User {
   sickLeaveBalance?: number;
   allowedPages?: string[];
   permissions: string[];
+  customPermissions: Record<string, boolean>;
   twoFactorEnabled?: boolean;
   isPlatformAdmin?: boolean;
   isTenantAdmin?: boolean;

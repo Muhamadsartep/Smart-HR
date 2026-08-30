@@ -50,7 +50,7 @@ export default function AddEmployee() {
     lastName: '',
     email: '',
     phone: '',
-    gender: 'male',
+    gender: 'MALE',
     address: '',
     departmentId: '',
     jobRole: '',
@@ -199,10 +199,10 @@ export default function AddEmployee() {
   };
 
   const DOC_TYPES = [
-    'Professional License', 'National ID', 'Academic Degree / Diploma',
-    'Background Check', 'Professional Certificate',
-    'Passport / Travel Document', 'Work Permit', 'Insurance Card',
-    'Vaccination Record', 'Other',
+    'مۆڵەتی پیشەیی', 'کارتی نیشتمانی', 'بڕوانامەی ئەکادیمی',
+    'پشکنینی پێشینە', 'بڕوانامەی پیشەیی',
+    'پاسپۆرت', 'مۆڵەتی کارکردن', 'کارتی دڵنیایی (بیمە)',
+    'تۆماری کوتان (ڤاکسین)', 'ئەوانی تر',
   ];
 
   const handleAddDocument = () => {
@@ -291,7 +291,7 @@ export default function AddEmployee() {
         lastName:         formData.lastName.trim(),
         email:            formData.email.trim(),
         phone:            opt(formData.phone),
-        gender:           formData.gender ? formData.gender.toUpperCase() : undefined,
+        gender:           formData.gender ? formData.gender : undefined,
         address:          opt(formData.address),
         departmentId:     formData.departmentId,
         jobTitle:         formData.jobRole.trim(),
@@ -613,9 +613,8 @@ export default function AddEmployee() {
                       </Grid>
                       <Grid size={{ xs: 12, sm: 6 }}>
                         <TextField fullWidth select label={t('gender')} value={formData.gender} onChange={handleInputChange('gender')}>
-                          <MenuItem value="male">{t('male')}</MenuItem>
-                          <MenuItem value="female">{t('female')}</MenuItem>
-                          <MenuItem value="other">{t('other')}</MenuItem>
+                          <MenuItem value="MALE">{t('male')}</MenuItem>
+                          <MenuItem value="FEMALE">{t('female')}</MenuItem>
                         </TextField>
                       </Grid>
                       <Grid size={{ xs: 12 }}>
@@ -767,7 +766,7 @@ export default function AddEmployee() {
                     size="small"
                     sx={{ flex: '1 1 160px', py: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                   >
-                    {docFormFile ? docFormFile.name.slice(0, 22) + (docFormFile.name.length > 22 ? '…' : '') : 'Choose File'}
+                    {docFormFile ? docFormFile.name.slice(0, 22) + (docFormFile.name.length > 22 ? '…' : '') : 'هەڵبژاردنی فایل'}
                     <input type="file" hidden onChange={e => setDocFormFile(e.target.files?.[0] || null)} />
                   </Button>
 
@@ -779,7 +778,7 @@ export default function AddEmployee() {
                     disabled={!docFormType || !docFormFile}
                     sx={{ flexShrink: 0 }}
                   >
-                    Add Document
+                    زیادکردنی بەڵگەنامە
                   </Button>
                 </Box>
 
@@ -787,7 +786,7 @@ export default function AddEmployee() {
                 {pendingDocs.length === 0 ? (
                   <Box sx={{ py: 4, textAlign: 'center', color: 'text.disabled' }}>
                     <FileText size={36} style={{ marginBottom: 8, opacity: 0.3 }} />
-                    <Typography variant="body2">No documents attached yet. Use the form above to add files.</Typography>
+                    <Typography variant="body2">هیچ بەڵگەنامەیەک هاوپێچ نەکراوە.</Typography>
                   </Box>
                 ) : (
                   <Box sx={{ mb: 3 }}>
@@ -872,25 +871,27 @@ export default function AddEmployee() {
                   </Alert>
                 )}
 
-                <FormControlLabel
-                  control={<Checkbox checked={declaration} onChange={(e) => { setDeclaration(e.target.checked); setSubmitError(null); }} />}
-                  label={<Typography variant="body2">I confirm that all provided information is accurate and complete, and I accept responsibility for this onboarding record.</Typography>}
-                  sx={{ mb: 3 }}
-                />
+                <Box dir="rtl" sx={{ display: 'flex', mb: 3 }}>
+                  <FormControlLabel
+                    control={<Checkbox checked={declaration} onChange={(e) => { setDeclaration(e.target.checked); setSubmitError(null); }} />}
+                    label={<Typography variant="body2">پشتڕاستی دەکەمەوە کە هەموو زانیارییە پێشکەشکراوەکان دروست و تەواون، وە بەرپرسیارێتی ئەم تۆمارە لە ئەستۆ دەگرم.</Typography>}
+                    sx={{ ml: 0, mr: -1 }}
+                  />
+                </Box>
               </motion.div>
             )}
           </AnimatePresence>
         </CardContent>
       </Card>
 
-      <Box sx={{ mt: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Button onClick={handleBack} disabled={activeStep === 0} startIcon={<ChevronLeft size={18} />} variant="outlined" sx={{ px: 3, py: 1.2 }}>
+      <div className="flex justify-between items-center w-full mt-8" dir="rtl">
+        <Button onClick={handleBack} disabled={activeStep === 0} startIcon={<ChevronRight size={18} />} variant="outlined" sx={{ px: 3, py: 1.2 }}>
           {t('back')}
         </Button>
         {activeStep < steps.length - 1 ? (
           <Button
             onClick={handleNext}
-            endIcon={<ChevronRight size={18} />}
+            endIcon={<ChevronLeft size={18} />}
             variant="contained"
             disabled={activeStep === 1 && (!departments || departments.length === 0)}
             sx={{ px: 3, py: 1.2 }}
@@ -908,7 +909,7 @@ export default function AddEmployee() {
             {submitting ? 'Saving...' : t('submit')}
           </Button>
         )}
-      </Box>
+      </div>
     </Box>
   );
 }

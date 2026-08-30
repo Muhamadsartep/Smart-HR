@@ -3,39 +3,105 @@ import multer from 'multer';
 import { z } from 'zod';
 import fs from 'fs';
 import path from 'path';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const archiver = require('archiver');
+import AdmZip from 'adm-zip';
 import prisma from '../prisma.js';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin } from '../middleware/rbac.js';
 import { generateBackupPayload, TABLES, modelKeyFor } from '../lib/backupCore.js';
-import { BACKUPS_DIR } from '../services/backupScheduler.js';
+import { getBackupsDir } from '../services/backupScheduler.js';
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 const router = Router();
 
-// In-memory upload — backups are JSON, capped at 50 MB.
+// In-memory upload — backups are ZIP, capped at 200 MB.
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
+  limits: { fileSize: 200 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype !== 'application/json' && !file.originalname.toLowerCase().endsWith('.json')) {
-      return cb(new Error('Only .json backup files are allowed'));
+    if (!file.originalname.toLowerCase().endsWith('.zip') && file.mimetype !== 'application/zip') {
+      return cb(new Error('Only .zip backup files are allowed'));
     }
     cb(null, true);
   },
 });
 
 /**
- * GET /api/backup/export — full tenant data export as a downloadable JSON.
+ * GET /api/backup/export — full tenant data export as a downloadable ZIP.
  * ADMIN only.
  */
-router.get('/export', requireAdmin, async (req: Request, res: Response) => {
+router.get('/export', requirePermissionOrAdmin('page:system-backup'), async (req: Request, res: Response) => {
   try {
     const payload = await generateBackupPayload(req.user.tenantId, req.user.email);
     const date = new Date().toISOString().slice(0, 10);
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="HR_Backup_${date}.json"`);
-    return res.status(200).send(JSON.stringify(payload, null, 2));
-  } catch (err) {
-    console.error('[backup/export]', err);
-    return res.status(500).json({ error: 'Failed to export backup' });
+    const safeFilename = `HR_Backup_${date}.zip`;
+    
+    const targetDir = await getBackupsDir();
+    try {
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      fs.accessSync(targetDir, fs.constants.W_OK);
+    } catch (fsErr: any) {
+      return res.status(500).json({ 
+        error: fsErr instanceof Error ? fsErr.message : String(fsErr)
+      });
+    }
+    
+    const normalizedTargetDir = path.resolve(targetDir);
+    const filePath = path.join(normalizedTargetDir, safeFilename);
+    const output = fs.createWriteStream(filePath);
+    
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    
+    const archive = archiver('zip', { zlib: { level: 9 } });
+    
+    archive.pipe(res);
+    archive.pipe(output);
+    
+    let isFinished = false;
+    
+    await new Promise<void>((resolve, reject) => {
+      res.on('finish', () => {
+        isFinished = true;
+        resolve();
+      });
+      
+      res.on('close', () => {
+        if (!isFinished) {
+          archive.abort();
+          output.destroy();
+          fs.unlink(filePath, () => {});
+          reject(new Error('Client aborted the connection prematurely'));
+        }
+      });
+      
+      archive.on('error', reject);
+      output.on('error', reject);
+      
+      archive.append(JSON.stringify(payload, null, 2), { name: 'database.json' });
+      
+      const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+      if (fs.existsSync(UPLOADS_DIR)) {
+        archive.directory(UPLOADS_DIR, 'uploads');
+      }
+      
+      archive.finalize().catch(reject);
+    });
+  } catch (error: any) {
+    console.error('Backup Export Error:', error);
+    if (!res.headersSent) {
+      return res.status(500).json({ 
+        error: error instanceof Error ? error.message : String(error) 
+      });
+    } else {
+      res.end();
+    }
   }
 });
 
@@ -43,16 +109,17 @@ router.get('/export', requireAdmin, async (req: Request, res: Response) => {
  * GET /api/backup/list — list all saved backup files (manual + auto-generated).
  * ADMIN only.
  */
-router.get('/list', requireAdmin, (_req: Request, res: Response) => {
+router.get('/list', requirePermissionOrAdmin('page:system-backup'), async (_req: Request, res: Response) => {
   try {
-    if (!fs.existsSync(BACKUPS_DIR)) {
+    const backupsDir = await getBackupsDir();
+    if (!fs.existsSync(backupsDir)) {
       return res.status(200).json({ backups: [] });
     }
 
-    const files = fs.readdirSync(BACKUPS_DIR)
-      .filter(f => f.endsWith('.json'))
+    const files = fs.readdirSync(backupsDir)
+      .filter(f => f.endsWith('.zip'))
       .map(filename => {
-        const filePath = path.join(BACKUPS_DIR, filename);
+        const filePath = path.join(backupsDir, filename);
         const stat = fs.statSync(filePath);
         const isAuto = filename.startsWith('auto_');
         return {
@@ -76,20 +143,21 @@ router.get('/list', requireAdmin, (_req: Request, res: Response) => {
  * GET /api/backup/download/:filename — download a specific saved backup file.
  * ADMIN only. Sanitizes filename to prevent path traversal.
  */
-router.get('/download/:filename', requireAdmin, (req: Request, res: Response) => {
+router.get('/download/:filename', requirePermissionOrAdmin('page:system-backup'), async (req: Request, res: Response) => {
   try {
     const { filename } = req.params;
     const safeFilename = path.basename(String(filename));
-    if (!safeFilename.endsWith('.json')) {
+    if (!safeFilename.endsWith('.zip')) {
       return res.status(400).json({ error: 'Invalid file type' });
     }
 
-    const filePath = path.join(BACKUPS_DIR, safeFilename);
+    const backupsDir = await getBackupsDir();
+    const filePath = path.join(backupsDir, safeFilename);
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'Backup file not found' });
     }
 
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
     return res.sendFile(filePath, { root: '/' });
   } catch (err) {
@@ -110,7 +178,7 @@ const importSchema = z.object({
  */
 router.post(
   '/import',
-  requireAdmin,
+  requirePermissionOrAdmin('page:system-backup'),
   upload.single('backup'),
   async (req: Request, res: Response) => {
     try {
@@ -120,9 +188,25 @@ router.post(
 
       let parsed: unknown;
       try {
-        parsed = JSON.parse(req.file.buffer.toString('utf-8'));
-      } catch {
-        return res.status(400).json({ error: 'Uploaded file is not valid JSON' });
+        const zip = new AdmZip(req.file.buffer);
+        const dbEntry = zip.getEntry('database.json');
+        
+        if (!dbEntry) {
+          return res.status(400).json({ error: 'Invalid ZIP: Missing database.json' });
+        }
+        
+        parsed = JSON.parse(dbEntry.getData().toString('utf8'));
+        
+        // Also extract uploads folder if present, replacing existing uploads
+        const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+        if (fs.existsSync(UPLOADS_DIR)) {
+          zip.extractEntryTo('uploads/', path.dirname(UPLOADS_DIR), true, true);
+        } else {
+          fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+          zip.extractEntryTo('uploads/', path.dirname(UPLOADS_DIR), true, true);
+        }
+      } catch (e: any) {
+        return res.status(400).json({ error: `Failed to read ZIP backup: ${e.message}` });
       }
 
       const result = importSchema.safeParse(parsed);

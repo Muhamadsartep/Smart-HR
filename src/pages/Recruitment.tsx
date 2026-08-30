@@ -38,11 +38,11 @@ interface Candidate {
 }
 
 const COLUMNS: { status: CandidateStatus; label: string; color: string; bg: string; icon: React.ReactNode }[] = [
-  { status: 'APPLIED',   label: 'Applied',    color: '#60a5fa', bg: 'rgba(96,165,250,0.10)',  icon: <Briefcase size={16} /> },
-  { status: 'INTERVIEW', label: 'Interview',  color: '#a78bfa', bg: 'rgba(167,139,250,0.10)', icon: <Clock size={16} /> },
-  { status: 'PROBATION', label: 'Probation',  color: '#fbbf24', bg: 'rgba(251,191,36,0.10)',  icon: <CalendarDays size={16} /> },
-  { status: 'HIRED',     label: 'Hired',      color: '#34d399', bg: 'rgba(52,211,153,0.10)',  icon: <CheckCircle2 size={16} /> },
-  { status: 'REJECTED',  label: 'Rejected',   color: '#f87171', bg: 'rgba(248,113,113,0.10)', icon: <XCircle size={16} /> },
+  { status: 'APPLIED',   label: 'پێشکەشکار',    color: '#60a5fa', bg: 'rgba(96,165,250,0.10)',  icon: <Briefcase size={16} /> },
+  { status: 'INTERVIEW', label: 'چاوپێکەوتن',  color: '#a78bfa', bg: 'rgba(167,139,250,0.10)', icon: <Clock size={16} /> },
+  { status: 'PROBATION', label: 'تاقیکردنەوە',  color: '#fbbf24', bg: 'rgba(251,191,36,0.10)',  icon: <CalendarDays size={16} /> },
+  { status: 'HIRED',     label: 'وەرگیراو',      color: '#34d399', bg: 'rgba(52,211,153,0.10)',  icon: <CheckCircle2 size={16} /> },
+  { status: 'REJECTED',  label: 'ڕەتکراوە',   color: '#f87171', bg: 'rgba(248,113,113,0.10)', icon: <XCircle size={16} /> },
 ];
 
 const PROBATION_DAYS = 21;
@@ -466,7 +466,7 @@ export default function Recruitment() {
                 <Box sx={{ p: 1.5, overflowY: 'auto', flex: 1 }}>
                   {cards.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 4, color: 'text.disabled' }}>
-                      <Typography variant="caption">No candidates</Typography>
+                      <Typography variant="caption">هیچ کاندیدێک نییە</Typography>
                     </Box>
                   ) : (
                     cards.map(candidate => (

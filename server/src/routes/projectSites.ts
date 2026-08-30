@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin, isHrManager } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin, isHrManager } from '../middleware/rbac.js';
 
 const router = Router();
 
@@ -43,7 +43,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 
 // ── CREATE ────────────────────────────────────────────────────────────────────
 // POST /api/project-sites   (admin / HR only)
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:attendance'), async (req: Request, res: Response) => {
   try {
     const { name, latitude, longitude, radius } = req.body as {
       name?: string;
@@ -84,7 +84,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 
 // ── UPDATE ────────────────────────────────────────────────────────────────────
 // PUT /api/project-sites/:id   (admin / HR only)
-router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.put('/:id', requirePermissionOrAdmin('page:attendance'), async (req: Request, res: Response) => {
   try {
     const siteId = req.params.id as string;
     const { name, latitude, longitude, radius, isActive } = req.body as {

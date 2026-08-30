@@ -12,6 +12,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { employeesApi, adjustmentsApi, payrollApi } from '../services/api';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { toast } from '../lib/toast';
+import { PayslipModal } from '../components/PayslipModal';
 
 const fmt = (n: number) =>
   `IQD ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -69,9 +70,12 @@ export default function PayrollAdjustments() {
     if (!empId) return;
     setDataLoading(true);
     try {
+      const now = new Date();
+      const month = now.getMonth() + 1;
+      const year = now.getFullYear();
       const [b, d, s, p] = await Promise.all([
-        adjustmentsApi.getBonuses(empId),
-        adjustmentsApi.getDeductions(empId),
+        adjustmentsApi.getBonuses(empId, month, year),
+        adjustmentsApi.getDeductions(empId, month, year),
         adjustmentsApi.getSalaryIncreases(empId),
         payrollApi.getAll({ employeeId: empId }),
       ]);
@@ -703,128 +707,11 @@ export default function PayrollAdjustments() {
       </Dialog>
 
       {/* Payslip Dialog */}
-      <Dialog open={slipDialogOpen} onClose={() => setSlipDialogOpen(false)} maxWidth="sm" fullWidth dir={isRTL ? 'rtl' : 'ltr'}>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-          <span>
-            {t('payslip')} — {selectedSlip ? `${MONTHS[(selectedSlip.periodMonth ?? 1) - 1]} ${selectedSlip.periodYear}` : ''}
-          </span>
-          <IconButton onClick={() => setSlipDialogOpen(false)} size="small"><X size={20} /></IconButton>
-        </DialogTitle>
-        <DialogContent dividers>
-          {selectedSlip && selectedEmployee && (() => {
-            // ── helpers ───────────────────────────────────────────────
-            const labelSx = {
-              fontWeight: 600,
-              color: 'text.secondary',
-              textAlign: (isRTL ? 'right' : 'left') as 'right' | 'left',
-            };
-            const valueSx = {
-              fontWeight: 500,
-              color: 'text.primary',
-              textAlign: (isRTL ? 'left' : 'right') as 'left' | 'right',
-              fontVariantNumeric: 'tabular-nums',
-              fontFeatureSettings: '"tnum"',
-              direction: 'ltr' as const,
-              unicodeBidi: 'isolate' as const,
-              whiteSpace: 'nowrap' as const,
-            };
-            const rowSx = {
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'baseline',
-              gap: 2,
-              py: 0.75,
-              borderBottom: '1px dashed',
-              borderColor: 'divider',
-            };
-            const Money = ({ n, negative = false, bold = false, color }: { n: number; negative?: boolean; bold?: boolean; color?: string }) => (
-              <Box component="span" sx={{ ...valueSx, fontWeight: bold ? 700 : 500, color: color ?? (negative ? 'error.main' : 'text.primary') }}>
-                {negative ? '−' : ''}IQD {n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </Box>
-            );
-            const InfoRow = ({ label, value, ltrValue = false }: { label: string; value: React.ReactNode; ltrValue?: boolean }) => (
-              <Box sx={rowSx}>
-                <Typography variant="body2" sx={labelSx}>{label}</Typography>
-                <Typography variant="body2" component="div" sx={ltrValue ? valueSx : { ...valueSx, direction: 'inherit' as const, unicodeBidi: 'normal' as const, whiteSpace: 'normal' as const, overflowWrap: 'anywhere' as const, textAlign: (isRTL ? 'left' : 'right') as 'left' | 'right' }}>
-                  {value}
-                </Typography>
-              </Box>
-            );
-
-            const earningsRows: Array<[string, number]> = [
-              [t('baseSalary'),         parseFloat(selectedSlip.baseSalary?.toString() ?? '0')],
-              [t('overtimePay'),        parseFloat(selectedSlip.overtimePay?.toString() ?? '0')],
-              [t('nightShiftAllowance'),parseFloat(selectedSlip.nightShiftAllowance?.toString() ?? '0')],
-              [t('hazardAllowance'),    parseFloat(selectedSlip.hazardAllowance?.toString() ?? '0')],
-              [t('otherAllowances'),    parseFloat(selectedSlip.otherAllowances?.toString() ?? '0')],
-            ];
-            const otherDeductions = parseFloat(selectedSlip.otherDeductions?.toString() ?? '0');
-            const netPay          = parseFloat(selectedSlip.netPay?.toString() ?? '0');
-
-            return (
-              <Box sx={{ p: { xs: 2, sm: 3 }, bgcolor: 'grey.50', borderRadius: 2 }}>
-                <Typography variant="h6" sx={{ textAlign: 'center', mb: 2, fontWeight: 'bold' }}>
-                  {t('payrollSlip')}
-                </Typography>
-                <Divider sx={{ mb: 2 }} />
-
-                {/* Employee meta */}
-                <Box sx={{ mb: 2 }}>
-                  <InfoRow label={t('employee')}    value={`${selectedEmployee.firstName} ${selectedEmployee.lastName}`} />
-                  <InfoRow label={t('employeeId')}  value={selectedEmployee.employeeId} ltrValue />
-                  <InfoRow label={t('jobTitle')}    value={selectedEmployee.jobTitle} />
-                  <InfoRow label={t('department')}  value={selectedEmployee.department?.name ?? '—'} />
-                  <InfoRow label={t('period')}
-                           value={`${MONTHS[(selectedSlip.periodMonth ?? 1) - 1]} ${selectedSlip.periodYear}`}
-                           ltrValue />
-                </Box>
-
-                <Divider sx={{ mb: 1 }} />
-                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1, color: 'success.dark' }}>
-                  {t('earnings')}
-                </Typography>
-                <Box sx={{ mb: 2 }}>
-                  {earningsRows.map(([label, val]) => (
-                    <InfoRow key={label} label={label} value={<Money n={val} />} ltrValue />
-                  ))}
-                </Box>
-
-                <Divider sx={{ mb: 1 }} />
-                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1, color: 'error.dark' }}>
-                  {t('deductions')}
-                </Typography>
-                <Box sx={{ mb: 2 }}>
-                  <InfoRow label={t('otherDeductions')} value={<Money n={otherDeductions} negative />} ltrValue />
-                </Box>
-
-                <Divider sx={{ mb: 1 }} />
-                {/* Net pay highlighted */}
-                <Box sx={{
-                  ...rowSx,
-                  borderBottom: 'none',
-                  bgcolor: 'success.light',
-                  px: 1.5, py: 1.25, borderRadius: 1.5, mb: 2,
-                  opacity: 0.95,
-                }}>
-                  <Typography variant="subtitle1" fontWeight={700} sx={{ ...labelSx, color: 'success.dark' }}>
-                    {t('netPay')}
-                  </Typography>
-                  <Money n={netPay} bold color="success.dark" />
-                </Box>
-
-                <Divider sx={{ mb: 2 }} />
-                <Box>
-                  <InfoRow label={t('status')}      value={selectedSlip.status} />
-                  <InfoRow label={t('generatedOn')} value={new Date().toLocaleDateString(isRTL ? 'en-GB' : undefined)} ltrValue />
-                </Box>
-              </Box>
-            );
-          })()}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSlipDialogOpen(false)}>{t('close')}</Button>
-        </DialogActions>
-      </Dialog>
+      <PayslipModal
+        isOpen={slipDialogOpen}
+        onClose={() => setSlipDialogOpen(false)}
+        row={selectedSlip ? { ...selectedSlip, employee: selectedEmployee } : null}
+      />
 
     </Box>
   );

@@ -43,6 +43,7 @@ export function useOfflineClock() {
       employeeId: user.id,
       latitude:   options.latitude,
       longitude:  options.longitude,
+      offlineTimestamp: new Date().toISOString(),
     };
     if (options.shiftType) payload.shiftType = options.shiftType;
     if (options.notes)     payload.notes     = options.notes;
@@ -72,6 +73,7 @@ export function useOfflineClock() {
       employeeId: user.id,
       latitude:   options.latitude,
       longitude:  options.longitude,
+      offlineTimestamp: new Date().toISOString(),
     };
 
     try {
@@ -90,5 +92,59 @@ export function useOfflineClock() {
     }
   };
 
-  return { clockIn, clockOut };
+  // ── Pause ──────────────────────────────────────────────────────────────
+  const pause = async (options: ClockOutOptions): Promise<ClockResult> => {
+    if (!user?.id) throw new Error('Not authenticated');
+
+    const payload: Record<string, unknown> = {
+      employeeId: user.id,
+      latitude:   options.latitude,
+      longitude:  options.longitude,
+      offlineTimestamp: new Date().toISOString(),
+    };
+
+    try {
+      const result = await attendanceApi.pause(payload as any);
+      return {
+        status:  'synced',
+        message: result.message ?? 'Break started',
+        record:  result.record,
+      };
+    } catch (err: any) {
+      if (err?.status === 0 || !navigator.onLine) {
+        await enqueue({ type: 'pause', userId: user.id, payload });
+        return { status: 'queued', message: 'Saved offline — will sync when connected' };
+      }
+      throw err;
+    }
+  };
+
+  // ── Resume ─────────────────────────────────────────────────────────────
+  const resume = async (options: ClockOutOptions): Promise<ClockResult> => {
+    if (!user?.id) throw new Error('Not authenticated');
+
+    const payload: Record<string, unknown> = {
+      employeeId: user.id,
+      latitude:   options.latitude,
+      longitude:  options.longitude,
+      offlineTimestamp: new Date().toISOString(),
+    };
+
+    try {
+      const result = await attendanceApi.resume(payload as any);
+      return {
+        status:  'synced',
+        message: result.message ?? 'Break ended',
+        record:  result.record,
+      };
+    } catch (err: any) {
+      if (err?.status === 0 || !navigator.onLine) {
+        await enqueue({ type: 'resume', userId: user.id, payload });
+        return { status: 'queued', message: 'Saved offline — will sync when connected' };
+      }
+      throw err;
+    }
+  };
+
+  return { clockIn, clockOut, pause, resume };
 }

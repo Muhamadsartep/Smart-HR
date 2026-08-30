@@ -86,8 +86,8 @@ function userCanSeeItem(user: any, item: MenuItem): boolean {
   if (item.adminOnly) return isSuperUser(user);
   if (isSuperUser(user)) return true;
   if (item.permissionKey) {
-    const perms: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
-    return perms.includes(item.permissionKey);
+    const perms = user?.customPermissions || {};
+    return perms[item.permissionKey] === true;
   }
   return true;
 }
@@ -342,19 +342,11 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           iconColor: '#06B6D4',
         },
         {
-          text: 'کۆنترۆڵی دەستپێگەیشتن',
-          key: 'accessControl',
-          permissionKey: 'page:access-control',
+          text: 'بەڕێوەبردنی بەکارهێنەران',
+          key: 'userManagement',
+          permissionKey: 'page:user-management',
           icon: <ShieldCheck size={18} />,
-          path: '/access-control',
-          iconColor: '#EF4444',
-        },
-        {
-          text: 'دەسەڵاتەکان',
-          key: 'permissions',
-          permissionKey: 'page:permissions',
-          icon: <KeyRound size={18} />,
-          path: '/permissions',
+          path: '/user-management',
           iconColor: '#6366F1',
         },
         {

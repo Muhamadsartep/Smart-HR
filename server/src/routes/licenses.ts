@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { deleteFile } from '../lib/storage.js';
 
 const router = Router();
 
@@ -24,7 +25,7 @@ const EMPLOYEE_SELECT = {
 };
 
 // ── GET /api/licenses ─────────────────────────────────────────────────────────
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin('page:compliance'), async (req: Request, res: Response) => {
   try {
     const licenses = await prisma.license.findMany({
       include: { employee: { select: EMPLOYEE_SELECT } },
@@ -37,7 +38,7 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/licenses ────────────────────────────────────────────────────────
-router.post('/', requireAdmin, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:compliance'), async (req: Request, res: Response) => {
   try {
     const { employeeId, licenseType, licenseNumber, issuingAuthority, issueDate, expiryDate, notes, documentUrl } = req.body;
 
@@ -66,7 +67,7 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/licenses/:id ──────────────────────────────────────────────────
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('page:compliance'), async (req: Request, res: Response) => {
   try {
     await prisma.license.delete({ where: { id: String(req.params.id) } });
     res.json({ message: 'License deleted' });

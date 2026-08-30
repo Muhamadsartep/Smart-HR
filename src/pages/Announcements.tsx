@@ -56,30 +56,56 @@ function groupByDate(items: Announcement[]) {
 
 // ── Illustrated empty state ───────────────────────────────────────────────
 function EmptyState({ hasFilters, canPost, onClear }: { hasFilters: boolean; canPost: boolean; onClear: () => void }) {
+  const { mode } = useThemeMode();
+  const isDark = mode === 'dark';
+
   return (
-    <AnimatedState
-      imageSrc={hasFilters ? searchImg : emptyImg}
-      animationType="float"
-      imageSize={180}
-      title={hasFilters ? 'No results found' : 'Nothing here yet'}
-      description={
-        hasFilters
-          ? "Try adjusting your filters or broadening your search."
+    <Box sx={{
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+      py: { xs: 8, md: 10 }, px: 3, textAlign: 'center',
+      bgcolor: isDark ? '#1E293B' : '#FFFFFF',
+      borderRadius: '20px',
+      border: '1px dashed',
+      borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
+    }}>
+      <Box sx={{
+        width: 80, height: 80, mb: 3,
+        borderRadius: '24px',
+        background: isDark ? 'rgba(56, 189, 248, 0.1)' : 'rgba(14, 165, 233, 0.08)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        boxShadow: isDark ? '0 0 30px rgba(56,189,248,0.05)' : '0 0 30px rgba(14,165,233,0.1)',
+        transform: 'rotate(-5deg)',
+      }}>
+        {hasFilters ? (
+          <Search size={36} color={isDark ? '#38BDF8' : '#0EA5E9'} />
+        ) : (
+          <Megaphone size={36} color={isDark ? '#38BDF8' : '#0EA5E9'} />
+        )}
+      </Box>
+      <Typography sx={{ fontWeight: 800, fontSize: '1.25rem', color: isDark ? '#F8FAFC' : '#0F172A', mb: 1.5 }}>
+        {hasFilters ? 'هیچ ئەنجامێک نەدۆزرایەوە' : 'هیچ ئاگادارییەک بوونی نییە'}
+      </Typography>
+      <Typography sx={{ fontSize: '0.9rem', color: isDark ? '#94A3B8' : '#64748B', maxWidth: 450, lineHeight: 1.8 }}>
+        {hasFilters
+          ? "تکایە گەڕانەکەت بگۆڕە یان فلتەرەکان لابدە بۆ بینینی ئاگادارییەکان."
           : canPost
-            ? "Start the conversation — post the first announcement for your team."
-            : "Check back later for updates from HR and management."
-      }
-      action={hasFilters ? (
+            ? "هیچ ئاگادارییەک تا ئێستا نەنووسراوە، لێرەدا دەتوانیت یەکەم ئاگاداری بۆ تیپەکەت بڵاوبکەیتەوە."
+            : "هیچ ئاگادارییەک نییە، چاوەڕێی نوێکارییەکانی بەڕێوەبەرایەتی بە."}
+      </Typography>
+      {hasFilters && (
         <Button
-          size="small"
           onClick={onClear}
           variant="outlined"
-          sx={{ borderRadius: '10px', fontWeight: 600, fontSize: '0.8rem', px: 3 }}
+          sx={{
+            mt: 3.5, borderRadius: '12px', fontWeight: 700, px: 4, py: 1,
+            color: '#0EA5E9', borderColor: 'rgba(14,165,233,0.3)',
+            '&:hover': { bgcolor: 'rgba(14,165,233,0.08)', borderColor: '#0EA5E9' }
+          }}
         >
-          Clear filters
+          لابردنی فلتەرەکان
         </Button>
-      ) : undefined}
-    />
+      )}
+    </Box>
   );
 }
 
@@ -95,6 +121,8 @@ export default function Announcements() {
   const [departments, setDepartments]     = useState<any[]>([]);
   const [loading, setLoading]             = useState(true);
   const [modalOpen, setModalOpen]         = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [annToDelete, setAnnToDelete]     = useState<string | null>(null);
   const [saving, setSaving]               = useState(false);
   const [snack, setSnack] = useState<{ open: boolean; msg: string; sev: 'success' | 'error' }>({ open: false, msg: '', sev: 'success' });
   const [form, setForm] = useState({ title: '', content: '', targetDepartmentId: '' });
@@ -103,7 +131,7 @@ export default function Announcements() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch]         = useState('');
   const [filterDept, setFilterDept] = useState('');
-  const [filterDate, setFilterDate] = useState('');
+  const [filterDate, setFilterDate] = useState('today');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -130,7 +158,7 @@ export default function Announcements() {
     if (!form.title.trim() || !form.content.trim()) return;
     setSaving(true);
     try {
-      await announcementsApi.create({
+      const newAnn = await announcementsApi.create({
         title: form.title.trim(),
         content: form.content.trim(),
         targetDepartmentId: form.targetDepartmentId || null,
@@ -139,7 +167,7 @@ export default function Announcements() {
       setModalOpen(false);
       resetModal();
       setSnack({ open: true, msg: t('messageSent'), sev: 'success' });
-      load();
+      setAnnouncements(prev => [newAnn, ...prev]);
     } catch {
       setSnack({ open: true, msg: 'Failed to post announcement.', sev: 'error' });
     }
@@ -152,15 +180,22 @@ export default function Announcements() {
     setImagePreview(file ? URL.createObjectURL(file) : null);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm(t('deleteAnnouncement') + '?')) return;
+  const handleDeleteClick = (id: string) => {
+    setAnnToDelete(id);
+    setDeleteModalOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!annToDelete) return;
     try {
-      await announcementsApi.delete(id);
+      await announcementsApi.delete(annToDelete);
       setSnack({ open: true, msg: 'سڕایەوە', sev: 'success' });
-      load();
+      setAnnouncements(prev => prev.filter(a => a.id !== annToDelete));
     } catch {
       setSnack({ open: true, msg: 'سڕینەوە سەرنەکەوت', sev: 'error' });
     }
+    setDeleteModalOpen(false);
+    setAnnToDelete(null);
   };
 
   const clearFilters = () => { setSearch(''); setFilterDept(''); setFilterDate(''); };
@@ -297,18 +332,25 @@ export default function Announcements() {
             </Select>
           </FormControl>
 
-          <FormControl size="small" sx={{ minWidth: 135, flexShrink: 0 }}>
-            <InputLabel sx={{ fontSize: '0.82rem' }}>{t('filterByDate')}</InputLabel>
+          <FormControl size="small" sx={{ minWidth: 145, flexShrink: 0 }}>
+            <InputLabel sx={{ fontSize: '0.82rem', fontFamily: 'inherit' }}>کات</InputLabel>
             <Select
               value={filterDate}
-              label={t('filterByDate')}
+              label="کات"
               onChange={e => setFilterDate(e.target.value)}
-              sx={{ borderRadius: '10px', fontSize: '0.82rem' }}
+              sx={{ 
+                borderRadius: '10px', 
+                fontSize: '0.85rem', 
+                fontFamily: 'inherit',
+                '& .MuiOutlinedInput-notchedOutline': { borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' },
+                '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#0EA5E9' },
+                '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#0EA5E9' }
+              }}
             >
-              <MenuItem value="">{t('allDates')}</MenuItem>
-              <MenuItem value="today">Today</MenuItem>
-              <MenuItem value="week">This Week</MenuItem>
-              <MenuItem value="month">This Month</MenuItem>
+              <MenuItem value="" sx={{ fontSize: '0.85rem' }}>هەموو کاتەکان</MenuItem>
+              <MenuItem value="today" sx={{ fontSize: '0.85rem' }}>ڕۆژی ئەمڕۆ</MenuItem>
+              <MenuItem value="week" sx={{ fontSize: '0.85rem' }}>ئەم هەفتەیە</MenuItem>
+              <MenuItem value="month" sx={{ fontSize: '0.85rem' }}>ئەم مانگە</MenuItem>
             </Select>
           </FormControl>
 
@@ -375,60 +417,66 @@ export default function Announcements() {
                   return (
                     <Paper
                       key={ann.id}
-                      elevation={1}
+                      elevation={0}
                       sx={{
+                        borderRadius: '16px',
                         overflow: 'hidden',
-                        display: 'flex',
-                        transition: 'box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease',
+                        border: '1px solid',
+                        borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
+                        bgcolor: isDark ? '#1E293B' : '#FFFFFF',
+                        boxShadow: isDark ? '0 4px 20px rgba(0,0,0,0.2)' : '0 10px 30px rgba(226,232,240,0.5)',
+                        position: 'relative',
+                        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                         '&:hover': {
-                          boxShadow: 'var(--ds-shadow-md)',
-                          transform: 'translateY(-2px)',
+                          boxShadow: isDark ? '0 8px 30px rgba(0,0,0,0.3)' : '0 20px 40px rgba(226,232,240,0.8)',
+                          transform: 'translateY(-3px)',
                         },
                       }}
                     >
-                      {/* Left accent bar — editorial style */}
+                      {/* Top accent bar — better for RTL */}
                       <Box sx={{
-                        width: 4,
-                        flexShrink: 0,
+                        height: 4,
+                        width: '100%',
                         background: isGlobal
-                          ? 'linear-gradient(180deg, #0EA5E9 0%, #38BDF8 100%)'
-                          : 'linear-gradient(180deg, #10B981 0%, #34D399 100%)',
+                          ? 'linear-gradient(90deg, #0EA5E9 0%, #38BDF8 100%)'
+                          : 'linear-gradient(90deg, #10B981 0%, #34D399 100%)',
                       }} />
 
-                      <Box sx={{ flex: 1, p: 2.5 }}>
+                      <Box sx={{ p: { xs: 2.5, sm: 3.5 } }}>
                         {/* ── Sender row ──────────────────────────── */}
-                        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2, mb: 2 }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2, mb: 3 }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                             <Avatar
                               src={ann.sender.avatar || undefined}
                               sx={{
-                                width: 36, height: 36,
-                                fontSize: '0.78rem', fontWeight: 800,
+                                width: 44, height: 44,
+                                fontSize: '0.9rem', fontWeight: 800,
                                 bgcolor: roleMeta.bg,
                                 color: roleMeta.color,
                                 border: `2px solid ${roleMeta.border}`,
+                                boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
                               }}
                             >
                               {!ann.sender.avatar && initials}
                             </Avatar>
                             <Box>
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mb: 0.2 }}>
-                                <Typography sx={{ fontWeight: 700, fontSize: '0.83rem', color: isDark ? '#E2E8F0' : '#0F172A' }}>
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 0.25 }}>
+                                <Typography sx={{ fontWeight: 800, fontSize: '0.9rem', color: isDark ? '#F8FAFC' : '#0F172A' }}>
                                   {senderName}
                                 </Typography>
                                 <Chip
                                   label={roleMeta.label}
                                   size="small"
                                   sx={{
-                                    height: 18, fontSize: '0.62rem', fontWeight: 700,
+                                    height: 20, fontSize: '0.65rem', fontWeight: 700,
                                     bgcolor: roleMeta.bg, color: roleMeta.color,
                                     border: `1px solid ${roleMeta.border}`,
                                   }}
                                 />
                               </Box>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
-                                <User size={10} />
-                                <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>
+                                <User size={12} />
+                                <Typography sx={{ fontSize: '0.75rem', fontWeight: 500, color: 'text.secondary' }}>
                                   {ann.sender.jobTitle}
                                 </Typography>
                               </Box>
@@ -455,7 +503,7 @@ export default function Announcements() {
                               <Tooltip title={t('deleteAnnouncement')}>
                                 <IconButton
                                   size="small"
-                                  onClick={() => handleDelete(ann.id)}
+                                  onClick={() => handleDeleteClick(ann.id)}
                                   sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' }, p: 0.5 }}
                                 >
                                   <Trash2 size={14} />
@@ -466,56 +514,59 @@ export default function Announcements() {
                         </Box>
 
                         {/* ── Content ─────────────────────────────── */}
-                        <Typography sx={{
-                          fontWeight: 800,
-                          fontSize: '0.95rem',
-                          letterSpacing: '-0.02em',
-                          color: isDark ? '#F8FAFC' : '#0F172A',
-                          mb: 0.75,
-                          lineHeight: 1.35,
-                        }}>
-                          {ann.title}
-                        </Typography>
-                        <Typography sx={{
-                          fontSize: '0.85rem',
-                          color: 'text.secondary',
-                          lineHeight: 1.8,
-                          whiteSpace: 'pre-wrap',
-                        }}>
-                          {ann.content}
-                        </Typography>
+                        <Box sx={{ mb: 2.5 }}>
+                          <Typography sx={{
+                            fontWeight: 800,
+                            fontSize: '1.15rem',
+                            letterSpacing: '-0.01em',
+                            color: isDark ? '#F8FAFC' : '#0F172A',
+                            mb: 1.5,
+                            lineHeight: 1.4,
+                          }}>
+                            {ann.title}
+                          </Typography>
+                          <Typography sx={{
+                            fontSize: '0.9rem',
+                            color: isDark ? '#94A3B8' : '#475569',
+                            lineHeight: 1.85,
+                            whiteSpace: 'pre-wrap',
+                          }}>
+                            {ann.content}
+                          </Typography>
+                        </Box>
 
                         {/* ── Announcement image ───────────────── */}
                         {ann.imageUrl && (
-                          <Box
-                            component="img"
-                            src={ann.imageUrl}
-                            alt={ann.title}
-                            sx={{
-                              mt: 1.5,
-                              width: '100%',
-                              maxHeight: 280,
-                              objectFit: 'cover',
-                              borderRadius: '12px',
-                              border: '1px solid', borderColor: 'divider',
-                              display: 'block',
-                            }}
-                          />
+                          <Box sx={{ mt: 3, mb: 1, overflow: 'hidden', borderRadius: '16px', border: '1px solid', borderColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }}>
+                            <Box
+                              component="img"
+                              src={ann.imageUrl}
+                              alt={ann.title}
+                              sx={{
+                                width: '100%',
+                                maxHeight: 400,
+                                objectFit: 'cover',
+                                display: 'block',
+                                transition: 'transform 0.5s ease',
+                                '&:hover': { transform: 'scale(1.02)' }
+                              }}
+                            />
+                          </Box>
                         )}
 
                         {/* ── Footer ──────────────────────────────── */}
                         <Box sx={{
-                          mt: 1.75,
-                          pt: 1.5,
+                          mt: 3,
+                          pt: 2,
                           borderTop: '1px solid', borderColor: 'divider',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 0.5,
+                          gap: 1,
                           color: 'text.secondary',
                         }}>
-                          <Clock size={11} />
-                          <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>
-                            {ago}&nbsp;·&nbsp;{format(new Date(ann.createdAt), 'dd MMM yyyy, HH:mm')}
+                          <Clock size={14} style={{ color: '#94A3B8' }} />
+                          <Typography sx={{ fontSize: '0.78rem', fontWeight: 500, color: 'text.secondary' }}>
+                            {ago} &nbsp;•&nbsp; {format(new Date(ann.createdAt), 'dd MMM yyyy, HH:mm')}
                           </Typography>
                         </Box>
                       </Box>
@@ -623,16 +674,7 @@ export default function Announcements() {
               />
               <Box
                 onClick={() => imageInputRef.current?.click()}
-                sx={{
-                  border: `2px dashed ${imagePreview ? '#10B981' : (isDark ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.15)')}`,
-                  borderRadius: '14px',
-                  p: imagePreview ? 0 : 2.5,
-                  textAlign: 'center',
-                  cursor: 'pointer',
-                  overflow: 'hidden',
-                  transition: 'border-color 0.2s',
-                  '&:hover': { borderColor: '#10B981' },
-                }}
+                className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer overflow-hidden transition-colors ${imagePreview ? 'border-emerald-500' : 'border-gray-200 hover:border-emerald-500'}`}
               >
                 {imagePreview ? (
                   <Box sx={{ position: 'relative' }}>
@@ -704,6 +746,54 @@ export default function Announcements() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* ── Custom Delete Confirmation ──────────────────────────────── */}
+      <Dialog
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        PaperProps={{
+          sx: {
+            borderRadius: '24px',
+            background: isDark ? '#1E293B' : '#FFFFFF',
+            border: '1px solid', borderColor: 'divider',
+            p: 1.5,
+          },
+        }}
+      >
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Box sx={{
+            width: 36, height: 36, borderRadius: '10px',
+            background: 'rgba(225,29,72,0.1)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <Trash2 size={17} color="#E11D48" />
+          </Box>
+          <Typography sx={{ fontWeight: 800, fontSize: '1rem', color: isDark ? '#F8FAFC' : '#0F172A' }}>
+            دڵنیای لە سڕینەوەی ئەم ئاگادارییە؟
+          </Typography>
+        </DialogTitle>
+        <DialogActions sx={{ pt: 2, gap: 1 }}>
+          <Button
+            onClick={() => setDeleteModalOpen(false)}
+            sx={{ color: 'text.secondary', fontWeight: 600, borderRadius: '10px' }}
+          >
+            نەخێر
+          </Button>
+          <Button
+            onClick={confirmDelete}
+            sx={{
+              borderRadius: '10px',
+              fontWeight: 700,
+              bgcolor: '#E11D48',
+              color: '#fff',
+              '&:hover': { bgcolor: '#BE123C' }
+            }}
+          >
+            بەڵێ، بسڕەوە
+          </Button>
+        </DialogActions>
+      </Dialog>
+
 
       {/* ── Snackbar ─────────────────────────────────────────────────── */}
       <Snackbar

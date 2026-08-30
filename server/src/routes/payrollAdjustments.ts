@@ -1,6 +1,75 @@
 import { Router, Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import prisma from '../prisma.js';
 import { requireStrictAdmin, isStrictAdmin } from '../middleware/rbac.js';
+import { calculatePayroll, departmentGetsHazardPay } from '../businessLogic.js';
+import { validate } from '../middleware/validate.js';
+import { createBonusSchema, createDeductionSchema, createSalaryIncreaseSchema } from '../schemas/index.js';
+
+async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx: Prisma.TransactionClient = prisma) {
+  const date = dateStr ? new Date(dateStr) : new Date();
+  const periodMonth = date.getMonth() + 1;
+  const periodYear = date.getFullYear();
+
+  const payroll = await tx.payroll.findFirst({
+    where: { employeeId, periodMonth, periodYear },
+    include: { employee: { include: { department: true } } }
+  });
+
+  if (!payroll || payroll.status === 'PROCESSED') return;
+
+  const startDate = new Date(periodYear, periodMonth - 1, 1);
+  const endDate = new Date(periodYear, periodMonth, 0, 23, 59, 59, 999);
+  
+  const monthBonuses = await tx.bonus.findMany({
+    where: { employeeId, date: { gte: startDate, lte: endDate } }
+  });
+  const totalBonuses = monthBonuses.reduce((sum, b) => sum + Number(b.amount), 0);
+
+  const activeDeductions = await tx.recurringDeduction.findMany({
+    where: { 
+      employeeId, 
+      active: true,
+      createdAt: { gte: startDate, lte: endDate }
+    }
+  });
+  const totalDeductions = activeDeductions.reduce((sum, d) => sum + Number(d.amount), 0);
+
+  const baseSalary = Number(payroll.employee.baseSalary);
+  const includeHazardPay = departmentGetsHazardPay((payroll.employee.department as any)?.name || '');
+
+  const calc = calculatePayroll({
+    baseSalary,
+    overtimeHours: Number(payroll.overtimeHours),
+    nightShiftDays: 0,
+    includeHazardPay,
+    otherAllowances: totalBonuses,
+    otherDeductions: totalDeductions,
+    totalLateMinutes: payroll.totalLateMinutes
+  });
+
+  const existingNightAllowance = Number(payroll.nightShiftAllowance);
+  if (existingNightAllowance !== calc.nightShiftAllowance) {
+    const delta = existingNightAllowance - calc.nightShiftAllowance;
+    calc.nightShiftAllowance = existingNightAllowance;
+    calc.grossPay += delta;
+    calc.netPay += delta;
+  }
+
+  await tx.payroll.update({
+    where: { id: payroll.id },
+    data: {
+      baseSalary,
+      otherAllowances: calc.otherAllowances,
+      otherDeductions: calc.otherDeductions,
+      grossPay: calc.grossPay,
+      taxDeduction: calc.taxDeduction,
+      insuranceDeduction: calc.insuranceDeduction,
+      netPay: calc.netPay,
+      latePenalty: calc.latePenalty
+    }
+  });
+}
 
 const router = Router();
 
@@ -31,9 +100,19 @@ router.use((req, _res, next) => {
 
 router.get('/bonuses', async (req: Request, res: Response) => {
   try {
-    const { employeeId } = req.query;
+    const { employeeId, month, year } = req.query;
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
+
+    if (month && year) {
+      const m = parseInt(month as string, 10);
+      const y = parseInt(year as string, 10);
+      if (!isNaN(m) && !isNaN(y)) {
+        const startDate = new Date(y, m - 1, 1);
+        const endDate = new Date(y, m, 0, 23, 59, 59, 999);
+        where.date = { gte: startDate, lte: endDate };
+      }
+    }
 
     const bonuses = await prisma.bonus.findMany({
       where,
@@ -48,16 +127,23 @@ router.get('/bonuses', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/bonuses', async (req: Request, res: Response) => {
+router.post('/bonuses', validate(createBonusSchema), async (req: Request, res: Response) => {
   try {
     const { employeeId, amount, reason, date } = req.body;
-    if (!employeeId || !amount || !reason || !date) {
-      return res.status(400).json({ error: 'Missing required fields: employeeId, amount, reason, date' });
-    }
-    const bonus = await prisma.bonus.create({
-      data: { employeeId, amount: parseFloat(amount), reason, date: new Date(date) } as any,
+    const result = await prisma.$transaction(async (tx) => {
+      const bonus = await tx.bonus.create({
+        data: { 
+          employee: { connect: { id: employeeId } }, 
+          tenant: { connect: { id: req.user.tenantId } },
+          amount: parseFloat(amount), 
+          reason, 
+          date: new Date(date) 
+        } as any,
+      });
+      await syncActivePayroll(employeeId, date, tx);
+      return bonus;
     });
-    res.status(201).json(bonus);
+    res.status(201).json(result);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to create bonus' });
@@ -66,7 +152,13 @@ router.post('/bonuses', async (req: Request, res: Response) => {
 
 router.delete('/bonuses/:id', async (req: Request, res: Response) => {
   try {
-    await prisma.bonus.delete({ where: { id: String(req.params.id) } });
+    await prisma.$transaction(async (tx) => {
+      const bonus = await tx.bonus.findUnique({ where: { id: String(req.params.id) } });
+      if (bonus) {
+        await tx.bonus.delete({ where: { id: String(req.params.id) } });
+        await syncActivePayroll(bonus.employeeId, bonus.date, tx);
+      }
+    });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete bonus' });
@@ -77,9 +169,19 @@ router.delete('/bonuses/:id', async (req: Request, res: Response) => {
 
 router.get('/deductions', async (req: Request, res: Response) => {
   try {
-    const { employeeId } = req.query;
+    const { employeeId, month, year } = req.query;
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
+
+    if (month && year) {
+      const m = parseInt(month as string, 10);
+      const y = parseInt(year as string, 10);
+      if (!isNaN(m) && !isNaN(y)) {
+        const startDate = new Date(y, m - 1, 1);
+        const endDate = new Date(y, m, 0, 23, 59, 59, 999);
+        where.createdAt = { gte: startDate, lte: endDate };
+      }
+    }
 
     const deductions = await prisma.recurringDeduction.findMany({
       where,
@@ -94,16 +196,23 @@ router.get('/deductions', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/deductions', async (req: Request, res: Response) => {
+router.post('/deductions', validate(createDeductionSchema), async (req: Request, res: Response) => {
   try {
     const { employeeId, name, amount } = req.body;
-    if (!employeeId || !name || !amount) {
-      return res.status(400).json({ error: 'Missing required fields: employeeId, name, amount' });
-    }
-    const deduction = await prisma.recurringDeduction.create({
-      data: { employeeId, name, amount: parseFloat(amount), active: true } as any,
+    const result = await prisma.$transaction(async (tx) => {
+      const deduction = await tx.recurringDeduction.create({
+        data: { 
+          employee: { connect: { id: employeeId } },
+          tenant: { connect: { id: req.user.tenantId } },
+          name, 
+          amount: parseFloat(amount), 
+          active: true 
+        } as any,
+      });
+      await syncActivePayroll(employeeId, undefined, tx);
+      return deduction;
     });
-    res.status(201).json(deduction);
+    res.status(201).json(result);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to create deduction' });
@@ -112,22 +221,33 @@ router.post('/deductions', async (req: Request, res: Response) => {
 
 router.patch('/deductions/:id/toggle', async (req: Request, res: Response) => {
   try {
-    const existing = await prisma.recurringDeduction.findFirst({ where: { id: String(req.params.id) } });
-    if (!existing) return res.status(404).json({ error: 'Deduction not found' });
-
-    const updated = await prisma.recurringDeduction.update({
-      where: { id: String(req.params.id) },
-      data:  { active: !existing.active },
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.recurringDeduction.findFirst({ where: { id: String(req.params.id) } });
+      if (!existing) throw new Error('NOT_FOUND');
+      
+      const deduction = await tx.recurringDeduction.update({
+        where: { id: String(req.params.id) },
+        data:  { active: !existing.active },
+      });
+      await syncActivePayroll(deduction.employeeId, undefined, tx);
+      return deduction;
     });
     res.json(updated);
-  } catch (error) {
+  } catch (error: any) {
+    if (error.message === 'NOT_FOUND') return res.status(404).json({ error: 'Deduction not found' });
     res.status(500).json({ error: 'Failed to toggle deduction' });
   }
 });
 
 router.delete('/deductions/:id', async (req: Request, res: Response) => {
   try {
-    await prisma.recurringDeduction.delete({ where: { id: String(req.params.id) } });
+    await prisma.$transaction(async (tx) => {
+      const deduction = await tx.recurringDeduction.findUnique({ where: { id: String(req.params.id) } });
+      if (deduction) {
+        await tx.recurringDeduction.delete({ where: { id: String(req.params.id) } });
+        await syncActivePayroll(deduction.employeeId, undefined, tx);
+      }
+    });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete deduction' });
@@ -155,40 +275,39 @@ router.get('/salary-increases', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/salary-increases', async (req: Request, res: Response) => {
+router.post('/salary-increases', validate(createSalaryIncreaseSchema), async (req: Request, res: Response) => {
   try {
     const { employeeId, oldSalary, newSalary, effectiveDate, reason } = req.body;
-    // Use explicit null/undefined checks for numeric fields — `!oldSalary` would
-    // incorrectly treat 0 as missing, blocking an employee's first salary assignment.
-    if (!employeeId || oldSalary == null || newSalary == null || !effectiveDate || !reason) {
-      return res.status(400).json({ error: 'Missing required fields' });
-    }
-
-    // Verify the employee belongs to this tenant
-    const employee = await prisma.employee.findFirst({ where: { id: employeeId } });
-    if (!employee) return res.status(404).json({ error: 'Employee not found' });
-
     const newSalaryNum = parseFloat(newSalary);
 
-    // Both ops scoped to tenant by the proxy; atomic via $transaction
-    const [increase] = await prisma.$transaction([
-      prisma.salaryIncrease.create({
+    const result = await prisma.$transaction(async (tx) => {
+      // Verify the employee belongs to this tenant
+      const employee = await tx.employee.findFirst({ where: { id: employeeId } });
+      if (!employee) throw new Error('NOT_FOUND');
+
+      const increase = await tx.salaryIncrease.create({
         data: {
-          employeeId,
+          employee: { connect: { id: employeeId } },
+          tenant: { connect: { id: req.user.tenantId } },
           oldSalary: parseFloat(oldSalary),
           newSalary: newSalaryNum,
           effectiveDate: new Date(effectiveDate),
           reason,
         } as any,
-      }),
-      prisma.employee.update({
+      });
+
+      await tx.employee.update({
         where: { id: employeeId },
         data:  { baseSalary: newSalaryNum },
-      }),
-    ]);
+      });
 
-    res.status(201).json(increase);
-  } catch (error) {
+      await syncActivePayroll(employeeId, effectiveDate, tx);
+      return increase;
+    });
+
+    res.status(201).json(result);
+  } catch (error: any) {
+    if (error.message === 'NOT_FOUND') return res.status(404).json({ error: 'Employee not found' });
     console.error(error);
     res.status(500).json({ error: 'Failed to create salary increase' });
   }
@@ -196,43 +315,43 @@ router.post('/salary-increases', async (req: Request, res: Response) => {
 
 router.delete('/salary-increases/:id', async (req: Request, res: Response) => {
   try {
-
-    // Tenant-scoped lookup
-    const increase = await prisma.salaryIncrease.findFirst({
-      where: { id: String(req.params.id) },
-    });
-    if (!increase) {
-      return res.status(404).json({ error: 'Salary increase not found' });
-    }
-
-    // Salary log integrity: only the most recent increase per employee can be
-    // reverted. Reverting an older one would set baseSalary to an obsolete
-    // value and break the chain of subsequent increases.
-    const latest = await prisma.salaryIncrease.findFirst({
-      where: { employeeId: increase.employeeId },
-      orderBy: [{ effectiveDate: 'desc' }, { createdAt: 'desc' }],
-    });
-    if (!latest || latest.id !== increase.id) {
-      return res.status(400).json({
-        error: 'Only the most recent salary increase can be reverted. Delete the newer entries first.',
+    const result = await prisma.$transaction(async (tx) => {
+      // Tenant-scoped lookup
+      const increase = await tx.salaryIncrease.findFirst({
+        where: { id: String(req.params.id) },
       });
-    }
+      if (!increase) throw new Error('NOT_FOUND');
 
-    // Atomically revert employee.baseSalary and delete the increase row
-    await prisma.$transaction([
-      prisma.employee.update({
+      // Salary log integrity: only the most recent increase per employee can be reverted.
+      const latest = await tx.salaryIncrease.findFirst({
+        where: { employeeId: increase.employeeId },
+        orderBy: [{ effectiveDate: 'desc' }, { createdAt: 'desc' }],
+      });
+      
+      if (!latest || latest.id !== increase.id) {
+        throw new Error('NOT_LATEST');
+      }
+
+      // Atomically revert employee.baseSalary and delete the increase row
+      await tx.employee.update({
         where: { id: increase.employeeId },
         data:  { baseSalary: increase.oldSalary },
-      }),
-      prisma.salaryIncrease.delete({ where: { id: increase.id } }),
-    ]);
+      });
+      
+      await tx.salaryIncrease.delete({ where: { id: increase.id } });
+      await syncActivePayroll(increase.employeeId, increase.effectiveDate, tx);
 
-    res.json({
-      success: true,
-      revertedTo: increase.oldSalary,
-      employeeId: increase.employeeId,
+      return {
+        success: true,
+        revertedTo: increase.oldSalary,
+        employeeId: increase.employeeId,
+      };
     });
-  } catch (error) {
+
+    res.json(result);
+  } catch (error: any) {
+    if (error.message === 'NOT_FOUND') return res.status(404).json({ error: 'Salary increase not found' });
+    if (error.message === 'NOT_LATEST') return res.status(400).json({ error: 'Only the most recent salary increase can be reverted. Delete the newer entries first.' });
     console.error(error);
     res.status(500).json({ error: 'Failed to delete salary increase' });
   }

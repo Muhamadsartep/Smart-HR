@@ -2,7 +2,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import MaintenanceScreen from './components/MaintenanceScreen';
 import { maintenanceStore } from './services/maintenanceStore';
 import { systemApi } from './services/api';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { CssBaseline, CircularProgress, Box } from '@mui/material';
 import { ThemeModeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
@@ -36,10 +36,9 @@ const Attendance          = lazyWithRetry(() => import('./pages/Attendance'));
 const AttendanceAutomation= lazyWithRetry(() => import('./pages/AttendanceAutomation'));
 const StaffAttendance     = lazyWithRetry(() => import('./pages/staff/StaffAttendance'));
 const Payroll             = lazyWithRetry(() => import('./pages/Payroll'));
-const StaffPayroll        = lazyWithRetry(() => import('./pages/staff/StaffPayroll'));
 const PayrollAdjustments  = lazyWithRetry(() => import('./pages/PayrollAdjustments'));
 const Settings            = lazyWithRetry(() => import('./pages/Settings'));
-const AccessControl       = lazyWithRetry(() => import('./pages/AccessControl'));
+const UserManagement      = lazyWithRetry(() => import('./pages/UserManagement'));
 const LeaveManagement     = lazyWithRetry(() => import('./pages/staff/LeaveManagement'));
 const LeaveDashboard      = lazyWithRetry(() => import('./pages/LeaveDashboard'));
 const LeaveAnalytics      = lazyWithRetry(() => import('./pages/LeaveAnalytics'));
@@ -54,7 +53,6 @@ const OrganizationChart   = lazyWithRetry(() => import('./pages/OrganizationChar
 const Performance         = lazyWithRetry(() => import('./pages/Performance'));
 const Announcements       = lazyWithRetry(() => import('./pages/Announcements'));
 const AccountingMessages  = lazyWithRetry(() => import('./pages/AccountingMessages'));
-const Permissions         = lazyWithRetry(() => import('./pages/Permissions'));
 const NotSubscribed       = lazyWithRetry(() => import('./pages/NotSubscribed'));
 const PrintSettings       = lazyWithRetry(() => import('./pages/PrintSettings'));
 const AuditLogs           = lazyWithRetry(() => import('./pages/AuditLogs'));
@@ -78,9 +76,6 @@ function DashboardRouter() {
 }
 
 function PayrollRouter() {
-  const { user } = useAuth();
-  const isStaff = user?.role === 'STAFF' || user?.roleName === 'STAFF';
-  if (isStaff) return <StaffPayroll />;
   return <Payroll />;
 }
 
@@ -105,6 +100,20 @@ function SuperAdminGuard() {
   const { user } = useAuth();
   if (!user?.isPlatformAdmin) return <Navigate to="/" replace />;
   return <SuperAdminDashboard />;
+}
+
+function RouteWatcher() {
+  const { updateSession, isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      updateSession();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, isAuthenticated]);
+
+  return null;
 }
 
 function AppRoutes() {
@@ -155,8 +164,8 @@ function AppRoutes() {
             <Route path="system-backup" element={
               <ProtectedRoute pageKey="system-backup"><SystemBackup /></ProtectedRoute>
             } />
-            <Route path="access-control" element={
-              <ProtectedRoute permission="access-control:manage" pageKey="access-control"><AccessControl /></ProtectedRoute>
+            <Route path="user-management" element={
+              <ProtectedRoute permissionKey="page:user-management"><UserManagement /></ProtectedRoute>
             } />
             <Route path="shifts" element={
               <FeatureGuard feature="attendance"><ProtectedRoute permission="shifts:view" pageKey="shifts"><ShiftManagement /></ProtectedRoute></FeatureGuard>
@@ -176,9 +185,7 @@ function AppRoutes() {
             <Route path="payroll" element={
               <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:view" pageKey="payroll"><PayrollRouter /></ProtectedRoute></FeatureGuard>
             } />
-            <Route path="payroll/:employeeId" element={
-              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:view" pageKey="payroll"><StaffPayroll /></ProtectedRoute></FeatureGuard>
-            } />
+
             <Route path="payroll/adjustments" element={
               <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments" allowedRoles={['HR_MANAGER', 'HR']}><PayrollAdjustments /></ProtectedRoute></FeatureGuard>
             } />
@@ -218,9 +225,7 @@ function AppRoutes() {
             <Route path="accounting-messages" element={
               <FeatureGuard feature="accounting"><ProtectedRoute permission="accounting:view" pageKey="accounting"><AccountingMessages /></ProtectedRoute></FeatureGuard>
             } />
-            <Route path="permissions" element={
-              <ProtectedRoute permission="roles:manage" pageKey="permissions"><Permissions /></ProtectedRoute>
-            } />
+
             <Route path="project-sites" element={
               <ProtectedRoute adminOnly><ProjectSites /></ProtectedRoute>
             } />
@@ -343,6 +348,7 @@ export default function App() {
               <NotificationProvider>
                 <ConfirmProvider>
                   <BrowserRouter>
+                    <RouteWatcher />
                     <KillSwitchGate>
                       <ForceUpdateGate>
                         <AppRoutes />

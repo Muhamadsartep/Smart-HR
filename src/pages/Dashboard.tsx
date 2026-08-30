@@ -578,7 +578,7 @@ export default function Dashboard() {
                   <StatusBadge status={row.status} />
                   {row.checkIn && (
                     <span className="text-[10px] text-gray-400 tabular-nums">
-                      {new Date(row.checkIn).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                      {new Date(row.checkIn).toLocaleTimeString("en-GB", { timeZone: "Asia/Baghdad", hour: "2-digit", minute: "2-digit" })}
                     </span>
                   )}
                 </div>

@@ -88,6 +88,7 @@ export default function StaffAttendance() {
 
   // ── Attendance state ──────────────────────────────────────
   const [isClockedIn, setIsClockedIn]       = useState(false);
+  const [isOnBreak, setIsOnBreak]           = useState(false);
   const [clockInTime, setClockInTime]       = useState<Date | null>(null);   // DB timestamp
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [attendanceId, setAttendanceId]     = useState<string | null>(null); // DB record id
@@ -105,7 +106,7 @@ export default function StaffAttendance() {
 
   // ── Dialogs ───────────────────────────────────────────────
   const [confirmClockOutOpen, setConfirmClockOutOpen] = useState(false);
-  const { clockIn: offlineClockIn, clockOut: offlineClockOut } = useOfflineClock();
+  const { clockIn: offlineClockIn, clockOut: offlineClockOut, pause: offlinePause, resume: offlineResume } = useOfflineClock();
 
   // ── Doc upload ────────────────────────────────────────────
   const [uploadOpen, setUploadOpen]             = useState(false);
@@ -136,6 +137,11 @@ export default function StaffAttendance() {
         if (rec.checkIn && !rec.checkOut) {
           setIsClockedIn(true);
           setClockInTime(new Date(rec.checkIn));
+          
+          if (rec.breaks && Array.isArray(rec.breaks)) {
+            const activeBreak = rec.breaks.find((b: any) => !b.endTime);
+            setIsOnBreak(!!activeBreak);
+          }
         }
       }
     } catch (e) {
@@ -298,6 +304,107 @@ export default function StaffAttendance() {
     }
   };
 
+  const handlePauseToggle = () => {
+    if (isOnBreak) performResume();
+    else performPause();
+  };
+
+  const performPause = async () => {
+    if (!user?.id) return;
+    if (!navigator.geolocation) {
+      toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
+      return;
+    }
+
+    const epochAtStart = getAuthEpoch();
+    setActionLoading(true);
+    setGpsPromptOpen(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        if (getAuthEpoch() !== epochAtStart) {
+          toast('بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
+          setActionLoading(false);
+          setGpsPromptOpen(false);
+          return;
+        }
+        try {
+          const res = await offlinePause({
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+          });
+          if (res.status === 'queued') {
+            setIsOnBreak(true);
+            toast(res.message, 'success');
+          } else {
+            setIsOnBreak(true);
+            toast('Break started successfully', 'success');
+            loadHistory();
+          }
+        } catch (err: any) {
+          toast(err?.message || err?.rawMessage || 'Failed to start break', 'error');
+        } finally {
+          setActionLoading(false);
+          setGpsPromptOpen(false);
+        }
+      },
+      () => {
+        toast('Failed to get GPS location.', 'error');
+        setActionLoading(false);
+        setGpsPromptOpen(false);
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
+  };
+
+  const performResume = async () => {
+    if (!user?.id) return;
+    if (!navigator.geolocation) {
+      toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
+      return;
+    }
+
+    const epochAtStart = getAuthEpoch();
+    setActionLoading(true);
+    setGpsPromptOpen(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        if (getAuthEpoch() !== epochAtStart) {
+          toast('بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
+          setActionLoading(false);
+          setGpsPromptOpen(false);
+          return;
+        }
+        try {
+          const res = await offlineResume({
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+          });
+          if (res.status === 'queued') {
+            setIsOnBreak(false);
+            toast(res.message, 'success');
+          } else {
+            setIsOnBreak(false);
+            toast('Resumed shift successfully', 'success');
+            loadHistory();
+          }
+        } catch (err: any) {
+          toast(err?.message || err?.rawMessage || 'Failed to resume shift', 'error');
+        } finally {
+          setActionLoading(false);
+          setGpsPromptOpen(false);
+        }
+      },
+      () => {
+        toast('Failed to get GPS location.', 'error');
+        setActionLoading(false);
+        setGpsPromptOpen(false);
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
+  };
+
   // ── Render ─────────────────────────────────────────────────
   return (
     <Box sx={{ pb: { xs: 2, md: 0 } }}>
@@ -356,17 +463,20 @@ export default function StaffAttendance() {
         <Typography sx={{
           fontSize: { xs: '3.8rem', md: '4.5rem' }, fontWeight: 900,
           letterSpacing: '-0.04em', fontVariantNumeric: 'tabular-nums', lineHeight: 1, mb: 0.5,
-          background: isClockedIn
+          background: isOnBreak
+            ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+            : isClockedIn
             ? 'linear-gradient(135deg, #10b981 0%, #0ea5e9 100%)'
             : 'linear-gradient(135deg, #334155 0%, #64748b 100%)',
           backgroundClip: 'text', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
+          animation: isOnBreak ? 'btnPulse 2s infinite' : 'none',
         }}>
           {fmtSecs(elapsedSeconds)}
         </Typography>
 
         <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 700,
           textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: 11 }}>
-          {isClockedIn ? 'شیفت بەردەوامە' : 'ئامادەی دەستپێکردن'}
+          {isOnBreak ? 'ON BREAK (PAUSED)' : isClockedIn ? 'شیفت بەردەوامە' : 'ئامادەی دەستپێکردن'}
         </Typography>
 
         {/* Clock-in time badge */}
@@ -409,6 +519,26 @@ export default function StaffAttendance() {
             ? t('clockOut')
             : '📍 GPS Check-In'}
         </Button>
+
+        {isClockedIn && (
+          <Button fullWidth size="large"
+            disabled={actionLoading}
+            onClick={handlePauseToggle}
+            sx={{
+              mt: 1.5,
+              py: 1.8, borderRadius: '14px', fontWeight: 800, fontSize: 15,
+              textTransform: 'none', color: isOnBreak ? '#fff' : '#d97706', 
+              border: isOnBreak ? 'none' : '1px solid rgba(217,119,6,0.3)',
+              background: isOnBreak
+                ? 'linear-gradient(135deg, #10b981 0%, #0ea5e9 100%)'
+                : 'rgba(254,243,199,0.5)',
+              transition: 'all 0.2s',
+              '&:hover': { background: isOnBreak ? '#059669' : 'rgba(253,230,138,0.8)' },
+              '&.Mui-disabled': { color: '#94a3b8', background: 'rgba(203,213,225,0.5)', boxShadow: 'none' },
+            }}>
+            {actionLoading ? <CircularProgress size={20} /> : isOnBreak ? '▶ Resume Shift' : '⏸ Pause / Break'}
+          </Button>
+        )}
 
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: 1.5 }}>
           <Typography variant="caption" sx={{ color: 'text.disabled', fontWeight: 600, fontSize: 11 }}>

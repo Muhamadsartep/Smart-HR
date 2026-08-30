@@ -1,12 +1,13 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin, requireAdminOrDeptHead, isDeptHead } from '../middleware/rbac.js';
+import { requireAdmin, isDeptHead, requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { auditMiddleware } from '../middleware/audit.js';
 
 const router = Router();
 
 // ── GET /api/performance ──────────────────────────────────────────────────────
 // Admins see all reviews. DEPT_HEADs see only their department's reviews.
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin('page:performance'), async (req: Request, res: Response) => {
   try {
 
     const where: any = {};
@@ -40,7 +41,7 @@ router.get('/', async (req: Request, res: Response) => {
 // ── GET /api/performance/employee/:employeeId ─────────────────────────────────
 // DEPT_HEADs may only fetch reviews for employees in their own department.
 // Regular employees may only view their own reviews.
-router.get('/employee/:employeeId', async (req: Request, res: Response) => {
+router.get('/employee/:employeeId', requirePermissionOrAdmin('page:performance'), async (req: Request, res: Response) => {
   try {
     const targetId  = String(req.params.employeeId);
     const isAdmin   = req.user.isTenantAdmin || req.user.isPlatformAdmin ||
@@ -82,7 +83,7 @@ router.get('/employee/:employeeId', async (req: Request, res: Response) => {
 // ── POST /api/performance ─────────────────────────────────────────────────────
 // Admins and DEPT_HEADs may create reviews.
 // DEPT_HEADs are strictly limited to employees in their own department.
-router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('page:performance'), async (req: Request, res: Response) => {
   try {
     const { employeeId, score, notes, date } = req.body;
 
@@ -156,7 +157,7 @@ router.post('/', requireAdminOrDeptHead, async (req: Request, res: Response) => 
 // ── PUT /api/performance/:id ──────────────────────────────────────────────────
 // Admins and DEPT_HEADs may update reviews.
 // DEPT_HEADs are strictly limited to reviews that belong to their own department.
-router.put('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) => {
+router.put('/:id', requirePermissionOrAdmin('page:performance'), async (req: Request, res: Response) => {
   try {
     const { score, notes, date } = req.body;
 
@@ -189,7 +190,7 @@ router.put('/:id', requireAdminOrDeptHead, async (req: Request, res: Response) =
 
 // ── DELETE /api/performance/:id ───────────────────────────────────────────────
 // Deletion remains admin-only — department heads cannot delete reviews.
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('page:performance'), async (req: Request, res: Response) => {
   try {
     await prisma.performanceReview.delete({ where: { id: String(req.params.id) } });
     res.json({ success: true });

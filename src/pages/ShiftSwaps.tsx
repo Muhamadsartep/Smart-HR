@@ -4,7 +4,7 @@ import {
   CircularProgress, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField,
 } from '@mui/material';
-import { ArrowLeftRight, Clock, CheckCircle2, XCircle, AlertCircle, RefreshCw } from 'lucide-react';
+import { ArrowLeftRight, Clock, CheckCircle2, XCircle, AlertCircle, RefreshCw, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -227,15 +227,10 @@ function SwapCard({ swap, isDark, actionLabel1, actionLabel2, onAction1, onActio
 function EmptyState({ isDark }: { isDark: boolean }) {
   return (
     <Box sx={{ textAlign: 'center', py: 8 }}>
-      <Box sx={{
-        width: 64, height: 64, borderRadius: '18px', mx: 'auto', mb: 2,
-        background: isDark ? 'rgba(99,102,241,0.1)' : 'rgba(99,102,241,0.08)',
-        border: `1px solid ${isDark ? 'rgba(99,102,241,0.2)' : 'rgba(99,102,241,0.15)'}`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-      }}>
-        <ArrowLeftRight size={28} color="#6366f1" />
-      </Box>
-      <Typography sx={{ fontSize: '0.9rem', fontWeight: 600, color: isDark ? '#475569' : '#9CA3AF' }}>
+      <div className="w-20 h-20 bg-indigo-50 text-indigo-500 rounded-full mx-auto mb-4 flex items-center justify-center dark:bg-indigo-500/10 dark:text-indigo-400">
+        <ArrowLeftRight size={32} />
+      </div>
+      <Typography sx={{ fontSize: '1rem', fontWeight: 600, color: isDark ? '#475569' : '#9CA3AF' }}>
         هیچ داواکارییەکی گۆڕینەوەی شفت نەدۆزرایەوە
       </Typography>
     </Box>
@@ -253,6 +248,9 @@ export default function ShiftSwaps() {
   const [swaps, setSwaps]     = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingId, setLoadingId] = useState('');
+  
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
 
   // Reject dialog
   // `asColleague` toggles the reject dialog into the self-service code path
@@ -364,10 +362,21 @@ export default function ShiftSwaps() {
   };
 
   // Derived lists
-  const myRequests  = swaps.filter(s => s.requesterId      === user?.id);
-  const forMe       = swaps.filter(s => s.targetEmployeeId === user?.id && s.status === 'PENDING_COLLEAGUE');
-  const deptPending = swaps.filter(s => s.status === 'PENDING_DEPT_HEAD');
-  const hrPending   = swaps.filter(s => s.status === 'PENDING_HR');
+  const filteredSwaps = swaps.filter(s => {
+    if (statusFilter !== 'ALL' && s.status !== statusFilter) return false;
+    const q = searchQuery.toLowerCase();
+    if (q) {
+      const reqName = empName(s.requester).toLowerCase();
+      const tgtName = empName(s.targetEmployee).toLowerCase();
+      if (!reqName.includes(q) && !tgtName.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const myRequests  = filteredSwaps.filter(s => s.requesterId      === user?.id);
+  const forMe       = filteredSwaps.filter(s => s.targetEmployeeId === user?.id && s.status === 'PENDING_COLLEAGUE');
+  const deptPending = filteredSwaps.filter(s => s.status === 'PENDING_DEPT_HEAD');
+  const hrPending   = filteredSwaps.filter(s => s.status === 'PENDING_HR');
 
   // Visible tabs based on role
   const tabs: { label: string; count: number }[] = [
@@ -399,6 +408,12 @@ export default function ShiftSwaps() {
         onAction2: () => openReject(swap.id, true),
       };
     }
+
+    // Admins cannot approve/reject their own requests
+    if (swap.requesterId === user?.id || swap.targetEmployeeId === user?.id) {
+      return {};
+    }
+
     if (safeTab === 2 && isDeptHead && !isAdmin) {
       return {
         label1: 'بۆ HR بنێرە',
@@ -489,6 +504,35 @@ export default function ShiftSwaps() {
         })}
       </Box>
 
+      {/* ── Filter bar ─────────────────────────────────────────────── */}
+      <div className={`rounded-2xl shadow-sm border p-4 mb-6 flex flex-wrap gap-4 items-center ${isDark ? 'bg-[#1C1F26] border-white/10' : 'bg-white border-gray-100'}`}>
+        <div className="relative flex-1 min-w-[200px]">
+          <Search size={18} className={`absolute right-3 top-1/2 -translate-y-1/2 ${isDark ? 'text-gray-400' : 'text-gray-400'}`} />
+          <input 
+            type="text" 
+            placeholder="گەڕان بەپێی ناو..." 
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            className={`w-full py-2 pr-10 pl-4 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow ${isDark ? 'bg-white/5 border-white/10 text-white placeholder-gray-500' : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'} border`}
+          />
+        </div>
+        <div className="min-w-[160px]">
+          <select
+            value={statusFilter}
+            onChange={e => setStatusFilter(e.target.value)}
+            className={`w-full py-2 px-4 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow appearance-none ${isDark ? 'bg-white/5 border-white/10 text-white' : 'bg-gray-50 border-gray-200 text-gray-900'} border`}
+            style={{ backgroundPosition: 'left 12px center', backgroundSize: '16px', backgroundRepeat: 'no-repeat', backgroundImage: `url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e")` }}
+          >
+            <option value="ALL">هەمووی (All)</option>
+            <option value="PENDING_COLLEAGUE">چاوەڕوانی هاوکار</option>
+            <option value="PENDING_DEPT_HEAD">چاوەڕوانی سەرۆک بەش</option>
+            <option value="PENDING_HR">چاوەڕوانی HR</option>
+            <option value="APPROVED">پەسەندکراو</option>
+            <option value="REJECTED">ڕەتکراوە</option>
+          </select>
+        </div>
+      </div>
+
       {/* ── Tabs ───────────────────────────────────────────────────── */}
       <Box sx={{
         bgcolor: isDark ? '#1C1F26' : '#fff',
@@ -498,56 +542,35 @@ export default function ShiftSwaps() {
       }}>
         <Box sx={{
           overflowX: 'auto',
-          /* hide scrollbar on all browsers */
           '&::-webkit-scrollbar': { display: 'none' },
           msOverflowStyle: 'none',
           scrollbarWidth: 'none',
         }}>
-        <Tabs
-          value={safeTab}
-          onChange={(_, v) => setTab(v)}
-          variant="scrollable"
-          scrollButtons="auto"
-          allowScrollButtonsMobile
-          sx={{
-            borderBottom: `1px solid ${border}`,
-            px: 1,
-            minWidth: 'max-content',
-            '& .MuiTab-root': {
-              fontWeight: 700, fontSize: '0.8rem', textTransform: 'none',
-              color: isDark ? '#64748B' : '#6B7280',
-              minHeight: 52, py: 1.5,
-              px: { xs: 1.5, sm: 2 },
-              fontFamily: 'Vazirmatn, sans-serif',
-              whiteSpace: 'nowrap',
-            },
-            '& .Mui-selected': { color: '#6366f1 !important' },
-            '& .MuiTabs-indicator': { bgcolor: '#6366f1', height: 2.5, borderRadius: '2px 2px 0 0' },
-            '& .MuiTabs-scrollButtons': { color: isDark ? '#94A3B8' : '#64748B' },
-          }}
-        >
-          {tabs.map((t) => (
-            <Tab
-              key={t.label}
-              label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <div className="flex gap-2 p-2 border-b border-gray-100 dark:border-white/10 w-max">
+            {tabs.map((t, i) => {
+              const active = safeTab === i;
+              return (
+                <button
+                  key={t.label}
+                  onClick={() => setTab(i)}
+                  className={`flex items-center gap-2 px-4 py-2 text-sm transition-colors whitespace-nowrap ${
+                    active 
+                      ? 'bg-blue-50 text-blue-700 font-semibold rounded-lg dark:bg-blue-900/30 dark:text-blue-300' 
+                      : 'text-gray-500 hover:bg-gray-50 rounded-lg dark:text-gray-400 dark:hover:bg-white/5'
+                  }`}
+                >
                   {t.label}
                   {t.count > 0 && (
-                    <Box sx={{
-                      minWidth: 18, height: 18, borderRadius: '9px', px: 0.5,
-                      bgcolor: safeTab === tabs.indexOf(t) ? '#6366f1' : (isDark ? 'rgba(99,102,241,0.2)' : '#EDE9FE'),
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}>
-                      <Typography sx={{ fontSize: '0.62rem', fontWeight: 800, color: safeTab === tabs.indexOf(t) ? '#fff' : '#6366f1', lineHeight: 1 }}>
-                        {t.count}
-                      </Typography>
-                    </Box>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                      active ? 'bg-blue-600 text-white dark:bg-blue-500' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300'
+                    }`}>
+                      {t.count}
+                    </span>
                   )}
-                </Box>
-              }
-            />
-          ))}
-        </Tabs>
+                </button>
+              );
+            })}
+          </div>
         </Box>
 
         {/* ── Tab content ──────────────────────────────────────────── */}

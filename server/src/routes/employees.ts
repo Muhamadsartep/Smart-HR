@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { EmployeeStatus, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import path from 'path';
@@ -12,7 +12,7 @@ const __dirname = path.dirname(__filename);
 import cache, { CacheKeys } from '../lib/cache.js';
 import prisma from '../prisma.js';
 import { filterAllowedPages } from '../config/featurePermissions.js';
-import { requireAdmin, requireSelfOrAdmin } from '../middleware/rbac.js';
+import { requireAdmin, requireSelfOrAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 import { auditMiddleware } from '../middleware/audit.js';
 import { createEmployeeSchema, updateEmployeeSchema } from '../schemas/index.js';
@@ -44,7 +44,13 @@ const uploadAvatar = multer({
 });
 
 // ── GET all employees ─────────────────────────────────────────────────────────
-router.get('/', async (req: Request, res: Response) => {
+const SHARED_MANAGEMENT_PAGES = [
+  'page:departments', 'page:staff', 'page:attendance', 'page:payroll', 
+  'page:leaves', 'page:performance', 'page:roster', 'page:shifts', 
+  'page:recruitment', 'page:compliance', 'page:reports', 'page:accounting', 'page:shift-swaps'
+];
+
+router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: Request, res: Response) => {
   try {
     const { search, department, status, roleId, archived } = req.query;
 
@@ -68,7 +74,7 @@ router.get('/', async (req: Request, res: Response) => {
     } else if (department) {
       where.departmentId = department as string;
     }
-    if (status)     where.status       = (status as string).toUpperCase() as EmployeeStatus;
+    if (status)     where.status       = (status as string).toUpperCase() as any;
     if (roleId)     where.roleId       = roleId as string;
 
     const [employees, total] = await Promise.all([
@@ -82,6 +88,7 @@ router.get('/', async (req: Request, res: Response) => {
           employeeId: true, experience: true, avatar: true,
           annualLeaveBalance: true, sickLeaveBalance: true,
           permissions: true,
+          permissionGroupId: true, customPermissions: true,
           licenseNumber: true, issuingAuthority: true, licenseExpiryDate: true,
           role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
           department: { select: { id: true, name: true } },
@@ -129,7 +136,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── POST create employee ──────────────────────────────────────────────────────
-router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Request, res: Response) => {
+router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(createEmployeeSchema), async (req: Request, res: Response) => {
   try {
     const {
       firstName, lastName, email, phone, gender, address,
@@ -199,14 +206,15 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
 
     const employee = await (prisma.employee as any).create({
       data: {
+        tenant: { connect: { id: req.user.tenantId } },
         firstName, lastName,
         email: email.toLowerCase().trim(),
         phone, gender, address,
-        roleId: resolvedRoleId,
+        role: resolvedRoleId ? { connect: { id: resolvedRoleId } } : undefined,
         jobTitle,
         employmentType: employmentType || 'FULL_TIME',
         status:         status         || 'ACTIVE',
-        departmentId,
+        department: { connect: { id: departmentId } },
         joiningDate:    parsedJoiningDate,
         baseSalary:     salary,
         licenseNumber, issuingAuthority,
@@ -258,7 +266,7 @@ router.post('/', requireAdmin, validate(createEmployeeSchema), async (req: Reque
 });
 
 // ── PUT update employee ───────────────────────────────────────────────────────
-router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), async (req: Request, res: Response) => {
+router.put('/:id', requireSelfOrAdmin('id'), requirePermissionOrAdmin('page:staff'), validate(updateEmployeeSchema), async (req: Request, res: Response) => {
   try {
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
@@ -282,7 +290,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
     let {
       firstName, lastName, email, phone, gender, address,
       roleId, jobTitle, employmentType, status,
-      departmentId, baseSalary, experience, password
+      departmentId, baseSalary, experience, password, permissionGroupId
     } = req.body;
 
     if (!isAdmin) {
@@ -293,6 +301,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
       jobTitle = undefined;
       employmentType = undefined;
       experience = undefined;
+      permissionGroupId = undefined;
     }
 
     // Hash the password if provided (10 rounds as per security requirement)
@@ -306,11 +315,14 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
       data: {
         firstName, lastName,
         email: email ? email.toLowerCase().trim() : undefined,
-        phone, gender, address,
-        roleId, jobTitle, employmentType, status, departmentId,
+        role: roleId ? { connect: { id: roleId } } : undefined,
+        jobTitle, employmentType, status,
+        department: departmentId ? { connect: { id: departmentId } } : undefined,
         baseSalary: baseSalary !== undefined ? parseFloat(baseSalary) : undefined,
         experience,
         passwordHash,
+        permissionGroup: permissionGroupId === null ? { disconnect: true } : (permissionGroupId ? { connect: { id: permissionGroupId } } : undefined),
+        ...(permissionGroupId === null && { customPermissions: {} }), // Reset custom permissions when group is removed
       },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },
@@ -342,7 +354,7 @@ router.put('/:id', requireSelfOrAdmin('id'), validate(updateEmployeeSchema), asy
 });
 
 // ── PATCH archive employee ────────────────────────────────────────────────────
-router.patch('/:id/archive', requireAdmin, async (req: Request, res: Response) => {
+router.patch('/:id/archive', requirePermissionOrAdmin('action:staff:delete'), async (req: Request, res: Response) => {
   try {
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
@@ -365,7 +377,7 @@ router.patch('/:id/archive', requireAdmin, async (req: Request, res: Response) =
 });
 
 // ── PATCH restore employee ────────────────────────────────────────────────────
-router.patch('/:id/restore', requireAdmin, async (req: Request, res: Response) => {
+router.patch('/:id/restore', requirePermissionOrAdmin('action:staff:delete'), async (req: Request, res: Response) => {
   try {
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
@@ -388,7 +400,7 @@ router.patch('/:id/restore', requireAdmin, async (req: Request, res: Response) =
 });
 
 // ── PATCH avatar — re-issues JWT so avatar persists in session ────────────────
-router.patch('/:id/avatar', requireSelfOrAdmin('id'), uploadAvatar.single('avatar'), async (req: Request, res: Response) => {
+router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
@@ -405,10 +417,10 @@ router.patch('/:id/avatar', requireSelfOrAdmin('id'), uploadAvatar.single('avata
     }
 
     const isOwner = req.user.id === id;
-    const isAdmin = req.user.isTenantAdmin;
-    if (!isOwner && !isAdmin) {
+    const isAuthorized = req.user.isTenantAdmin || ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER'].includes((req.user.roleName || '').toUpperCase());
+    if (!isOwner && !isAuthorized && !isDeptHead) {
       if (req.file) fs.unlink(req.file.path, () => {});
-      return res.status(403).json({ error: 'Forbidden' });
+      return res.status(403).json({ error: 'Forbidden: You do not have permission to change this avatar' });
     }
 
     if (!req.file) {
@@ -432,7 +444,7 @@ router.patch('/:id/avatar', requireSelfOrAdmin('id'), uploadAvatar.single('avata
 });
 
 // ── PATCH role — tenant admin only ────────────────────────────────────────────
-router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
+router.patch('/:id/role', requirePermissionOrAdmin('action:roles:manage'), async (req: Request, res: Response) => {
   try {
     const isAuthorized =
       req.user.isTenantAdmin ||
@@ -477,7 +489,7 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
 
     const employee = await (prisma.employee as any).update({
       where: { id: String(req.params.id) },
-      data:  { roleId: role.id },
+      data:  { role: { connect: { id: role.id } } },
       select: {
         id: true, firstName: true, lastName: true, email: true, jobTitle: true,
         role: { select: { id: true, name: true } },
@@ -497,32 +509,17 @@ router.patch('/:id/role', requireAdmin, async (req: Request, res: Response) => {
 });
 
 // ── PUT permissions — tenant admin only ───────────────────────────────────────
-router.put('/:id/permissions', requireAdmin, async (req: Request, res: Response) => {
+router.put('/:id/permissions', requirePermissionOrAdmin('action:roles:manage'), async (req: Request, res: Response) => {
   try {
     if (!req.user.isTenantAdmin) {
       return res.status(403).json({ error: 'Forbidden: only tenant administrators may update permissions' });
     }
 
-    const { permissions } = req.body as { permissions: string[] };
-    if (!Array.isArray(permissions)) {
-      return res.status(400).json({ error: 'permissions must be an array of strings' });
+    const { customPermissions } = req.body as { customPermissions: Record<string, boolean> };
+    if (!customPermissions || typeof customPermissions !== 'object' || Array.isArray(customPermissions)) {
+      return res.status(400).json({ error: 'customPermissions must be a JSON object' });
     }
 
-    // ── Feature-gate: filter permissions based on disabled modules ────────────
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: req.user.tenantId },
-      select: { enabledFeatures: true },
-    });
-    const enabledFeatures = tenant?.enabledFeatures ?? [];
-
-    const filteredPermissions = permissions.filter(p => {
-      if (p.startsWith('page:')) {
-        const pageKey = p.split(':')[1];
-        const allowed = filterAllowedPages([pageKey], enabledFeatures);
-        return allowed.length > 0;
-      }
-      return true;
-    });
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
       const targetEmp = await prisma.employee.findUnique({ where: { id: String(req.params.id) } });
@@ -531,12 +528,16 @@ router.put('/:id/permissions', requireAdmin, async (req: Request, res: Response)
         return res.status(403).json({ error: 'Forbidden: You cannot modify employees from other departments.' });
       }
     }
+    
+    // We no longer filter by enabledFeatures on save, since we're saving the full JSON map
+    // The UI will simply not render toggles for disabled features.
+
     const employee = await prisma.employee.update({
       where: { id: String(req.params.id) },
-      data:  { permissions: filteredPermissions },
+      data:  { customPermissions },
       select: {
         id: true, firstName: true, lastName: true, email: true,
-        permissions: true,
+        customPermissions: true,
         role: { select: { id: true, name: true } },
       },
     });
@@ -549,7 +550,7 @@ router.put('/:id/permissions', requireAdmin, async (req: Request, res: Response)
 });
 
 // ── DELETE employee ───────────────────────────────────────────────────────────
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('action:staff:delete'), async (req: Request, res: Response) => {
   try {
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {

@@ -1,4 +1,4 @@
-import { EmployeeStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import cache from '../lib/cache.js';
@@ -26,7 +26,7 @@ router.get('/stats', async (req: Request, res: Response) => {
     const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
     const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-    const empWhere: any = { isActive: true, status: EmployeeStatus.ACTIVE };
+    const empWhere: any = { isActive: true, status: 'ACTIVE' };
     if (isDeptHead && deptId) empWhere.departmentId = deptId;
 
     const shiftWhere: any = { date: { gte: today, lt: tomorrow }, status: 'SCHEDULED' };
@@ -266,7 +266,7 @@ router.get('/trends', async (req: Request, res: Response) => {
           select: {
             id: true, name: true,
             employees: {
-              where: { isActive: true, status: EmployeeStatus.ACTIVE },
+              where: { isActive: true, status: 'ACTIVE' },
               select: { id: true },
             },
           },

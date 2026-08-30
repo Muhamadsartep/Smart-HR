@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import cache from '../lib/cache.js';
 import prisma from '../prisma.js';
-import { requireAdmin, requireAdminOrDeptHead, isDeptHead, isStrictAdmin } from '../middleware/rbac.js';
+import { requireAdmin, requireAdminOrDeptHead, isDeptHead, isStrictAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import { auditMiddleware } from '../middleware/audit.js';
 
 const router = Router();
@@ -31,7 +31,7 @@ function daysBetween(start: Date, end: Date): number {
 }
 
 // ── GET leave requests — RBAC + date-range filtering ─────────────────────────
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin(['page:leave-dashboard', 'page:leave']), async (req: Request, res: Response) => {
   try {
     const { employeeId, status, type, startDate, endDate, departmentId } = req.query;
 
@@ -263,8 +263,8 @@ router.get('/balance/:employeeId', async (req: Request, res: Response) => {
   }
 });
 
-// ── POST create leave request ─────────────────────────────────────────────────
-router.post('/', async (req: Request, res: Response) => {
+// ── Create leave request ──────────────────────────────────────────────────────
+router.post('/', requirePermissionOrAdmin('page:leave'), async (req: Request, res: Response) => {
   try {
     const u = req.user;
     const isAdmin = isStrictAdmin(req); // true for ADMIN, SUPER_ADMIN, TENANT_ADMIN, HR_MANAGER
@@ -349,7 +349,7 @@ router.post('/', async (req: Request, res: Response) => {
 //     c) Deduct from annualLeaveBalance (ANNUAL) or sickLeaveBalance (SICK).
 //        Returns 400 if the balance would go negative; rolls back the tx.
 //   MATERNITY / EMERGENCY / UNPAID are approved without a balance deduction.
-router.patch('/:id/status', async (req: Request, res: Response) => {
+router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr', 'action:leave:approve_head']), async (req: Request, res: Response) => {
   try {
     const { status, approvedById, comments } = req.body;
 
@@ -514,7 +514,7 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
 });
 
 // ── DELETE leave request ──────────────────────────────────────────────────────
-router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
+router.delete('/:id', requirePermissionOrAdmin('page:leave'), async (req: Request, res: Response) => {
   try {
     const leave = await prisma.leave.findFirst({ where: { id: String(req.params.id) } });
     if (!leave) return res.status(404).json({ error: 'Leave request not found' });

@@ -37,11 +37,17 @@ export default function Performance() {
 
   // ── Form state ────────────────────────────────────────────
   const [form, setForm] = useState({ employeeId: '', score: 75, notes: '', date: new Date().toISOString().slice(0, 10) });
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [isEmployeeDropdownOpen, setIsEmployeeDropdownOpen] = useState(false);
 
   // ── Column filters ────────────────────────────────────────
   const [nameFilter, setNameFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState('All');
   const [minScore, setMinScore] = useState(0);
+
+  // ── Pagination state ──────────────────────────────────────
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,6 +80,11 @@ export default function Performance() {
     const matchScore = r.score >= minScore;
     return matchName && matchDept && matchScore;
   }), [reviews, nameFilter, deptFilter, minScore]);
+
+  useEffect(() => { setPage(1); }, [nameFilter, deptFilter, minScore]);
+
+  const totalPages = Math.ceil(filteredReviews.length / PAGE_SIZE);
+  const paginatedReviews = filteredReviews.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const handleSubmit = async () => {
     if (!form.employeeId || !form.notes.trim()) {
@@ -153,24 +164,22 @@ export default function Performance() {
           { label: 'Exceptional (>90)', value: exceptional, color: '#10b981', icon: <Gift size={22} /> },
         ].map(c => (
           <Grid size={{ xs: 12, sm: 4 }} key={c.label}>
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-              <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3 }}>
-                <CardContent sx={{ display: 'flex', gap: 2, alignItems: 'center', py: 2.5 }}>
-                  <Box sx={{ p: 1.5, bgcolor: c.color + '18', borderRadius: 2, color: c.color }}>{c.icon}</Box>
-                  <Box>
-                    <Typography variant="h5" fontWeight={800} sx={{ color: c.color }}>{c.value}</Typography>
-                    <Typography variant="body2" color="text.secondary">{c.label}</Typography>
-                  </Box>
-                </CardContent>
-              </Card>
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="h-full">
+              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex items-center gap-4 h-full transition-transform hover:-translate-y-1">
+                <Box sx={{ p: 1.5, bgcolor: c.color + '18', borderRadius: 2, color: c.color }}>{c.icon}</Box>
+                <Box>
+                  <Typography variant="h5" fontWeight={800} sx={{ color: c.color }}>{c.value}</Typography>
+                  <Typography variant="body2" color="text.secondary">{c.label}</Typography>
+                </Box>
+              </div>
             </motion.div>
           </Grid>
         ))}
       </Grid>
 
       {/* ── Reviews Table with Column Filters ────────────── */}
-      <Card sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 4 }}>
-        <CardContent sx={{ p: 3 }}>
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <Box sx={{ p: { xs: 2, sm: 3 } }}>
           <Typography variant="h6" fontWeight={700} sx={{ mb: 2.5 }}>{t('reviewHistory')}</Typography>
 
           {/* Column Filters */}
@@ -239,21 +248,22 @@ export default function Performance() {
             <TableContainer>
               <Table size="small">
                 <TableHead>
-                  <TableRow sx={{ bgcolor: 'action.hover' }}>
+                  <TableRow sx={{ bgcolor: '#f9fafb' }}>
                     {[t('reviewEmployee'), t('reviewDepartment'), t('reviewScore'), t('reviewRating'), t('reviewNotes'), t('reviewDate'), ''].map(h => (
-                      <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
+                      <TableCell key={h} sx={{ fontWeight: 700, color: '#4b5563', borderBottom: '1px solid #f3f4f6' }}>{h}</TableCell>
                     ))}
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {filteredReviews.map((r, i) => (
+                  {paginatedReviews.map((r, i) => (
                     <motion.tr
                       key={r.id}
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: i * 0.03 }}
+                      className="hover:bg-gray-50 transition-colors"
                     >
-                      <TableCell>
+                      <TableCell sx={{ borderBottom: '1px solid #f3f4f6', py: 1.5 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                           <Avatar src={r.employee?.avatar} sx={{ width: 32, height: 32 }} />
                           <Box>
@@ -264,10 +274,10 @@ export default function Performance() {
                           </Box>
                         </Box>
                       </TableCell>
-                      <TableCell>
-                        <Typography variant="body2" fontWeight={600}>{r.employee?.department?.name || '—'}</Typography>
+                      <TableCell sx={{ borderBottom: '1px solid #f3f4f6' }}>
+                        <Typography variant="body2" fontWeight={600} sx={{ color: '#374151' }}>{r.employee?.department?.name || '—'}</Typography>
                       </TableCell>
-                      <TableCell>
+                      <TableCell sx={{ borderBottom: '1px solid #f3f4f6' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                           <Typography fontWeight={800} sx={{ color: scoreColor(r.score), minWidth: 36 }}>
                             {r.score}
@@ -283,7 +293,7 @@ export default function Performance() {
                           />
                         </Box>
                       </TableCell>
-                      <TableCell>
+                      <TableCell sx={{ borderBottom: '1px solid #f3f4f6' }}>
                         <Chip
                           label={scoreLabel(r.score)}
                           size="small"
@@ -295,11 +305,11 @@ export default function Performance() {
                           icon={r.score > 90 ? <Trophy size={12} /> : undefined}
                         />
                       </TableCell>
-                      <TableCell>
-                        <Typography variant="caption" sx={{ maxWidth: 200, display: 'block' }} noWrap>{r.notes}</Typography>
+                      <TableCell sx={{ borderBottom: '1px solid #f3f4f6' }}>
+                        <Typography variant="caption" sx={{ maxWidth: 200, display: 'block', color: '#6b7280' }} noWrap>{r.notes}</Typography>
                       </TableCell>
-                      <TableCell>{new Date(r.date).toLocaleDateString()}</TableCell>
-                      <TableCell>
+                      <TableCell sx={{ borderBottom: '1px solid #f3f4f6', color: '#6b7280', fontSize: '0.875rem' }}>{new Date(r.date).toLocaleDateString()}</TableCell>
+                      <TableCell sx={{ borderBottom: '1px solid #f3f4f6' }}>
                         <Box sx={{ display: 'flex', gap: 0.5 }}>
                           {r.score > 90 && (
                             <Tooltip title={t('grantBonus')}>
@@ -325,8 +335,31 @@ export default function Performance() {
               </Table>
             </TableContainer>
           )}
-        </CardContent>
-      </Card>
+
+          {/* ── Circular Pagination ─────────────────────────────────── */}
+          {totalPages > 1 && (
+            <div className="flex justify-center items-center gap-2 mt-6 mb-2">
+              {Array.from({ length: totalPages }).map((_, idx) => {
+                const pageNum = idx + 1;
+                const isActive = pageNum === page;
+                return (
+                  <button
+                    key={pageNum}
+                    onClick={() => setPage(pageNum)}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center font-medium transition-all duration-200 ${
+                      isActive
+                        ? 'bg-blue-600 text-white shadow-md'
+                        : 'border border-gray-200 text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Box>
+      </div>
 
       {/* ── New Review Dialog ─────────────────────────────── */}
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth PaperProps={{ sx: { borderRadius: 4 } }}>
@@ -337,16 +370,57 @@ export default function Performance() {
         <DialogContent dividers sx={{ p: 3 }}>
           <Grid container spacing={3}>
             <Grid size={{ xs: 12 }}>
-              <TextField
-                select fullWidth label={t('reviewEmployee')} value={form.employeeId}
-                onChange={e => setForm(f => ({ ...f, employeeId: e.target.value }))}
-              >
-                {employees.map(e => (
-                  <MenuItem key={e.id} value={e.id}>
-                    {e.firstName} {e.lastName} — {e.jobTitle}
-                  </MenuItem>
-                ))}
-              </TextField>
+              <Box sx={{ position: 'relative' }}>
+                <TextField
+                  fullWidth
+                  label={t('reviewEmployee')}
+                  value={isEmployeeDropdownOpen ? employeeSearch : (selectedEmployee ? `${selectedEmployee.firstName} ${selectedEmployee.lastName} — ${selectedEmployee.jobTitle}` : '')}
+                  onChange={(e) => {
+                    setEmployeeSearch(e.target.value);
+                    if (!isEmployeeDropdownOpen) setIsEmployeeDropdownOpen(true);
+                  }}
+                  onFocus={() => setIsEmployeeDropdownOpen(true)}
+                  onBlur={() => setTimeout(() => setIsEmployeeDropdownOpen(false), 200)}
+                  placeholder="گەڕان بەدوای کارمەند..."
+                  autoComplete="off"
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: 3,
+                    }
+                  }}
+                />
+                {isEmployeeDropdownOpen && (
+                  <ul className="absolute z-50 max-h-48 overflow-y-auto bg-white border border-gray-100 rounded-xl shadow-lg w-full mt-1 p-1 list-none m-0">
+                    {employees
+                      .filter(e => {
+                        const q = employeeSearch.toLowerCase();
+                        return (e.firstName?.toLowerCase().includes(q) || e.lastName?.toLowerCase().includes(q) || e.jobTitle?.toLowerCase().includes(q));
+                      })
+                      .map(e => (
+                        <li
+                          key={e.id}
+                          className="px-4 py-2 hover:bg-blue-50 cursor-pointer rounded-lg text-sm text-gray-700 transition-colors"
+                          onMouseDown={(ev) => {
+                            // use onMouseDown to fire before input onBlur
+                            ev.preventDefault();
+                            setForm(f => ({ ...f, employeeId: e.id }));
+                            setEmployeeSearch('');
+                            setIsEmployeeDropdownOpen(false);
+                          }}
+                        >
+                          <div className="font-semibold">{e.firstName} {e.lastName}</div>
+                          <div className="text-xs text-gray-500">{e.jobTitle}</div>
+                        </li>
+                      ))}
+                    {employees.filter(e => {
+                        const q = employeeSearch.toLowerCase();
+                        return (e.firstName?.toLowerCase().includes(q) || e.lastName?.toLowerCase().includes(q) || e.jobTitle?.toLowerCase().includes(q));
+                      }).length === 0 && (
+                        <li className="px-4 py-3 text-sm text-gray-500 text-center">هیچ کارمەندێک نەدۆزرایەوە</li>
+                    )}
+                  </ul>
+                )}
+              </Box>
             </Grid>
 
             {/* Read-only Department auto-fill */}

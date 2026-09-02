@@ -47,7 +47,7 @@ import { TranslationKey } from '../i18n/translations';
 // ── MenuItem definition ───────────────────────────────────────────────────────
 interface MenuItem {
   text: string;
-  key: TranslationKey;
+  key: TranslationKey | string;
   /**
    * The unified permission key this item requires (must start with `page:`).
    * If omitted the item is treated as an open authenticated route.

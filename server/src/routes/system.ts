@@ -37,8 +37,7 @@ router.post('/maintenance', requireAuth, requireSuperAdmin, async (req: Request,
     const row = await prisma.systemSettings.upsert({
       where:  { id: 'global' },
       update: { isMaintenanceMode: enabled, updatedBy: u?.email ?? u?.sub ?? null },
-      create: { id: 'global', isMaintenanceMode: enabled, updatedBy: u?.email ?? u?.sub ?? null },
-    });
+      create: { id: 'global', isMaintenanceMode: enabled, updatedBy: u?.email ?? u?.sub ?? null } });
     invalidateMaintenanceCache();
     res.json({ enabled: row.isMaintenanceMode, updatedAt: row.updatedAt });
   } catch (e) {

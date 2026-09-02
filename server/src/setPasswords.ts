@@ -9,8 +9,7 @@ const DEMO_PASSWORDS: Record<string, string> = {
   'admin@medicore.com':            'admin123',
   'sarah.jenkins@hospital.org':   'hr123',
   'james.lee@medicore.com':       'dept123',
-  'mark.wilson@hospital.org':     'staff123',
-};
+  'mark.wilson@hospital.org':     'staff123' };
 
 async function setPasswords() {
   console.log('Setting demo passwords...');

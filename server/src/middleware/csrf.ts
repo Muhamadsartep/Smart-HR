@@ -56,8 +56,7 @@ export function csrfCookieOptions() {
     // 'lax' required for proxied setup — see auth.ts authCookieOptions().
     sameSite: 'lax' as const,
     path: '/',
-    maxAge: ONE_DAY_MS,
-  };
+    maxAge: ONE_DAY_MS };
 }
 
 /** Generate a fresh random CSRF token. */
@@ -91,8 +90,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   if (!cookieToken || !headerToken) {
     return res.status(403).json({
       error: 'CSRF token missing. Refresh the page and try again.',
-      code: 'CSRF_MISSING',
-    });
+      code: 'CSRF_MISSING' });
   }
 
   // Both must be the same length AND value — use timing-safe comparison.
@@ -101,8 +99,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return res.status(403).json({
       error: 'CSRF token mismatch. Refresh the page and try again.',
-      code: 'CSRF_INVALID',
-    });
+      code: 'CSRF_INVALID' });
   }
 
   next();

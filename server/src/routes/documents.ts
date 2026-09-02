@@ -16,16 +16,13 @@ router.get('/expiring', async (req: Request, res: Response) => {
     const expiring = await prisma.employee.findMany({
       where: {
         licenseExpiryDate: { gte: today, lte: cutoff },
-        status: 'ACTIVE',
-      },
+        status: 'ACTIVE' },
       select: {
         id: true, firstName: true, lastName: true,
         jobTitle: true, email: true, avatar: true,
         licenseExpiryDate: true,
-        department: { select: { name: true } },
-      },
-      orderBy: { licenseExpiryDate: 'asc' },
-    });
+        department: { select: { name: true } } },
+      orderBy: { licenseExpiryDate: 'asc' } });
 
     const result = expiring.map(e => {
       const expiryDate = new Date(e.licenseExpiryDate!);
@@ -46,8 +43,7 @@ router.get('/', async (req: Request, res: Response) => {
     const { employeeId } = req.query;
     const docs = await prisma.document.findMany({
       where: employeeId ? { employeeId: employeeId as string } : undefined,
-      orderBy: { uploadedAt: 'desc' },
-    });
+      orderBy: { uploadedAt: 'desc' } });
     res.json(docs);
   } catch (error) {
     console.error(error);
@@ -67,10 +63,7 @@ router.post('/', requirePermissionOrAdmin('page:compliance'), async (req: Reques
       data: {
         documentType, fileName, fileUrl,
         expiryDate: expiryDate ? new Date(expiryDate) : undefined,
-        employee: { connect: { id: employeeId } },
-        tenant: { connect: { id: req.user.tenantId } },
-      },
-    });
+        employee: { connect: { id: employeeId } } } });
     res.status(201).json(doc);
   } catch (error: any) {
     console.error('[POST /documents] Error:', error);

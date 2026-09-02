@@ -13,10 +13,7 @@ import { payrollApi, departmentsApi, adjustmentsApi } from '../services/api';
 import { toast } from '../lib/toast';
 import { PayslipModal } from '../components/PayslipModal';
 
-const KU_MONTHS = [
-  'کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران',
-  'تەمووز','ئاب','ئەیلوول','تشرینی یەکەم','تشرینی دووەم','کانوونی یەکەم',
-];
+const KU_MONTHS = Array.from({ length: 12 }, (_, i) => `مانگی ${i + 1}`);
 const EN_MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const EN_MONTHS_LONG  = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -155,7 +152,7 @@ const RowAdjustmentModal = ({
       if (type === 'bonus') {
         await adjustmentsApi.createBonus({ employeeId: row.employee.id, amount: Number(amount), reason, date: new Date().toISOString() });
       } else {
-        await adjustmentsApi.createDeduction({ employeeId: row.employee.id, amount: Number(amount), name: reason } as any);
+        await adjustmentsApi.createDeduction({ employeeId: row.employee.id, amount: Number(amount), name: reason, date: new Date().toISOString().slice(0, 10) });
       }
       onSaved();
       onClose();
@@ -344,6 +341,7 @@ const PayslipSlideOver = ({
   onSaved,
   periodMonth,
   periodYear,
+  tooEarly,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -351,11 +349,13 @@ const PayslipSlideOver = ({
   onSaved: () => void;
   periodMonth: number;
   periodYear: number;
+  tooEarly: boolean;
 }) => {
   const { t, isRTL } = useLanguage();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
+    if (tooEarly) return;
     setIsSubmitting(true);
     try {
       await payrollApi.submitForApproval({ month: periodMonth, year: periodYear });
@@ -363,7 +363,7 @@ const PayslipSlideOver = ({
       onSaved();
       onClose();
     } catch (error: any) {
-      toast.error(error.response?.data?.message || error.message || 'هەڵەیەک ڕوویدا لە ناردنی داتاکان');
+      toast.error(error.message || t('payrollTooEarly') || 'هەڵەیەک ڕوویدا لە ناردنی داتاکان');
     } finally {
       setIsSubmitting(false);
     }
@@ -454,14 +454,21 @@ const PayslipSlideOver = ({
               </div>
             </div>
 
-            <div className="p-4 border-t border-slate-200 bg-white sticky bottom-0">
+            <div className="p-4 border-t border-slate-200 bg-white sticky bottom-0 space-y-3">
+              {tooEarly && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-amber-800">
+                  <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <p className="text-xs font-semibold leading-relaxed">{t('payrollTooEarly')}</p>
+                </div>
+              )}
               <button
                 onClick={handleSubmit}
-                disabled={isSubmitting}
-                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 text-sm"
+                disabled={isSubmitting || tooEarly}
+                title={tooEarly ? t('payrollTooEarly') : t('savePayroll')}
+                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 text-sm"
               >
                 <CheckCircle2 className="w-5 h-5" />
-                {isSubmitting ? 'خەریکی ناردنە...' : 'سابت کردنی مووچە'}
+                {isSubmitting ? 'خەریکی ناردنە...' : t('savePayroll')}
               </button>
             </div>
           </motion.div>
@@ -470,6 +477,16 @@ const PayslipSlideOver = ({
     </AnimatePresence>
   );
 };
+
+const PAYROLL_SAVE_DAY = 28;
+
+function isPayrollWindowOpen(month: number, year: number, now = new Date()): boolean {
+  if (now.getFullYear() > year) return true;
+  if (now.getFullYear() < year) return false;
+  if (now.getMonth() + 1 > month) return true;
+  if (now.getMonth() + 1 < month) return false;
+  return now.getDate() >= PAYROLL_SAVE_DAY;
+}
 
 export default function Payroll() {
   const navigate = useNavigate();
@@ -512,9 +529,9 @@ export default function Payroll() {
     try {
       setIsLoading(true);
       const [result, depts, bonuses, dedns, increases] = await Promise.all([
-        payrollApi.getAll({ month: periodMonth, year: periodYear }),
+        payrollApi.getAll({ month: periodMonth, year: periodYear, limit: 500 }),
         departmentsApi.getAll().catch(() => []),
-        adjustmentsApi.getBonuses().catch(() => []),
+        adjustmentsApi.getBonuses(undefined, periodMonth, periodYear).catch(() => []),
         adjustmentsApi.getDeductions().catch(() => []),
         adjustmentsApi.getSalaryIncreases().catch(() => []),
       ]);
@@ -619,6 +636,10 @@ export default function Payroll() {
 
   const isCurrentPeriod = periodMonth === today.getMonth() + 1 && periodYear === today.getFullYear();
   const periodLongLabel = `${(language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG)[periodMonth - 1]} ${periodYear}`;
+  const payrollTooEarly = !isPayrollWindowOpen(periodMonth, periodYear, today);
+  const yearOpts = Array.from({ length: 5 }, (_, i) => today.getFullYear() - 2 + i);
+  const monthOpts = language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG;
+  const saveDisabled = isLoading || payrollData.length === 0 || isLocked || payrollTooEarly;
 
   return (
     <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen px-4 sm:px-6 lg:px-8 py-8" dir={isRTL ? 'rtl' : 'ltr'}>
@@ -668,10 +689,17 @@ export default function Payroll() {
             </div>
           ) : (
             <PermissionGate permission="action:payroll:edit">
-              <IconAction primary disabled={isLoading || payrollData.length === 0} onClick={() => setIsSlideOverOpen(true)} title={t('processCurrentMonth')}>
-                <PlayCircle className="w-4 h-4" />
-                <span className="hidden sm:inline">{t('processCurrentMonth')}</span>
-              </IconAction>
+              <span title={payrollTooEarly ? t('payrollTooEarly') : t('savePayroll')} className="inline-flex">
+                <IconAction
+                  primary
+                  disabled={saveDisabled}
+                  onClick={() => setIsSlideOverOpen(true)}
+                  title={payrollTooEarly ? t('payrollTooEarly') : t('savePayroll')}
+                >
+                  <PlayCircle className="w-4 h-4" />
+                  <span className="hidden sm:inline">{t('savePayroll')}</span>
+                </IconAction>
+              </span>
             </PermissionGate>
           )}
         </div>
@@ -724,6 +752,26 @@ export default function Payroll() {
             <p className="text-sm text-slate-500 mt-1">{periodLongLabel}</p>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:w-auto">
+            <select
+              aria-label={t('month')}
+              value={periodMonth}
+              onChange={(e) => { setPeriodMonth(Number(e.target.value)); setPayPage(1); }}
+              className="px-4 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700"
+            >
+              {monthOpts.map((label, i) => (
+                <option key={label} value={i + 1}>{label}</option>
+              ))}
+            </select>
+            <select
+              aria-label={t('year')}
+              value={periodYear}
+              onChange={(e) => { setPeriodYear(Number(e.target.value)); setPayPage(1); }}
+              className="px-4 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white w-full sm:w-28 shadow-sm h-11 font-medium text-slate-700"
+            >
+              {yearOpts.map(y => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
             <label className="flex items-center gap-2 text-sm font-medium text-slate-700 select-none cursor-pointer px-4 py-2 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 transition shadow-sm h-11">
               <input
                 type="checkbox"
@@ -751,6 +799,16 @@ export default function Payroll() {
             />
           </div>
         </div>
+        {payrollTooEarly && (
+          <div
+            role="status"
+            title={t('payrollTooEarly')}
+            className="mx-6 mt-4 mb-1 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900"
+          >
+            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
+            <p className="text-sm font-semibold leading-relaxed">{t('payrollTooEarly')}</p>
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
             <thead className="bg-slate-50/80 border-y border-slate-200">
@@ -931,6 +989,7 @@ export default function Payroll() {
         summary={summary}
         periodMonth={periodMonth}
         periodYear={periodYear}
+        tooEarly={payrollTooEarly}
         onSaved={() => {
           setNotification(t('payrollSaved'));
           const nextMonth = periodMonth === 12 ? 1 : periodMonth + 1;

@@ -25,12 +25,8 @@ router.get('/', requirePermissionOrAdmin('page:performance'), async (req: Reques
         employee: {
           select: {
             id: true, firstName: true, lastName: true, jobTitle: true, avatar: true,
-            department: { select: { name: true } },
-          },
-        },
-      },
-      orderBy: { date: 'desc' },
-    });
+            department: { select: { name: true } } } } },
+      orderBy: { date: 'desc' } });
     res.json(reviews);
   } catch (error) {
     console.error(error);
@@ -60,20 +56,17 @@ router.get('/employee/:employeeId', requirePermissionOrAdmin('page:performance')
       }
       const targetEmp = await prisma.employee.findUnique({
         where:  { id: targetId },
-        select: { departmentId: true },
-      });
+        select: { departmentId: true } });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
       if (targetEmp.departmentId !== req.user.departmentId) {
         return res.status(403).json({
-          error: 'Forbidden: You may only view performance reviews for employees in your own department.',
-        });
+          error: 'Forbidden: You may only view performance reviews for employees in your own department.' });
       }
     }
 
     const reviews = await prisma.performanceReview.findMany({
       where: { employeeId: targetId },
-      orderBy: { date: 'desc' },
-    });
+      orderBy: { date: 'desc' } });
     res.json(reviews);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch reviews' });
@@ -101,13 +94,11 @@ router.post('/', requirePermissionOrAdmin('page:performance'), async (req: Reque
       }
       const targetEmp = await prisma.employee.findUnique({
         where:  { id: employeeId },
-        select: { departmentId: true },
-      });
+        select: { departmentId: true } });
       if (!targetEmp) return res.status(404).json({ error: 'Employee not found' });
       if (targetEmp.departmentId !== req.user.departmentId) {
         return res.status(403).json({
-          error: 'Forbidden: You may only create performance reviews for employees in your own department.',
-        });
+          error: 'Forbidden: You may only create performance reviews for employees in your own department.' });
       }
     }
 
@@ -125,23 +116,17 @@ router.post('/', requirePermissionOrAdmin('page:performance'), async (req: Reque
           employeeId,
           score: parsedScore,
           notes,
-          date: reviewDate,
-        } as any,
+          date: reviewDate } as any,
         include: {
-          employee: { select: { id: true, firstName: true, lastName: true } },
-        },
-      });
+          employee: { select: { id: true, firstName: true, lastName: true } } } });
 
       if (parsedScore > BONUS_THRESHOLD) {
         await (tx.bonus as any).create({
           data: {
-            tenantId:   req.user.tenantId,
             employeeId,
             amount:     BONUS_AMOUNT,
             reason:     `Performance bonus — score ${parsedScore} (review ${created.id})`,
-            date:       reviewDate,
-          },
-        });
+            date:       reviewDate } });
       }
 
       return created;
@@ -168,20 +153,17 @@ router.put('/:id', requirePermissionOrAdmin('page:performance'), async (req: Req
       }
       const existing = await prisma.performanceReview.findUnique({
         where:  { id: String(req.params.id) },
-        select: { employee: { select: { departmentId: true } } },
-      });
+        select: { employee: { select: { departmentId: true } } } });
       if (!existing) return res.status(404).json({ error: 'Review not found' });
       if (existing.employee.departmentId !== req.user.departmentId) {
         return res.status(403).json({
-          error: 'Forbidden: You may only update performance reviews for employees in your own department.',
-        });
+          error: 'Forbidden: You may only update performance reviews for employees in your own department.' });
       }
     }
 
     const review = await prisma.performanceReview.update({
       where: { id: String(req.params.id) },
-      data:  { score: parseInt(score), notes, date: date ? new Date(date) : undefined },
-    });
+      data:  { score: parseInt(score), notes, date: date ? new Date(date) : undefined } });
     res.json(review);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update review' });

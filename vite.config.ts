@@ -60,7 +60,7 @@ export default defineConfig(({mode}) => {
       port: 5000,
       strictPort: true,
       allowedHosts: true,
-      https: true,
+      // https: true,
       watch: {
         ignored: (filePath: string) => {
           const rel = filePath.replace(process.cwd(), '');

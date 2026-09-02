@@ -401,10 +401,10 @@ export default function UserManagement() {
             </Box>
           </Box>
           <Grid container spacing={2}>
-            <Grid xs={12} sm={6} md={3}>
+            <Grid item xs={12} sm={6} md={3}>
               <TextField fullWidth size="small" placeholder="گەڕان بەدوای کارمەند..." value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2, bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB', '& fieldset': { borderColor: borderCol } } }} InputProps={{ startAdornment: <InputAdornment position="start"><Search size={15} color="#9CA3AF" /></InputAdornment> }} />
             </Grid>
-            <Grid xs={12} sm={6} md={3}>
+            <Grid item xs={12} sm={6} md={3}>
               <FormControl fullWidth size="small">
                 <InputLabel sx={{ fontSize: 13 }}>بەش</InputLabel>
                 <Select value={deptFilter} label="بەش" onChange={e => { setDeptFilter(e.target.value); setPage(0); }} sx={{ borderRadius: 2, fontSize: '0.8125rem', bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB', '& .MuiOutlinedInput-notchedOutline': { borderColor: borderCol } }}>
@@ -413,7 +413,7 @@ export default function UserManagement() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid xs={12} sm={6} md={3}>
+            <Grid item xs={12} sm={6} md={3}>
               <FormControl fullWidth size="small">
                 <InputLabel sx={{ fontSize: 13 }}>گرووپی دەسەڵات</InputLabel>
                 <Select value={groupFilter} label="گرووپی دەسەڵات" onChange={e => { setGroupFilter(e.target.value); setPage(0); }} sx={{ borderRadius: 2, fontSize: '0.8125rem', bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB', '& .MuiOutlinedInput-notchedOutline': { borderColor: borderCol } }}>
@@ -423,7 +423,7 @@ export default function UserManagement() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid xs={12} sm={6} md={3}>
+            <Grid item xs={12} sm={6} md={3}>
               <FormControl fullWidth size="small">
                 <InputLabel sx={{ fontSize: 13 }}>ڕۆڵ</InputLabel>
                 <Select value={roleFilter} label="ڕۆڵ" onChange={e => { setRoleFilter(e.target.value); setPage(0); }} sx={{ borderRadius: 2, fontSize: '0.8125rem', bgcolor: isDark ? 'rgba(255,255,255,0.04)' : '#F9FAFB', '& .MuiOutlinedInput-notchedOutline': { borderColor: borderCol } }}>

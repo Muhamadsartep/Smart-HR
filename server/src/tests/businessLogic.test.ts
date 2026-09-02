@@ -9,14 +9,18 @@
  *   latePenalty   = Math.round(totalLateMinutes * perMinuteWage)
  */
 
-import { calculatePayroll } from '../businessLogic.js';
+import { calculatePayroll, countExpectedWorkingDays, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes } from '../businessLogic.js';
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+const TEST_MONTH = 9;
+const TEST_YEAR = 2026;
 
 /** Isolated penalty calculation — mirrors the formula in businessLogic exactly. */
 function expectedPenalty(baseSalary: number, lateMinutes: number): number {
-  return Math.round((baseSalary / 30 / 8 / 60) * lateMinutes);
+  const days = countExpectedWorkingDays(TEST_YEAR, TEST_MONTH);
+  return Math.round((baseSalary / days / 8 / 60) * lateMinutes);
 }
+
+const period = { periodMonth: TEST_MONTH, periodYear: TEST_YEAR };
 
 // ─── Late-penalty proportionality tests ──────────────────────────────────────
 
@@ -31,9 +35,8 @@ describe('calculatePayroll — late-penalty proportionality', () => {
       baseSalary:    workerA.baseSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
-      totalLateMinutes: LATE_MINUTES,
-    });
+      includeHazardPay: false, ...period,
+      totalLateMinutes: LATE_MINUTES });
     expect(latePenalty).toBe(expectedPenalty(workerA.baseSalary, LATE_MINUTES));
   });
 
@@ -42,9 +45,8 @@ describe('calculatePayroll — late-penalty proportionality', () => {
       baseSalary:    workerB.baseSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
-      totalLateMinutes: LATE_MINUTES,
-    });
+      includeHazardPay: false, ...period,
+      totalLateMinutes: LATE_MINUTES });
     expect(latePenalty).toBe(expectedPenalty(workerB.baseSalary, LATE_MINUTES));
   });
 
@@ -53,17 +55,15 @@ describe('calculatePayroll — late-penalty proportionality', () => {
       baseSalary:    workerA.baseSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
-      totalLateMinutes: LATE_MINUTES,
-    }).latePenalty;
+      includeHazardPay: false, ...period,
+      totalLateMinutes: LATE_MINUTES }).latePenalty;
 
     const penaltyB = calculatePayroll({
       baseSalary:    workerB.baseSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
-      totalLateMinutes: LATE_MINUTES,
-    }).latePenalty;
+      includeHazardPay: false, ...period,
+      totalLateMinutes: LATE_MINUTES }).latePenalty;
 
     // Strict double — same late minutes, double the salary ⇒ double the penalty
     expect(penaltyB).toBe(penaltyA * 2);
@@ -74,9 +74,8 @@ describe('calculatePayroll — late-penalty proportionality', () => {
       baseSalary:    workerA.baseSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
-      totalLateMinutes: 0,
-    });
+      includeHazardPay: false, ...period,
+      totalLateMinutes: 0 });
     expect(latePenalty).toBe(0);
   });
 
@@ -85,8 +84,7 @@ describe('calculatePayroll — late-penalty proportionality', () => {
       baseSalary:    workerA.baseSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
-    });
+      includeHazardPay: false });
     expect(latePenalty).toBe(0);
   });
 
@@ -97,7 +95,7 @@ describe('calculatePayroll — late-penalty proportionality', () => {
       baseSalary:    oddSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
+      includeHazardPay: false, ...period,
       totalLateMinutes: 37, // arbitrary non-round minutes
     });
     expect(Number.isInteger(latePenalty)).toBe(true);
@@ -109,17 +107,15 @@ describe('calculatePayroll — late-penalty proportionality', () => {
       baseSalary:    workerA.baseSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
-      totalLateMinutes: LATE_MINUTES,
-    });
+      includeHazardPay: false, ...period,
+      totalLateMinutes: LATE_MINUTES });
 
     const resultB = calculatePayroll({
       baseSalary:    workerB.baseSalary,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
-      totalLateMinutes: LATE_MINUTES,
-    });
+      includeHazardPay: false, ...period,
+      totalLateMinutes: LATE_MINUTES });
 
     // Both workers lose the same *fraction* of their salary;
     // in absolute terms B loses more, so B's latePenalty > A's.
@@ -136,16 +132,13 @@ describe('calculatePayroll — late-penalty proportionality', () => {
     const salary = 600_000;
     const minutes10 = calculatePayroll({
       baseSalary: salary, overtimeHours: 0, nightShiftDays: 0,
-      includeHazardPay: false, totalLateMinutes: 10,
-    }).latePenalty;
+      includeHazardPay: false, ...period, totalLateMinutes: 10 }).latePenalty;
     const minutes30 = calculatePayroll({
       baseSalary: salary, overtimeHours: 0, nightShiftDays: 0,
-      includeHazardPay: false, totalLateMinutes: 30,
-    }).latePenalty;
+      includeHazardPay: false, ...period, totalLateMinutes: 30 }).latePenalty;
     const minutes60 = calculatePayroll({
       baseSalary: salary, overtimeHours: 0, nightShiftDays: 0,
-      includeHazardPay: false, totalLateMinutes: 60,
-    }).latePenalty;
+      includeHazardPay: false, ...period, totalLateMinutes: 60 }).latePenalty;
 
     // Each is independently computed as Math.round(perMinuteWage * lateMinutes).
     // Math.round is applied once per call (not accumulated), so the ratio is
@@ -167,11 +160,10 @@ describe('calculatePayroll — net pay formula (no annual increase)', () => {
       baseSalary: 450_000,
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
+      includeHazardPay: false, ...period,
       otherAllowances: 50_000,
       otherDeductions: 10_000,
-      totalLateMinutes: 0,
-    });
+      totalLateMinutes: 0 });
     expect(result.netPay).toBe(490_000);
     expect(result.grossPay).toBe(500_000);
     expect(result.absencePenalty).toBe(0);
@@ -184,10 +176,76 @@ describe('calculatePayroll — net pay formula (no annual increase)', () => {
       baseSalary: 500_000, // 450k + 50k already applied to the contract
       overtimeHours: 0,
       nightShiftDays: 0,
-      includeHazardPay: false,
+      includeHazardPay: false, ...period,
       otherAllowances: 0,
-      otherDeductions: 0,
-    });
+      otherDeductions: 0 });
     expect(withIncreaseAlreadyInBase.netPay).toBe(500_000);
   });
 });
+
+describe('calculateAttendance — shift matching and 15-minute grace', () => {
+  const day = '2026-09-02'; // Wednesday
+  const start = new Date(`${day}T08:00:00.000+03:00`);
+  const end = new Date(`${day}T16:00:00.000+03:00`);
+
+  it('check-in at shift start + 15 min is ON_TIME', () => {
+    const checkIn = new Date(`${day}T08:15:00.000+03:00`);
+    const calc = calculateAttendance(checkIn, null, 'DAY', 8, 0);
+    expect(calc.status).toBe('ON_TIME');
+    expect(calc.lateMinutes).toBe(15);
+    expect(calc.penalizableLateMinutes).toBe(0);
+    expect(GRACE_PERIOD_MINUTES).toBe(15);
+  });
+
+  it('check-in at shift start + 16 min is LATE and bills 1 minute', () => {
+    const checkIn = new Date(`${day}T08:16:00.000+03:00`);
+    const calc = calculateAttendance(checkIn, null, 'DAY', 8, 0);
+    expect(calc.status).toBe('LATE');
+    expect(calc.lateMinutes).toBe(16);
+    expect(calc.penalizableLateMinutes).toBe(1);
+  });
+
+  it('clock-out 10 min early still COMPLETED and keeps scheduled hours', () => {
+    const calc = calculateAttendance(start, new Date(`${day}T15:50:00.000+03:00`), 'DAY', 8, 0, 0, 16, 0);
+    expect(calc.status).toBe('COMPLETED');
+    expect(calc.earlyLeaveMinutes).toBe(0);
+    expect(calc.hoursWorked).toBe(8);
+  });
+
+  it('clock-out 30 min early is EARLY_LEAVE and bills minutes beyond grace', () => {
+    const calc = calculateAttendance(start, new Date(`${day}T15:30:00.000+03:00`), 'DAY', 8, 0, 0, 16, 0);
+    expect(calc.status).toBe('EARLY_LEAVE');
+    expect(calc.earlyLeaveMinutes).toBe(15); // 30 - 15 grace
+    expect(calc.hoursWorked).toBe(7.5);
+  });
+
+  it('overnight night shift uses template endTime the next morning', () => {
+    const nightIn = new Date(`${day}T20:00:00.000+03:00`);
+    const nightOut = new Date(`2026-09-03T08:00:00.000+03:00`);
+    const calc = calculateAttendance(nightIn, nightOut, 'NIGHT', 20, 0, 60, 8, 0);
+    expect(calc.status).toBe('COMPLETED');
+    expect(calc.hoursWorked).toBe(11); // 12h window minus 60 min break
+  });
+});
+
+describe('Friday rest day (Jum\'a)', () => {
+  it('detects Friday in Asia/Baghdad', () => {
+    expect(isBaghdadFriday(new Date('2026-09-04T12:00:00.000+03:00'))).toBe(true);
+    expect(isBaghdadFriday(new Date('2026-09-02T12:00:00.000+03:00'))).toBe(false);
+  });
+
+  it('September 2026 expected working days exclude 4 Fridays', () => {
+    expect(countExpectedWorkingDays(2026, 9)).toBe(26);
+  });
+
+  it('a scheduled Friday override increases expected working days by 1', () => {
+    expect(countExpectedWorkingDays(2026, 9, new Set(['2026-09-04']))).toBe(27);
+  });
+
+  it('penalizableLateMinutes subtracts the 15-minute grace per punch', () => {
+    expect(penalizableLateMinutes(15)).toBe(0);
+    expect(penalizableLateMinutes(16)).toBe(1);
+    expect(penalizableLateMinutes(0)).toBe(0);
+  });
+});
+

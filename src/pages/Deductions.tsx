@@ -96,16 +96,22 @@ export default function Deductions() {
   };
 
   const handleSave = async () => {
-    if (!formData.employeeId || !formData.amount || !formData.name) {
+    if (!formData.employeeId || formData.amount === '' || !formData.name) {
       toast.error('تکایە هەموو خانەکان پڕبکەرەوە');
       return;
     }
     setSaving(true);
     try {
+      const numericAmount = parseFloat(formData.amount);
+      if (!Number.isFinite(numericAmount)) {
+        toast.error('بڕەکە دەبێت ژمارە بێت');
+        return;
+      }
       await adjustmentsApi.createDeduction({
         employeeId: formData.employeeId,
-        amount: parseFloat(formData.amount),
-        name: formData.name
+        amount: numericAmount,
+        name: formData.name,
+        date: new Date().toISOString().slice(0, 10),
       });
       toast.success('بڕین زیادکرا');
       setOpen(false);

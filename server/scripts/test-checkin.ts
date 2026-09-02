@@ -26,8 +26,7 @@ async function main() {
   console.log('Ensuring roster shift A4 (starts 15:00) exists for today...');
   const assignedShift = await prisma.shift.upsert({
     where: {
-      tenantId_employeeId_date: {
-        tenantId: employee.tenantId,
+      employeeId_date: {
         employeeId: employee.id,
         date: today,
       },
@@ -37,7 +36,6 @@ async function main() {
       status: 'SCHEDULED',
     },
     create: {
-      tenantId: employee.tenantId,
       employeeId: employee.id,
       date: today,
       type: 'A4',
@@ -49,7 +47,6 @@ async function main() {
   // 4. Delete any existing attendance record for today to simulate a clean check-in
   await prisma.attendance.deleteMany({
     where: {
-      tenantId: employee.tenantId,
       employeeId: employee.id,
       date: today,
     },
@@ -80,7 +77,6 @@ async function main() {
   // Perform dynamic Roster Lookup and Lateness Math
   const lookupShift = await prisma.shift.findFirst({
     where: {
-      tenantId: employee.tenantId,
       employeeId: employee.id,
       date: today,
     },
@@ -89,8 +85,7 @@ async function main() {
   if (lookupShift) {
     const template = await prisma.shiftTemplate.findUnique({
       where: {
-        tenantId_name: {
-          tenantId: employee.tenantId,
+        name: {
           name: lookupShift.type,
         },
       },
@@ -121,7 +116,6 @@ async function main() {
   // Create the simulated attendance record
   const record = await prisma.attendance.create({
     data: {
-      tenantId: employee.tenantId,
       employeeId: employee.id,
       date: today,
       checkIn: simCheckInTime,
@@ -153,8 +147,7 @@ async function main() {
   if (lookupShift) {
     const template = await prisma.shiftTemplate.findUnique({
       where: {
-        tenantId_name: {
-          tenantId: employee.tenantId,
+        name: {
           name: lookupShift.type,
         },
       },
@@ -183,7 +176,6 @@ async function main() {
   // Delete first and insert the late one to print it
   await prisma.attendance.deleteMany({
     where: {
-      tenantId: employee.tenantId,
       employeeId: employee.id,
       date: today,
     },
@@ -191,7 +183,6 @@ async function main() {
 
   const recordLate = await prisma.attendance.create({
     data: {
-      tenantId: employee.tenantId,
       employeeId: employee.id,
       date: today,
       checkIn: simCheckInTimeLate,

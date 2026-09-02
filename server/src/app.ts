@@ -27,10 +27,9 @@ import dashboardRoutes from './routes/dashboard.js';
 import licensesRoutes from './routes/licenses.js';
 import shiftTypesRoutes from './routes/shiftTypes.js';
 import shiftSwapsRoutes from './routes/shiftSwaps.js';
-import superAdminRoutes from './routes/super-admin.js';
+import dashboardRoutes from './routes/dashboard.js';
 import systemRoutes from './routes/system.js';
 import { maintenanceGuard } from './middleware/maintenance.js';
-import tenantSettingsRoutes from './routes/tenant-settings.js';
 import rolesRoutes from './routes/roles.js';
 import backupRoutes from './routes/backup.js';
 import auditLogsRoutes from './routes/audit-logs.js';
@@ -51,8 +50,7 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   contentSecurityPolicy: false, // SPA + uploads — we set CSP at the proxy/CDN
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
-  hsts: { maxAge: 15552000, includeSubDomains: true, preload: false },
-}));
+  hsts: { maxAge: 15552000, includeSubDomains: true, preload: false } }));
 
 // Trust the platform proxy so rate-limit sees the real client IP
 app.set('trust proxy', 1);
@@ -119,16 +117,12 @@ app.use('/api', maintenanceGuard);
 // /api/system/maintenance — read is public, POST is super-admin gated.
 app.use('/api/system', systemRoutes);
 app.use('/api/auth', authRoutes);
-app.use('/api/tenant', tenantSettingsRoutes);
 
 // ── All routes below require a valid JWT with tenantId ────────────────────────
 app.use('/api', apiLimiter);
 app.use('/api', requireAuth);
 
 app.use('/api/settings', settingsRoutes);
-
-// ── Platform super-admin (requires JWT + PLATFORM_ADMIN_EMAILS match) ────────
-app.use('/api/super-admin', superAdminRoutes);
 
 // ── Tenant-scoped routes ─────────────────────────────────────────────────────
 app.use('/api/roles', rolesRoutes);

@@ -12,7 +12,6 @@ const adapter = new PrismaPg(pool);
 
 const prisma = new PrismaClient({
   adapter,
-  log: ['error'],
-});
+  log: ['error'] });
 
 export default prisma;

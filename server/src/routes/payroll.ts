@@ -1,15 +1,46 @@
 import { Prisma } from '@prisma/client';
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { calculatePayroll, departmentGetsHazardPay } from '../businessLogic.js';
+import { calculatePayroll, departmentGetsHazardPay, summarizeAttendanceForPayroll, countLeaveWeekdays, attendanceRulesFromSetting } from '../businessLogic.js';
+import { ensureAttendanceSettingColumns } from '../lib/ensureAttendanceSettings.js';
 import { requireStrictAdmin, isStrictAdmin, isDeptHead, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 import { auditMiddleware } from '../middleware/audit.js';
 import {
-  calculatePayrollSchema, processAllPayrollSchema, updatePayrollStatusSchema, updatePayrollSchema,
-} from '../schemas/index.js';
+  calculatePayrollSchema, processAllPayrollSchema, updatePayrollStatusSchema, updatePayrollSchema } from '../schemas/index.js';
 
 const router = Router();
+
+const PAYROLL_SAVE_DAY = 28;
+
+/** Calendar Y-M-D in Asia/Baghdad so the 28th cutoff matches hospital local time. */
+function baghdadYmd(d = new Date()) {
+  const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Baghdad',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit' }).format(d).split('-').map(Number);
+  return { year, month, day };
+}
+
+/** Payroll may be saved/processed only on or after the 28th of the target month. */
+function isPayrollWindowOpen(periodMonth: number, periodYear: number, now = new Date()): boolean {
+  const { year, month, day } = baghdadYmd(now);
+  if (year > periodYear) return true;
+  if (year < periodYear) return false;
+  if (month > periodMonth) return true;
+  if (month < periodMonth) return false;
+  return day >= PAYROLL_SAVE_DAY;
+}
+
+function rejectIfPayrollTooEarly(res: Response, periodMonth: number, periodYear: number): boolean {
+  if (isPayrollWindowOpen(periodMonth, periodYear)) return false;
+  res.status(400).json({
+    error: 'Payroll cannot be processed before the 28th of the selected month.',
+    code: 'PAYROLL_TOO_EARLY',
+    earliestDate: `${periodYear}-${String(periodMonth).padStart(2, '0')}-28` });
+  return true;
+}
 
 // Audit every payroll mutation (CREATE / UPDATE / DELETE).
 router.use(auditMiddleware('Payroll'));
@@ -19,8 +50,7 @@ const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
   READY:         ['REVIEW_NEEDED'],
   REVIEW_NEEDED: ['APPROVED'],
   APPROVED:      ['PROCESSED'],
-  PROCESSED:     [],
-};
+  PROCESSED:     [] };
 
 // ── PAYROLL IS SUPER_ADMIN ONLY ───────────────────────────────────────────────
 // HR_MANAGER is explicitly excluded from ALL payroll routes — both reading
@@ -37,10 +67,8 @@ router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, r
     const now = new Date();
 
     const where: any = {
-      tenantId: req.user.tenantId,
       periodMonth: month ? parseInt(month as string) : now.getMonth() + 1,
-      periodYear:  year  ? parseInt(year  as string) : now.getFullYear(),
-    };
+      periodYear:  year  ? parseInt(year  as string) : now.getFullYear() };
     if (employeeId) where.employeeId = employeeId as string;
     if (status)     where.status     = (status as string).toUpperCase();
     if (department) where.employee   = { departmentId: department as string };
@@ -66,10 +94,9 @@ router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, r
     where.employee = {
       ...(where.employee || {}),
       isActive: true,
-      status: 'ACTIVE',
-    };
+      status: 'ACTIVE' };
 
-    const limit  = req.query.limit  ? Math.min(parseInt(req.query.limit  as string, 10), 500) : 100;
+    const limit  = req.query.limit  ? Math.min(parseInt(req.query.limit  as string, 10), 500) : 500;
     const offset = req.query.offset ? Math.max(parseInt(req.query.offset as string, 10), 0)   : 0;
 
     const records = await prisma.payroll.findMany({
@@ -87,27 +114,22 @@ router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, r
           select: {
             id: true, firstName: true, lastName: true, employeeId: true,
             jobTitle: true, avatar: true,
-            department: { select: { id: true, name: true } },
-          },
-        },
-      },
+            department: { select: { id: true, name: true } } } } },
       orderBy: { createdAt: 'desc' },
       take:  limit,
-      skip:  offset,
-    });
+      skip:  offset });
 
-    // Inject "unprocessed" active employees so admins/dept-heads see the full
-    // list before payroll has been processed for the period.
-    if ((strictAdmin || deptHead) && !employeeId) {
+    // Inject unprocessed employees only for the current calendar month so
+    // historical month views show saved records, not today's full roster.
+    const isCurrentPeriod =
+      where.periodMonth === now.getMonth() + 1 && where.periodYear === now.getFullYear();
+    if ((strictAdmin || deptHead) && !employeeId && isCurrentPeriod) {
       const activeEmployees = await prisma.employee.findMany({
         where: {
-          tenantId: req.user.tenantId,
           isActive: true,
           status: 'ACTIVE',
-          ...(deptHead ? { departmentId: req.user.departmentId } : {}),
-        },
-        include: { department: true },
-      });
+          ...(deptHead ? { departmentId: req.user.departmentId } : {}) },
+        include: { department: true } });
       const existingIds = new Set(records.map(r => r.employeeId));
       for (const emp of activeEmployees) {
         if (!existingIds.has(emp.id)) {
@@ -126,9 +148,7 @@ router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, r
             employee: {
               id: emp.id, firstName: emp.firstName, lastName: emp.lastName,
               employeeId: emp.employeeId, jobTitle: emp.jobTitle, avatar: emp.avatar,
-              department: emp.department ? { id: emp.department.id, name: emp.department.name } : null,
-            },
-          } as any);
+              department: emp.department ? { id: emp.department.id, name: emp.department.name } : null } } as any);
         }
       }
     }
@@ -152,9 +172,8 @@ router.get('/latest-period', async (req: Request, res: Response) => {
     const now = new Date();
     // Find the latest unprocessed payroll record
     const latestUnprocessed = await prisma.payroll.findFirst({
-      where: { tenantId: req.user.tenantId, status: { not: 'PROCESSED' } },
-      orderBy: [ { periodYear: 'asc' }, { periodMonth: 'asc' } ],
-    });
+      where: { status: { not: 'PROCESSED' } },
+      orderBy: [ { periodYear: 'asc' }, { periodMonth: 'asc' } ] });
 
     if (latestUnprocessed) {
       return res.json({ periodMonth: latestUnprocessed.periodMonth, periodYear: latestUnprocessed.periodYear });
@@ -162,9 +181,8 @@ router.get('/latest-period', async (req: Request, res: Response) => {
 
     // If all are processed, check the absolute latest record
     const latest = await prisma.payroll.findFirst({
-      where: { tenantId: req.user.tenantId },
-      orderBy: [ { periodYear: 'desc' }, { periodMonth: 'desc' } ],
-    });
+      where: {  },
+      orderBy: [ { periodYear: 'desc' }, { periodMonth: 'desc' } ] });
 
     if (latest) {
       let m = latest.periodMonth;
@@ -189,8 +207,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   try {
     const record = await prisma.payroll.findFirst({
       where: { id: String(req.params.id) },
-      include: { employee: { include: { department: true } } },
-    });
+      include: { employee: { include: { department: true } } } });
     if (!record) return res.status(404).json({ error: 'Payroll record not found' });
 
     // IDOR guard: SUPER_ADMIN unrestricted; HR_MANAGER sees OWN payslip only;
@@ -218,22 +235,22 @@ router.get('/:id', async (req: Request, res: Response) => {
 // ── Calculate individual payroll ──────────────────────────────────────────────
 router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), validate(calculatePayrollSchema), async (req: Request, res: Response) => {
   try {
+    await ensureAttendanceSettingColumns();
     const {
       employeeId, month, year,
       overtimeHours = 0, nightShiftDays = 0,
-      otherAllowances = 0, otherDeductions = 0,
-    } = req.body;
+      otherAllowances = 0, otherDeductions = 0 } = req.body;
 
     if (!employeeId) return res.status(400).json({ error: 'employeeId required' });
 
     const now = new Date();
     const periodMonth = month || now.getMonth() + 1;
     const periodYear  = year  || now.getFullYear();
+    if (rejectIfPayrollTooEarly(res, periodMonth, periodYear)) return;
 
     const employee = await prisma.employee.findFirst({
       where: { id: employeeId, isActive: true, status: 'ACTIVE' },
-      include: { department: true },
-    });
+      include: { department: true } });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
     const toNum = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
@@ -243,67 +260,75 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
     const periodStart = new Date(periodYear, periodMonth - 1, 1);
     const periodEnd   = new Date(periodYear, periodMonth, 0, 23, 59, 59, 999);
 
-    const [attendanceRecords, leaveRecords] = await Promise.all([
+    const [attendanceRecords, leaveRecords, shiftRecords, templates, deptSetting] = await Promise.all([
       prisma.attendance.findMany({
         where: { employeeId, date: { gte: periodStart, lte: periodEnd } },
-        select: { lateMinutes: true, date: true },
-      }),
+        select: { lateMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
       prisma.leave.findMany({
         where: {
           employeeId,
           status: 'APPROVED',
           isHourly: false,
           startDate: { lte: periodEnd },
-          endDate: { gte: periodStart },
-        },
-        select: { startDate: true, endDate: true },
-      }),
+          endDate: { gte: periodStart } },
+        select: { startDate: true, endDate: true } }),
+      prisma.shift.findMany({
+        where: { employeeId, date: { gte: periodStart, lte: periodEnd } },
+        select: { date: true, type: true } }),
+      prisma.shiftTemplate.findMany({ select: { name: true, startTime: true, endTime: true } }),
+      employee.departmentId
+        ? prisma.attendanceSetting.findUnique({ where: { departmentId: employee.departmentId } })
+        : Promise.resolve(null),
     ]);
 
-    const totalLateMinutes = attendanceRecords.reduce((s, a) => s + toNum(a.lateMinutes), 0);
-    const uniqueAttendanceDays = new Set(
-      attendanceRecords.map(a => a.date.toISOString().split('T')[0])
-    ).size;
+    const rules = attendanceRulesFromSetting(deptSetting);
+    const templatesByName = Object.fromEntries(templates.map(t => [t.name, t]));
+    const summary = summarizeAttendanceForPayroll({
+      attendances: attendanceRecords,
+      shifts: shiftRecords,
+      templatesByName,
+      overtimeThreshold: rules.overtimeThreshold,
+      overtimeRulesEnabled: rules.overtimeRulesEnabled,
+      graceMinutes: rules.graceMinutes,
+      lateDeductionsEnabled: rules.lateDeductionsEnabled,
+      earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
+      fridayRestDayExclusion: rules.fridayRestDayExclusion,
+    });
 
     let approvedFullDayLeaves = 0;
     for (const l of leaveRecords) {
       const start = new Date(Math.max(l.startDate.getTime(), periodStart.getTime()));
       const end = new Date(Math.min(l.endDate.getTime(), periodEnd.getTime()));
-      if (start <= end) {
-        approvedFullDayLeaves += Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-      }
+      if (start <= end) approvedFullDayLeaves += countLeaveWeekdays(start, end, rules.fridayRestDayExclusion);
     }
 
     const calc = calculatePayroll({
       baseSalary,
-      overtimeHours:    toNum(overtimeHours),
-      nightShiftDays:   toNum(nightShiftDays),
+      overtimeHours:    toNum(overtimeHours) || summary.overtimeHours,
+      nightShiftDays:   toNum(nightShiftDays) || summary.nightShiftDays,
       includeHazardPay,
       otherAllowances:  toNum(otherAllowances),
       otherDeductions:  toNum(otherDeductions),
-      totalLateMinutes,
+      totalLateMinutes: summary.totalPenalizableLateMinutes,
+      totalEarlyLeaveMinutes: summary.totalEarlyLeaveMinutes,
       periodMonth,
       periodYear,
-      uniqueAttendanceDays,
+      uniqueAttendanceDays: summary.uniqueAttendanceDays,
       approvedFullDayLeaves,
-    });
+      fridayOverrideDays: summary.fridayOverrideCount,
+      excludeFridays: rules.fridayRestDayExclusion });
 
     const payroll = await prisma.payroll.upsert({
       where: {
-        tenantId_employeeId_periodMonth_periodYear: { tenantId: req.user.tenantId, employeeId, periodMonth, periodYear },
-      },
+        employeeId_periodMonth_periodYear: { employeeId, periodMonth, periodYear } },
       create: {
-        tenantId: req.user.tenantId,
         employeeId, periodMonth, periodYear,
         baseSalary, overtimeHours: toNum(overtimeHours),
-        ...calc, status: 'READY',
-      } as any,
+        ...calc, status: 'READY' } as any,
       update: {
         baseSalary, overtimeHours: toNum(overtimeHours),
-        ...calc, status: 'READY', processedAt: null,
-      } as any,
-      include: { employee: { include: { department: true } } },
-    });
+        ...calc, status: 'READY', processedAt: null } as any,
+      include: { employee: { include: { department: true } } } });
 
     res.status(201).json({ message: 'Payroll calculated successfully', payroll });
   } catch (error) {
@@ -315,43 +340,41 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
 // ── Bulk status update (Submit / Process) ───────────────────────────────────
 router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('action:payroll:edit'), validate(processAllPayrollSchema), async (req: Request, res: Response) => {
   try {
+    await ensureAttendanceSettingColumns();
     const { month, year } = req.body;
     const now = new Date();
     const periodMonth = month || now.getMonth() + 1;
     const periodYear  = year  || now.getFullYear();
+    if (rejectIfPayrollTooEarly(res, periodMonth, periodYear)) return;
 
     const startDate = new Date(periodYear, periodMonth - 1, 1);
     const endDate   = new Date(periodYear, periodMonth, 0);
 
-    const [employees, allAttendance, allSettings, allBonuses, allDeductions, allLeaves] = await Promise.all([
+    const [employees, allAttendance, allSettings, allBonuses, allDeductions, allLeaves, allShifts, templates] = await Promise.all([
       prisma.employee.findMany({
-        where: { tenantId: req.user.tenantId, isActive: true, status: 'ACTIVE' },
+        where: { isActive: true, status: 'ACTIVE' },
         select: {
           id: true, baseSalary: true, departmentId: true,
-          department: { select: { name: true } },
-        },
-      }),
+          department: { select: { name: true } } } }),
       prisma.attendance.findMany({
-        where: { tenantId: req.user.tenantId, date: { gte: startDate, lte: endDate } },
-        select: { employeeId: true, hoursWorked: true, shiftType: true, lateMinutes: true, date: true },
-      }),
+        where: { date: { gte: startDate, lte: endDate } },
+        select: { employeeId: true, hoursWorked: true, shiftType: true, lateMinutes: true, date: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
       prisma.attendanceSetting.findMany({
-        where: { tenantId: req.user.tenantId },
-      }),
+        where: {  } }),
       prisma.bonus.findMany({
-        where: { tenantId: req.user.tenantId, date: { gte: startDate, lte: endDate } },
-      }),
+        where: { date: { gte: startDate, lte: endDate } } }),
       prisma.recurringDeduction.findMany({
-        where: { tenantId: req.user.tenantId, active: true },
-      }),
+        where: { active: true } }),
       prisma.leave.findMany({
         where: { 
-          tenantId: req.user.tenantId, 
           status: 'APPROVED',
           startDate: { lte: endDate },
           endDate: { gte: startDate }
-        },
-      }),
+        } }),
+      prisma.shift.findMany({
+        where: { date: { gte: startDate, lte: endDate } },
+        select: { employeeId: true, date: true, type: true } }),
+      prisma.shiftTemplate.findMany({ select: { name: true, startTime: true, endTime: true } }),
     ]);
 
     const attendanceByEmployee = new Map<string, typeof allAttendance>();
@@ -360,6 +383,15 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
       list.push(a);
       attendanceByEmployee.set(a.employeeId, list);
     }
+
+    const shiftsByEmployee = new Map<string, typeof allShifts>();
+    for (const s of allShifts) {
+      const list = shiftsByEmployee.get(s.employeeId) || [];
+      list.push(s);
+      shiftsByEmployee.set(s.employeeId, list);
+    }
+
+    const templatesByName = Object.fromEntries(templates.map(t => [t.name, t]));
     
     const settingsByDept = new Map(allSettings.map(s => [s.departmentId, s]));
 
@@ -374,22 +406,23 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
         const attendances      = attendanceByEmployee.get(employee.id) || [];
         const setting          = employee.departmentId ? settingsByDept.get(employee.departmentId) : undefined;
         
-        // 1. Dynamic Overtime Calculation
-        const overtimeThreshold = setting?.overtimeThresholdHours ?? 8;
-        const overtimeRulesEnabled = setting?.overtimeRules ?? true;
-        
-        let overtimeHours = 0;
-        if (overtimeRulesEnabled) {
-          attendances.forEach(a => {
-            const hw = Number(a.hoursWorked || 0);
-            if (hw > overtimeThreshold) {
-              overtimeHours += (hw - overtimeThreshold);
-            }
-          });
-        }
+        const rules = attendanceRulesFromSetting(setting);
 
-        const nightShiftDays   = attendances.filter(a => a.shiftType === 'NIGHT').length;
-        const totalLateMinutes = attendances.reduce((s, a) => s + (a.lateMinutes ?? 0), 0);
+        const summary = summarizeAttendanceForPayroll({
+          attendances,
+          shifts: shiftsByEmployee.get(employee.id) || [],
+          templatesByName,
+          overtimeThreshold: rules.overtimeThreshold,
+          overtimeRulesEnabled: rules.overtimeRulesEnabled,
+          graceMinutes: rules.graceMinutes,
+          lateDeductionsEnabled: rules.lateDeductionsEnabled,
+          earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
+          fridayRestDayExclusion: rules.fridayRestDayExclusion,
+        });
+
+        const overtimeHours = summary.overtimeHours;
+        const nightShiftDays = summary.nightShiftDays;
+        const totalLateMinutes = summary.totalPenalizableLateMinutes;
 
         // 2. Dynamic Bonuses & Deductions
         const employeeBonuses = allBonuses.filter(b => b.employeeId === employee.id);
@@ -398,43 +431,35 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
         const employeeDeductions = allDeductions.filter(d => d.employeeId === employee.id);
         const otherDeductions = employeeDeductions.reduce((sum, d) => sum + Number(d.amount), 0);
 
-        // 3. Absence & Leave Cross-Referencing
+        // 3. Absence & Leave — Fridays excluded from leave day count
         const employeeLeaves = allLeaves.filter(l => l.employeeId === employee.id && !l.isHourly);
         let approvedFullDayLeaves = 0;
         
         employeeLeaves.forEach(l => {
-          // Calculate intersection of the leave with the current month
           const start = new Date(Math.max(l.startDate.getTime(), startDate.getTime()));
           const end = new Date(Math.min(l.endDate.getTime(), endDate.getTime()));
-          if (start <= end) {
-            // Days between start and end inclusive
-            const days = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-            approvedFullDayLeaves += days;
-          }
+          if (start <= end) approvedFullDayLeaves += countLeaveWeekdays(start, end, rules.fridayRestDayExclusion);
         });
-
-        // To avoid duplicate counting, group unique attendance days
-        const uniqueAttendanceDays = new Set(attendances.map(a => a.date.toISOString().split('T')[0])).size;
 
         const calc = calculatePayroll({ 
           baseSalary, overtimeHours, nightShiftDays, includeHazardPay, 
-          totalLateMinutes, otherAllowances, otherDeductions, 
-          periodMonth, periodYear, uniqueAttendanceDays, approvedFullDayLeaves
+          totalLateMinutes, totalEarlyLeaveMinutes: summary.totalEarlyLeaveMinutes,
+          otherAllowances, otherDeductions, 
+          periodMonth, periodYear,
+          uniqueAttendanceDays: summary.uniqueAttendanceDays,
+          approvedFullDayLeaves,
+          fridayOverrideDays: summary.fridayOverrideCount,
+          excludeFridays: rules.fridayRestDayExclusion,
         });
 
         return prisma.payroll.upsert({
           where: {
-            tenantId_employeeId_periodMonth_periodYear: { tenantId: req.user.tenantId, employeeId: employee.id, periodMonth, periodYear },
-          },
+            employeeId_periodMonth_periodYear: { employeeId: employee.id, periodMonth, periodYear } },
           create: {
-            tenantId: req.user.tenantId,
             employeeId: employee.id, periodMonth, periodYear,
-            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date(),
-          } as any,
+            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date() } as any,
           update: {
-            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date(),
-          } as any,
-        });
+            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date() } as any });
       });
       const chunkResults = await prisma.$transaction(operations);
       results.push(...chunkResults);
@@ -443,8 +468,7 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
     res.json({
       message:  `Payroll processed for ${results.length} employees`,
       count:    results.length,
-      totalNet: results.reduce((s, r) => s + Number(r.netPay), 0),
-    });
+      totalNet: results.reduce((s, r) => s + Number(r.netPay), 0) });
   } catch (error) {
     console.error('[Payroll Process Error]:', error);
     res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to process payroll' });
@@ -464,18 +488,15 @@ router.patch('/:id/status', requirePermissionOrAdmin('action:payroll:edit'), val
       return res.status(400).json({
         error:         `Invalid status transition: cannot move from ${existing.status} to ${status}.`,
         currentStatus: existing.status,
-        allowedNext:   allowed,
-      });
+        allowedNext:   allowed });
     }
 
     const record = await prisma.payroll.update({
       where: { id: String(req.params.id) } as any,
       data: {
         status,
-        processedAt: status === 'PROCESSED' ? new Date() : undefined,
-      },
-      include: { employee: true },
-    });
+        processedAt: status === 'PROCESSED' ? new Date() : undefined },
+      include: { employee: true } });
     res.json(record);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update payroll status' });
@@ -489,8 +510,7 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
 
     const existing = await prisma.payroll.findFirst({
       where: { id: String(req.params.id) },
-      include: { employee: { include: { department: true } } },
-    });
+      include: { employee: { include: { department: true } } } });
     if (!existing) return res.status(404).json({ error: 'Record not found' });
 
     const baseSalary       = Number(existing.baseSalary);
@@ -500,27 +520,47 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
     // recalculation always reflects the latest attendance data.
     const periodStart = new Date(existing.periodYear, existing.periodMonth - 1, 1);
     const periodEnd   = new Date(existing.periodYear, existing.periodMonth, 0);
-    const lateRecords = await prisma.attendance.findMany({
-      where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
-      select: { lateMinutes: true, date: true },
+    const [lateRecords, shiftRecords, templates, deptSetting] = await Promise.all([
+      prisma.attendance.findMany({
+        where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
+        select: { lateMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
+      prisma.shift.findMany({
+        where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
+        select: { date: true, type: true } }),
+      prisma.shiftTemplate.findMany({ select: { name: true, startTime: true, endTime: true } }),
+      existing.employee.departmentId
+        ? prisma.attendanceSetting.findUnique({ where: { departmentId: existing.employee.departmentId } })
+        : Promise.resolve(null),
+    ]);
+    const rules = attendanceRulesFromSetting(deptSetting);
+    const summary = summarizeAttendanceForPayroll({
+      attendances: lateRecords,
+      shifts: shiftRecords,
+      templatesByName: Object.fromEntries(templates.map(t => [t.name, t])),
+      overtimeThreshold: rules.overtimeThreshold,
+      overtimeRulesEnabled: rules.overtimeRulesEnabled,
+      graceMinutes: rules.graceMinutes,
+      lateDeductionsEnabled: rules.lateDeductionsEnabled,
+      earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
+      fridayRestDayExclusion: rules.fridayRestDayExclusion,
     });
-    const totalLateMinutes = lateRecords.reduce((s, a) => s + (a.lateMinutes ?? 0), 0);
-    const uniqueAttendanceDays = new Set(
-      lateRecords.map(a => a.date.toISOString().split('T')[0])
-    ).size;
+    const totalLateMinutes = summary.totalPenalizableLateMinutes;
+    const uniqueAttendanceDays = summary.uniqueAttendanceDays;
 
     const calc = calculatePayroll({
       baseSalary,
       overtimeHours:    overtimeHours   !== undefined ? parseFloat(overtimeHours)   : Number(existing.overtimeHours),
-      nightShiftDays:   nightShiftDays  !== undefined ? parseInt(nightShiftDays)    : 0,
+      nightShiftDays:   nightShiftDays  !== undefined ? parseInt(nightShiftDays)    : summary.nightShiftDays,
       includeHazardPay,
       otherAllowances:  otherAllowances !== undefined ? parseFloat(otherAllowances) : Number(existing.otherAllowances),
       otherDeductions:  otherDeductions !== undefined ? parseFloat(otherDeductions) : Number(existing.otherDeductions),
       totalLateMinutes,
+      totalEarlyLeaveMinutes: summary.totalEarlyLeaveMinutes,
       periodMonth: existing.periodMonth,
       periodYear: existing.periodYear,
       uniqueAttendanceDays,
-    });
+      fridayOverrideDays: summary.fridayOverrideCount,
+      excludeFridays: rules.fridayRestDayExclusion });
 
     // When nightShiftDays is omitted, preserve the existing allowance rather than
     // letting the 0-default silently erase it. Adjust grossPay/netPay by the delta.
@@ -533,16 +573,14 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
 
     const updateData: any = {
       ...calc,
-      status: 'READY',
-    };
+      status: 'READY' };
     if (overtimeHours   !== undefined) updateData.overtimeHours   = parseFloat(overtimeHours);
     if (notes           !== undefined) updateData.notes           = notes;
 
     const record = await prisma.payroll.update({
       where: { id: String(req.params.id) },
       data:  updateData,
-      include: { employee: { include: { department: true } } },
-    });
+      include: { employee: { include: { department: true } } } });
 
     res.json(record);
   } catch (error) {

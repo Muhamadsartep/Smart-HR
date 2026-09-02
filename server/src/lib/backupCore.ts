@@ -45,25 +45,21 @@ function getModel(name: TableName): any {
 }
 
 export async function generateBackupPayload(
-  tenantId: string,
   exportedBy: string,
 ): Promise<object> {
   const data: Record<string, unknown[]> = {};
 
   for (const t of TABLES) {
-    data[t] = await getModel(t).findMany({ where: { tenantId } });
+    data[t] = await getModel(t).findMany();
   }
 
   return {
     meta: {
       version: 1,
-      tenantId,
       exportedAt: new Date().toISOString(),
       exportedBy,
-      counts: Object.fromEntries(TABLES.map(t => [t, (data[t] as unknown[]).length])),
-    },
-    data,
-  };
+      counts: Object.fromEntries(TABLES.map(t => [t, (data[t] as unknown[]).length])) },
+    data };
 }
 
 export function modelKeyFor(t: TableName): string {

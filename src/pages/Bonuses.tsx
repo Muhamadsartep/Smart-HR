@@ -92,15 +92,20 @@ export default function Bonuses() {
   };
 
   const handleSave = async () => {
-    if (!formData.employeeId || !formData.amount || !formData.reason || !formData.date) {
+    if (!formData.employeeId || formData.amount === '' || !formData.reason || !formData.date) {
       toast.error('تکایە هەموو خانەکان پڕبکەرەوە');
       return;
     }
     setSaving(true);
     try {
+      const numericAmount = parseFloat(formData.amount);
+      if (!Number.isFinite(numericAmount)) {
+        toast.error('بڕەکە دەبێت ژمارە بێت');
+        return;
+      }
       await adjustmentsApi.createBonus({
         employeeId: formData.employeeId,
-        amount: parseFloat(formData.amount),
+        amount: numericAmount,
         reason: formData.reason,
         date: formData.date
       });

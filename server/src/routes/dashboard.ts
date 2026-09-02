@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import cache from '../lib/cache.js';
+import { isBaghdadFriday } from '../businessLogic.js';
 
 const router = Router();
 
@@ -37,8 +38,7 @@ router.get('/stats', async (req: Request, res: Response) => {
 
     const licenseWhere: any = {
       isActive: true,
-      licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow },
-    };
+      licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow } };
     if (isDeptHead && deptId) licenseWhere.departmentId = deptId;
 
     const todayShiftsWhere: any = { date: { gte: today, lt: tomorrow }, status: 'SCHEDULED' };
@@ -52,8 +52,7 @@ router.get('/stats', async (req: Request, res: Response) => {
 
     const expiringEmployeesWhere: any = {
       isActive: true,
-      licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow },
-    };
+      licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow } };
     if (isDeptHead && deptId) expiringEmployeesWhere.departmentId = deptId;
 
     const [
@@ -82,13 +81,9 @@ router.get('/stats', async (req: Request, res: Response) => {
           employee: {
             select: {
               firstName: true, lastName: true, avatar: true, jobTitle: true,
-              department: { select: { name: true } },
-            },
-          },
-        },
+              department: { select: { name: true } } } } },
         orderBy: { date: 'asc' },
-        take: 50,
-      }),
+        take: 50 }),
 
       prisma.attendance.findMany({
         where: todayAttendanceWhere,
@@ -98,13 +93,9 @@ router.get('/stats', async (req: Request, res: Response) => {
           employee: {
             select: {
               firstName: true, lastName: true, avatar: true, jobTitle: true,
-              department: { select: { name: true } },
-            },
-          },
-        },
+              department: { select: { name: true } } } } },
         orderBy: { checkIn: 'desc' },
-        take: 50,
-      }),
+        take: 50 }),
 
       prisma.leave.findMany({
         where: recentLeavesWhere,
@@ -114,24 +105,18 @@ router.get('/stats', async (req: Request, res: Response) => {
           employee: {
             select: {
               firstName: true, lastName: true, avatar: true, jobTitle: true,
-              department: { select: { name: true } },
-            },
-          },
-        },
+              department: { select: { name: true } } } } },
         orderBy: { createdAt: 'desc' },
-        take: 5,
-      }),
+        take: 5 }),
 
       prisma.employee.findMany({
         where: expiringEmployeesWhere,
         select: {
           firstName: true, lastName: true, avatar: true, jobTitle: true,
           licenseExpiryDate: true,
-          department: { select: { name: true } },
-        },
+          department: { select: { name: true } } },
         orderBy: { licenseExpiryDate: 'asc' },
-        take: 5,
-      }),
+        take: 5 }),
     ]);
 
     const alerts = expiringEmployees.map(e => {
@@ -146,8 +131,7 @@ router.get('/stats', async (req: Request, res: Response) => {
         typeCode:   daysLeft <= 7 ? 'error'   : 'warning',
         message:    `مۆڵەت بەسەردەچێت لە ${daysLeft} ڕۆژدا`,
         daysLeft,
-        avatar:     e.avatar || '',
-      };
+        avatar:     e.avatar || '' };
     });
 
     // Fetch all shift templates for the tenant to resolve startTime/endTime
@@ -179,8 +163,7 @@ router.get('/stats', async (req: Request, res: Response) => {
         checkOut:  att?.checkOut || null,
         employee:  s.employee,
         startTime: tpl?.startTime || (s.type === 'NIGHT' ? '19:00' : '08:00'),
-        endTime:   tpl?.endTime   || (s.type === 'NIGHT' ? '07:00' : '16:00'),
-      };
+        endTime:   tpl?.endTime   || (s.type === 'NIGHT' ? '07:00' : '16:00') };
     });
     // Walk-ins / attendance without a scheduled shift still belong on the table
     for (const a of todayAttendance) {
@@ -195,8 +178,7 @@ router.get('/stats', async (req: Request, res: Response) => {
         checkOut:  a.checkOut,
         employee:  a.employee,
         startTime: tpl?.startTime || (a.shiftType === 'NIGHT' ? '19:00' : '08:00'),
-        endTime:   tpl?.endTime   || (a.shiftType === 'NIGHT' ? '07:00' : '16:00'),
-      } as any);
+        endTime:   tpl?.endTime   || (a.shiftType === 'NIGHT' ? '07:00' : '16:00') } as any);
     }
 
     const result = {
@@ -206,8 +188,7 @@ router.get('/stats', async (req: Request, res: Response) => {
       expiringLicensesCount,
       roster,
       alerts,
-      recentLeaves,
-    };
+      recentLeaves };
 
     cache.set(cacheKey, result, DASHBOARD_TTL);
     res.json(result);
@@ -255,36 +236,28 @@ router.get('/trends', async (req: Request, res: Response) => {
       await Promise.all([
         prisma.attendance.findMany({
           where: { ...attendanceScope, date: { gte: eightWeeksAgo, lt: tomorrow } },
-          select: { date: true, status: true },
-        }),
+          select: { date: true, status: true } }),
         prisma.attendance.findMany({
           where: { ...attendanceScope, date: { gte: thirtyDaysAgo, lt: tomorrow } },
-          select: { status: true, employee: { select: { departmentId: true } } },
-        }),
+          select: { status: true, date: true, employee: { select: { departmentId: true } } } }),
         prisma.department.findMany({
           where: deptWhere,
           select: {
             id: true, name: true,
             employees: {
               where: { isActive: true, status: 'ACTIVE' },
-              select: { id: true },
-            },
-          },
-          orderBy: { name: 'asc' },
-        }),
+              select: { id: true } } },
+          orderBy: { name: 'asc' } }),
         prisma.attendance.findMany({
           where: { ...attendanceScope, date: { gte: today, lt: tomorrow } },
-          select: { status: true, employee: { select: { departmentId: true } } },
-        }),
+          select: { status: true, employee: { select: { departmentId: true } } } }),
         prisma.leave.findMany({
           where: {
             status: 'APPROVED',
             startDate: { lt: tomorrow },
             endDate: { gte: today },
-            ...(isDeptHead && deptId ? { employee: { departmentId: deptId } } : {}),
-          },
-          select: { employee: { select: { departmentId: true } } },
-        }),
+            ...(isDeptHead && deptId ? { employee: { departmentId: deptId } } : {}) },
+          select: { employee: { select: { departmentId: true } } } }),
       ]);
 
     const PRESENT_STATUSES = new Set(['ON_TIME', 'EARLY', 'COMPLETED', 'EARLY_LEAVE']);
@@ -297,6 +270,8 @@ router.get('/trends', async (req: Request, res: Response) => {
     for (const a of weeklyAttendance) {
       const idx = Math.floor((new Date(a.date).getTime() - eightWeeksAgo.getTime()) / (7 * DAY));
       if (idx < 0 || idx > 7) continue;
+      // Jum'a is a rest day: skip unless the worker actually punched (weekend/OT override).
+      if (isBaghdadFriday(new Date(a.date)) && (a.status === 'ABSENT' || a.status === 'DAY_OFF')) continue;
       if (a.status === 'LATE') weekly[idx].late++;
       else if (a.status === 'ABSENT') weekly[idx].absent++;
       else if (PRESENT_STATUSES.has(a.status)) weekly[idx].present++;
@@ -318,14 +293,14 @@ router.get('/trends', async (req: Request, res: Response) => {
       dept: d.name,
       total: d.employees.length,
       present: presentTodayByDept.get(d.id) || 0,
-      leave: onLeaveByDept.get(d.id) || 0,
-    }));
+      leave: onLeaveByDept.get(d.id) || 0 }));
 
     // ── Department attendance rate over last 30 days ─────────────────────
     const rateAgg = new Map<string, { present: number; total: number }>();
     for (const a of periodAttendance) {
       const d = a.employee?.departmentId;
       if (!d || a.status === 'DAY_OFF') continue;
+      if (isBaghdadFriday(new Date(a.date)) && a.status === 'ABSENT') continue;
       const agg = rateAgg.get(d) || { present: 0, total: 0 };
       agg.total++;
       if (PRESENT_STATUSES.has(a.status) || a.status === 'LATE') agg.present++;
@@ -335,15 +310,13 @@ router.get('/trends', async (req: Request, res: Response) => {
       const agg = rateAgg.get(d.id);
       return {
         name: d.name,
-        rate: agg && agg.total > 0 ? Math.round((agg.present / agg.total) * 100) : 0,
-      };
+        rate: agg && agg.total > 0 ? Math.round((agg.present / agg.total) * 100) : 0 };
     });
 
     const result = {
       weekly: weekly.map(({ start, ...rest }) => rest),
       departments: deptData,
-      deptRates,
-    };
+      deptRates };
     cache.set(cacheKey, result, DASHBOARD_TTL);
     res.json(result);
   } catch (error) {

@@ -1,83 +1,172 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
-import { calculateAttendance, GRACE_PERIOD_MINUTES } from '../businessLogic.js';
+import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
+import {
+  calculateAttendance,
+  GRACE_PERIOD_MINUTES,
+  parseTimeToMinutes,
+  isBaghdadFriday,
+  isOffShiftType,
+  attendanceRulesFromSetting,
+} from '../businessLogic.js';
 import { distanceMetres } from '../lib/haversine.js';
-// imports removed
+import { ensureAttendanceSettingColumns } from '../lib/ensureAttendanceSettings.js';
+
 const router = Router();
 
-function parseTimeToMinutes(timeStr: string): number {
-  if (!timeStr) return 0;
-  const cleaned = timeStr.trim().toUpperCase();
-  const isPM = cleaned.includes('PM');
-  const isAM = cleaned.includes('AM');
-  const timePart = cleaned.replace(/[AMP\s]/g, '');
-  const parts = timePart.split(':');
-  let hours = parseInt(parts[0], 10) || 0;
-  const minutes = parseInt(parts[1], 10) || 0;
-  if (isPM && hours < 12) hours += 12;
-  else if (isAM && hours === 12) hours = 0;
-  return hours * 60 + minutes;
+type ShiftTemplateRow = { name: string; startTime: string; endTime: string };
+
+async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
+  assignedShift: { type: string } | null;
+  template: ShiftTemplateRow | null;
+  startMins: number;
+  endMins: number | null;
+  graceMinutes: number;
+  weekendOverride: boolean;
+  excludeFridays: boolean;
+}> {
+  await ensureAttendanceSettingColumns();
+  const assignedShift = await prisma.shift.findFirst({ where: { employeeId, date: day } });
+  const template = assignedShift
+    ? await prisma.shiftTemplate.findUnique({ where: { name: assignedShift.type } })
+    : null;
+
+  const employee = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    select: { departmentId: true },
+  });
+  let setting = null;
+  if (employee?.departmentId) {
+    setting = await prisma.attendanceSetting.findUnique({
+      where: { departmentId: employee.departmentId },
+    });
+  }
+  const rules = attendanceRulesFromSetting(setting);
+
+  const startMins = template?.startTime ? parseTimeToMinutes(template.startTime) : 8 * 60;
+  const endMins = template?.endTime ? parseTimeToMinutes(template.endTime) : null;
+  const weekendOverride = rules.fridayRestDayExclusion
+    && isBaghdadFriday(day)
+    && !!assignedShift
+    && !isOffShiftType(assignedShift.type);
+
+  return {
+    assignedShift,
+    template: template as ShiftTemplateRow | null,
+    startMins,
+    endMins,
+    graceMinutes: rules.graceMinutes,
+    weekendOverride,
+    excludeFridays: rules.fridayRestDayExclusion,
+  };
+}
+
+function attendanceShiftType(templateName?: string | null, requested?: string): 'DAY' | 'NIGHT' {
+  const name = (templateName || requested || 'DAY').toUpperCase();
+  return name.includes('NIGHT') ? 'NIGHT' : 'DAY';
+}
+
+const DEFAULT_AUTOMATION_SETTINGS = {
+  autoCheckOut: true,
+  autoCheckOutHours: 12,
+  overtimeRules: true,
+  overtimeThresholdHours: 8,
+  lateGracePeriod: GRACE_PERIOD_MINUTES,
+  lateNotifications: true,
+  lateAlertMinutes: 30,
+  enableMissedPunchAlert: false,
+  hrAbsenceAlerts: true,
+  absentAlertDays: 3,
+  biometricSync: true,
+  lateDeductionsEnabled: true,
+  earlyLeavePenaltiesEnabled: true,
+  fridayRestDayExclusion: true,
+};
+
+function parseBool(value: unknown, fallback: boolean): boolean {
+  if (typeof value === 'boolean') return value;
+  if (value === 'true' || value === 1 || value === '1') return true;
+  if (value === 'false' || value === 0 || value === '0') return false;
+  return fallback;
+}
+
+function parseIntClamped(value: unknown, fallback: number, min: number, max: number): number {
+  const n = Number.parseInt(String(value), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function toAutomationPayload(data: any) {
+  return {
+    autoCheckOut: parseBool(data.autoCheckOut, true),
+    autoCheckOutHours: parseIntClamped(data.autoCheckOutHours, 12, 1, 24),
+    overtimeRules: parseBool(data.overtimeRules, true),
+    overtimeThresholdHours: parseIntClamped(data.overtimeThresholdHours, 8, 1, 24),
+    lateGracePeriod: parseIntClamped(data.lateGracePeriod, GRACE_PERIOD_MINUTES, 0, 180),
+    lateNotifications: parseBool(data.lateNotifications, true),
+    lateAlertMinutes: parseIntClamped(data.lateAlertMinutes, 30, 1, 480),
+    enableMissedPunchAlert: parseBool(data.enableMissedPunchAlert, false),
+    hrAbsenceAlerts: parseBool(data.hrAbsenceAlerts, true),
+    absentAlertDays: parseIntClamped(data.absentAlertDays, 3, 1, 31),
+    biometricSync: parseBool(data.biometricSync, true),
+    lateDeductionsEnabled: parseBool(data.lateDeductionsEnabled, true),
+    earlyLeavePenaltiesEnabled: parseBool(data.earlyLeavePenaltiesEnabled, true),
+    fridayRestDayExclusion: parseBool(data.fridayRestDayExclusion, true),
+  };
 }
 
 // ── GET/PUT AUTOMATION SETTINGS ────────────────────────────────────────────────
-router.get('/automation-settings', async (req: Request, res: Response) => {
+router.get('/automation-settings', requirePermissionOrAdmin(['page:attendance-automation', 'page:attendance']), async (req: Request, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
-    if (!tenantId) return res.status(401).json({ error: 'Unauthorized' });
-    
+    await ensureAttendanceSettingColumns();
     const departmentId = req.query.departmentId as string;
     if (!departmentId) return res.status(400).json({ error: 'Department ID is required' });
 
     const settings = await prisma.attendanceSetting.findUnique({
-      where: { 
-        tenantId_departmentId: {
-          tenantId,
-          departmentId
-        }
-      }
+      where: { departmentId }
     });
 
-    return res.json(settings || {});
+    return res.json(settings ? { ...DEFAULT_AUTOMATION_SETTINGS, ...settings } : { ...DEFAULT_AUTOMATION_SETTINGS, departmentId });
   } catch (error) {
     console.error('Error fetching automation settings:', error);
     res.status(500).json({ error: 'Failed to fetch automation settings' });
   }
 });
 
-router.put('/automation-settings', requireAdmin, async (req: Request, res: Response) => {
+router.put('/automation-settings', requirePermissionOrAdmin(['page:attendance-automation', 'page:attendance']), async (req: Request, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
-    if (!tenantId) return res.status(401).json({ error: 'Unauthorized' });
-
+    await ensureAttendanceSettingColumns();
     const data = req.body;
-    const departmentId = data.departmentId;
+    let departmentId = data.departmentId as string | undefined;
     if (!departmentId) return res.status(400).json({ error: 'Department ID is required' });
-    
-    // Whitelist allowed fields to prevent arbitrary updates
-    const updateData = {
-      autoCheckOut: data.autoCheckOut ?? true,
-      autoCheckOutHours: data.autoCheckOutHours ?? 12,
-      overtimeRules: data.overtimeRules ?? true,
-      overtimeThresholdHours: data.overtimeThresholdHours ?? 8,
-      lateGracePeriod: data.lateGracePeriod ?? 15,
-      lateNotifications: data.lateNotifications ?? true,
-      lateAlertMinutes: data.lateAlertMinutes ?? 30,
-      enableMissedPunchAlert: data.enableMissedPunchAlert ?? false,
-      hrAbsenceAlerts: data.hrAbsenceAlerts ?? true,
-      absentAlertDays: data.absentAlertDays ?? 3,
-      biometricSync: data.biometricSync ?? true
-    };
+
+    if (isDeptHead(req)) {
+      departmentId = req.user.departmentId;
+      if (!departmentId) return res.status(403).json({ error: 'Department head has no department assigned' });
+    }
+
+    const updateData = toAutomationPayload(data);
+    const applyToAll = parseBool(data.applyToAll, false) && !isDeptHead(req);
+
+    if (applyToAll) {
+      const departments = await prisma.department.findMany({ select: { id: true } });
+      const saved = await prisma.$transaction(
+        departments.map((dept) =>
+          prisma.attendanceSetting.upsert({
+            where: { departmentId: dept.id },
+            update: updateData,
+            create: { departmentId: dept.id, ...updateData },
+          })
+        )
+      );
+      const current = saved.find(s => s.departmentId === departmentId) || saved[0];
+      return res.json({ ...current, appliedToAll: true, count: saved.length });
+    }
 
     const settings = await prisma.attendanceSetting.upsert({
-      where: { 
-        tenantId_departmentId: {
-          tenantId,
-          departmentId
-        }
-      },
+      where: { departmentId },
       update: updateData,
-      create: { tenantId, departmentId, ...updateData }
+      create: { departmentId, ...updateData },
     });
 
     res.json(settings);
@@ -138,16 +227,12 @@ router.get('/', requirePermissionOrAdmin('page:attendance'), async (req: Request
               employeeId: true,
               jobTitle: true,
               avatar: true,
-              department: { select: { id: true, name: true } },
-            },
-          },
+              department: { select: { id: true, name: true } } } },
           breaks: true,
-          projectSite: { select: { id: true, name: true } },
-        },
+          projectSite: { select: { id: true, name: true } } },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
         take: limit,
-        skip: offset,
-      }),
+        skip: offset }),
       prisma.attendance.count({ where }),
     ]);
 
@@ -186,12 +271,9 @@ router.get('/history', async (req: Request, res: Response) => {
             employeeId: true,
             jobTitle: true,
             avatar: true,
-            department: { select: { id: true, name: true } },
-          },
-        },
+            department: { select: { id: true, name: true } } } },
         breaks: true,
-        projectSite: { select: { id: true, name: true } },
-      },
+        projectSite: { select: { id: true, name: true } } },
       orderBy: { date: 'desc' },
       take: 90, // last 90 days of history
     });
@@ -214,14 +296,11 @@ router.get('/stats/today', async (req: Request, res: Response) => {
     const [records, onLeaveCount] = await Promise.all([
       prisma.attendance.findMany({
         where: { date: today },
-        select: { status: true },
-      }),
+        select: { status: true } }),
       prisma.leave.count({
         where: { status: 'APPROVED',
           startDate: { lte: today },
-          endDate:   { gte: today },
-        },
-      }),
+          endDate:   { gte: today } } }),
     ]);
 
     const stats = { present: 0, late: 0, absent: 0, onLeave: onLeaveCount };
@@ -243,15 +322,11 @@ router.get('/stats/today', async (req: Request, res: Response) => {
 // GET /api/attendance/geofence
 router.get('/geofence', async (req: Request, res: Response) => {
   try {
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: req.user.tenantId },
-      select: { latitude: true, longitude: true, attendanceRadius: true },
-    });
+    const tenant: any = null;
     res.json({
       latitude:         tenant?.latitude         ?? null,
       longitude:        tenant?.longitude        ?? null,
-      attendanceRadius: tenant?.attendanceRadius ?? null,
-    });
+      attendanceRadius: tenant?.attendanceRadius ?? null });
   } catch (error) {
     console.error('GET /attendance/geofence error:', error);
     res.status(500).json({ error: 'Failed to fetch geofence settings' });
@@ -264,13 +339,17 @@ router.get('/geofence', async (req: Request, res: Response) => {
 async function enforceGeofence(
   req: Request,
   res: Response,
-): Promise<{ projectSiteId: string } | null> {
-  const { latitude, longitude } = req.body as {
+): Promise<{ projectSiteId: string; offlineBypass?: boolean } | null> {
+  const { latitude, longitude, offlineTimestamp } = req.body as {
     latitude?: number;
     longitude?: number;
+    offlineTimestamp?: string;
   };
+  const isOfflineSync = Boolean(offlineTimestamp);
 
   if (latitude == null || longitude == null) {
+    // Offline punches must never be dropped for missing GPS at flush time.
+    if (isOfflineSync) return { projectSiteId: '', offlineBypass: true };
     res.status(400).json({ error: 'GPS coordinates required' });
     return null;
   }
@@ -278,22 +357,19 @@ async function enforceGeofence(
   const lat = Number(latitude);
   const lon = Number(longitude);
   if (!isFinite(lat) || !isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    if (isOfflineSync) return { projectSiteId: '', offlineBypass: true };
     res.status(400).json({ error: 'Invalid GPS coordinates' });
     return null;
   }
 
   const sites = await prisma.projectSite.findMany({
-    where: { tenantId: req.user.tenantId, isActive: true },
-    select: { id: true, name: true, latitude: true, longitude: true, radius: true },
-  });
+    where: { isActive: true },
+    select: { id: true, name: true, latitude: true, longitude: true, radius: true } });
 
   if (sites.length === 0) {
-    // No sites configured — allow clock-in without geofence enforcement
     return { projectSiteId: '' };
   }
 
-  // Evaluate ALL sites: a worker is inside any site whose radius contains them.
-  // When multiple sites contain the worker, pick the closest one to record.
   let matchedSite: typeof sites[0] | null = null;
   let matchedDist = Infinity;
 
@@ -302,11 +378,7 @@ async function enforceGeofence(
 
   for (const site of sites) {
     const d = distanceMetres(lat, lon, site.latitude, site.longitude);
-
-    // Track overall nearest for the 403 error message
     if (d < nearestDist) { nearestSite = site; nearestDist = d; }
-
-    // Accept if inside this site's radius
     if (d <= site.radius && d < matchedDist) {
       matchedSite = site;
       matchedDist = d;
@@ -317,10 +389,14 @@ async function enforceGeofence(
     return { projectSiteId: matchedSite.id };
   }
 
+  // Offline flush: keep the punch even if the worker has since left the geofence.
+  if (isOfflineSync) {
+    return { projectSiteId: '', offlineBypass: true };
+  }
+
   res.status(403).json({
     error: 'Distance exceeds allowed site radius. Check-in blocked.',
-    nearest: { name: nearestSite.name, distance: Math.round(nearestDist) },
-  });
+    nearest: { name: nearestSite.name, distance: Math.round(nearestDist) } });
   return null;
 }
 
@@ -331,14 +407,12 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req
     const { shiftType = 'DAY', notes, offlineTimestamp } = req.body;
     const employeeId = req.user.id;
 
-    // Geofence check — returns null when a response has already been sent
     const geo = await enforceGeofence(req, res);
     if (geo === null) return;
 
     let now = new Date();
     if (offlineTimestamp) {
       const parsed = new Date(offlineTimestamp);
-      // Ensure the timestamp is valid and not in the future
       if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
         now = parsed;
       }
@@ -346,62 +420,71 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req
 
     const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
     const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
-
     const todayEnd = new Date(today.getTime() + 24 * 60 * 60 * 1000);
 
-    const [existing, assignedShift] = await Promise.all([
+    const [existing, window] = await Promise.all([
       prisma.attendance.findFirst({
-        where: { employeeId, date: { gte: today, lt: todayEnd } },
-      }),
-      prisma.shift.findFirst({ where: { employeeId, date: today } }),
+        where: { employeeId, date: { gte: today, lt: todayEnd } } }),
+      resolveShiftWindow(employeeId, today),
     ]);
 
-    if (existing?.checkIn) return res.status(409).json({ error: 'Already clocked in today' });
+    const friday = isBaghdadFriday(now);
+    const treatAsWeekendOt = window.excludeFridays && friday && !window.weekendOverride;
+
+    const resolvedShiftType = attendanceShiftType(window.template?.name, shiftType);
 
     let status: any = 'ON_TIME';
     let lateMinutes = 0;
+    let noteParts = [notes].filter(Boolean) as string[];
+    if (geo.offlineBypass) noteParts.push('offline-sync');
+    if (treatAsWeekendOt) noteParts.push('friday-overtime-override');
 
-    if (assignedShift) {
-      const template = await prisma.shiftTemplate.findUnique({
-        where: { tenantId_name: { tenantId: req.user.tenantId, name: assignedShift.type } }
-      });
+    // Rest-day Friday with no roster override: do not score lateness against a default start.
+    const matchAgainstTemplate = window.template && (!friday || !window.excludeFridays || window.weekendOverride);
 
-      const startMins = template?.startTime ? parseTimeToMinutes(template.startTime) : 600; // 600 = 10:00
+    if (matchAgainstTemplate) {
       const baghdadTimeStr = now.toLocaleTimeString('en-US', { timeZone: 'Asia/Baghdad', hour12: false });
       const [h, m] = baghdadTimeStr.split(':').map(Number);
       const actualMinutes = h * 60 + m;
-
-      const diff = actualMinutes - startMins;
+      const diff = actualMinutes - window.startMins;
       lateMinutes = Math.max(0, diff);
-
-      if (diff < 0)                    status = 'EARLY';
-      else if (diff > GRACE_PERIOD_MINUTES) status = 'LATE';
-      else                             status = 'ON_TIME';
+      if (diff < 0) status = 'EARLY';
+      else if (diff > window.graceMinutes) status = 'LATE';
+      else status = 'ON_TIME';
     }
 
     const siteData = geo.projectSiteId ? { projectSiteId: geo.projectSiteId } : {};
+    const mergedNotes = noteParts.join('; ') || null;
+
+    if (existing?.checkIn) {
+      // Conflict: keep the earlier punch so a delayed offline sync cannot make the worker "later".
+      if (now < existing.checkIn) {
+        const record = await prisma.attendance.update({
+          where: { id: existing.id },
+          data: { checkIn: now, status, lateMinutes, notes: mergedNotes, ...siteData },
+        });
+        return res.json({ message: 'Clock-in merged (earlier offline punch kept).', record, conflict: 'merged' });
+      }
+      return res.status(409).json({ error: 'Already clocked in today', record: existing });
+    }
 
     let record;
     if (existing) {
       record = await prisma.attendance.update({
         where: { id: existing.id },
-        data: { checkIn: now, status, lateMinutes, notes, ...siteData },
-      });
+        data: { checkIn: now, status, lateMinutes, notes: mergedNotes, shiftType: resolvedShiftType, ...siteData } });
     } else {
       record = await prisma.attendance.create({
         data: {
-          tenantId: req.user.tenantId,
           employeeId,
           date: today,
           checkIn: now,
-          shiftType,
+          shiftType: resolvedShiftType,
           status,
           lateMinutes,
-          breakMinutes: shiftType === 'NIGHT' ? 60 : 0,
-          notes,
-          ...siteData,
-        } as any,
-      });
+          breakMinutes: resolvedShiftType === 'NIGHT' ? 60 : 0,
+          notes: mergedNotes,
+          ...siteData } as any });
     }
 
     res.status(201).json({ message: 'Clock-in recorded.', record });
@@ -418,7 +501,6 @@ router.post('/clock-out', async (req: Request, res: Response) => {
     return res.status(401).json({ error: 'Authentication required' });
   }
 
-  // Geofence check — returns null when a response has already been sent
   const geo = await enforceGeofence(req, res);
   if (geo === null) return;
 
@@ -426,7 +508,7 @@ router.post('/clock-out', async (req: Request, res: Response) => {
     const { offlineTimestamp } = req.body;
     const employeeId = req.user.id;
     let now = new Date();
-    
+
     if (offlineTimestamp) {
       const parsed = new Date(offlineTimestamp);
       if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
@@ -436,15 +518,19 @@ router.post('/clock-out', async (req: Request, res: Response) => {
     const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
     const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
 
-    const existing = await prisma.attendance.findFirst({ 
+    const existing = await prisma.attendance.findFirst({
       where: { employeeId, date: today },
-      include: { breaks: true } 
+      include: { breaks: true }
     });
     if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
 
+    // Conflict: keep the later punch so a delayed sync cannot cut legitimate hours.
+    if (existing.checkOut && now <= existing.checkOut) {
+      return res.json({ message: 'Clock-out already recorded.', record: existing, conflict: 'kept-later' });
+    }
+
     let finalBreakMinutes = existing.breakMinutes;
 
-    // Auto-close any active break
     const activeBreak = existing.breaks.find(b => b.endTime === null);
     if (activeBreak) {
       const elapsed = Math.floor((now.getTime() - activeBreak.startTime.getTime()) / 60000);
@@ -455,12 +541,12 @@ router.post('/clock-out', async (req: Request, res: Response) => {
       });
     }
 
-    const assignedShift = await prisma.shift.findFirst({ where: { employeeId, date: today } });
-    const template = assignedShift ? await prisma.shiftTemplate.findUnique({
-      where: { tenantId_name: { tenantId: req.user.tenantId, name: assignedShift.type } }
-    }) : null;
+    const window = await resolveShiftWindow(employeeId, today);
+    const friday = isBaghdadFriday(now);
+    const matchAgainstTemplate = window.template && (!friday || !window.excludeFridays || window.weekendOverride);
 
-    const startMins = template?.startTime ? parseTimeToMinutes(template.startTime) : 600;
+    const startMins = matchAgainstTemplate ? window.startMins : 8 * 60;
+    const endMins = matchAgainstTemplate ? window.endMins : null;
 
     const calc = calculateAttendance(
       existing.checkIn,
@@ -468,12 +554,21 @@ router.post('/clock-out', async (req: Request, res: Response) => {
       existing.shiftType as 'DAY' | 'NIGHT',
       Math.floor(startMins / 60),
       startMins % 60,
-      finalBreakMinutes
+      finalBreakMinutes,
+      endMins != null ? Math.floor(endMins / 60) : undefined,
+      endMins != null ? endMins % 60 : undefined,
+      window.graceMinutes,
     );
 
     const record = await prisma.attendance.update({
       where: { id: existing.id },
-      data: { checkOut: now, hoursWorked: calc.hoursWorked, status: calc.status, lateMinutes: calc.lateMinutes, breakMinutes: finalBreakMinutes }
+      data: {
+        checkOut: now,
+        hoursWorked: calc.hoursWorked,
+        status: calc.status,
+        lateMinutes: calc.lateMinutes,
+        breakMinutes: finalBreakMinutes,
+      }
     });
 
     res.json({ message: 'Clock-out recorded.', record });
@@ -522,8 +617,7 @@ router.post('/pause', async (req: Request, res: Response) => {
         attendanceId: existing.id,
         startTime: now,
         latitude: latitude ? parseFloat(latitude) : null,
-        longitude: longitude ? parseFloat(longitude) : null,
-      }
+        longitude: longitude ? parseFloat(longitude) : null }
     });
 
     res.json({ message: 'Break started.' });
@@ -614,8 +708,7 @@ router.post('/', requirePermissionOrAdmin('action:attendance:edit'), async (req:
     }
 
     const existing = await prisma.attendance.findFirst({
-      where: { employeeId, date: parsedDate },
-    });
+      where: { employeeId, date: parsedDate } });
 
     let record;
     if (existing) {
@@ -629,16 +722,12 @@ router.post('/', requirePermissionOrAdmin('action:attendance:edit'), async (req:
           hoursWorked:  resolvedHoursWorked ?? undefined,
           lateMinutes:  lateMinutes  ?? undefined,
           breakMinutes: breakMinutes ?? undefined,
-          notes:        notes        ?? undefined,
-        },
+          notes:        notes        ?? undefined },
         include: {
-          employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
-        },
-      });
+          employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } } });
     } else {
       record = await prisma.attendance.create({
         data: {
-          tenantId: req.user.tenantId,
           employeeId,
           date:         parsedDate,
           checkIn:      ciDate,
@@ -648,12 +737,9 @@ router.post('/', requirePermissionOrAdmin('action:attendance:edit'), async (req:
           hoursWorked:  resolvedHoursWorked,
           lateMinutes:  lateMinutes  ?? 0,
           breakMinutes: breakMinutes ?? 0,
-          notes:        notes        ?? null,
-        } as any,
+          notes:        notes        ?? null } as any,
         include: {
-          employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
-        },
-      });
+          employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } } });
     }
 
     res.status(201).json(record);
@@ -671,8 +757,7 @@ router.put('/:id', requirePermissionOrAdmin('action:attendance:edit'), async (re
 
     // Ensure the record belongs to this tenant before mutating
     const existing = await prisma.attendance.findFirst({
-      where: { id: String(id) },
-    });
+      where: { id: String(id) } });
     if (!existing) return res.status(404).json({ error: 'Attendance record not found' });
 
     const { checkIn, checkOut, shiftType, status, hoursWorked, lateMinutes, breakMinutes, notes } = req.body;
@@ -705,12 +790,9 @@ router.put('/:id', requirePermissionOrAdmin('action:attendance:edit'), async (re
         hoursWorked:  resolvedHoursWorked ?? undefined,
         lateMinutes:  lateMinutes  ?? undefined,
         breakMinutes: breakMinutes ?? undefined,
-        notes:        notes        ?? undefined,
-      },
+        notes:        notes        ?? undefined },
       include: {
-        employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
-      },
-    });
+        employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } } });
 
     res.json(updated);
   } catch (error) {
@@ -726,8 +808,7 @@ router.delete('/:id', requirePermissionOrAdmin('action:attendance:edit'), async 
     const { id } = req.params;
 
     const existing = await prisma.attendance.findFirst({
-      where: { id: String(id) },
-    });
+      where: { id: String(id) } });
     if (!existing) return res.status(404).json({ error: 'Attendance record not found' });
 
     await prisma.attendance.delete({ where: { id: String(id) } });

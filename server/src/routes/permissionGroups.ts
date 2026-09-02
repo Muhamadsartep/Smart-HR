@@ -10,12 +10,11 @@ router.use(requirePermission('action:roles:manage'));
 // GET /api/permission-groups - List all groups
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const tenantId = (req.user as any).tenantId;
+
     const groups = await prisma.permissionGroup.findMany({
-      where: { tenantId },
+      where: { },
       include: { _count: { select: { employees: true } } },
-      orderBy: { createdAt: 'desc' },
-    });
+      orderBy: { createdAt: 'desc' } });
     res.json(groups);
   } catch (error) {
     console.error('Fetch Permission Groups Error:', error);
@@ -26,9 +25,9 @@ router.get('/', async (req: Request, res: Response) => {
 // GET /api/permission-groups/:id - Get a single group
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const tenantId = (req.user as any).tenantId;
+
     const group = await prisma.permissionGroup.findFirst({
-      where: { id: req.params.id as string, tenantId },
+      where: { id: req.params.id as string },
       include: { employees: { select: { id: true, firstName: true, lastName: true, email: true } } }
     });
     if (!group) return res.status(404).json({ error: 'Group not found' });
@@ -41,7 +40,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 // POST /api/permission-groups - Create a group
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const tenantId = (req.user as any).tenantId;
+
     const { name, permissions } = req.body;
     
     if (!name || typeof name !== 'string') {
@@ -50,11 +49,9 @@ router.post('/', async (req: Request, res: Response) => {
 
     const group = await prisma.permissionGroup.create({
       data: {
-        tenantId,
+        
         name: name.trim(),
-        permissions: permissions || {},
-      },
-    });
+        permissions: permissions || {} } });
     res.status(201).json(group);
   } catch (error: any) {
     if (error.code === 'P2002') return res.status(400).json({ error: 'Group name already exists' });
@@ -65,16 +62,14 @@ router.post('/', async (req: Request, res: Response) => {
 // PUT /api/permission-groups/:id - Update a group
 router.put('/:id', async (req: Request, res: Response) => {
   try {
-    const tenantId = (req.user as any).tenantId;
+
     const { name, permissions } = req.body;
 
     const group = await prisma.permissionGroup.update({
-      where: { id: req.params.id as string, tenantId },
+      where: { id: req.params.id as string },
       data: {
         ...(name && { name: name.trim() }),
-        ...(permissions && { permissions }),
-      },
-    });
+        ...(permissions && { permissions }) } });
     res.json(group);
   } catch (error: any) {
     if (error.code === 'P2025') return res.status(404).json({ error: 'Group not found' });
@@ -86,10 +81,9 @@ router.put('/:id', async (req: Request, res: Response) => {
 // DELETE /api/permission-groups/:id - Delete a group
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
-    const tenantId = (req.user as any).tenantId;
+
     await prisma.permissionGroup.delete({
-      where: { id: req.params.id as string, tenantId },
-    });
+      where: { id: req.params.id as string } });
     res.json({ success: true });
   } catch (error: any) {
     if (error.code === 'P2025') return res.status(404).json({ error: 'Group not found' });
@@ -100,29 +94,26 @@ router.delete('/:id', async (req: Request, res: Response) => {
 // POST /api/permission-groups/:id/assign - Assign group to employee
 router.post('/:id/assign', async (req: Request, res: Response) => {
   try {
-    const tenantId = (req.user as any).tenantId;
+
     const { employeeId } = req.body;
 
     if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
 
     const group = await prisma.permissionGroup.findFirst({
-      where: { id: req.params.id as string, tenantId },
-    });
+      where: { id: req.params.id as string } });
 
     if (!group) return res.status(404).json({ error: 'Group not found' });
 
     // Update the employee
     const employee = await prisma.employee.update({
-      where: { id: employeeId, tenantId },
+      where: { id: employeeId },
       data: {
         permissionGroupId: group.id,
-        customPermissions: group.permissions || {},
-      },
+        customPermissions: group.permissions || {} },
       select: {
         id: true,
         permissionGroupId: true,
-        customPermissions: true,
-      }
+        customPermissions: true }
     });
 
     res.json(employee);
@@ -135,25 +126,22 @@ router.post('/:id/assign', async (req: Request, res: Response) => {
 // POST /api/permission-groups/:id/assign-department - Assign group to department
 router.post('/:id/assign-department', async (req: Request, res: Response) => {
   try {
-    const tenantId = (req.user as any).tenantId;
+
     const { departmentId } = req.body;
 
     if (!departmentId) return res.status(400).json({ error: 'departmentId is required' });
 
     const group = await prisma.permissionGroup.findFirst({
-      where: { id: req.params.id as string, tenantId },
-    });
+      where: { id: req.params.id as string } });
 
     if (!group) return res.status(404).json({ error: 'Group not found' });
 
     // Update all employees in the department
     const result = await prisma.employee.updateMany({
-      where: { departmentId, tenantId },
+      where: { departmentId },
       data: {
         permissionGroupId: group.id,
-        customPermissions: group.permissions || {},
-      },
-    });
+        customPermissions: group.permissions || {} } });
 
     res.json({ success: true, count: result.count });
   } catch (error: any) {

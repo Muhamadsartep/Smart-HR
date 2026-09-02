@@ -8,7 +8,7 @@ export enum UserRole {
 
 export interface User {
   id: string;
-  tenantId: string;
+
   name: string;
   email: string;
   role: UserRole;

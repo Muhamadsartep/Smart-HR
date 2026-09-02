@@ -16,15 +16,13 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   PENDING_HEAD: ['PENDING_HR', 'REJECTED'],
   PENDING_HR:   ['APPROVED',   'REJECTED'],
   APPROVED:     [],
-  REJECTED:     [],
-};
+  REJECTED:     [] };
 
 // Leave types that consume named balance fields on Employee.
 // MATERNITY, EMERGENCY, UNPAID do not reduce a named quota.
 const DEDUCTIBLE_TYPES: Record<string, 'annualLeaveBalance' | 'sickLeaveBalance'> = {
   ANNUAL: 'annualLeaveBalance',
-  SICK:   'sickLeaveBalance',
-};
+  SICK:   'sickLeaveBalance' };
 
 function daysBetween(start: Date, end: Date): number {
   return Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
@@ -104,13 +102,9 @@ router.get('/', requirePermissionOrAdmin(['page:leave-dashboard', 'page:leave'])
             select: {
               id: true, firstName: true, lastName: true, employeeId: true,
               jobTitle: true, avatar: true,
-              department: { select: { id: true, name: true } },
-            },
-          },
-        },
+              department: { select: { id: true, name: true } } } } },
         orderBy: { createdAt: 'desc' },
-        ...(limit != null ? { take: limit, skip: offset } : {}),
-      }),
+        ...(limit != null ? { take: limit, skip: offset } : {}) }),
       prisma.leave.count({ where }),
     ]);
 
@@ -144,9 +138,7 @@ router.get('/stats', async (req: Request, res: Response) => {
           ...baseWhere,
           status: 'APPROVED',
           startDate: { lte: todayEnd },
-          endDate:   { gte: today },
-        },
-      }),
+          endDate:   { gte: today } } }),
     ]);
 
     res.json({ pending, approved, rejected, onLeaveToday });
@@ -186,12 +178,8 @@ router.get('/analytics', async (req: Request, res: Response) => {
         employee: {
           select: {
             firstName: true, lastName: true, jobTitle: true,
-            department: { select: { name: true } },
-          },
-        },
-      },
-      orderBy: { startDate: 'asc' },
-    });
+            department: { select: { name: true } } } } },
+      orderBy: { startDate: 'asc' } });
 
     const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -203,8 +191,7 @@ router.get('/analytics', async (req: Request, res: Response) => {
         ANNUAL:    inMonth.filter(l => l.type === 'ANNUAL').length,
         MATERNITY: inMonth.filter(l => l.type === 'MATERNITY').length,
         EMERGENCY: inMonth.filter(l => l.type === 'EMERGENCY').length,
-        UNPAID:    inMonth.filter(l => l.type === 'UNPAID').length,
-      };
+        UNPAID:    inMonth.filter(l => l.type === 'UNPAID').length };
     });
 
     const deptMap: Record<string, number> = {};
@@ -230,8 +217,7 @@ router.get('/analytics', async (req: Request, res: Response) => {
       endDate:   l.endDate,
       days:      daysBetween(new Date(l.startDate), new Date(l.endDate)),
       status:    l.status,
-      reason:    l.reason,
-    }));
+      reason:    l.reason }));
 
     const result = { year, monthlyTrends, departmentLeaves, typeBreakdown, detailedRecords };
     cache.set(cacheKey, result, 15_000);
@@ -249,15 +235,13 @@ router.get('/balance/:employeeId', async (req: Request, res: Response) => {
   try {
     const employee = await prisma.employee.findFirst({
       where: { id: String(req.params.employeeId) },
-      select: { annualLeaveBalance: true, sickLeaveBalance: true },
-    });
+      select: { annualLeaveBalance: true, sickLeaveBalance: true } });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
     res.json({
       employeeId: req.params.employeeId,
       annualLeaveBalance: employee.annualLeaveBalance,
-      sickLeaveBalance:   employee.sickLeaveBalance,
-    });
+      sickLeaveBalance:   employee.sickLeaveBalance });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch leave balance' });
   }
@@ -280,15 +264,13 @@ router.post('/', requirePermissionOrAdmin('page:leave'), async (req: Request, re
       if (isDeptHead(req) && !isAdmin) {
         const targetEmp = await prisma.employee.findUnique({
           where:  { id: employeeId },
-          select: { departmentId: true },
-        });
+          select: { departmentId: true } });
         if (!targetEmp) {
           return res.status(404).json({ error: 'Target employee not found' });
         }
         if (targetEmp.departmentId !== u.departmentId) {
           return res.status(403).json({
-            error: 'Forbidden: You may only file leave on behalf of employees in your own department.',
-          });
+            error: 'Forbidden: You may only file leave on behalf of employees in your own department.' });
         }
       }
     }
@@ -309,7 +291,6 @@ router.post('/', requirePermissionOrAdmin('page:leave'), async (req: Request, re
 
     const leave = await prisma.leave.create({
       data: {
-        tenantId:  u.tenantId,
         employeeId,
         type,
         startDate: start,
@@ -319,18 +300,13 @@ router.post('/', requirePermissionOrAdmin('page:leave'), async (req: Request, re
         endTime:   isHourly ? endTime : null,
         durationHours: (isHourly && durationHours) ? parseFloat(durationHours.toString()) : null,
         reason,
-        status: 'PENDING_HEAD',
-      } as any,
+        status: 'PENDING_HEAD' } as any,
       include: {
         employee: {
           select: {
             id: true, firstName: true, lastName: true, employeeId: true,
             jobTitle: true, avatar: true,
-            department: { select: { name: true } },
-          },
-        },
-      },
-    });
+            department: { select: { name: true } } } } } });
 
     cache.invalidatePrefix('leave-analytics:');
     cache.invalidate('dashboard');
@@ -366,10 +342,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
       where: { id: String(req.params.id) },
       include: {
         employee: {
-          include: { role: true },
-        },
-      },
-    });
+          include: { role: true } } } });
     if (!leave) return res.status(404).json({ error: 'Leave request not found' });
 
     // ── RBAC / Permissions Check ──────────────────────────────────────────
@@ -390,8 +363,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
       const isDeptHeadLeave = targetRoleName === 'DEPT_HEAD' || targetRoleName === 'DEPARTMENT_HEAD';
       if (isDeptHeadLeave) {
         return res.status(403).json({
-          error: 'Forbidden: Only ADMIN or HR_MANAGER can approve or reject a Department Head\'s leave request.',
-        });
+          error: 'Forbidden: Only ADMIN or HR_MANAGER can approve or reject a Department Head\'s leave request.' });
       }
     }
 
@@ -404,8 +376,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
       }
       if (leave.employee.departmentId !== u.departmentId) {
         return res.status(403).json({
-          error: 'Forbidden: You may only approve or reject leave requests for employees in your own department.',
-        });
+          error: 'Forbidden: You may only approve or reject leave requests for employees in your own department.' });
       }
     }
 
@@ -415,8 +386,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
       return res.status(409).json({
         error: `Invalid transition: cannot move from ${leave.status} to ${status}.`,
         currentStatus: leave.status,
-        allowedNext:   allowed,
-      });
+        allowedNext:   allowed });
     }
 
     // ── Final approval — atomic balance deduction ────────────────────────
@@ -430,8 +400,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
         //    if a concurrent request already moved it, count === 0 → throw.
         const stamp = await tx.leave.updateMany({
           where: { id: leave.id, status: 'PENDING_HR' },
-          data:  { status: 'APPROVED', approvedById: approvedById ?? null, comments: comments ?? null },
-        });
+          data:  { status: 'APPROVED', approvedById: approvedById ?? null, comments: comments ?? null } });
         if (stamp.count !== 1) throw new Error('STALE_LEAVE_STATE');
 
         // b) + c) Deduct balance (ANNUAL / SICK only)
@@ -439,8 +408,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
         if (balanceField && !leave.isHourly) {
           const emp = await tx.employee.findUnique({
             where:  { id: leave.employeeId },
-            select: { [balanceField]: true },
-          });
+            select: { [balanceField]: true } });
           if (!emp) throw new Error('EMPLOYEE_NOT_FOUND');
 
           const currentBalance = (emp as any)[balanceField] as number;
@@ -451,8 +419,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
 
           await tx.employee.update({
             where: { id: leave.employeeId },
-            data:  { [balanceField]: { decrement: days } },
-          });
+            data:  { [balanceField]: { decrement: days } } });
         }
 
         return tx.leave.findFirst({
@@ -464,11 +431,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
                 jobTitle: true, avatar: true,
                 department: { select: { name: true } },
                 annualLeaveBalance: true,
-                sickLeaveBalance:   true,
-              },
-            },
-          },
-        });
+                sickLeaveBalance:   true } } } });
       });
 
       cache.invalidatePrefix('leave-analytics:');
@@ -485,11 +448,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
           select: {
             id: true, firstName: true, lastName: true, employeeId: true,
             jobTitle: true, avatar: true,
-            department: { select: { name: true } },
-          },
-        },
-      },
-    });
+            department: { select: { name: true } } } } } });
 
     cache.invalidatePrefix('leave-analytics:');
     cache.invalidate('dashboard');
@@ -498,8 +457,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
     // ── Race condition: concurrent approver already moved the row ─────────
     if (error?.message === 'STALE_LEAVE_STATE') {
       return res.status(409).json({
-        error: 'This request was already updated by someone else. Please refresh.',
-      });
+        error: 'This request was already updated by someone else. Please refresh.' });
     }
     // ── Insufficient leave balance — transaction rolled back ──────────────
     if (error?.message?.startsWith('INSUFFICIENT_BALANCE:')) {
@@ -508,8 +466,7 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
         error: `Insufficient leave balance. Employee has ${current} day(s) remaining but ${required} day(s) are required.`,
         code:  'INSUFFICIENT_BALANCE',
         currentBalance: parseInt(current),
-        requiredDays:   parseInt(required),
-      });
+        requiredDays:   parseInt(required) });
     }
     if (error?.message === 'EMPLOYEE_NOT_FOUND') {
       return res.status(404).json({ error: 'Employee record not found during balance deduction.' });
@@ -527,8 +484,7 @@ router.delete('/:id', requirePermissionOrAdmin('page:leave'), async (req: Reques
 
     if (leave.status === 'APPROVED') {
       return res.status(400).json({
-        error: 'Cannot delete an approved leave request. Reverse or adjust the leave balance manually instead.',
-      });
+        error: 'Cannot delete an approved leave request. Reverse or adjust the leave balance manually instead.' });
     }
 
     await prisma.leave.delete({ where: { id: String(req.params.id) } });

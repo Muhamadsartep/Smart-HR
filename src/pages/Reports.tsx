@@ -360,7 +360,7 @@ export default function Reports() {
                   <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
                     {columns.map(col => (
                       <td key={col.key} className="py-3 px-4 text-slate-700 dark:text-slate-300">
-                        {col.render ? col.render(row[col.key], row) : row[col.key]}
+                        {col.render ? col.render(row[col.key]) : row[col.key]}
                       </td>
                     ))}
                   </tr>

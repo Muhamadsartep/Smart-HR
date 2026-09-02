@@ -17,7 +17,7 @@ import { PayslipModal } from '../components/PayslipModal';
 const fmt = (n: number) =>
   `IQD ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
-const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONTHS = Array.from({ length: 12 }, (_, i) => `مانگی ${i + 1}`);
 
 export default function PayrollAdjustments() {
   const { t, isRTL } = useLanguage();
@@ -136,9 +136,14 @@ export default function PayrollAdjustments() {
           notify('Please fill in reason, amount, and date', 'error');
           return;
         }
+        const numericAmount = parseFloat(formData.amount);
+        if (!Number.isFinite(numericAmount)) {
+          notify('Amount must be a number', 'error');
+          return;
+        }
         await adjustmentsApi.createBonus({
           employeeId: selectedEmployee.id,
-          amount: parseFloat(formData.amount),
+          amount: numericAmount,
           reason: formData.reason,
           date: formData.date,
         });
@@ -148,10 +153,16 @@ export default function PayrollAdjustments() {
           notify('Please fill in name and amount', 'error');
           return;
         }
+        const numericAmount = parseFloat(formData.amount);
+        if (!Number.isFinite(numericAmount)) {
+          notify('Amount must be a number', 'error');
+          return;
+        }
         await adjustmentsApi.createDeduction({
           employeeId: selectedEmployee.id,
           name: formData.name,
-          amount: parseFloat(formData.amount),
+          amount: numericAmount,
+          date: formData.date || new Date().toISOString().slice(0, 10),
         });
         notify(t('adjustmentAdded'));
       } else if (dialogType === 'increase') {
@@ -162,10 +173,15 @@ export default function PayrollAdjustments() {
         // Use ?? '0' to guard against null/undefined baseSalary (e.g. new employees
         // with no salary set yet), which would produce NaN and fail backend validation.
         const currentSalary = parseFloat(selectedEmployee.baseSalary?.toString() ?? '0');
+        const numericAmount = parseFloat(formData.newSalary);
+        if (!Number.isFinite(currentSalary) || !Number.isFinite(numericAmount)) {
+          notify('Salary must be a number', 'error');
+          return;
+        }
         await adjustmentsApi.createSalaryIncrease({
           employeeId: selectedEmployee.id,
           oldSalary: currentSalary,
-          newSalary: parseFloat(formData.newSalary),
+          newSalary: numericAmount,
           effectiveDate: formData.effectiveDate,
           reason: formData.increaseReason,
         });

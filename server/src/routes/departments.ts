@@ -24,8 +24,7 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
         // No employee arrays — PII (email, phone, etc.) is not exposed here.
         // headId is returned as a plain field; the client resolves it separately.
       },
-      orderBy: { name: 'asc' },
-    });
+      orderBy: { name: 'asc' } });
 
     cache.set(cacheKey, departments, CacheTTL.DEPARTMENTS);
     res.json(departments);
@@ -39,9 +38,7 @@ router.get('/:id', requirePermissionOrAdmin('page:departments'), async (req: Req
     const dept = await prisma.department.findFirst({
       where: { id: String(req.params.id) },
       include: {
-        _count: { select: { employees: true } },
-      },
-    });
+        _count: { select: { employees: true } } } });
     if (!dept) return res.status(404).json({ error: 'Department not found' });
     res.json(dept);
   } catch (error) {
@@ -71,8 +68,7 @@ router.put('/:id', requirePermissionOrAdmin('page:departments'), async (req: Req
     const { name, code, headId } = req.body;
     const dept = await prisma.department.update({
       where: { id: String(req.params.id) },
-      data:  { name, code, headId },
-    });
+      data:  { name, code, headId } });
     cache.invalidate(CacheKeys.departments());
     res.json(dept);
   } catch (error) {

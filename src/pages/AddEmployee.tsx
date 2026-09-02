@@ -356,20 +356,93 @@ export default function AddEmployee() {
   
   if (isSubmitted) {
     return (
-      <Box sx={{ height: '80vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', p: 4 }}>
+      <Box
+        dir="rtl"
+        sx={{
+          height: '80vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          textAlign: 'center',
+          p: 4,
+          fontFamily: '"Noto Kufi Arabic", "Segoe UI", sans-serif',
+        }}
+      >
         <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 20 }}>
-          <Box sx={{ width: 120, height: 120, borderRadius: '50%', bgcolor: mode === 'light' ? 'success.light' : 'rgba(34, 197, 94, 0.1)', color: 'success.main', display: 'flex', alignItems: 'center', justifyContent: 'center', mb: 4, boxShadow: '0 20px 40px rgba(34, 197, 94, 0.2)' }}>
+          <Box
+            sx={{
+              width: 120,
+              height: 120,
+              borderRadius: '50%',
+              bgcolor: mode === 'light' ? 'success.light' : 'rgba(34, 197, 94, 0.1)',
+              color: 'success.main',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              mb: 4,
+              boxShadow: '0 20px 40px rgba(34, 197, 94, 0.2)',
+            }}
+          >
             <CheckCircle2 size={64} />
           </Box>
         </motion.div>
-        <Typography variant="h3" sx={{ fontWeight: 800, mb: 2 }}>Onboarding Complete!</Typography>
-        <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 500, mb: 4 }}>
-          The new employee has been successfully registered in the system. Redirecting to staff directory...
-        </Typography>
-        <Button variant="contained" onClick={() => navigate('/staff')} sx={{ borderRadius: 2, px: 4 }}>Go to Staff Directory</Button>
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.25, duration: 0.4 }}
+        >
+          <Typography
+            variant="h3"
+            sx={{
+              fontWeight: 800,
+              mb: 1.5,
+              fontFamily: '"Noto Kufi Arabic", "Segoe UI", sans-serif',
+              color: 'success.main',
+              letterSpacing: '-0.5px',
+            }}
+          >
+            تۆمارکردن سەرکەوتوو بوو!
+          </Typography>
+          <Typography
+            variant="body1"
+            color="text.secondary"
+            sx={{
+              maxWidth: 480,
+              mb: 4,
+              lineHeight: 1.9,
+              fontFamily: '"Noto Kufi Arabic", "Segoe UI", sans-serif',
+              fontSize: '1rem',
+            }}
+          >
+            کارمەندە نوێیەکە بە سەرکەوتوویی لە سیستەمەکەدا تۆمارکرا.
+            <br />
+            خەریکی گەڕانەوە...
+          </Typography>
+          <Button
+            variant="contained"
+            color="success"
+            size="large"
+            onClick={() => navigate('/staff')}
+            sx={{
+              borderRadius: 3,
+              px: 5,
+              py: 1.25,
+              fontWeight: 700,
+              fontSize: '0.95rem',
+              fontFamily: '"Noto Kufi Arabic", "Segoe UI", sans-serif',
+              boxShadow: '0 8px 20px rgba(34,197,94,0.3)',
+              '&:hover': { boxShadow: '0 10px 24px rgba(34,197,94,0.4)' },
+            }}
+          >
+            گەڕانەوە بۆ لیستی کارمەندان
+          </Button>
+        </motion.div>
       </Box>
     );
   }
+
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1000, mx: 'auto' }}>

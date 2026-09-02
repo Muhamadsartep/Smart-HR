@@ -85,20 +85,24 @@ async function flushQueue(): Promise<void> {
         toast.success('Offline action synced ✓');
       } catch (err: any) {
         if (err?.status === 401) {
-          // Session expired — global interceptor handles redirect; stop here
           break;
         }
+        // Duplicate punch: the server already has this clock-in/out. Treat as synced.
+        if (err?.status === 409) {
+          if (_currentUserId === userId && _authEpoch === epoch) {
+            await remove(entry.id!);
+          }
+          toast.success('Offline action already on server ✓');
+          continue;
+        }
         if (err?.status && err.status >= 400 && err.status < 500) {
-          // Non-retryable: geofence 403, duplicate 409, validation 422, etc.
           if (_currentUserId === userId && _authEpoch === epoch) {
             await remove(entry.id!);
           }
           toast.error(
             `Sync failed (${entry.type}): ${err.rawMessage || err.message || 'Server error'}`,
           );
-          // Continue to next entry
         } else {
-          // Network error or 5xx — stop; retry on next 'online' event
           break;
         }
       }
@@ -118,12 +122,18 @@ export function startSyncService(): void {
   if (_started) return;
   _started = true;
 
-  // Flush whenever the device reconnects
   window.addEventListener('online', () => { void flushQueue(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && navigator.onLine) void flushQueue();
+  });
+  window.setInterval(() => {
+    if (navigator.onLine) void flushQueue();
+  }, 60_000);
 
-  // Attempt an immediate flush if already online
   if (navigator.onLine) void flushQueue();
+}
 
-  // Background Sync API integration is deferred to a dedicated follow-up task.
-  // The 'online' event listener above provides reliable recovery for all browsers.
+/** Manual flush — used after login or from the attendance screen. */
+export function flushOfflineQueue(): Promise<void> {
+  return flushQueue();
 }

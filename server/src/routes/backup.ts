@@ -27,8 +27,7 @@ const upload = multer({
       return cb(new Error('Only .zip backup files are allowed'));
     }
     cb(null, true);
-  },
-});
+  } });
 
 /**
  * GET /api/backup/export — full tenant data export as a downloadable ZIP.
@@ -36,7 +35,7 @@ const upload = multer({
  */
 router.get('/export', requirePermissionOrAdmin('page:system-backup'), async (req: Request, res: Response) => {
   try {
-    const payload = await generateBackupPayload(req.user.tenantId, req.user.email);
+    const payload = await generateBackupPayload(req.user.email);
     const date = new Date().toISOString().slice(0, 10);
     const safeFilename = `HR_Backup_${date}.zip`;
     
@@ -127,8 +126,7 @@ router.get('/list', requirePermissionOrAdmin('page:system-backup'), async (_req:
           type: isAuto ? 'auto' : 'manual',
           sizeBytes: stat.size,
           createdAt: stat.birthtime.toISOString(),
-          modifiedAt: stat.mtime.toISOString(),
-        };
+          modifiedAt: stat.mtime.toISOString() };
       })
       .sort((a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime());
 
@@ -169,8 +167,7 @@ router.get('/download/:filename', requirePermissionOrAdmin('page:system-backup')
 // Schema: { meta?: {...}, data: { tableName: row[] } }
 const importSchema = z.object({
   meta: z.object({ version: z.number().optional() }).passthrough().optional(),
-  data: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))),
-});
+  data: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))) });
 
 /**
  * POST /api/backup/import — wipes the current tenant data and bulk-restores
@@ -213,29 +210,27 @@ router.post(
       if (!result.success) {
         return res.status(400).json({
           error: 'Backup file structure is invalid',
-          details: result.error.issues.slice(0, 5),
-        });
+          details: result.error.issues.slice(0, 5) });
       }
       const { data } = result.data;
 
       // Force every row to belong to the importing admin's tenant — never trust the file.
-      const tenantId = req.user.tenantId;
+
       const counts: Record<string, number> = {};
 
       // Clear in REVERSE dependency order, then insert in forward order.
       // All inside one transaction so a failure rolls back the wipe.
       await prisma.$transaction(async (tx) => {
         for (const t of [...TABLES].reverse()) {
-          await (tx as any)[modelKeyFor(t)].deleteMany({ where: { tenantId } });
+          await (tx as any)[modelKeyFor(t)].deleteMany({});
         }
 
         for (const t of TABLES) {
-          const rows = (data[t] ?? []).map((row: any) => ({ ...row, tenantId }));
+          const rows = (data[t] ?? []);
           if (rows.length === 0) { counts[t] = 0; continue; }
           const r = await (tx as any)[modelKeyFor(t)].createMany({
             data: rows,
-            skipDuplicates: true,
-          });
+            skipDuplicates: true });
           counts[t] = r.count ?? rows.length;
         }
       }, { timeout: 60_000, maxWait: 10_000 });
@@ -243,14 +238,12 @@ router.post(
       return res.status(200).json({
         success: true,
         message: 'Backup restored successfully',
-        counts,
-      });
+        counts });
     } catch (err: any) {
       console.error('[backup/import]', err);
       return res.status(500).json({
         error: 'Failed to restore backup',
-        detail: err?.message ?? String(err),
-      });
+        detail: err?.message ?? String(err) });
     }
   },
 );

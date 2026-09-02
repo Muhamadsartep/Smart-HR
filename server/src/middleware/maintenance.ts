@@ -81,6 +81,5 @@ export async function maintenanceGuard(req: Request, res: Response, next: NextFu
 
   return res.status(503).json({
     maintenance: true,
-    error: 'System is under maintenance',
-  });
+    error: 'System is under maintenance' });
 }

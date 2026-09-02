@@ -22,9 +22,7 @@ export function validate(schema: ZodSchema, source: 'body' | 'query' | 'params' 
           details: issues.map((e: any) => ({
             path: Array.isArray(e.path) ? e.path.join('.') : String(e.path ?? ''),
             message: e.message,
-            code: e.code,
-          })),
-        });
+            code: e.code })) });
       }
       return res.status(400).json({ error: 'Invalid request payload' });
     }

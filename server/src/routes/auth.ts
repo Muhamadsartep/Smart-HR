@@ -20,8 +20,7 @@ const authLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many attempts. Please try again in 15 minutes.' },
-  skipSuccessfulRequests: true,
-});
+  skipSuccessfulRequests: true });
 
 // otplib defaults — explicit so behaviour is stable across versions.
 authenticator.options = { window: 1, step: 30 };
@@ -53,8 +52,7 @@ function authCookieOptions() {
     // together provide full CSRF protection without the over-restriction.
     sameSite: 'lax' as const,
     path: '/',
-    maxAge: AUTH_COOKIE_MAX_AGE_MS,
-  };
+    maxAge: AUTH_COOKIE_MAX_AGE_MS };
 }
 
 
@@ -81,7 +79,7 @@ function buildPayload(employee: any) {
   const isSuperAdminRole = roleName.toUpperCase() === 'SUPER_ADMIN' || roleName === 'سەرپەرشتیار' || roleName.toUpperCase() === 'SUPER ADMIN';
   return {
     sub: employee.id,
-    tenantId: employee.tenantId,
+    
     email: employee.email,
     name: `${employee.firstName} ${employee.lastName}`,
     roleName: roleName,
@@ -93,8 +91,7 @@ function buildPayload(employee: any) {
     annualLeaveBalance: employee.annualLeaveBalance,
     sickLeaveBalance: employee.sickLeaveBalance,
     permissions: employee.permissions ?? [],
-    customPermissions: employee.customPermissions ?? {},
-  };
+    customPermissions: employee.customPermissions ?? {} };
 }
 
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
@@ -113,16 +110,14 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
     const employee: any = await prisma.employee.findFirst({
       where: { email },
       select: {
-        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        id: true,  email: true, firstName: true, lastName: true,
         passwordHash: true, isActive: true, mustChangePassword: true,
         twoFactorEnabled: true, twoFactorSecret: true,
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
         role: { select: { id: true, name: true, isTenantAdmin: true } },
-        department: { select: { id: true, name: true } },
-      },
-    });
+        department: { select: { id: true, name: true } } } });
 
     if (!employee) {
       return res.status(401).json({ error: 'Invalid email or password' });
@@ -134,8 +129,7 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
 
     if (!employee.passwordHash) {
       return res.status(401).json({
-        error: 'Account not activated. Please contact HR to set your password.',
-      });
+        error: 'Account not activated. Please contact HR to set your password.' });
     }
 
     const isValid = await bcrypt.compare(password, employee.passwordHash);
@@ -167,7 +161,7 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
     // set. This guarantees that step 2 cannot be bypassed by network replay.
     if (employee.twoFactorEnabled && employee.twoFactorSecret) {
       const tempToken = jwt.sign(
-        { sub: employee.id, tenantId: employee.tenantId, purpose: '2fa-pending' },
+        { sub: employee.id,  purpose: '2fa-pending' },
         JWT_SECRET!,
         { expiresIn: TWOFA_PENDING_EXPIRES_IN },
       );
@@ -194,7 +188,7 @@ function issueSession(res: Response, employee: any) {
   res.json({
     user: {
       id: employee.id,
-      tenantId: employee.tenantId,
+      
       email: employee.email,
       name: `${employee.firstName} ${employee.lastName}`,
       roleName: employee.role?.name ?? '',
@@ -207,9 +201,7 @@ function issueSession(res: Response, employee: any) {
       sickLeaveBalance: employee.sickLeaveBalance,
       permissions: employee.permissions ?? [],
       customPermissions: employee.customPermissions ?? {},
-      twoFactorEnabled: employee.twoFactorEnabled,
-    },
-  });
+      twoFactorEnabled: employee.twoFactorEnabled } });
 }
 
 // ── POST /api/auth/change-initial-password ────────────────────────────────────
@@ -246,16 +238,14 @@ router.post('/change-initial-password', authLimiter, async (req: Request, res: R
     const employee = await prisma.employee.findUnique({
       where: { id: decoded.userId },
       select: {
-        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        id: true,  email: true, firstName: true, lastName: true,
         passwordHash: true, isActive: true, mustChangePassword: true,
         twoFactorEnabled: true, twoFactorSecret: true,
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
         role: { select: { id: true, name: true, isTenantAdmin: true } },
-        department: { select: { id: true, name: true } },
-      },
-    });
+        department: { select: { id: true, name: true } } } });
     if (!employee || !employee.isActive) {
       return res.status(401).json({ error: 'Invalid login session' });
     }
@@ -269,10 +259,8 @@ router.post('/change-initial-password', authLimiter, async (req: Request, res: R
       where: { id: employee.id },
       data: { passwordHash, mustChangePassword: false },
       include: {
-        role: { select: { id: true, name: true, permissions: true, customPermissions: true, isTenantAdmin: true } },
-        department: { select: { id: true, name: true } },
-      },
-    });
+        role: { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+        department: { select: { id: true, name: true } } } });
 
     // ── 2FA gate (must run AFTER password change) ──────────────────────────
     // If the user also has TOTP enabled (e.g. an admin reset the password
@@ -281,7 +269,7 @@ router.post('/change-initial-password', authLimiter, async (req: Request, res: R
     // 2fa-pending token, mirroring the regular /login response shape.
     if (updated.twoFactorEnabled && updated.twoFactorSecret) {
       const twoFaTempToken = jwt.sign(
-        { sub: updated.id, tenantId: updated.tenantId, purpose: '2fa-pending' },
+        { sub: updated.id, purpose: '2fa-pending' },
         JWT_SECRET!,
         { expiresIn: TWOFA_PENDING_EXPIRES_IN },
       );
@@ -320,18 +308,16 @@ router.post('/2fa/verify', authLimiter, async (req: Request, res: Response) => {
     }
 
     const employee = await prisma.employee.findFirst({
-      where: { id: decoded.sub, tenantId: decoded.tenantId },
+      where: { id: decoded.sub },
       select: {
-        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        id: true,  email: true, firstName: true, lastName: true,
         passwordHash: true, isActive: true, mustChangePassword: true,
         twoFactorEnabled: true, twoFactorSecret: true,
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
         role: { select: { id: true, name: true, isTenantAdmin: true } },
-        department: { select: { id: true, name: true } },
-      },
-    });
+        department: { select: { id: true, name: true } } } });
     if (!employee || !employee.isActive) {
       return res.status(401).json({ error: 'Invalid login session' });
     }
@@ -358,13 +344,11 @@ router.post('/2fa/verify', authLimiter, async (req: Request, res: Response) => {
 router.post('/2fa/generate', requireAuth, async (req: Request, res: Response) => {
   try {
     const employee = await prisma.employee.findFirst({
-      where: { id: req.user.id, tenantId: req.user.tenantId },
-    });
+      where: { id: req.user.id } });
     if (!employee) return res.status(404).json({ error: 'User not found' });
     if (employee.twoFactorEnabled) {
       return res.status(400).json({
-        error: 'Two-factor authentication is already enabled on this account',
-      });
+        error: 'Two-factor authentication is already enabled on this account' });
     }
 
     const secret = authenticator.generateSecret();
@@ -376,8 +360,7 @@ router.post('/2fa/generate', requireAuth, async (req: Request, res: Response) =>
     // against it. It only becomes "active" once twoFactorEnabled flips true.
     await prisma.employee.update({
       where: { id: employee.id },
-      data: { twoFactorSecret: secret, twoFactorEnabled: false },
-    });
+      data: { twoFactorSecret: secret, twoFactorEnabled: false } });
 
     res.json({ otpauthUrl, qrDataUrl, secret });
   } catch (error) {
@@ -397,8 +380,7 @@ router.post('/2fa/enable', requireAuth, async (req: Request, res: Response) => {
     }
 
     const employee = await prisma.employee.findFirst({
-      where: { id: req.user.id, tenantId: req.user.tenantId },
-    });
+      where: { id: req.user.id } });
     if (!employee) return res.status(404).json({ error: 'User not found' });
     if (!employee.twoFactorSecret) {
       return res.status(400).json({ error: 'Run /2fa/generate first' });
@@ -412,8 +394,7 @@ router.post('/2fa/enable', requireAuth, async (req: Request, res: Response) => {
 
     await prisma.employee.update({
       where: { id: employee.id },
-      data: { twoFactorEnabled: true },
-    });
+      data: { twoFactorEnabled: true } });
 
     res.json({ message: 'Two-factor authentication enabled', twoFactorEnabled: true });
   } catch (error) {
@@ -433,17 +414,15 @@ router.post('/refresh', async (req: Request, res: Response) => {
     const decoded = jwt.verify(token, JWT_SECRET!) as any;
 
     const employee = await prisma.employee.findFirst({
-      where: { id: decoded.sub, tenantId: decoded.tenantId },
+      where: { id: decoded.sub },
       select: {
-        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        id: true,  email: true, firstName: true, lastName: true,
         isActive: true, twoFactorEnabled: true,
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
         role: { select: { id: true, name: true, isTenantAdmin: true } },
-        department: { select: { id: true, name: true } },
-      },
-    });
+        department: { select: { id: true, name: true } } } });
     if (!employee) return res.status(401).json({ error: 'User not found' });
 
     const payload = buildPayload(employee);
@@ -454,11 +433,10 @@ router.post('/refresh', async (req: Request, res: Response) => {
     res.json({
       user: {
         id: employee.id,
-        tenantId: employee.tenantId,
         email: employee.email,
         name: `${employee.firstName} ${employee.lastName}`,
-        roleName: employee.role?.name ?? '',
-        roleId: employee.role?.id ?? '',
+        roleName: (employee as any).role?.name ?? '',
+        roleId: (employee as any).role?.id ?? '',
         isTenantAdmin: payload.isTenantAdmin,
         isPlatformAdmin: payload.isPlatformAdmin,
         departmentId: employee.departmentId,
@@ -467,9 +445,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
         sickLeaveBalance: employee.sickLeaveBalance,
         permissions: employee.permissions ?? [],
         customPermissions: employee.customPermissions ?? {},
-        twoFactorEnabled: employee.twoFactorEnabled,
-      },
-    });
+        twoFactorEnabled: employee.twoFactorEnabled } });
   } catch {
     res.status(401).json({ error: 'Invalid or expired session' });
   }
@@ -481,17 +457,15 @@ router.post('/refresh', async (req: Request, res: Response) => {
 router.get('/me', requireAuth, async (req: Request, res: Response) => {
   try {
     const employee = await prisma.employee.findFirst({
-      where: { id: req.user.id, tenantId: req.user.tenantId },
+      where: { id: req.user.id },
       select: {
-        id: true, tenantId: true, email: true, firstName: true, lastName: true,
+        id: true, email: true, firstName: true, lastName: true,
         isActive: true, twoFactorEnabled: true,
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
         role: { select: { id: true, name: true, isTenantAdmin: true } },
-        department: { select: { id: true, name: true } },
-      },
-    });
+        department: { select: { id: true, name: true } } } });
     if (!employee) return res.status(404).json({ error: 'User not found' });
 
     const payload = buildPayload(employee);
@@ -499,11 +473,10 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
     res.json({
       user: {
         id: employee.id,
-        tenantId: employee.tenantId,
         email: employee.email,
         name: `${employee.firstName} ${employee.lastName}`,
-        roleName: employee.role?.name ?? '',
-        roleId: employee.role?.id ?? '',
+        roleName: (employee as any).role?.name ?? '',
+        roleId: (employee as any).role?.id ?? '',
         isTenantAdmin: payload.isTenantAdmin,
         isPlatformAdmin: payload.isPlatformAdmin,
         departmentId: employee.departmentId,
@@ -512,9 +485,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
         sickLeaveBalance: employee.sickLeaveBalance,
         permissions: employee.permissions ?? [],
         customPermissions: employee.customPermissions ?? {},
-        twoFactorEnabled: employee.twoFactorEnabled,
-      },
-    });
+        twoFactorEnabled: employee.twoFactorEnabled } });
   } catch (error) {
     console.error('GET /me error:', error);
     res.status(500).json({ error: 'Failed to load session' });
@@ -534,8 +505,7 @@ router.post('/logout', (_req: Request, res: Response) => {
   const baseClear = {
     path: '/',
     sameSite: 'lax' as const,
-    secure: isProd,
-  };
+    secure: isProd };
   res.clearCookie(AUTH_COOKIE_NAME, { ...baseClear, httpOnly: true });
   res.clearCookie(CSRF_COOKIE_NAME, { ...baseClear, httpOnly: false });
   res.json({ message: 'Logged out' });
@@ -565,10 +535,7 @@ router.post('/change-password', requireAuth, validate(changePasswordSchema), asy
     const employee = await prisma.employee.findFirst({
       where: {
         id: employeeId,
-        // Platform admins are not tenant-scoped; everyone else must match.
-        ...(caller.isPlatformAdmin ? {} : { tenantId: caller.tenantId }),
-      },
-    });
+        } });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
     if (!employee.passwordHash) {
@@ -616,8 +583,7 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
     const expected = process.env.RECOVERY_KEY;
     if (!expected) {
       return res.status(503).json({
-        error: 'Recovery is disabled. Set RECOVERY_KEY on the server to enable it.',
-      });
+        error: 'Recovery is disabled. Set RECOVERY_KEY on the server to enable it.' });
     }
     const provided = (req.header('x-recovery-key') || '').toString();
     // Constant-time compare; mismatched lengths fail the buffer check below.
@@ -632,18 +598,14 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
       where: { role: { name: 'SUPER_ADMIN' } },
       include: {
         role: { select: { id: true, name: true, isTenantAdmin: true } },
-        department: { select: { id: true, name: true } },
-      },
-    });
+        department: { select: { id: true, name: true } } } });
 
     if (!employee && PLATFORM_ADMIN_EMAILS.length > 0) {
       employee = await prisma.employee.findFirst({
         where: { email: { in: PLATFORM_ADMIN_EMAILS } },
         include: {
           role: { select: { id: true, name: true, isTenantAdmin: true } },
-          department: { select: { id: true, name: true } },
-        },
-      });
+          department: { select: { id: true, name: true } } } });
     }
 
     // 2) Create one if missing.
@@ -656,39 +618,27 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
       if (!recoveryEmail) {
         return res.status(500).json({
           error:
-            'No SUPER_ADMIN exists and no RECOVERY_EMAIL / PLATFORM_ADMIN_EMAILS is configured to create one.',
-        });
+            'No SUPER_ADMIN exists and no RECOVERY_EMAIL / PLATFORM_ADMIN_EMAILS is configured to create one.' });
       }
-      const tenant = await prisma.tenant.findFirst({ orderBy: { createdAt: 'asc' } });
-      if (!tenant) {
-        return res.status(500).json({
-          error: 'No tenant exists yet — cannot bootstrap a Super Admin.',
-        });
-      }
+
       // `Department.code` is required and unique per tenant; supply both
       // explicitly so the bootstrap doesn't fail on a fresh tenant that has
       // no departments yet.
       const department =
-        (await prisma.department.findFirst({ where: { tenantId: tenant.id } })) ||
+        (await prisma.department.findFirst({ where: {  } })) ||
         (await prisma.department.create({
-          data: { tenantId: tenant.id, name: 'System', code: 'SYS' },
-        }));
+          data: { name: 'System', code: 'SYS' } }));
       const role =
         (await prisma.role.findFirst({
-          where: { tenantId: tenant.id, name: 'SUPER_ADMIN' },
-        })) ||
+          where: { name: 'SUPER_ADMIN' } })) ||
         (await prisma.role.create({
           data: {
-            tenantId: tenant.id,
             name: 'SUPER_ADMIN',
             isTenantAdmin: true,
-            permissions: ['*'],
-          },
-        }));
+            permissions: ['*'] } }));
 
       employee = (await prisma.employee.create({
         data: {
-          tenantId: tenant.id,
           employeeId: 'SUPERADMIN',
           firstName: 'Super',
           lastName: 'Admin',
@@ -699,13 +649,10 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
           isActive: true,
           joiningDate: new Date(),
           // Placeholder — overwritten below in the same response.
-          passwordHash: await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 12),
-        },
+          passwordHash: await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 12) },
         include: {
           role: { select: { id: true, name: true, isTenantAdmin: true } },
-          department: { select: { id: true, name: true } },
-        },
-      })) as any;
+          department: { select: { id: true, name: true } } } })) as any;
     }
 
     // 3) Caller supplies the new password in the request body.
@@ -715,8 +662,7 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
     const newPassword = (req.body?.newPassword ?? '').toString();
     if (!newPassword || newPassword.length < 12) {
       return res.status(400).json({
-        error: 'newPassword is required and must be at least 12 characters.',
-      });
+        error: 'newPassword is required and must be at least 12 characters.' });
     }
     const passwordHash = await bcrypt.hash(newPassword, 12);
 
@@ -729,16 +675,13 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
         mustChangePassword: true,
         twoFactorEnabled: false,
         twoFactorSecret: null,
-        isActive: true,
-      },
-    });
+        isActive: true } });
 
     return res.json({
       success: true,
       email: employee.email,
       message:
-        'Super Admin recovered. Use the password you supplied to sign in, then change it immediately.',
-    });
+        'Super Admin recovered. Use the password you supplied to sign in, then change it immediately.' });
   } catch (error) {
     console.error('Super-admin recovery error:', error);
     return res.status(500).json({ error: 'Recovery failed' });

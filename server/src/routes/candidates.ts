@@ -13,8 +13,7 @@ const CANDIDATE_STATUS_TRANSITIONS: Record<string, string[]> = {
   INTERVIEW:  ['PROBATION', 'REJECTED'],
   PROBATION:  ['HIRED',     'REJECTED'],
   HIRED:      [],
-  REJECTED:   [],
-};
+  REJECTED:   [] };
 
 // ── GET /api/candidates ───────────────────────────────────────────────────────
 router.get('/', requirePermissionOrAdmin('page:recruitment'), async (req: Request, res: Response) => {
@@ -27,8 +26,7 @@ router.get('/', requirePermissionOrAdmin('page:recruitment'), async (req: Reques
     const candidates = await prisma.candidate.findMany({
       where,
       include: { department: { select: { id: true, name: true } } },
-      orderBy: { createdAt: 'desc' },
-    });
+      orderBy: { createdAt: 'desc' } });
     res.json(candidates);
   } catch (error) {
     console.error(error);
@@ -41,8 +39,7 @@ router.get('/:id', requirePermissionOrAdmin('page:recruitment'), async (req: Req
   try {
     const candidate = await prisma.candidate.findFirst({
       where: { id: String(req.params.id) },
-      include: { department: { select: { id: true, name: true } } },
-    });
+      include: { department: { select: { id: true, name: true } } } });
     if (!candidate) return res.status(404).json({ error: 'Candidate not found' });
     res.json(candidate);
   } catch (error) {
@@ -60,8 +57,7 @@ router.post('/', requirePermissionOrAdmin('page:recruitment'), async (req: Reque
 
     const candidate = await prisma.candidate.create({
       data: { firstName, lastName, email, phone, cvUrl: cvUrl || '', cvFileName, appliedDepartmentId, notes } as any,
-      include: { department: { select: { id: true, name: true } } },
-    });
+      include: { department: { select: { id: true, name: true } } } });
     res.status(201).json(candidate);
   } catch (error: any) {
     if (error.code === 'P2002') {
@@ -85,8 +81,7 @@ router.patch('/:id/status', requirePermissionOrAdmin('page:recruitment'), async 
       return res.status(400).json({
         error:         `Invalid transition: cannot move from ${candidate.status} to ${status}.`,
         currentStatus: candidate.status,
-        allowedNext:   allowed,
-      });
+        allowedNext:   allowed });
     }
 
     const data: any = { status };
@@ -96,8 +91,7 @@ router.patch('/:id/status', requirePermissionOrAdmin('page:recruitment'), async 
     const updated = await prisma.candidate.update({
       where: { id: String(req.params.id) },
       data,
-      include: { department: { select: { id: true, name: true } } },
-    });
+      include: { department: { select: { id: true, name: true } } } });
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update candidate status' });
@@ -107,7 +101,7 @@ router.patch('/:id/status', requirePermissionOrAdmin('page:recruitment'), async 
 // ── POST /api/candidates/:id/hire ─────────────────────────────────────────────
 router.post('/:id/hire', requirePermissionOrAdmin('page:recruitment'), async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user;
+
 
     const candidate = await prisma.candidate.findFirst({ where: { id: String(req.params.id) } });
     if (!candidate) return res.status(404).json({ error: 'Candidate not found' });
@@ -128,7 +122,6 @@ router.post('/:id/hire', requirePermissionOrAdmin('page:recruitment'), async (re
     const [employee] = await prisma.$transaction([
       prisma.employee.create({
         data: {
-          tenantId:           req.user.tenantId,
           employeeId,
           firstName:          candidate.firstName,
           lastName:           candidate.lastName,
@@ -143,19 +136,15 @@ router.post('/:id/hire', requirePermissionOrAdmin('page:recruitment'), async (re
           passwordHash,
           mustChangePassword: true,
           annualLeaveBalance: 14,
-          sickLeaveBalance:   7,
-        } as any,
-      }),
+          sickLeaveBalance:   7 } as any }),
       prisma.candidate.update({
         where: { id: candidate.id },
-        data:  { status: 'HIRED' },
-      }),
+        data:  { status: 'HIRED' } }),
     ]);
 
     res.status(201).json({
       employee,
-      message: `${candidate.firstName} ${candidate.lastName} successfully hired as ${employeeId}`,
-    });
+      message: `${candidate.firstName} ${candidate.lastName} successfully hired as ${employeeId}` });
   } catch (error: any) {
     if (error.code === 'P2002') {
       return res.status(400).json({ error: 'An employee with this email already exists in this organisation' });

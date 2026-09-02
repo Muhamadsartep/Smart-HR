@@ -7,18 +7,16 @@ const router = Router();
 // Existing HR endpoint
 router.get('/hr', requirePermissionOrAdmin('page:reports'), async (req: Request, res: Response) => {
   try {
-    const tenantId = req.user.tenantId;
+
     const [employees, departments] = await Promise.all([
       prisma.employee.findMany({
-        where: { tenantId },
+        where: { },
         include: { department: { select: { name: true } } },
-        orderBy: { firstName: 'asc' },
-      }),
+        orderBy: { firstName: 'asc' } }),
       prisma.department.findMany({
-        where: { tenantId },
+        where: { },
         include: { _count: { select: { employees: true } } },
-        orderBy: { name: 'asc' },
-      }),
+        orderBy: { name: 'asc' } }),
     ]);
 
     res.json({
@@ -33,21 +31,17 @@ router.get('/hr', requirePermissionOrAdmin('page:reports'), async (req: Request,
         status:         e.status,
         employmentType: e.employmentType,
         joiningDate:    e.joiningDate,
-        gender:         (e as any).gender ?? null,
-      })),
+        gender:         (e as any).gender ?? null })),
       departments: (departments as any[]).map(d => ({
         name:          d.name,
         code:          d.code,
-        employeeCount: d._count.employees,
-      })),
+        employeeCount: d._count.employees })),
       summary: {
         total:    employees.length,
         active:   employees.filter(e => e.status === 'ACTIVE').length,
         onLeave:  employees.filter(e => e.status === 'ON_LEAVE').length,
         fullTime: employees.filter(e => e.employmentType === 'FULL_TIME').length,
-        partTime: employees.filter(e => e.employmentType === 'PART_TIME').length,
-      },
-    });
+        partTime: employees.filter(e => e.employmentType === 'PART_TIME').length } });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to generate HR report' });
@@ -57,32 +51,27 @@ router.get('/hr', requirePermissionOrAdmin('page:reports'), async (req: Request,
 // Existing Payroll endpoint
 router.get('/payroll', requirePermissionOrAdmin('page:reports'), async (req: Request, res: Response) => {
   try {
-    const tenantId = req.user.tenantId;
+
     const { month, year } = req.query;
     const now = new Date();
     const m = month ? parseInt(month as string) : now.getMonth() + 1;
     const y = year  ? parseInt(year  as string) : now.getFullYear();
 
     const records = await prisma.payroll.findMany({
-      where: { tenantId, periodMonth: m, periodYear: y },
+      where: { periodMonth: m, periodYear: y },
       include: {
         employee: {
           select: {
             firstName: true, lastName: true, jobTitle: true,
-            department: { select: { name: true } },
-          },
-        },
-      },
-      orderBy: [{ employee: { firstName: 'asc' } }],
-    });
+            department: { select: { name: true } } } } },
+      orderBy: { employee: { firstName: 'asc' } } });
 
     const summary = {
       totalGross:     records.reduce((sum, r) => sum + Number(r.grossPay), 0),
       totalNet:       records.reduce((sum, r) => sum + Number(r.netPay), 0),
       totalTax:       records.reduce((sum, r) => sum + Number(r.taxDeduction), 0),
       totalInsurance: records.reduce((sum, r) => sum + Number(r.insuranceDeduction), 0),
-      count:          records.length,
-    };
+      count:          records.length };
 
     res.json({
       month: m,
@@ -98,10 +87,8 @@ router.get('/payroll', requirePermissionOrAdmin('page:reports'), async (req: Req
         taxDeduction:      Number(r.taxDeduction),
         insuranceDeduction: Number(r.insuranceDeduction),
         netPay:            Number(r.netPay),
-        status:            r.status,
-      })),
-      summary,
-    });
+        status:            r.status })),
+      summary });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Failed to generate payroll report' });
@@ -111,7 +98,6 @@ router.get('/payroll', requirePermissionOrAdmin('page:reports'), async (req: Req
 // New advanced reports endpoint
 router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Request, res: Response) => {
   try {
-    const tenantId = req.user.tenantId;
     const type = parseInt(req.query.type as string || '10');
     const month = parseInt(req.query.month as string || String(new Date().getMonth() + 1));
     const year = parseInt(req.query.year as string || String(new Date().getFullYear()));
@@ -121,15 +107,14 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
     let summary: any = {};
 
     const empFilter = departmentId ? { departmentId } : {};
-    const empIds = departmentId ? (await prisma.employee.findMany({ where: { tenantId, departmentId }, select: { id: true } })).map(e => e.id) : null;
+    const empIds = departmentId ? (await prisma.employee.findMany({ where: { departmentId }, select: { id: true } })).map(e => e.id) : null;
     const relFilter = empIds ? { employeeId: { in: empIds } } : {};
 
     switch (type) {
       case 1: { // Top Deductions
         const records = await prisma.payroll.findMany({
-          where: { tenantId, periodMonth: month, periodYear: year, ...relFilter },
-          include: { employee: { select: { firstName: true, lastName: true, department: { select: { name: true } } } } },
-        });
+          where: { periodMonth: month, periodYear: year, ...relFilter },
+          include: { employee: { select: { firstName: true, lastName: true, department: { select: { name: true } } } } } });
         
         data = records.map(r => ({
           employeeName: `${r.employee.firstName} ${r.employee.lastName}`,
@@ -145,15 +130,14 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
         const records = await prisma.attendance.groupBy({
           by: ['employeeId'],
           where: { 
-            tenantId, 
+            
             date: { gte: new Date(year, month - 1, 1), lt: new Date(year, month, 1) },
             lateMinutes: { gt: 0 },
             ...relFilter
           },
           _sum: { lateMinutes: true },
           orderBy: { _sum: { lateMinutes: 'desc' } },
-          take: 50,
-        });
+          take: 50 });
         
         const emps = await prisma.employee.findMany({
           where: { id: { in: records.map(r => r.employeeId) } },
@@ -173,11 +157,10 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
       }
       case 3: { // Highest Bonuses
         const records = await prisma.payroll.findMany({
-          where: { tenantId, periodMonth: month, periodYear: year, ...relFilter },
+          where: { periodMonth: month, periodYear: year, ...relFilter },
           include: { employee: { select: { firstName: true, lastName: true, department: { select: { name: true } } } } },
           orderBy: { otherAllowances: 'desc' },
-          take: 50,
-        });
+          take: 50 });
         
         data = records.map(r => ({
           employeeName: `${r.employee.firstName} ${r.employee.lastName}`,
@@ -190,11 +173,10 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
       }
       case 4: { // Highest Net Salaries
         const records = await prisma.payroll.findMany({
-          where: { tenantId, periodMonth: month, periodYear: year, ...relFilter },
+          where: { periodMonth: month, periodYear: year, ...relFilter },
           include: { employee: { select: { firstName: true, lastName: true, department: { select: { name: true } } } } },
           orderBy: { netPay: 'desc' },
-          take: 50,
-        });
+          take: 50 });
         
         data = records.map(r => ({
           employeeName: `${r.employee.firstName} ${r.employee.lastName}`,
@@ -206,7 +188,7 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
       }
       case 5: { // Most Leaves Taken
         const whereFilter: any = { 
-          tenantId, 
+
           status: 'APPROVED',
           startDate: { gte: new Date(year, month - 1, 1), lt: new Date(year, month, 1) },
           ...relFilter
@@ -217,8 +199,7 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
           where: whereFilter,
           _sum: { days: true },
           orderBy: { _sum: { days: 'desc' } },
-          take: 50,
-        });
+          take: 50 });
         
         const emps = await prisma.employee.findMany({
           where: { id: { in: records.map(r => r.employeeId) } },
@@ -237,7 +218,7 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
       }
       case 6: { // Department Payroll Costs
         const records = await prisma.payroll.findMany({
-          where: { tenantId, periodMonth: month, periodYear: year, ...relFilter },
+          where: { periodMonth: month, periodYear: year, ...relFilter },
           include: { employee: { select: { department: { select: { name: true } } } } }
         });
         
@@ -261,7 +242,7 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
       }
       case 7: { // Newly Hired
         const records = await prisma.employee.findMany({
-          where: { tenantId, joiningDate: { gte: new Date(year, month - 1, 1), lt: new Date(year, month, 1) }, ...empFilter },
+          where: { joiningDate: { gte: new Date(year, month - 1, 1), lt: new Date(year, month, 1) }, ...empFilter },
           include: { department: { select: { name: true } } },
           orderBy: { joiningDate: 'desc' }
         });
@@ -276,7 +257,7 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
       }
       case 8: { // Inactive/Terminated
         const records = await prisma.employee.findMany({
-          where: { tenantId, status: { not: 'ACTIVE' }, ...empFilter },
+          where: { status: { not: 'ACTIVE' }, ...empFilter },
           include: { department: { select: { name: true } } },
           orderBy: { firstName: 'asc' }
         });
@@ -292,7 +273,7 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
       case 9: { // Contract Types
         const records = await prisma.employee.groupBy({
           by: ['employmentType'],
-          where: { tenantId, status: 'ACTIVE', ...empFilter },
+          where: { status: 'ACTIVE', ...empFilter },
           _count: { id: true }
         });
         
@@ -304,7 +285,7 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
       }
       case 10: { // General Payroll Summary
         const records = await prisma.payroll.findMany({
-          where: { tenantId, periodMonth: month, periodYear: year, ...relFilter },
+          where: { periodMonth: month, periodYear: year, ...relFilter },
           include: { employee: { select: { firstName: true, lastName: true, department: { select: { name: true } } } } },
           orderBy: { employee: { firstName: 'asc' } }
         });
@@ -314,8 +295,7 @@ router.get('/advanced', requirePermissionOrAdmin('page:reports'), async (req: Re
           totalNet: records.reduce((sum, r) => sum + Number(r.netPay), 0),
           totalTax: records.reduce((sum, r) => sum + Number(r.taxDeduction), 0),
           totalInsurance: records.reduce((sum, r) => sum + Number(r.insuranceDeduction), 0),
-          count: records.length,
-        };
+          count: records.length };
         
         data = records.map(r => ({
           employeeName: `${r.employee.firstName} ${r.employee.lastName}`,

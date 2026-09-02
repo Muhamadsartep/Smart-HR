@@ -55,8 +55,7 @@ export const PERMISSION_FEATURE_MAP: Record<string, string | null> = {
   'payroll:manage':              'payroll',
   // System — always available
   'access-control:manage':       null,
-  'roles:manage':                null,
-};
+  'roles:manage':                null };
 
 export const PAGE_FEATURE_MAP: Record<string, string | null> = {
   // ── Always available ───────────────────────────────────────────────────────
@@ -89,8 +88,7 @@ export const PAGE_FEATURE_MAP: Record<string, string | null> = {
   'leave-analytics':         'leave_dashboard',
   // Payroll
   'payroll':                 'payroll',
-  'payroll-adjustments':     'payroll',
-};
+  'payroll-adjustments':     'payroll' };
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -121,8 +119,7 @@ function normaliseFeatureKeys(features: string[]): Set<string> {
     'leave-dashboard':       'leave_dashboard',
     'attendance-automation': 'attendance_auto',
     'access-control':        'access_control',
-    'profile':               'personal_details',
-  };
+    'profile':               'personal_details' };
   Object.entries(RENAME).forEach(([old, next]) => {
     if (s.has(old)) s.add(next);
   });

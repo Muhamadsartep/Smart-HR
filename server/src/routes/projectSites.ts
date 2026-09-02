@@ -10,14 +10,13 @@ const router = Router();
 // Admins/HR can pass ?all=true to include deactivated sites.
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const tenantId = req.user.tenantId;
+
     const showAll = req.query.all === 'true' && (req.user.isTenantAdmin || isHrManager(req));
     const sites = await prisma.projectSite.findMany({
       where: showAll
-        ? { tenantId }
-        : { tenantId, isActive: true },
-      orderBy: { name: 'asc' },
-    });
+        ? { }
+        : { isActive: true },
+      orderBy: { name: 'asc' } });
     res.json(sites);
   } catch (error) {
     console.error('GET /project-sites error:', error);
@@ -31,8 +30,7 @@ router.get('/:id', async (req: Request, res: Response) => {
   try {
     const siteId = req.params.id as string;
     const site = await prisma.projectSite.findFirst({
-      where: { id: siteId, tenantId: req.user.tenantId },
-    });
+      where: { id: siteId } });
     if (!site) return res.status(404).json({ error: 'Project site not found' });
     res.json(site);
   } catch (error) {
@@ -67,13 +65,10 @@ router.post('/', requirePermissionOrAdmin('page:attendance'), async (req: Reques
 
     const site = await prisma.projectSite.create({
       data: {
-        tenantId: req.user.tenantId,
         name: name.trim(),
         latitude,
         longitude,
-        radius,
-      },
-    });
+        radius } });
 
     res.status(201).json(site);
   } catch (error) {
@@ -97,8 +92,7 @@ router.put('/:id', requirePermissionOrAdmin('page:attendance'), async (req: Requ
 
     // Tenant-scoped existence check — prevents cross-tenant updates
     const existing = await prisma.projectSite.findFirst({
-      where: { id: siteId, tenantId: req.user.tenantId },
-    });
+      where: { id: siteId } });
     if (!existing) return res.status(404).json({ error: 'Project site not found' });
 
     if (latitude != null && (typeof latitude !== 'number' || latitude < -90 || latitude > 90)) {
@@ -118,9 +112,7 @@ router.put('/:id', requirePermissionOrAdmin('page:attendance'), async (req: Requ
         ...(latitude  != null ? { latitude }          : {}),
         ...(longitude != null ? { longitude }         : {}),
         ...(radius    != null ? { radius }            : {}),
-        ...(isActive  != null ? { isActive }          : {}),
-      },
-    });
+        ...(isActive  != null ? { isActive }          : {}) } });
 
     res.json(site);
   } catch (error) {
@@ -140,14 +132,12 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
     // Tenant-scoped existence check — prevents cross-tenant deactivation
     const existing = await prisma.projectSite.findFirst({
-      where: { id: siteId, tenantId: req.user.tenantId },
-    });
+      where: { id: siteId } });
     if (!existing) return res.status(404).json({ error: 'Project site not found' });
 
     const site = await prisma.projectSite.update({
       where: { id: siteId },
-      data: { isActive: false },
-    });
+      data: { isActive: false } });
 
     res.json({ message: 'Project site deactivated', site });
   } catch (error) {

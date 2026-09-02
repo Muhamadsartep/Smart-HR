@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
+import { isBaghdadFriday, isOffShiftType, attendanceRulesFromSetting } from '../businessLogic.js';
 
 const router = Router();
 
@@ -9,8 +10,7 @@ const EMPLOYEE_SELECT = {
   firstName: true,
   lastName: true,
   jobTitle: true,
-  department: { select: { id: true, name: true } },
-};
+  department: { select: { id: true, name: true } } };
 
 // ── GET /api/shifts ───────────────────────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
@@ -56,8 +56,7 @@ router.get('/', async (req: Request, res: Response) => {
     const shifts = await prisma.shift.findMany({
       where,
       include: { employee: { select: EMPLOYEE_SELECT } },
-      orderBy: { date: 'asc' },
-    });
+      orderBy: { date: 'asc' } });
 
     const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
     const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
@@ -89,8 +88,7 @@ router.get('/colleagues', async (req: Request, res: Response) => {
 
     const employees = await prisma.employee.findMany({
       where: empWhere,
-      select: { id: true, firstName: true, lastName: true, jobTitle: true },
-    });
+      select: { id: true, firstName: true, lastName: true, jobTitle: true } });
 
     const employeeIds = employees.map((e: any) => e.id);
     if (employeeIds.length === 0) return res.json([]);
@@ -100,13 +98,10 @@ router.get('/colleagues', async (req: Request, res: Response) => {
         employeeId: { in: employeeIds },
         date: { gte: today, lt: sevenDaysLater },
         approvalStatus: 'APPROVED',
-        NOT: { type: 'OFF' },
-      },
+        NOT: { type: 'OFF' } },
       include: {
-        employee: { select: { firstName: true, lastName: true, jobTitle: true } },
-      },
-      orderBy: [{ date: 'asc' }, { employeeId: 'asc' }],
-    });
+        employee: { select: { firstName: true, lastName: true, jobTitle: true } } },
+      orderBy: [{ date: 'asc' }, { employeeId: 'asc' }] });
 
     const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
     const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
@@ -152,19 +147,14 @@ router.get('/upcoming', async (req: Request, res: Response) => {
         employeeId: employeeId as string,
         date: { gte: today, lt: sevenDaysLater },
         approvalStatus: 'APPROVED',
-        NOT: { type: 'OFF' },
-      },
+        NOT: { type: 'OFF' } },
       include: {
         employee: {
           select: {
             firstName: true,
             lastName: true,
-            department: { select: { id: true, name: true } },
-          },
-        },
-      },
-      orderBy: { date: 'asc' },
-    });
+            department: { select: { id: true, name: true } } } } },
+      orderBy: { date: 'asc' } });
 
     if (!shift) return res.json(null);
 
@@ -195,11 +185,9 @@ router.post('/', requirePermissionOrAdmin('page:shifts'), async (req: Request, r
 
     const shift = await prisma.shift.upsert({
       where: {
-        tenantId_employeeId_date: {
-          tenantId: req.user.tenantId,
+        employeeId_date: {
           employeeId: employeeId,
-          date: resolvedDate,
-        }
+          date: resolvedDate }
       },
       update: {
         type,
@@ -207,7 +195,6 @@ router.post('/', requirePermissionOrAdmin('page:shifts'), async (req: Request, r
         approvalStatus: resolvedApproval
       },
       create: {
-        tenantId: req.user.tenantId,
         employeeId: employeeId,
         date: resolvedDate,
         type,
@@ -227,7 +214,7 @@ router.post('/', requirePermissionOrAdmin('page:shifts'), async (req: Request, r
 // ── POST /api/shifts/bulk ─────────────────────────────────────────────────────────
 router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
-    const { startDate, endDate, departmentId, departmentIds, type } = req.body;
+    const { startDate, endDate, departmentId, departmentIds, type, includeFridays } = req.body;
     if (!startDate || !endDate || !type) {
       return res.status(400).json({ error: 'startDate, endDate, and type are required' });
     }
@@ -236,7 +223,7 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
     const resolvedEnd = new Date(endDate);
     resolvedEnd.setHours(23, 59, 59, 999);
 
-    const empWhere: any = { tenantId: req.user.tenantId, isActive: true };
+    const empWhere: any = { isActive: true };
 
     if (isDeptHead(req)) {
       empWhere.departmentId = req.user.departmentId;
@@ -264,32 +251,36 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
     const endDateOnly = new Date(resolvedEnd);
     endDateOnly.setHours(0, 0, 0, 0);
 
+    const settingDeptId = isDeptHead(req)
+      ? req.user.departmentId
+      : (departmentId as string | undefined)
+        || (Array.isArray(departmentIds) && departmentIds[0]);
+    const deptSetting = settingDeptId
+      ? await prisma.attendanceSetting.findUnique({ where: { departmentId: settingDeptId } })
+      : null;
+    const excludeFridays = attendanceRulesFromSetting(deptSetting).fridayRestDayExclusion;
+
     while (currentDate <= endDateOnly) {
+      const friday = isBaghdadFriday(currentDate);
+      const dayType = (excludeFridays && friday && !includeFridays && !isOffShiftType(type)) ? 'OFF' : type;
       for (const empId of employeeIds) {
         const shiftDate = new Date(currentDate);
         upsertOperations.push(
           prisma.shift.upsert({
             where: {
-              tenantId_employeeId_date: {
-                tenantId: req.user.tenantId,
+              employeeId_date: {
                 employeeId: empId,
-                date: shiftDate,
-              },
-            },
+                date: shiftDate } },
             update: {
-              type,
+              type: dayType,
               status: 'SCHEDULED',
-              approvalStatus,
-            },
+              approvalStatus },
             create: {
-              tenantId: req.user.tenantId,
               employeeId: empId,
               date: shiftDate,
-              type,
+              type: dayType,
               status: 'SCHEDULED',
-              approvalStatus,
-            },
-          })
+              approvalStatus } })
         );
       }
       currentDate.setDate(currentDate.getDate() + 1);
@@ -321,8 +312,7 @@ router.put('/:id/approve', requirePermissionOrAdmin('page:shifts'), async (req: 
     const shift = await prisma.shift.update({
       where: { id: String(req.params.id) },
       data:  { approvalStatus: 'APPROVED' },
-      include: { employee: { select: EMPLOYEE_SELECT } },
-    });
+      include: { employee: { select: EMPLOYEE_SELECT } } });
     res.json(shift);
   } catch (error) {
     console.error(error);
@@ -346,8 +336,7 @@ router.put('/:id/reject', requirePermissionOrAdmin('page:shifts'), async (req: R
     const shift = await prisma.shift.update({
       where: { id: String(req.params.id) },
       data:  { approvalStatus: 'REJECTED' },
-      include: { employee: { select: EMPLOYEE_SELECT } },
-    });
+      include: { employee: { select: EMPLOYEE_SELECT } } });
     res.json(shift);
   } catch (error) {
     console.error(error);
@@ -371,8 +360,7 @@ router.put('/:id', requirePermissionOrAdmin('page:shifts'), async (req: Request,
     }
     const shift = await prisma.shift.update({
       where: { id: String(req.params.id) },
-      data:  { type, status, approvalStatus },
-    });
+      data:  { type, status, approvalStatus } });
     res.json(shift);
   } catch (error) {
     res.status(500).json({ error: 'Failed to update shift' });

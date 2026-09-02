@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import { requirePermissionOrAdmin } from '../middleware/rbac.js';
-import { deleteFile } from '../lib/storage.js';
+
 
 const router = Router();
 
@@ -21,16 +21,14 @@ const EMPLOYEE_SELECT = {
   firstName: true,
   lastName: true,
   jobTitle: true,
-  department: { select: { id: true, name: true } },
-};
+  department: { select: { id: true, name: true } } };
 
 // ── GET /api/licenses ─────────────────────────────────────────────────────────
 router.get('/', requirePermissionOrAdmin('page:compliance'), async (req: Request, res: Response) => {
   try {
     const licenses = await prisma.license.findMany({
       include: { employee: { select: EMPLOYEE_SELECT } },
-      orderBy: { createdAt: 'desc' },
-    });
+      orderBy: { createdAt: 'desc' } });
     res.json(licenses.map(l => ({ ...l, status: computeStatus(l.expiryDate) })));
   } catch {
     res.status(500).json({ error: 'Failed to fetch licenses' });
@@ -55,10 +53,8 @@ router.post('/', requirePermissionOrAdmin('page:compliance'), async (req: Reques
         issueDate:        new Date(issueDate),
         expiryDate:       new Date(expiryDate),
         notes:            notes       || null,
-        documentUrl:      documentUrl || null,
-      } as any,
-      include: { employee: { select: EMPLOYEE_SELECT } },
-    });
+        documentUrl:      documentUrl || null } as any,
+      include: { employee: { select: EMPLOYEE_SELECT } } });
 
     res.status(201).json({ ...license, status: computeStatus(license.expiryDate) });
   } catch {

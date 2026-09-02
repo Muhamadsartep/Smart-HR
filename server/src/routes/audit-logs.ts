@@ -25,11 +25,7 @@ router.get('/', requirePermissionOrAdmin('page:reports'), async (req: Request, r
             id: true,
             firstName: true,
             lastName: true,
-            email: true,
-          },
-        },
-      },
-    });
+            email: true } } } });
 
     const shaped = logs.map((l) => {
       const fullName = l.user
@@ -47,8 +43,7 @@ router.get('/', requirePermissionOrAdmin('page:reports'), async (req: Request, r
         statusCode: l.statusCode,
         userId:     l.userId,
         userEmail:  l.user?.email ?? l.userEmail ?? null,
-        userName:   fullName || null,
-      };
+        userName:   fullName || null };
     });
 
     res.json(shaped);

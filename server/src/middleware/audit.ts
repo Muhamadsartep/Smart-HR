@@ -25,14 +25,13 @@ import prisma from '../prisma.js';
 type EntityName = 'Employee' | 'Payroll' | 'Leave';
 
 /** Map entityName → Prisma model accessor for old-state lookup. */
-const ENTITY_MODEL: Record<EntityName, (id: string, tenantId: string) => Promise<any>> = {
-  Employee: (id, tenantId) =>
-    prisma.employee.findFirst({ where: { id, tenantId } }),
-  Payroll: (id, tenantId) =>
-    prisma.payroll.findFirst({ where: { id, tenantId } }),
-  Leave: (id, tenantId) =>
-    prisma.leave.findFirst({ where: { id, tenantId } }),
-};
+const ENTITY_MODEL: Record<EntityName, (id: string) => Promise<any>> = {
+  Employee: (id) =>
+    prisma.employee.findFirst({ where: { id } }),
+  Payroll: (id) =>
+    prisma.payroll.findFirst({ where: { id } }),
+  Leave: (id) =>
+    prisma.leave.findFirst({ where: { id } }) };
 
 /**
  * Keys whose values must NEVER be persisted into AuditLog JSON.
@@ -119,9 +118,7 @@ export function auditMiddleware(entityName: EntityName) {
     if (!action) return next();
 
     // 2. Require an authenticated user (auth middleware runs first globally)
-    if (!req.user?.tenantId) return next();
-
-    const tenantId = req.user.tenantId;
+    if (!req.user) return next();
     // `req.params.id` is NOT bound inside `router.use(...)` (param parsing
     // happens later, in the matched route handler). Parse it from the path
     // ourselves so UPDATE / DELETE can prefetch old state reliably.
@@ -134,7 +131,7 @@ export function auditMiddleware(entityName: EntityName) {
     let oldValues: any = null;
     if ((action === 'UPDATE' || action === 'DELETE') && entityIdParam) {
       try {
-        const fetched = await ENTITY_MODEL[entityName](entityIdParam, tenantId);
+        const fetched = await ENTITY_MODEL[entityName](entityIdParam);
         if (fetched) oldValues = sanitize(fetched);
       } catch {
         /* never break the request because of audit prefetch */
@@ -169,7 +166,7 @@ export function auditMiddleware(entityName: EntityName) {
       prisma.auditLog
         .create({
           data: {
-            tenantId,
+
             userId: req.user.id,
             userEmail: req.user.email ?? null,
             action,
@@ -181,9 +178,7 @@ export function auditMiddleware(entityName: EntityName) {
             userAgent: (req.headers['user-agent'] || '').toString().slice(0, 512),
             method: req.method,
             path: req.originalUrl?.slice(0, 500) ?? null,
-            statusCode: res.statusCode,
-          },
-        })
+            statusCode: res.statusCode } })
         .catch(err => {
           // eslint-disable-next-line no-console
           console.error('[audit] failed to persist log:', err?.message || err);

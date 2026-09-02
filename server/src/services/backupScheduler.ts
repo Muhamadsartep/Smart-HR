@@ -1,4 +1,4 @@
-import cron from 'node-cron';
+import * as cron from 'node-cron';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../prisma.js';
@@ -57,41 +57,36 @@ async function runScheduledBackup() {
   const dir = await ensureBackupsDirExists();
 
   try {
-    const tenants = await prisma.tenant.findMany({ where: { isActive: true } });
-
     const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
 
-    for (const tenant of tenants) {
-      try {
-        const payload = await generateBackupPayload(tenant.id, 'scheduled');
-        const date = new Date().toISOString().replace(/[:.]/g, '-');
-        const slug = tenant.slug.replace(/[^a-zA-Z0-9-_]/g, '_');
-        const filename = `auto_${slug}_${date}.zip`;
-        const filePath = path.join(dir, filename);
+    try {
+      const payload = await generateBackupPayload('scheduled');
+      const date = new Date().toISOString().replace(/[:.]/g, '-');
+      const filename = `auto_backup_${date}.zip`;
+      const filePath = path.join(dir, filename);
 
-        const output = fs.createWriteStream(filePath);
-        const archive = archiver('zip', { zlib: { level: 9 } });
-        
-        archive.pipe(output);
-        
-        // Append JSON database dump
-        archive.append(JSON.stringify(payload, null, 2), { name: 'database.json' });
-        
-        // Append uploads directory if it exists
-        if (fs.existsSync(UPLOADS_DIR)) {
-          archive.directory(UPLOADS_DIR, 'uploads');
-        }
-
-        await new Promise((resolve, reject) => {
-          output.on('close', () => resolve(true));
-          archive.on('error', reject);
-          archive.finalize();
-        });
-
-        console.log(`[backup-scheduler] Saved backup for tenant "${tenant.slug}": ${filename}`);
-      } catch (err) {
-        console.error(`[backup-scheduler] Failed to back up tenant "${tenant.slug}":`, err);
+      const output = fs.createWriteStream(filePath);
+      const archive = archiver('zip', { zlib: { level: 9 } });
+      
+      archive.pipe(output);
+      
+      // Append JSON database dump
+      archive.append(JSON.stringify(payload, null, 2), { name: 'database.json' });
+      
+      // Append uploads directory if it exists
+      if (fs.existsSync(UPLOADS_DIR)) {
+        archive.directory(UPLOADS_DIR, 'uploads');
       }
+
+      await new Promise((resolve, reject) => {
+        output.on('close', () => resolve(true));
+        archive.on('error', reject);
+        archive.finalize();
+      });
+
+      console.log(`[backup-scheduler] Saved scheduled backup: ${filename}`);
+    } catch (err) {
+      console.error(`[backup-scheduler] Failed to create backup:`, err);
     }
 
     await cleanupOldBackups();
@@ -115,8 +110,7 @@ export async function startBackupScheduler() {
   }
 
   currentTask = cron.schedule(`${minute} ${hour} * * *`, runScheduledBackup, {
-    timezone: 'Asia/Baghdad',
-  });
+    timezone: 'Asia/Baghdad' });
 
   let utcHour = parseInt(hour, 10) - 3;
   if (utcHour < 0) utcHour += 24;

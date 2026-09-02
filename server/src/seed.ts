@@ -19,26 +19,15 @@ async function main() {
   await prisma.employee.deleteMany();
   await prisma.department.deleteMany();
   await prisma.role.deleteMany();
-  await prisma.tenant.deleteMany();
-
-  console.log('🏢 Creating tenant...');
-  const tenant = await prisma.tenant.create({
-    data: {
-      name: 'GMC Hospital',
-      slug: 'gmc',
-      isActive: true,
-    }
-  });
+  // Tenant removed
 
   console.log('🔑 Creating roles...');
   const roles = ['SUPER_ADMIN', 'HR_MANAGER', 'DEPT_HEAD', 'STAFF'].map(name => ({
     name,
-    tenantId: tenant.id,
-    permissions: [],
-  }));
+        permissions: [] }));
 
   try { await prisma.role.createMany({ data: roles }); } catch(e) { console.warn("Operation failed", e.message); }
-  const dbRoles = await prisma.role.findMany({ where: { tenantId: tenant.id } });
+  const dbRoles = await prisma.role.findMany({ where: {  } });
   const roleMap = Object.fromEntries(dbRoles.map(r => [r.name, r.id]));
 
 
@@ -46,20 +35,16 @@ async function main() {
 
   const deptEmergency = await prisma.department.create({
     data: {
-      tenantId: tenant.id, name: 'فریاکەوتن', code: 'ER' },
-  });
+      name: 'فریاکەوتن', code: 'ER' } });
   const deptSurgery = await prisma.department.create({
     data: {
-      tenantId: tenant.id, name: 'نەشتەرگەری', code: 'SUR' },
-  });
+      name: 'نەشتەرگەری', code: 'SUR' } });
   const deptICU = await prisma.department.create({
     data: {
-      tenantId: tenant.id, name: 'چاودێری چڕ', code: 'ICU' },
-  });
+      name: 'چاودێری چڕ', code: 'ICU' } });
   const deptAdmin = await prisma.department.create({
     data: {
-      tenantId: tenant.id, name: 'کارگێڕی', code: 'ADM' },
-  });
+      name: 'کارگێڕی', code: 'ADM' } });
 
   const hash = await bcrypt.hash('admin123', 10);
 
@@ -67,8 +52,7 @@ async function main() {
 
   const admin = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-001',
+            employeeId: 'GMC-001',
       firstName: 'بەڕێوەبەری',
       lastName: 'سیستەم',
       email: 'admin@admin.com',
@@ -84,14 +68,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 21,
       sickLeaveBalance: 10,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const sara = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-002',
+            employeeId: 'GMC-002',
       firstName: 'سارا',
       lastName: 'نەوزاد',
       email: 'sara@gmc.com',
@@ -107,14 +88,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 18,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const rebaz = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-003',
+            employeeId: 'GMC-003',
       firstName: 'ڕێباز',
       lastName: 'کاروان',
       email: 'rebaz@gmc.com',
@@ -130,14 +108,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 18,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const shilan = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-004',
+            employeeId: 'GMC-004',
       firstName: 'شیلان',
       lastName: 'عومەر',
       email: 'shilan@gmc.com',
@@ -153,14 +128,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const ahmed = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-005',
+            employeeId: 'GMC-005',
       firstName: 'ئەحمەد',
       lastName: 'مەحموود',
       email: 'ahmed@gmc.com',
@@ -179,14 +151,11 @@ async function main() {
       licenseExpiryDate: new Date('2026-04-20'),
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const hemen = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-006',
+            employeeId: 'GMC-006',
       firstName: 'هێمن',
       lastName: 'سەردار',
       email: 'hemen@gmc.com',
@@ -202,14 +171,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const dalia = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-007',
+            employeeId: 'GMC-007',
       firstName: 'دالیا',
       lastName: 'جەمال',
       email: 'dalia@gmc.com',
@@ -225,14 +191,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const karwan = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-008',
+            employeeId: 'GMC-008',
       firstName: 'کاروان',
       lastName: 'عەلی',
       email: 'karwan@gmc.com',
@@ -248,14 +211,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 21,
       sickLeaveBalance: 10,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const naz = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-009',
+            employeeId: 'GMC-009',
       firstName: 'ناز',
       lastName: 'ئیبراهیم',
       email: 'naz@gmc.com',
@@ -271,14 +231,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const dlovan = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-010',
+            employeeId: 'GMC-010',
       firstName: 'دلۆڤان',
       lastName: 'حەسەن',
       email: 'dlovan@gmc.com',
@@ -294,14 +251,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const zhina = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-011',
+            employeeId: 'GMC-011',
       firstName: 'ژینا',
       lastName: 'ڕەشید',
       email: 'zhina@gmc.com',
@@ -317,14 +271,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const aram = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-012',
+            employeeId: 'GMC-012',
       firstName: 'ئارام',
       lastName: 'عەبدوڵا',
       email: 'aram@gmc.com',
@@ -340,14 +291,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const chnar = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-013',
+            employeeId: 'GMC-013',
       firstName: 'چنار',
       lastName: 'کەریم',
       email: 'chnar@gmc.com',
@@ -363,14 +311,11 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 10,
       sickLeaveBalance: 5,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const saman = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-014',
+            employeeId: 'GMC-014',
       firstName: 'سامان',
       lastName: 'هەژار',
       email: 'saman@gmc.com',
@@ -389,14 +334,11 @@ async function main() {
       licenseExpiryDate: new Date('2026-04-12'),
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const lana = await prisma.employee.create({
     data: {
-      tenantId: tenant.id,
-      employeeId: 'GMC-015',
+            employeeId: 'GMC-015',
       firstName: 'لانا',
       lastName: 'سەعید',
       email: 'lana@gmc.com',
@@ -412,9 +354,7 @@ async function main() {
       passwordHash: hash,
       annualLeaveBalance: 14,
       sickLeaveBalance: 7,
-      isActive: true,
-    },
-  });
+      isActive: true } });
 
   const allEmployees = [admin, sara, rebaz, shilan, ahmed, hemen, dalia, karwan, naz, dlovan, zhina, aram, chnar, saman, lana];
 
@@ -442,17 +382,14 @@ async function main() {
       try {
       await prisma.attendance.create({
         data: {
-      tenantId: tenant.id,
-          employeeId: emp.id,
+                employeeId: emp.id,
           date,
           checkIn: isAbsent ? null : checkIn,
           checkOut: isAbsent ? null : checkOut,
           shiftType: Math.random() < 0.3 ? 'NIGHT' : 'DAY',
           status: isAbsent ? 'ABSENT' : isLate ? 'LATE' : 'ON_TIME',
           hoursWorked: isAbsent ? null : parseFloat(hoursWorked.toFixed(2)),
-          lateMinutes: isLate ? Math.floor(Math.random() * 45) + 10 : 0,
-        },
-      });
+          lateMinutes: isLate ? Math.floor(Math.random() * 45) + 10 : 0 } });
       } catch(e) { console.warn("Failed seed record", e.message || e); }
     }
   }
@@ -470,13 +407,10 @@ async function main() {
       try {
       await prisma.shift.create({
         data: {
-      tenantId: tenant.id,
-          employeeId: emp.id,
+                employeeId: emp.id,
           date,
           type: Math.random() < 0.3 ? 'NIGHT' : 'DAY',
-          status: 'SCHEDULED',
-        },
-      });
+          status: 'SCHEDULED' } });
       } catch(e) { console.warn("Failed seed record", e.message || e); }
     }
   }
@@ -504,15 +438,12 @@ async function main() {
     try {
     await prisma.leave.create({
       data: {
-      tenantId: tenant.id,
-        employeeId: l.empId,
+              employeeId: l.empId,
         type: l.type,
         startDate,
         endDate,
         reason: l.reason,
-        status: l.status,
-      },
-    });
+        status: l.status } });
     } catch(e) { console.warn("Failed seed record", e.message || e); }
   }
 
@@ -545,8 +476,7 @@ async function main() {
     try {
       await prisma.payroll.create({
         data: {
-          tenantId: tenant.id,
-          employeeId: emp.id,
+                    employeeId: emp.id,
           periodMonth: currentMonth,
           periodYear: currentYear,
           baseSalary: base,
@@ -562,9 +492,7 @@ async function main() {
           latePenalty: parseFloat(latePenalty.toFixed(2)),
           grossPay: parseFloat(gross.toFixed(2)),
           netPay: parseFloat(net.toFixed(2)),
-          status: 'DRAFT',
-        },
-      });
+          status: 'DRAFT' } });
     } catch(e: any) { console.warn("Failed seed record", e.message || e); }
   }
 
@@ -584,13 +512,10 @@ async function main() {
     try {
     await prisma.performanceReview.create({
       data: {
-      tenantId: tenant.id,
-        employeeId: r.empId,
+              employeeId: r.empId,
         score: r.score,
         notes: r.notes,
-        date: reviewDate,
-      },
-    });
+        date: reviewDate } });
     } catch(e) { console.warn("Failed seed record", e.message || e); }
   }
 
@@ -598,32 +523,26 @@ async function main() {
   try {
   await prisma.announcement.create({
     data: {
-      tenantId: tenant.id,
-      senderId: admin.id,
+            senderId: admin.id,
       title: 'بەخێربێن بۆ سیستەمی نوێ',
-      content: 'ئەم سیستەمە نوێیە بۆ بەڕێوەبردنی کارمەندان و مووچە دامەزراوە. تکایە زانیاری خۆتان تەواو بکەن.',
-    },
-  });
+      content: 'ئەم سیستەمە نوێیە بۆ بەڕێوەبردنی کارمەندان و مووچە دامەزراوە. تکایە زانیاری خۆتان تەواو بکەن.' } });
   } catch(e) { console.warn("Failed seed record", e.message || e); }
   try {
   await prisma.announcement.create({
     data: {
-      tenantId: tenant.id,
-      senderId: sara.id,
+            senderId: sara.id,
       title: 'کۆبوونەوەی مانگانەی HR',
       content: 'کۆبوونەوەی مانگانەی بەشی چاودێری کارمەندان لە ڕۆژی یەکشەممەی داهاتوو دەبێت لە کاتژمێر ١٠:٠٠ی بەیانی.',
-      targetDepartmentId: deptAdmin.id,
-    },
-  });
+      targetDepartmentId: deptAdmin.id } });
   } catch(e) { console.warn("Failed seed record", e.message || e); }
 
   try {
   await prisma.department.update({ where: { id: deptEmergency.id }, data: {
-      tenantId: tenant.id, headId: rebaz.id } });
+      headId: rebaz.id } });
   } catch(e) { console.warn("Failed seed record", e.message || e); }
   try {
   await prisma.department.update({ where: { id: deptSurgery.id }, data: {
-      tenantId: tenant.id, headId: karwan.id } });
+      headId: karwan.id } });
   } catch(e) { console.warn("Failed seed record", e.message || e); }
 
   console.log('✅ Seed complete!');

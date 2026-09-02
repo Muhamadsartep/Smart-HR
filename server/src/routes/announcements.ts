@@ -21,14 +21,12 @@ const upload = multer({
     destination: (_req, _file, cb) => cb(null, uploadsDir),
     filename:    (_req,  file, cb) => {
       cb(null, `ann_${Date.now()}${path.extname(file.originalname)}`);
-    },
-  }),
+    } }),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (file.mimetype.startsWith('image/')) cb(null, true);
     else cb(new Error('Only image files are allowed'));
-  },
-});
+  } });
 
 // ── GET /api/announcements/history ────────────────────────────────────────────
 router.get('/history', async (req: Request, res: Response) => {
@@ -37,8 +35,7 @@ router.get('/history', async (req: Request, res: Response) => {
       where: { senderId: req.user.id },
       include: { targetDepartment: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
+      take: 100 });
     res.json(history);
   } catch (error) {
     console.error(error);
@@ -51,7 +48,7 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const { user } = req;
 
-    let innerWhere: any = { tenantId: user.tenantId };
+    let innerWhere: any = {  };
     
     const canViewAll = user.isTenantAdmin || (user.permissions && user.permissions.includes('announcement:view_all'));
 
@@ -76,14 +73,10 @@ router.get('/', async (req: Request, res: Response) => {
         sender: {
           select: {
             firstName: true, lastName: true, jobTitle: true, avatar: true,
-            role: { select: { name: true } },
-          },
-        },
-        targetDepartment: { select: { name: true } },
-      },
+            role: { select: { name: true } } } },
+        targetDepartment: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+      take: 50 });
 
     res.json(announcements);
   } catch (error) {
@@ -115,23 +108,17 @@ router.post('/', requirePermissionOrAdmin('page:announcements'), upload.single('
 
     const announcement = await prisma.announcement.create({
       data: {
-        tenantId: user.tenantId,
         senderId: user.id,
         title:    title.trim(),
         content:  content.trim(),
         imageUrl,
-        targetDepartmentId: targetDepartmentId || null,
-      },
+        targetDepartmentId: targetDepartmentId || null },
       include: {
         sender: {
           select: {
             firstName: true, lastName: true, jobTitle: true, avatar: true,
-            role: { select: { name: true } },
-          },
-        },
-        targetDepartment: { select: { name: true } },
-      },
-    });
+            role: { select: { name: true } } } },
+        targetDepartment: { select: { name: true } } } });
 
     res.status(201).json(announcement);
   } catch (error) {

@@ -3,10 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, Printer } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 
-const KU_MONTHS = [
-  'کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران',
-  'تەمووز','ئاب','ئەیلوول','تشرینی یەکەم','تشرینی دووەم','کانوونی یەکەم',
-];
+const KU_MONTHS = Array.from({ length: 12 }, (_, i) => `مانگی ${i + 1}`);
 const EN_MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 export const PayslipModal = ({

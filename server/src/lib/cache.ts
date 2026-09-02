@@ -62,8 +62,7 @@ export default cache;
 export const CacheKeys = {
   departments: (_tenantId?: string) => 'departments',
   roles:       (_tenantId?: string) => 'roles',
-  geofence:    (_tenantId?: string) => 'geofence',
-};
+  geofence:    (_tenantId?: string) => 'geofence' };
 
 export const CacheTTL = {
   DEPARTMENTS: 5  * 60 * 1000,   // 5 min

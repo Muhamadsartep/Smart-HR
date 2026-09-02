@@ -4,14 +4,12 @@ import { z } from 'zod';
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Invalid email address').max(254),
   password: z.string().min(1, 'Password is required').max(200),
-  tenantSlug: z.string().trim().max(100).optional().or(z.literal('')),
-});
+  tenantSlug: z.string().trim().max(100).optional().or(z.literal('')) });
 
 export const changePasswordSchema = z.object({
   employeeId: z.string().min(1),
   currentPassword: z.string().min(1).max(200),
-  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(200),
-});
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(200) });
 
 /* ── Employees ────────────────────────────────────────────────────────── */
 export const createEmployeeSchema = z.object({
@@ -40,12 +38,10 @@ export const createEmployeeSchema = z.object({
   sickLeaveBalance:   z.union([z.number(), z.string()]).optional(),
   password:     z.string().min(8).max(200).optional(),
   // Employee.avatar is a real column (data URL or file URL) — accept it.
-  avatar:       z.string().max(2_000_000).optional().nullable(),
-}).strict();
+  avatar:       z.string().max(2_000_000).optional().nullable() }).strict();
 
 export const updateEmployeeSchema = createEmployeeSchema.partial().extend({
-  email: z.string().trim().toLowerCase().email().max(254).optional(),
-});
+  email: z.string().trim().toLowerCase().email().max(254).optional() });
 
 /* ── Payroll ──────────────────────────────────────────────────────────── */
 export const calculatePayrollSchema = z.object({
@@ -56,44 +52,38 @@ export const calculatePayrollSchema = z.object({
   overtimeHours:    z.coerce.number().min(0).max(744).optional(),
   nightShiftDays:   z.coerce.number().min(0).max(31).optional(),
   otherAllowances:  z.coerce.number().min(0).optional(),
-  otherDeductions:  z.coerce.number().min(0).optional(),
-});
+  otherDeductions:  z.coerce.number().min(0).optional() });
 
 export const processAllPayrollSchema = z.object({
   month: z.coerce.number().int().min(1).max(12),
-  year:  z.coerce.number().int().min(2000).max(2100),
-});
+  year:  z.coerce.number().int().min(2000).max(2100) });
 
 export const updatePayrollStatusSchema = z.object({
-  status: z.enum(['DRAFT', 'READY', 'PROCESSED', 'CANCELLED']),
-});
+  status: z.enum(['DRAFT', 'READY', 'PROCESSED', 'CANCELLED']) });
 
 export const updatePayrollSchema = z.object({
   overtimeHours: z.coerce.number().min(0).max(744).optional(),
   nightShiftDays: z.coerce.number().min(0).max(31).optional(),
   otherAllowances: z.coerce.number().min(0).optional(),
   otherDeductions: z.coerce.number().min(0).optional(),
-  notes: z.string().optional().nullable(),
-});
+  notes: z.string().optional().nullable() });
 
 /* ── Payroll Adjustments ──────────────────────────────────────────────── */
 export const createBonusSchema = z.object({
   employeeId: z.string().min(1),
   amount: z.coerce.number().min(0),
   reason: z.string().min(1),
-  date: z.union([z.string().min(1), z.date()]),
-});
+  date: z.union([z.string().min(1), z.date()]) });
 
 export const createDeductionSchema = z.object({
   employeeId: z.string().min(1),
   name: z.string().min(1),
   amount: z.coerce.number().min(0),
-});
+  date: z.union([z.string().min(1), z.date()]).optional() });
 
 export const createSalaryIncreaseSchema = z.object({
   employeeId: z.string().min(1),
   oldSalary: z.coerce.number().min(0),
   newSalary: z.coerce.number().min(0),
   effectiveDate: z.union([z.string().min(1), z.date()]),
-  reason: z.string().min(1),
-});
+  reason: z.string().min(1) });

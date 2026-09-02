@@ -34,14 +34,12 @@ const uploadAvatar = multer({
     destination: (_req, _file, cb) => cb(null, avatarsDir),
     filename:    (_req,  file, cb) => {
       cb(null, `avatar_${randomUUID()}${path.extname(file.originalname)}`);
-    },
-  }),
+    } }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (ALLOWED_AVATAR_MIMES.has(file.mimetype)) cb(null, true);
     else cb(new Error('Only JPEG, PNG, and WebP images are allowed'));
-  },
-});
+  } });
 
 // ── GET all employees ─────────────────────────────────────────────────────────
 const SHARED_MANAGEMENT_PAGES = [
@@ -58,8 +56,7 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
     const offset = req.query.offset ? Math.max(parseInt(req.query.offset as string), 0) : 0;
 
     const where: any = {
-      isActive: archived === 'true' ? false : { not: false },
-    };
+      isActive: archived === 'true' ? false : { not: false } };
     if (search) {
       where.OR = [
         { firstName: { contains: search as string, mode: 'insensitive' } },
@@ -91,12 +88,10 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
           permissionGroupId: true, customPermissions: true,
           licenseNumber: true, issuingAuthority: true, licenseExpiryDate: true,
           role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
-          department: { select: { id: true, name: true } },
-        },
+          department: { select: { id: true, name: true } } },
         orderBy: { firstName: 'asc' },
         take: limit,
-        skip: offset,
-      }),
+        skip: offset }),
       prisma.employee.count({ where }),
     ]);
 
@@ -121,9 +116,7 @@ router.get('/:id', async (req: Request, res: Response) => {
       where: { id: String(req.params.id) },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },
-        department: true,
-      },
-    });
+        department: true } });
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead && employee.departmentId !== req.user.departmentId) {
@@ -145,8 +138,7 @@ router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(creat
       licenseNumber, issuingAuthority, licenseExpiryDate,
       employeeId, experience,
       annualLeaveBalance, sickLeaveBalance,
-      avatar,
-    } = req.body;
+      avatar } = req.body;
 
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead && departmentId !== req.user.departmentId) {
@@ -169,15 +161,13 @@ router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(creat
       const roleName = req.body.role as string | undefined;
       if (roleName) {
         const found = await prisma.role.findFirst({
-          where: { name: roleName.toUpperCase() },
-        });
+          where: { name: roleName.toUpperCase() } });
         resolvedRoleId = found?.id;
       }
       // Fall back to the tenant default role
       if (!resolvedRoleId) {
         const defaultRole = await prisma.role.findFirst({
-          where: { isDefault: true },
-        });
+          where: { isDefault: true } });
         resolvedRoleId = defaultRole?.id;
       }
     }
@@ -206,7 +196,7 @@ router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(creat
 
     const employee = await (prisma.employee as any).create({
       data: {
-        tenant: { connect: { id: req.user.tenantId } },
+
         firstName, lastName,
         email: email.toLowerCase().trim(),
         phone, gender, address,
@@ -229,15 +219,12 @@ router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(creat
         // The /login route checks this flag and returns a 15-min temp token
         // (no auth cookie) so a session cannot be established until the
         // password has been changed.
-        mustChangePassword: true,
-      },
+        mustChangePassword: true },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },
-        department: true,
-      },
-    });
+        department: true } });
 
-    cache.invalidate(CacheKeys.departments(req.user.tenantId));
+    cache.invalidate(CacheKeys.departments());
     res.status(201).json(employee);
   } catch (error: any) {
     // Unique constraint violation — identify the offending field(s)
@@ -326,11 +313,9 @@ router.put('/:id', requireSelfOrAdmin('id'), requirePermissionOrAdmin('page:staf
       },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },
-        department: true,
-      },
-    });
+        department: true } });
 
-    cache.invalidate(CacheKeys.departments(req.user.tenantId));
+    cache.invalidate(CacheKeys.departments());
     res.json(employee);
   } catch (error: any) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -367,9 +352,8 @@ router.patch('/:id/archive', requirePermissionOrAdmin('action:staff:delete'), as
     const employee = await prisma.employee.update({
       where: { id: String(req.params.id) },
       data:  { isActive: false },
-      include: { department: { select: { id: true, name: true } } },
-    });
-    cache.invalidate(CacheKeys.departments(req.user.tenantId));
+      include: { department: { select: { id: true, name: true } } } });
+    cache.invalidate(CacheKeys.departments());
     res.json({ success: true, employee });
   } catch (error) {
     res.status(500).json({ error: 'Failed to archive employee' });
@@ -390,9 +374,8 @@ router.patch('/:id/restore', requirePermissionOrAdmin('action:staff:delete'), as
     const employee = await prisma.employee.update({
       where: { id: String(req.params.id) },
       data:  { isActive: true },
-      include: { department: { select: { id: true, name: true } } },
-    });
-    cache.invalidate(CacheKeys.departments(req.user.tenantId));
+      include: { department: { select: { id: true, name: true } } } });
+    cache.invalidate(CacheKeys.departments());
     res.json({ success: true, employee });
   } catch (error) {
     res.status(500).json({ error: 'Failed to restore employee' });
@@ -431,8 +414,7 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
 
     await prisma.employee.update({
       where: { id },
-      data:  { avatar: avatarUrl },
-    });
+      data:  { avatar: avatarUrl } });
 
     // Cookie-based auth: no JWT in the response. Clients should call
     // /api/auth/me afterwards if they need refreshed claims.
@@ -476,15 +458,13 @@ router.patch('/:id/role', requirePermissionOrAdmin('action:roles:manage'), async
     const role = roleId
       ? await prisma.role.findFirst({ where: { id: roleId } })
       : await prisma.role.findFirst({
-          where: { name: roleNameInput!.toUpperCase() },
-        });
+          where: { name: roleNameInput!.toUpperCase() } });
 
     if (!role) {
       return res.status(404).json({
         error: roleId
           ? 'Role not found in this organisation'
-          : `Role "${roleNameInput}" not found in this organisation`,
-      });
+          : `Role "${roleNameInput}" not found in this organisation` });
     }
 
     const employee = await (prisma.employee as any).update({
@@ -493,14 +473,11 @@ router.patch('/:id/role', requirePermissionOrAdmin('action:roles:manage'), async
       select: {
         id: true, firstName: true, lastName: true, email: true, jobTitle: true,
         role: { select: { id: true, name: true } },
-        department: { select: { name: true } },
-      },
-    });
+        department: { select: { name: true } } } });
 
     res.json({
       success:  true,
-      employee: { ...employee, role: employee.role?.name ?? null },
-    });
+      employee: { ...employee, role: employee.role?.name ?? null } });
   } catch (error: any) {
     if (error?.code === 'P2025') return res.status(404).json({ error: 'Employee not found' });
     console.error('PATCH /employees/:id/role failed:', error);
@@ -538,9 +515,7 @@ router.put('/:id/permissions', requirePermissionOrAdmin('action:roles:manage'), 
       select: {
         id: true, firstName: true, lastName: true, email: true,
         customPermissions: true,
-        role: { select: { id: true, name: true } },
-      },
-    });
+        role: { select: { id: true, name: true } } } });
 
     res.json({ success: true, employee });
   } catch (error: any) {

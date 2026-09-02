@@ -15,8 +15,7 @@ const DEFAULT_TEMPLATES = [
 router.get('/', async (req: Request, res: Response) => {
   try {
     let templates = await prisma.shiftTemplate.findMany({
-      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-    });
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
 
     // Seed defaults on first run for this tenant
     if (templates.length === 0) {
@@ -24,8 +23,7 @@ router.get('/', async (req: Request, res: Response) => {
       const dataWithTenant = DEFAULT_TEMPLATES.map(t => ({ ...t, tenantId }));
       await prisma.shiftTemplate.createMany({ data: dataWithTenant as any });
       templates = await prisma.shiftTemplate.findMany({
-        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-      });
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
     }
 
     res.json(templates);
@@ -56,9 +54,7 @@ router.post('/', requirePermissionOrAdmin('page:shifts'), async (req: Request, r
         endTime,
         color:     color   || '#6366f1',
         bgColor:   bgColor || '#eef2ff',
-        isDefault: false,
-      } as any,
-    });
+        isDefault: false } as any });
     res.status(201).json(template);
   } catch (error: any) {
     if (error?.code === 'P2002') {

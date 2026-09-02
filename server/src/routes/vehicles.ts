@@ -8,7 +8,7 @@ const router = Router();
 router.get('/', requirePermissionOrAdmin('page:fleet'), async (req: Request, res: Response) => {
   try {
     const vehicles = await prisma.vehicle.findMany({
-      where: { tenantId: req.user.tenantId },
+      where: {  },
       include: {
         assignments: {
           where: { checkInTime: null },
@@ -42,10 +42,7 @@ router.post('/', requirePermissionOrAdmin('page:fleet'), async (req: Request, re
     // Ensure plate number is unique per tenant
     const existing = await prisma.vehicle.findUnique({
       where: {
-        tenantId_plateNumber: {
-          tenantId: req.user.tenantId,
-          plateNumber
-        }
+        plateNumber
       }
     });
 
@@ -55,8 +52,7 @@ router.post('/', requirePermissionOrAdmin('page:fleet'), async (req: Request, re
 
     const vehicle = await prisma.vehicle.create({
       data: {
-        tenantId: req.user.tenantId,
-        plateNumber,
+                plateNumber,
         model,
         year: (year && !isNaN(parseInt(year.toString(), 10))) ? parseInt(year.toString(), 10) : null,
         status: status || 'AVAILABLE'
@@ -81,7 +77,7 @@ router.post('/assign', requirePermissionOrAdmin('page:fleet'), async (req: Reque
 
     // Verify vehicle is available
     const vehicle = await prisma.vehicle.findFirst({
-      where: { id: vehicleId, tenantId: req.user.tenantId }
+      where: { id: vehicleId }
     });
 
     if (!vehicle) {
@@ -96,8 +92,7 @@ router.post('/assign', requirePermissionOrAdmin('page:fleet'), async (req: Reque
     const [assignment, updatedVehicle] = await prisma.$transaction([
       prisma.vehicleAssignment.create({
         data: {
-          tenantId: req.user.tenantId,
-          vehicleId,
+                    vehicleId,
           employeeId,
           shiftType,
           startMileage: (startMileage !== undefined && !isNaN(parseInt(startMileage.toString(), 10))) ? parseInt(startMileage.toString(), 10) : 0,
@@ -128,7 +123,7 @@ router.post('/return', requirePermissionOrAdmin('page:fleet'), async (req: Reque
     }
 
     const assignment = await prisma.vehicleAssignment.findFirst({
-      where: { id: assignmentId, tenantId: req.user.tenantId }
+      where: { id: assignmentId }
     });
 
     if (!assignment) {
@@ -178,8 +173,7 @@ router.post('/expense', requirePermissionOrAdmin('page:fleet'), async (req: Requ
 
     const expense = await prisma.vehicleExpense.create({
       data: {
-        tenantId: req.user.tenantId,
-        vehicleId,
+                vehicleId,
         expenseType,
         amount: parseFloat(amount.toString()),
         date: new Date(date),

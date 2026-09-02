@@ -15,17 +15,17 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'targetEmployeeId and requestedShiftId are required' });
     }
 
-    const shift = await prisma.shift.findFirst({ where: { id: requestedShiftId, tenantId: req.user.tenantId } });
+    const shift = await prisma.shift.findFirst({ where: { id: requestedShiftId } });
     if (!shift) return res.status(404).json({ error: 'Shift not found' });
     if (shift.employeeId !== requesterId) {
       return res.status(403).json({ error: 'This shift does not belong to you' });
     }
 
-    const target = await prisma.employee.findFirst({ where: { id: targetEmployeeId, tenantId: req.user.tenantId } });
+    const target = await prisma.employee.findFirst({ where: { id: targetEmployeeId } });
     if (!target) return res.status(404).json({ error: 'Target employee not found' });
 
     if (targetShiftId) {
-      const targetShift = await prisma.shift.findFirst({ where: { id: targetShiftId, tenantId: req.user.tenantId } });
+      const targetShift = await prisma.shift.findFirst({ where: { id: targetShiftId } });
       if (!targetShift) return res.status(404).json({ error: 'Target shift not found' });
       if (targetShift.employeeId !== targetEmployeeId) {
         return res.status(403).json({ error: 'The target shift does not belong to the target employee' });
@@ -37,7 +37,6 @@ router.post('/', async (req: Request, res: Response) => {
 
     const existingSwap = await prisma.shiftSwap.findFirst({
       where: {
-        tenantId: req.user.tenantId,
         status: { in: ['PENDING_COLLEAGUE', 'PENDING_DEPT_HEAD', 'PENDING_HR'] },
         OR: [
           { requestedShiftId: { in: conflictingShifts } },
@@ -51,19 +50,15 @@ router.post('/', async (req: Request, res: Response) => {
 
     const swapRequest = await prisma.shiftSwap.create({
       data: {
-        tenantId: req.user.tenantId,
         requesterId,
         targetEmployeeId,
         requestedShiftId,
         targetShiftId: targetShiftId || null,
         reason: reason || null,
-        status: 'PENDING_COLLEAGUE',
-      },
+        status: 'PENDING_COLLEAGUE' },
       include: {
         requester:      { select: { firstName: true, lastName: true, department: { select: { name: true } } } },
-        targetEmployee: { select: { firstName: true, lastName: true } },
-      },
-    });
+        targetEmployee: { select: { firstName: true, lastName: true } } } });
 
     res.status(201).json(swapRequest);
   } catch (error) {
@@ -83,23 +78,19 @@ router.get('/', async (req: Request, res: Response) => {
       req.user.permissions?.includes('shifts:view');
 
     const where: any = isPrivileged
-      ? { tenantId: req.user.tenantId }
+      ? {  }
       : {
-          tenantId: req.user.tenantId,
           OR: [
             { requesterId:      req.user.id },
             { targetEmployeeId: req.user.id },
-          ],
-        };
+          ] };
 
     const swaps = await prisma.shiftSwap.findMany({
       where,
       include: {
         requester:      { select: { id: true, firstName: true, lastName: true, department: { select: { id: true, name: true } } } },
-        targetEmployee: { select: { id: true, firstName: true, lastName: true, department: { select: { id: true, name: true } } } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        targetEmployee: { select: { id: true, firstName: true, lastName: true, department: { select: { id: true, name: true } } } } },
+      orderBy: { createdAt: 'desc' } });
 
     // ── Hydrate shift + template details (no FK relation in schema) ──
     const shiftIds = Array.from(new Set(
@@ -107,12 +98,12 @@ router.get('/', async (req: Request, res: Response) => {
     ));
 
     const shifts = shiftIds.length
-      ? await prisma.shift.findMany({ where: { id: { in: shiftIds }, tenantId: req.user.tenantId } })
+      ? await prisma.shift.findMany({ where: { id: { in: shiftIds } } })
       : [];
 
     const templateNames = Array.from(new Set(shifts.map(s => s.type).filter(Boolean)));
     const templates = templateNames.length
-      ? await prisma.shiftTemplate.findMany({ where: { name: { in: templateNames }, tenantId: req.user.tenantId } })
+      ? await prisma.shiftTemplate.findMany({ where: { name: { in: templateNames } } })
       : [];
 
     const templateByName = new Map(templates.map(t => [t.name, t]));
@@ -123,8 +114,7 @@ router.get('/', async (req: Request, res: Response) => {
     const enriched = swaps.map(s => ({
       ...s,
       requestedShift: s.requestedShiftId ? shiftById.get(s.requestedShiftId) || null : null,
-      targetShift:    s.targetShiftId    ? shiftById.get(s.targetShiftId)    || null : null,
-    }));
+      targetShift:    s.targetShiftId    ? shiftById.get(s.targetShiftId)    || null : null }));
 
     res.json(enriched);
   } catch (error) {
@@ -152,8 +142,7 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   PENDING_HR:        ['APPROVED',          'REJECTED'],
   // Terminal states — no further transitions.
   APPROVED:          [],
-  REJECTED:          [],
-};
+  REJECTED:          [] };
 
 // ── PATCH /api/shift-swaps/:id/respond-colleague ─────────────────────────────
 // Self-service endpoint for the TARGET employee of a swap to accept or
@@ -175,7 +164,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'action must be ACCEPT or REJECT' });
     }
 
-    const swap = await prisma.shiftSwap.findFirst({ where: { id: String(id), tenantId: req.user.tenantId } });
+    const swap = await prisma.shiftSwap.findFirst({ where: { id: String(id) } });
     if (!swap) return res.status(404).json({ error: 'Shift swap request not found' });
 
     if (swap.targetEmployeeId !== req.user.id) {
@@ -183,8 +172,7 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
     }
     if (swap.status !== 'PENDING_COLLEAGUE') {
       return res.status(409).json({
-        error: `This request is no longer awaiting your response (current status: ${swap.status})`,
-      });
+        error: `This request is no longer awaiting your response (current status: ${swap.status})` });
     }
 
     const nextStatus = action === 'ACCEPT' ? 'PENDING_DEPT_HEAD' : 'REJECTED';
@@ -192,25 +180,20 @@ router.patch('/:id/respond-colleague', async (req: Request, res: Response) => {
     // Status-guarded write — if a concurrent request already moved the row
     // we abort with 409 instead of silently overwriting a later decision.
     const stamp = await prisma.shiftSwap.updateMany({
-      where: { id: String(id), tenantId: req.user.tenantId, status: 'PENDING_COLLEAGUE', targetEmployeeId: req.user.id },
+      where: { id: String(id), status: 'PENDING_COLLEAGUE', targetEmployeeId: req.user.id },
       data:  {
         status: nextStatus,
-        rejectionReason: nextStatus === 'REJECTED' ? (rejectionReason || null) : null,
-      },
-    });
+        rejectionReason: nextStatus === 'REJECTED' ? (rejectionReason || null) : null } });
     if (stamp.count !== 1) {
       return res.status(409).json({
-        error: 'This request was already updated by someone else. Please refresh.',
-      });
+        error: 'This request was already updated by someone else. Please refresh.' });
     }
 
     const updated = await prisma.shiftSwap.findFirst({
-      where: { id: String(id), tenantId: req.user.tenantId },
+      where: { id: String(id) },
       include: {
         requester:      { select: { id: true, firstName: true, lastName: true } },
-        targetEmployee: { select: { id: true, firstName: true, lastName: true } },
-      },
-    });
+        targetEmployee: { select: { id: true, firstName: true, lastName: true } } } });
     res.json(updated);
   } catch (error) {
     console.error(error);
@@ -228,7 +211,7 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
       return res.status(400).json({ error: 'Invalid status value' });
     }
 
-    const swap = await prisma.shiftSwap.findFirst({ where: { id: String(id), tenantId: req.user.tenantId } });
+    const swap = await prisma.shiftSwap.findFirst({ where: { id: String(id) } });
     if (!swap) return res.status(404).json({ error: 'Shift swap request not found' });
 
     if (swap.requesterId === req.user.id || swap.targetEmployeeId === req.user.id) {
@@ -239,13 +222,12 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
     const allowed = ALLOWED_TRANSITIONS[swap.status] || [];
     if (!allowed.includes(status)) {
       return res.status(409).json({
-        error: `Invalid transition: cannot move from ${swap.status} to ${status}`,
-      });
+        error: `Invalid transition: cannot move from ${swap.status} to ${status}` });
     }
 
     // ── Final approval: status update + shift swap MUST be atomic ───────
     if (status === 'APPROVED') {
-      const { requestedShiftId, targetShiftId, requesterId, targetEmployeeId, tenantId } = swap;
+      const { requestedShiftId, targetShiftId, requesterId, targetEmployeeId } = swap;
 
       const result = await prisma.$transaction(async (tx) => {
         // a) Mark the swap as approved — but ONLY if it is still in
@@ -254,21 +236,20 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
         // the row (race), affectedCount=0 and we abort by throwing, which
         // rolls back the transaction.
         const stamp = await tx.shiftSwap.updateMany({
-          where: { id: String(id), tenantId: req.user.tenantId, status: 'PENDING_HR' },
-          data:  { status: 'APPROVED', rejectionReason: null },
-        });
+          where: { id: String(id), status: 'PENDING_HR' },
+          data:  { status: 'APPROVED', rejectionReason: null } });
         if (stamp.count !== 1) {
           throw new Error('STALE_SWAP_STATE');
         }
 
         // b) Verify shift ownership before swapping
-        const rShift = await tx.shift.findFirst({ where: { id: requestedShiftId, tenantId } });
+        const rShift = await tx.shift.findFirst({ where: { id: requestedShiftId } });
         if (!rShift || rShift.employeeId !== requesterId) {
           throw new Error('SHIFT_OWNERSHIP_CHANGED');
         }
 
         if (targetShiftId) {
-          const tShift = await tx.shift.findFirst({ where: { id: targetShiftId, tenantId } });
+          const tShift = await tx.shift.findFirst({ where: { id: targetShiftId } });
           if (!tShift || tShift.employeeId !== targetEmployeeId) {
             throw new Error('SHIFT_OWNERSHIP_CHANGED');
           }
@@ -280,7 +261,6 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
 
         await tx.shiftSwap.updateMany({
           where: {
-            tenantId,
             id: { not: String(id) },
             status: { in: ['PENDING_COLLEAGUE', 'PENDING_DEPT_HEAD', 'PENDING_HR'] },
             OR: [
@@ -307,23 +287,19 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
             END,
             "updatedAt" = NOW()
             WHERE id IN (${requestedShiftId}, ${targetShiftId})
-              AND "tenantId" = ${tenantId}
           `;
         } else if (requestedShiftId && !targetShiftId) {
           // One-sided cover: the requester's shift transfers to the target.
           await tx.shift.updateMany({
-            where: { id: requestedShiftId, tenantId: req.user.tenantId },
-            data:  { employeeId: targetEmployeeId },
-          });
+            where: { id: requestedShiftId },
+            data:  { employeeId: targetEmployeeId } });
         }
 
         return tx.shiftSwap.findFirst({
-          where: { id: String(id), tenantId: req.user.tenantId },
+          where: { id: String(id) },
           include: {
             requester:      { select: { id: true, firstName: true, lastName: true } },
-            targetEmployee: { select: { id: true, firstName: true, lastName: true } },
-          },
-        });
+            targetEmployee: { select: { id: true, firstName: true, lastName: true } } } });
       });
 
       return res.json(result);
@@ -331,20 +307,16 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
 
     // ── Non-final transitions (advance ladder or reject) ─────────────────
     await prisma.shiftSwap.updateMany({
-      where: { id: String(id), tenantId: req.user.tenantId },
+      where: { id: String(id) },
       data: {
         status,
-        rejectionReason: status === 'REJECTED' ? (rejectionReason || null) : null,
-      },
-    });
+        rejectionReason: status === 'REJECTED' ? (rejectionReason || null) : null } });
 
     const updated = await prisma.shiftSwap.findFirst({
-      where: { id: String(id), tenantId: req.user.tenantId },
+      where: { id: String(id) },
       include: {
         requester:      { select: { id: true, firstName: true, lastName: true } },
-        targetEmployee: { select: { id: true, firstName: true, lastName: true } },
-      },
-    });
+        targetEmployee: { select: { id: true, firstName: true, lastName: true } } } });
 
     res.json(updated);
   } catch (error: any) {
@@ -352,21 +324,18 @@ router.patch('/:id/status', requireRole(['HR_MANAGER', 'HR', 'DEPT_HEAD', 'DEPAR
       // Lost a race against a concurrent approver — the swap row is no
       // longer in PENDING_HR. Tell the caller to refetch.
       return res.status(409).json({
-        error: 'This request was already updated by someone else. Please refresh.',
-      });
+        error: 'This request was already updated by someone else. Please refresh.' });
     }
     if (error?.message === 'SHIFT_OWNERSHIP_CHANGED') {
       return res.status(409).json({
-        error: 'Cannot complete swap: one or both shifts have been manually reassigned or deleted.',
-      });
+        error: 'Cannot complete swap: one or both shifts have been manually reassigned or deleted.' });
     }
     if (error?.code === 'P2002') {
       // Should not occur for two-sided swaps (we use a set-based UPDATE),
       // but a one-sided cover can still hit the (tenantId, employeeId,
       // date) unique index if the target is already scheduled that day.
       return res.status(409).json({
-        error: 'Cannot complete swap: target employee is already scheduled on that date.',
-      });
+        error: 'Cannot complete swap: target employee is already scheduled on that date.' });
     }
     console.error(error);
     res.status(500).json({ error: 'Failed to update shift swap status' });

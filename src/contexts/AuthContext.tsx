@@ -34,7 +34,7 @@ function userFromPayload(u: any): User {
   const isHRManager = upperRole === 'HR_MANAGER' || upperRole === 'HR MANAGER' || upperRole === 'HR';
   return {
     id: u.id,
-    tenantId: u.tenantId ?? '',
+
     email: u.email,
     name: u.name,
     role: mapRoleNameToEnum(roleName),

@@ -76,8 +76,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (isStrictAdmin(req) || isHrManager(req)) return next();
 
   return res.status(403).json({
-    error: 'Forbidden: this action requires ADMIN or HR_MANAGER privileges.',
-  });
+    error: 'Forbidden: this action requires ADMIN or HR_MANAGER privileges.' });
 }
 
 /**
@@ -91,8 +90,7 @@ export function requireStrictAdmin(req: Request, res: Response, next: NextFuncti
 
   if (!isStrictAdmin(req)) {
     return res.status(403).json({
-      error: 'Forbidden: this action requires ADMIN or HR_MANAGER privileges.',
-    });
+      error: 'Forbidden: this action requires ADMIN or HR_MANAGER privileges.' });
   }
   next();
 }
@@ -119,8 +117,7 @@ export function requireSelfOrAdmin(paramName = 'id', opts: { field?: 'id' } = {}
     }
     if (String(target) !== String(u[userField])) {
       return res.status(403).json({
-        error: 'Forbidden: you may only access your own data.',
-      });
+        error: 'Forbidden: you may only access your own data.' });
     }
     next();
   };
@@ -142,8 +139,7 @@ export function requireRole(allowedRoles: string[]) {
     if (isAllowed) return next();
 
     return res.status(403).json({
-      error: `Forbidden: this action requires one of the following roles: ${allowedRoles.join(', ')}`,
-    });
+      error: `Forbidden: this action requires one of the following roles: ${allowedRoles.join(', ')}` });
   };
 }
 
@@ -194,8 +190,7 @@ export function requirePermissionOrAdmin(permissionKey: string | string[]) {
       }
 
       return res.status(403).json({
-        error: `Forbidden: this action requires one of the following permissions: ${keys.join(', ')}`,
-      });
+        error: `Forbidden: this action requires one of the following permissions: ${keys.join(', ')}` });
     } catch (error) {
       return res.status(500).json({ error: 'Error validating permissions.' });
     }

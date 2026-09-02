@@ -13,7 +13,7 @@ const DB_NAME    = 'hris-db';
 const STORE_NAME = 'offline-queue';
 const DB_VERSION = 1;
 
-export type ActionType = 'clock-in' | 'clock-out';
+export type ActionType = 'clock-in' | 'clock-out' | 'pause' | 'resume';
 
 export interface QueueEntry {
   id?:       number;                   // assigned by IndexedDB on insert
@@ -50,12 +50,37 @@ function openDB(): Promise<IDBDatabase> {
   });
 }
 
-/** Persist a new action to the queue. */
+/** Persist a new action to the queue. Same user+type is merged so reconnect cannot double-punch. */
 export async function enqueue(
   entry: Omit<QueueEntry, 'id' | 'timestamp'>,
 ): Promise<void> {
   if (!entry.userId) throw new Error('offlineQueue.enqueue: userId is required');
   const db = await openDB();
+  const existing = (await dequeueAll()).filter(
+    e => e.userId === entry.userId && e.type === entry.type,
+  );
+
+  if (existing.length > 0) {
+    const keepFirst = entry.type === 'clock-in';
+    const target = keepFirst ? existing[0] : existing[existing.length - 1];
+    const extras = keepFirst ? existing.slice(1) : existing.slice(0, -1);
+    for (const extra of extras) {
+      if (extra.id != null) await remove(extra.id);
+    }
+    return new Promise((resolve, reject) => {
+      const tx    = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const merged: QueueEntry = {
+        ...target,
+        payload: { ...target.payload, ...entry.payload },
+        timestamp: keepFirst ? target.timestamp : Date.now(),
+      };
+      const req = store.put(merged);
+      req.onsuccess = () => resolve();
+      req.onerror   = () => reject(req.error);
+    });
+  }
+
   return new Promise((resolve, reject) => {
     const tx    = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);

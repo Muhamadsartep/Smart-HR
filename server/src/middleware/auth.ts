@@ -13,7 +13,7 @@ if (!JWT_SECRET) {
 // ── Authenticated user shape attached to every protected request ──────────────
 export interface AuthUser {
   id: string;
-  tenantId: string;
+  
   email: string;
   name: string;
   roleName: string;
@@ -46,8 +46,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   if (!token) {
     return res.status(401).json({
       error: 'Not authenticated. Please log in.',
-      code: 'NO_SESSION',
-    });
+      code: 'NO_SESSION' });
   }
 
   try {
@@ -55,7 +54,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     req.user = {
       id:              payload.sub,
-      tenantId:        payload.tenantId        ?? '',
+      
       email:           payload.email,
       name:            payload.name,
       roleName:        payload.roleName         ?? '',
@@ -65,8 +64,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       isPlatformAdmin: payload.isPlatformAdmin   ?? false,
       departmentId:    payload.departmentId,
       permissions:     payload.permissions       ?? [],
-      customPermissions: payload.customPermissions ?? {},
-    };
+      customPermissions: payload.customPermissions ?? {} };
 
     next();
   } catch (err: any) {
@@ -81,8 +79,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 export function requireTenantAdmin(req: Request, res: Response, next: NextFunction) {
   if (!req.user?.isTenantAdmin) {
     return res.status(403).json({
-      error: 'Forbidden: this action requires tenant administrator privileges.',
-    });
+      error: 'Forbidden: this action requires tenant administrator privileges.' });
   }
   next();
 }
@@ -143,8 +140,7 @@ export function requirePermission(requiredPermission: string) {
       // 5. Everything else -> 403 Forbidden
       return res.status(403).json({
         error: `Forbidden: '${requiredPermission}' permission required.`,
-        code:  'PERMISSION_DENIED',
-      });
+        code:  'PERMISSION_DENIED' });
     } catch (err) {
       console.error('requirePermission db check error:', err);
       return res.status(500).json({ error: 'Internal server error checking permissions.' });

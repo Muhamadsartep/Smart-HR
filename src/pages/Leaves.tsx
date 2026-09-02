@@ -276,7 +276,7 @@ export default function Leaves() {
     ...hookSubmit,
     mutate: () =>
       hookSubmit.mutate(
-        { employeeId: user!.id, type: leaveType, startDate, endDate, reason, isHourly, startTime, endTime, durationHours },
+        { employeeId: user!.id, type: leaveType, startDate, endDate, reason, isHourly, startTime, endTime, durationHours } as any,
         {
           onSuccess: () => {
             libToast.show('success', 'داواکاری مۆڵەت نێردرا.', 'Leave request submitted');

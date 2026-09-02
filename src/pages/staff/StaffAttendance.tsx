@@ -46,6 +46,7 @@ function fmtLogDate(dt: string | Date) {
 }
 
 function dbStatusToKu(status: string, hoursWorked?: number | null) {
+  if (status === 'DAY_OFF') return 'پشووی هەفتانە';
   if (status === 'COMPLETED') return 'کاتەکەی تەواو کردووە';
   if (status === 'EARLY_LEAVE') return 'زوو ڕۆیشتووە';
   if (status === 'ABSENT') return 'نەهاتووە';
@@ -65,6 +66,7 @@ function dbStatusColor(status: string, hoursWorked?: number | null) {
   const blue = { bg: 'rgba(224,242,254,0.8)', border: 'rgba(186,230,253,0.5)', text: '#0284c7' };
   const red = { bg: 'rgba(254,226,226,0.8)', border: 'rgba(252,165,165,0.5)', text: '#dc2626' };
 
+  if (status === 'DAY_OFF') return { bg: 'rgba(241,245,249,0.8)', border: 'rgba(203,213,225,0.5)', text: '#64748b' };
   if (status === 'COMPLETED') return green;
   if (status === 'PRESENT' || status === 'ON_TIME') return green;
   if (status === 'EARLY_LEAVE') return yellow; // Yellow/Amber for early departure warning
@@ -478,6 +480,11 @@ export default function StaffAttendance() {
           textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: 11 }}>
           {isOnBreak ? 'ON BREAK (PAUSED)' : isClockedIn ? 'شیفت بەردەوامە' : 'ئامادەی دەستپێکردن'}
         </Typography>
+        {new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', weekday: 'short' }).format(new Date()) === 'Fri' && (
+          <Typography variant="caption" sx={{ color: '#d97706', fontWeight: 700, fontSize: 11, display: 'block', mt: 0.75 }}>
+            ئەمڕۆ هەینییە — پشووی هەفتانە. دەوامی ئەمڕۆ وەک زیادەکات تۆمار دەکرێت.
+          </Typography>
+        )}
 
         {/* Clock-in time badge */}
         {clockInTime && (

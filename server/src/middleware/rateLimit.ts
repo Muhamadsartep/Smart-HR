@@ -10,8 +10,7 @@ export const loginLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Too many login attempts. Please try again in 15 minutes.' },
-  skipSuccessfulRequests: true,
-});
+  skipSuccessfulRequests: true });
 
 /**
  * Generic API limiter — applied to every authenticated request.
@@ -22,8 +21,7 @@ export const apiLimiter = rateLimit({
   limit: 300,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: { error: 'Too many requests. Please slow down and try again shortly.' },
-});
+  message: { error: 'Too many requests. Please slow down and try again shortly.' } });
 
 /**
  * Stricter limiter for password / sensitive auth flows.
@@ -34,8 +32,7 @@ export const sensitiveAuthLimiter = rateLimit({
   limit: 5,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: { error: 'Too many sensitive auth attempts. Please try again later.' },
-});
+  message: { error: 'Too many sensitive auth attempts. Please try again later.' } });
 
 /**
  * Break-glass limiter for the Super Admin recovery endpoint. Even though
@@ -49,5 +46,4 @@ export const recoveryLimiter = rateLimit({
   limit: 3,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: { error: 'Too many recovery attempts. Please try again later.' },
-});
+  message: { error: 'Too many recovery attempts. Please try again later.' } });

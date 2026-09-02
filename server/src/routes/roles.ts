@@ -34,8 +34,7 @@ router.get('/', async (req: Request, res: Response) => {
     if (cached) return res.json(cached);
     const roles = await prisma.role.findMany({
       include: { _count: { select: { employees: true } } },
-      orderBy: [{ isTenantAdmin: 'desc' }, { isDefault: 'desc' }, { name: 'asc' }],
-    });
+      orderBy: [{ isTenantAdmin: 'desc' }, { isDefault: 'desc' }, { name: 'asc' }] });
 
     cache.set(cacheKey, roles, CacheTTL.ROLES);
     res.json(roles);
@@ -59,10 +58,7 @@ router.get('/:id', async (req: Request, res: Response) => {
         _count: { select: { employees: true } },
         employees: {
           select: { id: true, firstName: true, lastName: true, email: true, jobTitle: true },
-          take: 50,
-        },
-      },
-    });
+          take: 50 } } });
     if (!role) return res.status(404).json({ error: 'Role not found' });
     res.json(role);
   } catch (error) {
@@ -97,9 +93,7 @@ router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
         name: safeName,
         permissions: allowedPerms,
         isTenantAdmin: isTenantAdmin === true,
-        isDefault: false,
-      } as any,
-    });
+        isDefault: false } as any });
 
     cache.invalidate(CacheKeys.roles());
     res.status(201).json(role);
@@ -150,8 +144,7 @@ router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
     const role = await prisma.role.update({
       where: { id: String(req.params.id) },
       data,
-      include: { _count: { select: { employees: true } } },
-    });
+      include: { _count: { select: { employees: true } } } });
 
     cache.invalidate(CacheKeys.roles());
     res.json(role);
@@ -169,20 +162,17 @@ router.delete('/:id', requireTenantAdmin, async (req: Request, res: Response) =>
 
     const role = await prisma.role.findFirst({
       where: { id: String(req.params.id) },
-      include: { _count: { select: { employees: true } } },
-    });
+      include: { _count: { select: { employees: true } } } });
     if (!role) return res.status(404).json({ error: 'Role not found' });
 
     if (role.isTenantAdmin) {
       return res.status(400).json({
-        error: 'Cannot delete a tenant-admin role. Revoke admin privileges first.',
-      });
+        error: 'Cannot delete a tenant-admin role. Revoke admin privileges first.' });
     }
 
     if ((role as any)._count.employees > 0) {
       return res.status(400).json({
-        error: `Cannot delete role "${role.name}" — ${(role as any)._count.employees} employee(s) are still assigned to it. Reassign them first.`,
-      });
+        error: `Cannot delete role "${role.name}" — ${(role as any)._count.employees} employee(s) are still assigned to it. Reassign them first.` });
     }
 
     await prisma.role.delete({ where: { id: String(req.params.id) } });

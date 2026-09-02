@@ -86,8 +86,8 @@ async function mutationHeaders(): Promise<Record<string, string>> {
 // message instead of an English HTTP detail.
 // ─────────────────────────────────────────────────
 const KU_ERROR_MAP: Record<string, string> = {
-  'Invalid request payload':
-    'زانیارییەکان ناتەواون یان هەڵەن. تکایە پێداچوونەوە بکە.',
+  'Payroll cannot be processed before the 28th of the selected month.':
+    'ناتوانرێت مووچە سەیڤ بکرێت پێش ڕۆژی ٢٨ی مانگی هەڵبژێردراو.',
   'Network Error':
     'کێشە لە هێڵی ئینتەرنێت هەیە.',
   'Failed to fetch':
@@ -366,7 +366,7 @@ export const attendanceApi = {
 // ─────────────────────────────────────────────────
 export const payrollApi = {
   getLatestPeriod: () => request<{ periodMonth: number; periodYear: number }>('/payroll/latest-period'),
-  getAll: (params?: { month?: number; year?: number; department?: string; status?: string; employeeId?: string }) => {
+  getAll: (params?: { month?: number; year?: number; department?: string; status?: string; employeeId?: string; limit?: number }) => {
     const qs = new URLSearchParams(
       Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
     ).toString();
@@ -534,7 +534,7 @@ export const adjustmentsApi = {
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<any[]>(`/adjustments/deductions${qs}`);
   },
-  createDeduction: (data: { employeeId: string; name: string; amount: number }) =>
+  createDeduction: (data: { employeeId: string; name: string; amount: number; date?: string }) =>
     request<any>('/adjustments/deductions', { method: 'POST', body: JSON.stringify(data) }),
   toggleDeduction: (id: string) =>
     request<any>(`/adjustments/deductions/${id}/toggle`, { method: 'PATCH' }),

@@ -12,7 +12,7 @@ import emptyImg from '@assets/empty.png';
 import {
   Search, Plus, LayoutGrid, List as ListIcon, Briefcase, Clock,
   Archive, RotateCcw, AlertTriangle, Users, UserX, Edit2,
-  Eye, Trash2, Phone, ChevronLeft, ChevronRight, UserCircle2, MoreVertical
+  Eye, Trash2, Phone, ChevronLeft, ChevronRight, UserCircle2, MoreVertical, UserPlus
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';

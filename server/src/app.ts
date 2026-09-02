@@ -37,6 +37,7 @@ import auditLogsRoutes from './routes/audit-logs.js';
 import projectSitesRoutes from './routes/projectSites.js';
 import permissionGroupsRoutes from './routes/permissionGroups.js';
 import settingsRoutes from './routes/settings.js';
+import vehiclesRoutes from './routes/vehicles.js';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
@@ -151,6 +152,7 @@ app.use('/api/backup', backupRoutes);
 app.use('/api/audit-logs', auditLogsRoutes);
 app.use('/api/project-sites', projectSitesRoutes);
 app.use('/api/permission-groups', permissionGroupsRoutes);
+app.use('/api/vehicles', vehiclesRoutes);
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `API Route ${req.method} ${req.path} not found` });

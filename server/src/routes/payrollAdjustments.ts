@@ -100,24 +100,30 @@ router.use((req, _res, next) => {
 
 router.get('/bonuses', async (req: Request, res: Response) => {
   try {
-    const { employeeId, month, year } = req.query;
+    const { employeeId, month, year, startDate, endDate } = req.query;
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
 
-    if (month && year) {
+    // Explicit date range takes priority over month/year
+    if (startDate || endDate) {
+      where.date = {};
+      if (startDate) where.date.gte = new Date(startDate as string);
+      if (endDate)   where.date.lte = new Date(endDate as string);
+    } else if (month && year) {
       const m = parseInt(month as string, 10);
       const y = parseInt(year as string, 10);
       if (!isNaN(m) && !isNaN(y)) {
-        const startDate = new Date(y, m - 1, 1);
-        const endDate = new Date(y, m, 0, 23, 59, 59, 999);
-        where.date = { gte: startDate, lte: endDate };
+        where.date = {
+          gte: new Date(y, m - 1, 1),
+          lte: new Date(y, m, 0, 23, 59, 59, 999),
+        };
       }
     }
 
     const bonuses = await prisma.bonus.findMany({
       where,
       include: {
-        employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+        employee: { include: { department: true } },
       },
       orderBy: { date: 'desc' },
     });
@@ -169,24 +175,30 @@ router.delete('/bonuses/:id', async (req: Request, res: Response) => {
 
 router.get('/deductions', async (req: Request, res: Response) => {
   try {
-    const { employeeId, month, year } = req.query;
+    const { employeeId, month, year, startDate, endDate } = req.query;
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
 
-    if (month && year) {
+    // Explicit date range takes priority over month/year
+    if (startDate || endDate) {
+      where.createdAt = {};
+      if (startDate) where.createdAt.gte = new Date(startDate as string);
+      if (endDate)   where.createdAt.lte = new Date(endDate as string);
+    } else if (month && year) {
       const m = parseInt(month as string, 10);
       const y = parseInt(year as string, 10);
       if (!isNaN(m) && !isNaN(y)) {
-        const startDate = new Date(y, m - 1, 1);
-        const endDate = new Date(y, m, 0, 23, 59, 59, 999);
-        where.createdAt = { gte: startDate, lte: endDate };
+        where.createdAt = {
+          gte: new Date(y, m - 1, 1),
+          lte: new Date(y, m, 0, 23, 59, 59, 999),
+        };
       }
     }
 
     const deductions = await prisma.recurringDeduction.findMany({
       where,
       include: {
-        employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+        employee: { include: { department: true } },
       },
       orderBy: { createdAt: 'desc' },
     });

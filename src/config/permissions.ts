@@ -11,6 +11,8 @@ const ACTIONS_REGISTRY = [
   { key: 'action:leave:approve_hr', labelKu: 'پەسەندکردنی مۆڵەت (HR)', group: 'مۆڵەتەکان' },
   { key: 'action:payroll:edit', labelKu: 'دەستکاری مووچە (کردار)', group: 'دارایی' },
   { key: 'action:roles:manage', labelKu: 'گۆڕینی دەسەڵاتەکان (کردار)', group: 'سیستەم' },
+  { key: 'action:fleet:create', labelKu: 'زیادکردنی ئۆتۆمبێل (کردار)', group: 'کارپێکردنەکان' },
+  { key: 'action:fleet:edit', labelKu: 'دەستکاری ئۆتۆمبێل (کردار)', group: 'کارپێکردنەکان' },
 ];
 
 /**

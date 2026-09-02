@@ -160,3 +160,34 @@ describe('calculatePayroll — late-penalty proportionality', () => {
     expect(minutes60).toBeGreaterThanOrEqual(minutes30);
   });
 });
+
+describe('calculatePayroll — net pay formula (no annual increase)', () => {
+  it('450,000 base + 50,000 bonus − 10,000 deduction = 490,000', () => {
+    const result = calculatePayroll({
+      baseSalary: 450_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      otherAllowances: 50_000,
+      otherDeductions: 10_000,
+      totalLateMinutes: 0,
+    });
+    expect(result.netPay).toBe(490_000);
+    expect(result.grossPay).toBe(500_000);
+    expect(result.absencePenalty).toBe(0);
+    expect(result.latePenalty).toBe(0);
+    expect(result.taxDeduction).toBe(0);
+  });
+
+  it('does not add an annual-increase delta on top of baseSalary', () => {
+    const withIncreaseAlreadyInBase = calculatePayroll({
+      baseSalary: 500_000, // 450k + 50k already applied to the contract
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      otherAllowances: 0,
+      otherDeductions: 0,
+    });
+    expect(withIncreaseAlreadyInBase.netPay).toBe(500_000);
+  });
+});

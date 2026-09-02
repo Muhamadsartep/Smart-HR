@@ -136,18 +136,23 @@ export function calculateAttendance(
   return { status, hoursWorked: parseFloat(hoursWorked.toFixed(2)), lateMinutes, breakMinutes };
 }
 
+/** Coerce Prisma Decimals / strings / null to a finite number (never NaN). */
+function n(value: unknown): number {
+  const x = Number(value);
+  return Number.isFinite(x) ? x : 0;
+}
+
 /**
  * Calculate monthly payroll for an employee.
  *
- * Formula:
- *   Gross = BaseSalary + OvertimePay (1.5x) + NightShiftAllowance + HazardAllowance + OtherAllowances
- *   Deductions = Tax + Insurance + OtherDeductions + LatePenalty
- *   Net = Gross - Deductions
+ * Annual increases are NOT added here — `employee.baseSalary` already
+ * reflects every past increase applied to the contract.
  *
- * Late-penalty formula (field-service policy):
- *   perMinuteWage = baseSalary / 30 / 8 / 60   (standard 8-hour day, 30-day month)
- *   latePenalty   = Math.round(totalLateMinutes * perMinuteWage)
- *   Integer IQD — no floating-point drift.
+ *   Net Pay = Base Salary + Bonuses + Allowances
+ *             − Deductions − Absence Penalty − Late Penalty − Taxes
+ *
+ * Allowances = overtime pay + night-shift allowance + hazard allowance.
+ * Bonuses    = otherAllowances (period bonuses).
  */
 export function calculatePayroll(params: {
   baseSalary: number;
@@ -157,6 +162,10 @@ export function calculatePayroll(params: {
   otherAllowances?: number;
   otherDeductions?: number;
   totalLateMinutes?: number;
+  periodMonth?: number;
+  periodYear?: number;
+  uniqueAttendanceDays?: number;
+  approvedFullDayLeaves?: number;
 }): {
   overtimePay: number;
   nightShiftAllowance: number;
@@ -168,56 +177,78 @@ export function calculatePayroll(params: {
   otherDeductions: number;
   totalLateMinutes: number;
   latePenalty: number;
+  absentDays: number;
+  absencePenalty: number;
   netPay: number;
 } {
-  const {
-    baseSalary,
-    overtimeHours,
-    nightShiftDays,
-    includeHazardPay,
-    otherAllowances = 0,
-    otherDeductions = 0,
-    totalLateMinutes = 0,
-  } = params;
+  const baseSalary = n(params.baseSalary);
+  const overtimeHours = n(params.overtimeHours);
+  const nightShiftDays = n(params.nightShiftDays);
+  const bonuses = n(params.otherAllowances);
+  const deductions = n(params.otherDeductions);
+  const totalLateMinutes = n(params.totalLateMinutes);
+  const periodMonth = n(params.periodMonth) || new Date().getMonth() + 1;
+  const periodYear = n(params.periodYear) || new Date().getFullYear();
+  const approvedFullDayLeaves = n(params.approvedFullDayLeaves);
 
-  // Hourly rate for overtime
+  const totalDaysInMonth = new Date(periodYear, periodMonth, 0).getDate();
+  let totalFridays = 0;
+  for (let day = 1; day <= totalDaysInMonth; day++) {
+    if (new Date(periodYear, periodMonth - 1, day).getDay() === 5) {
+      totalFridays++;
+    }
+  }
+  const expectedWorkingDays = Math.max(1, totalDaysInMonth - totalFridays);
+
+  // Missing attendance data must NOT be treated as "zero days worked" —
+  // that used to set absencePenalty ≈ baseSalary and wipe net pay down
+  // to (bonuses − deductions). Omit uniqueAttendanceDays → assume present.
+  const attendanceProvided =
+    params.uniqueAttendanceDays !== undefined && params.uniqueAttendanceDays !== null;
+  const uniqueAttendanceDays = attendanceProvided
+    ? n(params.uniqueAttendanceDays)
+    : expectedWorkingDays;
+
+  const absentDays = Math.max(0, expectedWorkingDays - uniqueAttendanceDays - approvedFullDayLeaves);
+
   const hourlyRate = baseSalary / HOURLY_OVERTIME_DIVISOR;
-  const overtimePay = parseFloat((overtimeHours * hourlyRate * OVERTIME_RATE).toFixed(2));
+  const overtimePay = n((overtimeHours * hourlyRate * OVERTIME_RATE).toFixed(2));
 
-  // Night shift allowance: 15% of daily base per night shift day
-  const dailyBase = baseSalary / 22; // 22 working days/month
-  const nightShiftAllowance = parseFloat((nightShiftDays * dailyBase * NIGHT_SHIFT_ALLOWANCE_RATE).toFixed(2));
+  const dailyBase = baseSalary / expectedWorkingDays;
+  const nightShiftAllowance = n((nightShiftDays * dailyBase * NIGHT_SHIFT_ALLOWANCE_RATE).toFixed(2));
 
-  // Hazard pay (for ICU, Emergency, etc.)
-  const hazardAllowance = includeHazardPay
-    ? parseFloat((baseSalary * HAZARD_ALLOWANCE_RATE).toFixed(2))
+  const hazardAllowance = params.includeHazardPay
+    ? n((baseSalary * HAZARD_ALLOWANCE_RATE).toFixed(2))
     : 0;
 
-  const grossPay = parseFloat(
-    (baseSalary + overtimePay + nightShiftAllowance + hazardAllowance + otherAllowances).toFixed(2)
-  );
+  const allowances = overtimePay + nightShiftAllowance + hazardAllowance;
 
-  // Late-arrival penalty — rounded to whole IQD, no floating-point drift
-  // perMinuteWage = monthly salary ÷ 30 days ÷ 8 hours ÷ 60 minutes
-  const perMinuteWage = baseSalary / 30 / 8 / 60;
-  const latePenalty = Math.round(totalLateMinutes * perMinuteWage);
+  const latePenalty = Math.round(totalLateMinutes * (baseSalary / expectedWorkingDays / 8 / 60));
+  const absencePenalty = Math.round(absentDays * dailyBase);
 
-  const taxDeduction = parseFloat((grossPay * TAX_RATE).toFixed(2));
-  const insuranceDeduction = parseFloat((baseSalary * INSURANCE_RATE).toFixed(2));
-  const totalDeductions = taxDeduction + insuranceDeduction + otherDeductions + latePenalty;
-  const netPay = parseFloat((grossPay - totalDeductions).toFixed(2));
+  const taxDeduction = n(( (baseSalary + bonuses + allowances) * TAX_RATE ).toFixed(2));
+  const insuranceDeduction = n((baseSalary * INSURANCE_RATE).toFixed(2));
+  const taxes = taxDeduction + insuranceDeduction;
+
+  // Net Pay = Base Salary + Bonuses + Allowances − Deductions − Absence Penalty − Late Penalty − Taxes
+  const grossPay = n((baseSalary + bonuses + allowances).toFixed(2));
+  const netPay = n((
+    baseSalary + bonuses + allowances - deductions - absencePenalty - latePenalty - taxes
+  ).toFixed(2));
 
   return {
     overtimePay,
     nightShiftAllowance,
     hazardAllowance,
-    otherAllowances,
+    otherAllowances: bonuses,
     grossPay,
     taxDeduction,
     insuranceDeduction,
-    otherDeductions,
+    otherDeductions: deductions,
     totalLateMinutes,
     latePenalty,
+    absentDays,
+    absencePenalty,
     netPay,
   };
 }

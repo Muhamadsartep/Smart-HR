@@ -173,7 +173,7 @@ async function buildApiError(res: Response): Promise<ApiError> {
 // ─────────────────────────────────────────────────
 // Generic fetch helper
 // ─────────────────────────────────────────────────
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
@@ -375,13 +375,25 @@ export const payrollApi = {
   getById: (id: string) => request<any>(`/payroll/${id}`),
   calculate: (data: {
     employeeId: string;
-    month?: number;
-    year?: number;
+    month: number;
+    year: number;
     overtimeHours?: number;
     nightShiftDays?: number;
     otherAllowances?: number;
     otherDeductions?: number;
-  }) => request<any>('/payroll/calculate', { method: 'POST', body: JSON.stringify(data) }),
+  }) => {
+    const now = new Date();
+    const payload = {
+      employeeId: String(data.employeeId || '').trim(),
+      month: Number(data.month) || now.getMonth() + 1,
+      year: Number(data.year) || now.getFullYear(),
+      overtimeHours: data.overtimeHours,
+      nightShiftDays: data.nightShiftDays,
+      otherAllowances: Number.isFinite(data.otherAllowances) ? data.otherAllowances : 0,
+      otherDeductions: Number.isFinite(data.otherDeductions) ? data.otherDeductions : 0,
+    };
+    return request<any>('/payroll/calculate', { method: 'POST', body: JSON.stringify(payload) });
+  },
   processAll: (data?: { month?: number; year?: number }) =>
     request<any>('/payroll/process-all', { method: 'POST', body: JSON.stringify(data || {}) }),
   submitForApproval: (data?: { month?: number; year?: number }) =>
@@ -493,11 +505,15 @@ export const authApi = {
 // Payroll Adjustments (Bonus / Deduction / SalaryIncrease)
 // ─────────────────────────────────────────────────
 export const adjustmentsApi = {
-  getBonuses: (employeeId?: string, month?: number, year?: number) => {
+  getBonuses: (employeeId?: string, month?: number, year?: number, startDate?: string, endDate?: string) => {
     const params = new URLSearchParams();
     if (employeeId) params.append('employeeId', employeeId);
-    if (month) params.append('month', month.toString());
-    if (year) params.append('year', year.toString());
+    if (startDate)  params.append('startDate', startDate);
+    if (endDate)    params.append('endDate', endDate);
+    if (!startDate && !endDate) {
+      if (month) params.append('month', month.toString());
+      if (year)  params.append('year', year.toString());
+    }
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<any[]>(`/adjustments/bonuses${qs}`);
   },
@@ -506,11 +522,15 @@ export const adjustmentsApi = {
   deleteBonus: (id: string) =>
     request<any>(`/adjustments/bonuses/${id}`, { method: 'DELETE' }),
 
-  getDeductions: (employeeId?: string, month?: number, year?: number) => {
+  getDeductions: (employeeId?: string, month?: number, year?: number, startDate?: string, endDate?: string) => {
     const params = new URLSearchParams();
     if (employeeId) params.append('employeeId', employeeId);
-    if (month) params.append('month', month.toString());
-    if (year) params.append('year', year.toString());
+    if (startDate)  params.append('startDate', startDate);
+    if (endDate)    params.append('endDate', endDate);
+    if (!startDate && !endDate) {
+      if (month) params.append('month', month.toString());
+      if (year)  params.append('year', year.toString());
+    }
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<any[]>(`/adjustments/deductions${qs}`);
   },

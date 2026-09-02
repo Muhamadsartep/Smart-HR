@@ -292,7 +292,7 @@ router.post('/', requirePermissionOrAdmin('page:leave'), async (req: Request, re
         }
       }
     }
-    const { type, startDate, endDate, reason } = req.body;
+    const { type, startDate, endDate, reason, isHourly, startTime, endTime, durationHours } = req.body;
 
     if (!type || !startDate || !endDate || !reason) {
       return res.status(400).json({ error: 'Missing required fields' });
@@ -309,10 +309,15 @@ router.post('/', requirePermissionOrAdmin('page:leave'), async (req: Request, re
 
     const leave = await prisma.leave.create({
       data: {
+        tenantId:  u.tenantId,
         employeeId,
         type,
         startDate: start,
         endDate:   end,
+        isHourly:  Boolean(isHourly),
+        startTime: isHourly ? startTime : null,
+        endTime:   isHourly ? endTime : null,
+        durationHours: (isHourly && durationHours) ? parseFloat(durationHours.toString()) : null,
         reason,
         status: 'PENDING_HEAD',
       } as any,
@@ -430,7 +435,8 @@ router.patch('/:id/status', requirePermissionOrAdmin(['action:leave:approve_hr',
         if (stamp.count !== 1) throw new Error('STALE_LEAVE_STATE');
 
         // b) + c) Deduct balance (ANNUAL / SICK only)
-        if (balanceField) {
+        // Hourly leaves are strictly zero-deduction
+        if (balanceField && !leave.isHourly) {
           const emp = await tx.employee.findUnique({
             where:  { id: leave.employeeId },
             select: { [balanceField]: true },

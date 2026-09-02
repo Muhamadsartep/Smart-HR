@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Box, Typography, CircularProgress, MenuItem, FormControl, InputLabel, Select,
+  ListSubheader, Divider,
 } from '@mui/material';
 import { FileText, Download, RefreshCw, BarChart3, Users, TrendingUp, Wallet, Receipt, Printer } from 'lucide-react';
 import { reportsApi, departmentsApi } from '../services/api';
@@ -9,6 +10,39 @@ import { PillButton, IconAction, Surface, EmptyState, StatCard, StatusPill } fro
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+type ReportTypeOption = { value: number; label: string };
+type ReportTypeGroup = { category: string; items: ReportTypeOption[] };
+
+const REPORT_TYPE_GROUPS: ReportTypeGroup[] = [
+  {
+    category: 'دارایی و مووچە (Payroll & Finance)',
+    items: [
+      { value: 1, label: 'زۆرترین لێبڕین (Top Deductions)' },
+      { value: 3, label: 'زۆرترین پاداشت (Highest Bonuses)' },
+      { value: 4, label: 'بەرزترین مووچە (Highest Net Salaries)' },
+      { value: 6, label: 'تێچووی مووچەی بەشەکان (Department Costs)' },
+      { value: 10, label: 'ڕاپۆرتی گشتی مووچە (General Payroll Summary)' },
+    ],
+  },
+  {
+    category: 'کارمەندان و HR (Employees & HR)',
+    items: [
+      { value: 7, label: 'کارمەندە نوێیەکان (Newly Hired)' },
+      { value: 8, label: 'کارمەندە ناچالاکەکان (Inactive/Terminated)' },
+      { value: 9, label: 'ئاماری جۆری گرێبەست (Contract Types)' },
+    ],
+  },
+  {
+    category: 'دەوام و مۆڵەت (Attendance & Leaves)',
+    items: [
+      { value: 2, label: 'زۆرترین دواکەوتن (Top Late Arrivals)' },
+      { value: 5, label: 'زۆرترین مۆڵەت (Most Leaves Taken)' },
+    ],
+  },
+];
+
+const ALL_REPORT_TYPES = REPORT_TYPE_GROUPS.flatMap(g => g.items);
 
 const fmtIQD = (n: number) => `IQD ${Math.round(n || 0).toLocaleString('en-US')}`;
 const fmtNum = (n: number) => Math.round(n || 0).toLocaleString('en-US');
@@ -105,18 +139,7 @@ export default function Reports() {
 
   useEffect(() => { loadReport(); }, [loadReport]);
 
-  const reportTypes = [
-    { value: 1, label: 'زۆرترین لێبڕین (Top Deductions)' },
-    { value: 2, label: 'زۆرترین دواکەوتن (Top Late Arrivals)' },
-    { value: 3, label: 'زۆرترین پاداشت (Highest Bonuses)' },
-    { value: 4, label: 'بەرزترین مووچە (Highest Net Salaries)' },
-    { value: 5, label: 'زۆرترین مۆڵەت (Most Leaves Taken)' },
-    { value: 6, label: 'تێچووی مووچەی بەشەکان (Department Costs)' },
-    { value: 7, label: 'کارمەندە نوێیەکان (Newly Hired)' },
-    { value: 8, label: 'کارمەندە ناچالاکەکان (Inactive/Terminated)' },
-    { value: 9, label: 'ئاماری جۆری گرێبەست (Contract Types)' },
-    { value: 10, label: 'ڕاپۆرتی گشتی مووچە (General Payroll Summary)' }
-  ];
+  const currentReportLabel = ALL_REPORT_TYPES.find(r => r.value === reportType)?.label || 'ڕاپۆرت';
 
   const getColumns = () => {
     switch (reportType) {
@@ -239,7 +262,7 @@ export default function Reports() {
         {/* PRINT ONLY HEADER */}
         <div className="hidden print:block mb-6 text-center">
           <h2 className="text-2xl font-bold text-black border-b-2 border-black pb-2 inline-block">
-            {reportTypes.find(r => r.value === reportType)?.label || 'ڕاپۆرت'}
+            {currentReportLabel}
           </h2>
           <div className="text-sm font-medium mt-2">
             بەروار: {new Date().toLocaleDateString()} &nbsp;|&nbsp; {MONTHS[month - 1]} {year}
@@ -250,9 +273,41 @@ export default function Reports() {
         <div className="flex flex-col md:flex-row items-center gap-4 mb-6 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-100 dark:border-slate-700/50 print:hidden">
           <FormControl size="small" sx={{ minWidth: 280, flexGrow: 1 }}>
             <InputLabel>جۆری ڕاپۆرت</InputLabel>
-            <Select value={reportType} label="جۆری ڕاپۆرت" onChange={e => setReportType(Number(e.target.value))}
-              sx={{ borderRadius: '12px' }}>
-              {reportTypes.map(opt => <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>)}
+            <Select
+              value={reportType}
+              label="جۆری ڕاپۆرت"
+              onChange={e => setReportType(Number(e.target.value))}
+              sx={{ borderRadius: '12px' }}
+              MenuProps={{
+                PaperProps: {
+                  sx: { maxHeight: 440, borderRadius: '12px' },
+                },
+              }}
+            >
+              {REPORT_TYPE_GROUPS.flatMap((group, gi) => [
+                ...(gi > 0
+                  ? [<Divider key={`sep-${gi}`} sx={{ my: 0.5, borderColor: 'divider' }} />]
+                  : []),
+                <ListSubheader
+                  key={`group-${gi}`}
+                  disableSticky
+                  sx={{
+                    lineHeight: '36px',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.02em',
+                    color: 'text.secondary',
+                    bgcolor: (theme) =>
+                      theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : '#F8FAFC',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  {group.category}
+                </ListSubheader>,
+                ...group.items.map(opt => (
+                  <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+                )),
+              ])}
             </Select>
           </FormControl>
           

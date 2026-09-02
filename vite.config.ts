@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
@@ -10,6 +11,7 @@ export default defineConfig(({mode}) => {
     plugins: [
       react(),
       tailwindcss(),
+      basicSsl(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon-192.png', 'icon-512.png'],
@@ -58,6 +60,7 @@ export default defineConfig(({mode}) => {
       port: 5000,
       strictPort: true,
       allowedHosts: true,
+      https: true,
       watch: {
         ignored: (filePath: string) => {
           const rel = filePath.replace(process.cwd(), '');
@@ -68,6 +71,7 @@ export default defineConfig(({mode}) => {
         '/api': {
           target: 'http://127.0.0.1:3001',
           changeOrigin: true,
+          secure: false
         },
         '/uploads': {
           target: 'http://127.0.0.1:3001',

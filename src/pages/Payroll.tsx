@@ -272,7 +272,8 @@ const PayrollListPrintModal = ({
                       <th className="border border-slate-800 p-2 text-right">بنەڕەتی (Base)</th>
                       <th className="border border-slate-800 p-2 text-right">پاداشتەکان (Allowances)</th>
                       <th className="border border-slate-800 p-2 text-right">لێبڕینەکان (Deductions)</th>
-                      <th className="border border-slate-800 p-2 text-right">سزای دواکەوتن (Penalty)</th>
+                      <th className="border border-slate-800 p-2 text-right">نەهاتن (Absence)</th>
+                      <th className="border border-slate-800 p-2 text-right">سزای دواکەوتن (Late Penalty)</th>
                       <th className="border border-slate-800 p-2 text-right bg-emerald-50">کۆی وەرگیراو (Net Pay)</th>
                       <th className="border border-slate-800 p-2 text-center w-40">واژوو (Signature)</th>
                     </tr>
@@ -282,6 +283,7 @@ const PayrollListPrintModal = ({
                       const base = Number(row.baseSalary || 0);
                       const allowances = Number(row.otherAllowances || 0) + Number(row.nightShiftAllowance || 0) + Number(row.hazardAllowance || 0) + Number(row.overtimePay || 0);
                       const deductions = Number(row.otherDeductions || 0) + Number(row.taxDeduction || 0) + Number(row.insuranceDeduction || 0);
+                      const absencePenalty = Number(row.absencePenalty || 0);
                       const penalty = Number(row.latePenalty || 0);
                       const net = Number(row.netPay || 0);
 
@@ -293,6 +295,7 @@ const PayrollListPrintModal = ({
                           <td className="border border-slate-800 p-2 font-mono" dir="ltr">{base.toLocaleString()}</td>
                           <td className="border border-slate-800 p-2 font-mono text-emerald-800" dir="ltr">{allowances > 0 ? allowances.toLocaleString() : '—'}</td>
                           <td className="border border-slate-800 p-2 font-mono text-red-800" dir="ltr">{deductions > 0 ? deductions.toLocaleString() : '—'}</td>
+                          <td className="border border-slate-800 p-2 font-mono text-red-800" dir="ltr">{absencePenalty > 0 ? absencePenalty.toLocaleString() : '—'}</td>
                           <td className="border border-slate-800 p-2 font-mono text-red-800" dir="ltr">{penalty > 0 ? penalty.toLocaleString() : '—'}</td>
                           <td className="border border-slate-800 p-2 font-mono font-bold bg-emerald-50/50" dir="ltr">{net.toLocaleString()}</td>
                           <td className="border border-slate-800 p-2"></td>
@@ -302,7 +305,7 @@ const PayrollListPrintModal = ({
                   </tbody>
                   <tfoot>
                     <tr className="bg-slate-800 text-white font-bold text-right text-[15px]">
-                      <td colSpan={7} className="border border-slate-800 p-3 text-left">کۆی گشتی (Total):</td>
+                      <td colSpan={8} className="border border-slate-800 p-3 text-left">کۆی گشتی (Total):</td>
                       <td className="border border-slate-800 p-3 text-emerald-300 font-mono" dir="ltr">
                         {totalNetPayout.toLocaleString()} IQD
                       </td>
@@ -548,16 +551,11 @@ export default function Payroll() {
       setEmpChanges(map);
       const totalAnnualIncreases = Object.values(map).reduce((s, c) => s + c.incrementDelta, 0);
       const totalBonuses = Object.values(map).reduce((s, c) => s + c.bonusTotal, 0);
-      
-      const strictGross = (result.summary?.totalBase || 0) + totalAnnualIncreases + totalBonuses;
-      const strictNet = strictGross - (result.summary?.totalDeductions || 0);
 
       setSummary({
         ...result.summary,
         totalAnnualIncreases,
         totalBonuses,
-        totalGross: strictGross,
-        totalNet: strictNet,
       });
     } catch (err) {
       console.error('Failed to load payroll:', err);
@@ -761,8 +759,9 @@ export default function Payroll() {
                 <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'}`}>{t('employee')}</th>
                 <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'}`}>{t('department')}</th>
                 <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('baseSalary')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('bonuses')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('deductions')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('otherAllowances') || 'Allowances'}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>{t('otherDeductions') || 'Deductions'}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>نەهاتن (Absences)</th>
                 <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'}`}>
                   <div className={`flex items-center gap-1.5 ${isRTL ? 'justify-end' : 'justify-start'}`}>
                     پاشەکەوتی دواکەوتن
@@ -785,13 +784,14 @@ export default function Payroll() {
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                    <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
                     <td className="px-6 py-4"><div className="h-4 bg-slate-200 rounded animate-pulse w-10 ml-auto" /></td>
                   </tr>
                 ))
               ) : filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-6 py-20 text-center">
+                  <td colSpan={11} className="px-6 py-20 text-center">
                     <div className="flex flex-col items-center gap-4">
                       <div className="w-16 h-16 rounded-2xl bg-slate-50 flex items-center justify-center ring-1 ring-slate-100">
                         <Inbox className="w-7 h-7 text-slate-300" strokeWidth={1.5} />
@@ -839,6 +839,21 @@ export default function Payroll() {
                     <span className={`text-sm font-medium tabular-nums ${deductionTotal > 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                       {deductionTotal > 0 ? `−IQD ${deductionTotal.toLocaleString()}` : '—'}
                     </span>
+                  </td>
+                  {/* Absent Penalty */}
+                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>
+                    {Number(emp.absentDays) > 0 ? (
+                      <div className={`flex flex-col gap-0.5 ${isRTL ? 'items-start' : 'items-end'}`}>
+                        <span className="text-[14px] font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                          −IQD {Number(emp.absencePenalty).toLocaleString()}
+                        </span>
+                        <span className={`flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded mt-0.5 ${isRTL ? 'justify-start' : 'justify-end'}`}>
+                          {emp.absentDays} ڕۆژ (Days)
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-sm font-medium text-slate-300">—</span>
+                    )}
                   </td>
                   {/* ── پاشەکەوتی دواکەوتن ── */}
                   <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'}`}>

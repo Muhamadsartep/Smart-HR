@@ -27,23 +27,29 @@ export const PayslipModal = ({
   const fmt = (n: any) =>
     Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  // STRICT MATH CALCULATION
   const baseSalary = Number(row.baseSalary || 0);
-  const bonuses = Number(row.otherAllowances || 0) + Number(row.overtimePay || 0);
-  const totalIncomes = baseSalary + bonuses;
+  const bonuses = Number(row.otherAllowances || 0);
+  const overtimePay = Number(row.overtimePay || 0);
+  const nightShiftAllowance = Number(row.nightShiftAllowance || 0);
+  const hazardAllowance = Number(row.hazardAllowance || 0);
+  const allowances = overtimePay + nightShiftAllowance + hazardAllowance;
 
   const otherDeductions = Number(row.otherDeductions || 0);
   const latePenalty = Number(row.latePenalty || 0);
+  const absencePenalty = Number(row.absencePenalty || 0);
   const totalLateMinutes = Number(row.totalLateMinutes || 0);
-  const deductions = otherDeductions + latePenalty;
-
-  const netPay = totalIncomes - deductions;
+  // Always render the server-calculated net — never recompute (would drop
+  // absence/tax or double-count annual increases already in baseSalary).
+  const netPay = Number(row.netPay || 0);
 
   const earningsRows: Array<[string, number]> = [
-    [language === 'ku' ? 'مووچەی بنەڕەتی (بە سەرجەم زیادبوونەکانەوە)' : 'Base Salary (Incl. Increases)', baseSalary],
+    [language === 'ku' ? 'مووچەی بنەڕەتی' : 'Base Salary', baseSalary],
   ];
   if (bonuses > 0) {
     earningsRows.push([language === 'ku' ? 'پاداشتەکان' : 'Bonuses', bonuses]);
+  }
+  if (allowances > 0) {
+    earningsRows.push([language === 'ku' ? 'ڕێژەکان' : 'Allowances', allowances]);
   }
 
   const handlePrint = () => {
@@ -182,6 +188,12 @@ export const PayslipModal = ({
                     <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
                       <span className="text-sm text-slate-700">{language === 'ku' ? 'لێبڕینە مانگانەکان' : 'Monthly Deductions'}</span>
                       <span className="text-sm font-semibold text-red-600" style={numStyle}>-IQD {fmt(otherDeductions)}</span>
+                    </div>
+                  )}
+                  {absencePenalty > 0 && (
+                    <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
+                      <span className="text-sm text-slate-700">{language === 'ku' ? 'سزای نەهاتن' : 'Absence Penalty'}</span>
+                      <span className="text-sm font-semibold text-red-600" style={numStyle}>-IQD {fmt(absencePenalty)}</span>
                     </div>
                   )}
                   {/* Late-arrival penalty — سزای دواکەوتن */}

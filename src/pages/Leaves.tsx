@@ -4,7 +4,7 @@ import {
   Tab, Tabs, TextField, MenuItem, Alert, CircularProgress,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Paper, Stack, Divider, Tooltip, LinearProgress, Dialog,
-  DialogTitle, DialogContent, DialogActions, IconButton,
+  DialogTitle, DialogContent, DialogActions, IconButton, Checkbox, FormControlLabel,
 } from '@mui/material';
 import { motion, AnimatePresence } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -251,6 +251,9 @@ export default function Leaves() {
   const [leaveType,  setLeaveType]  = useState('ANNUAL');
   const [startDate,  setStartDate]  = useState('');
   const [endDate,    setEndDate]    = useState('');
+  const [isHourly,   setIsHourly]   = useState(false);
+  const [startTime,  setStartTime]  = useState('');
+  const [endTime,    setEndTime]    = useState('');
   const [reason,     setReason]     = useState('');
 
   const todayStr  = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -259,18 +262,27 @@ export default function Leaves() {
     return daysBetween(startDate, endDate);
   }, [startDate, endDate]);
   const dateError = startDate !== '' && endDate !== '' && new Date(endDate) < new Date(startDate);
+  
+  const durationHours = useMemo(() => {
+    if (!isHourly || !startTime || !endTime) return 0;
+    const [startH, startM] = startTime.split(':').map(Number);
+    const [endH, endM] = endTime.split(':').map(Number);
+    let diff = (endH + endM / 60) - (startH + startM / 60);
+    if (diff < 0) diff += 24; 
+    return Math.round(diff * 100) / 100;
+  }, [isHourly, startTime, endTime]);
 
-  // ── Submit mutation (delegates to hook) ───────────────────────────────────
   const submitMutation = {
     ...hookSubmit,
     mutate: () =>
       hookSubmit.mutate(
-        { employeeId: user!.id, type: leaveType, startDate, endDate, reason },
+        { employeeId: user!.id, type: leaveType, startDate, endDate, reason, isHourly, startTime, endTime, durationHours },
         {
           onSuccess: () => {
             libToast.show('success', 'داواکاری مۆڵەت نێردرا.', 'Leave request submitted');
             setFormOpen(false);
             setLeaveType('ANNUAL'); setStartDate(''); setEndDate(''); setReason('');
+            setIsHourly(false); setStartTime(''); setEndTime('');
           },
           onError: (err: any) => {
             libToast.show('error', err?.message || 'هەڵەیەک ڕوویدا.', 'Error occurred');
@@ -656,9 +668,63 @@ export default function Leaves() {
               </Grid>
             </Grid>
 
-            {totalDays > 0 && !dateError && (
+            {/* Hourly Leave Checkbox */}
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={isHourly}
+                  onChange={(e) => {
+                    setIsHourly(e.target.checked);
+                    if (e.target.checked && startDate) {
+                      setEndDate(startDate); // Same day for hourly leaves usually
+                    }
+                  }}
+                  color="primary"
+                />
+              }
+              label="مۆڵەتی کاتی (Hourly Leave)"
+            />
+
+            {isHourly && (
+              <Grid container spacing={1.5}>
+                <Grid size={{ xs: 6 }}>
+                  <TextField
+                    type="time"
+                    fullWidth
+                    size="small"
+                    label="کاتی دەستپێکردن"
+                    value={startTime}
+                    onChange={e => setStartTime(e.target.value)}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                </Grid>
+                <Grid size={{ xs: 6 }}>
+                  <TextField
+                    type="time"
+                    fullWidth
+                    size="small"
+                    label="کاتی کۆتایی"
+                    value={endTime}
+                    onChange={e => setEndTime(e.target.value)}
+                    InputLabelProps={{ shrink: true }}
+                  />
+                </Grid>
+              </Grid>
+            )}
+
+            {!isHourly && totalDays > 0 && !dateError && (
               <Chip
                 label={`کۆی ڕۆژ: ${totalDays} ڕۆژ`}
+                color="primary"
+                variant="outlined"
+                icon={<Clock size={14} />}
+                sx={{ fontWeight: 700, alignSelf: 'flex-start' }}
+              />
+            )}
+
+            {isHourly && durationHours > 0 && (
+              <Chip
+                label={`کۆی کاتژمێر: ${durationHours} کاتژمێر`}
                 color="primary"
                 variant="outlined"
                 icon={<Clock size={14} />}
@@ -694,7 +760,7 @@ export default function Leaves() {
             variant="contained"
             disabled={
               !leaveType || !startDate || !endDate || !reason.trim() ||
-              dateError || submitMutation.isPending
+              dateError || submitMutation.isPending || (isHourly && (!startTime || !endTime))
             }
             onClick={() => submitMutation.mutate()}
             startIcon={submitMutation.isPending ? <CircularProgress size={14} color="inherit" /> : <Plus size={16} />}

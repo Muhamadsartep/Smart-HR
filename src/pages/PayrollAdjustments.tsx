@@ -5,11 +5,11 @@ import {
   TableCell, TableContainer, TableHead, TableRow, Chip, IconButton, Dialog,
   DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select,
   MenuItem, Divider, SelectChangeEvent, TextField, InputAdornment,
-  CircularProgress, Skeleton, Switch, Tooltip
+  CircularProgress, Skeleton, Switch, Tooltip, Alert
 } from '@mui/material';
 import { Plus, DollarSign, TrendingUp, TrendingDown, Edit, Trash2, X, Save, History, User, ArrowLeft } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
-import { employeesApi, adjustmentsApi, payrollApi } from '../services/api';
+import { employeesApi, adjustmentsApi, payrollApi, ApiError } from '../services/api';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { toast } from '../lib/toast';
 import { PayslipModal } from '../components/PayslipModal';
@@ -50,6 +50,7 @@ export default function PayrollAdjustments() {
   const [slipDialogOpen, setSlipDialogOpen] = useState(false);
   const [selectedSlip, setSelectedSlip] = useState<any | null>(null);
   const [processingPayroll, setProcessingPayroll] = useState(false);
+  const [calcError, setCalcError] = useState<string | null>(null);
   const confirm = useConfirm();
   const notify = (message: string, severity: 'success' | 'error' = 'success') =>
     severity === 'error' ? toast.error(message) : toast.success(message);
@@ -237,23 +238,48 @@ export default function PayrollAdjustments() {
 
   // ─── Process Payroll ──────────────────────────────────────
   const handleProcessPayroll = async () => {
-    if (!selectedEmployee) return;
+    const employeeId = selectedEmployee?.id ? String(selectedEmployee.id).trim() : '';
+    const now = new Date();
+    const month = now.getMonth() + 1;
+    const year = now.getFullYear();
+
+    if (!employeeId) {
+      const msg = t('payrollProcessError');
+      setCalcError(msg);
+      notify(msg, 'error');
+      return;
+    }
+
     setProcessingPayroll(true);
+    setCalcError(null);
     try {
-      const activeBonusTotal = bonuses.reduce((s, b) => s + parseFloat(b.amount.toString()), 0);
+      const activeBonusTotal = bonuses.reduce((s, b) => {
+        const n = parseFloat(b.amount?.toString() ?? '0');
+        return s + (Number.isFinite(n) ? n : 0);
+      }, 0);
       const activeDeductionTotal = deductions
         .filter(d => d.active)
-        .reduce((s, d) => s + parseFloat(d.amount.toString()), 0);
+        .reduce((s, d) => {
+          const n = parseFloat(d.amount?.toString() ?? '0');
+          return s + (Number.isFinite(n) ? n : 0);
+        }, 0);
 
       await payrollApi.calculate({
-        employeeId: selectedEmployee.id,
+        employeeId,
+        month,
+        year,
         otherAllowances: activeBonusTotal,
         otherDeductions: activeDeductionTotal,
       });
-      await loadEmployeeData(selectedEmployee.id);
+      await loadEmployeeData(employeeId);
       notify(t('payrollProcessedSuccess'));
     } catch (err: any) {
-      notify(err.message || t('payrollProcessError'), 'error');
+      const detail = err instanceof ApiError && err.details.length > 0
+        ? err.details.map(d => d.path ? `${d.path}: ${d.message}` : d.message).join(' · ')
+        : '';
+      const msg = [err?.message || t('payrollProcessError'), detail].filter(Boolean).join(' — ');
+      setCalcError(msg);
+      notify(msg, 'error');
     } finally {
       setProcessingPayroll(false);
     }
@@ -519,6 +545,15 @@ export default function PayrollAdjustments() {
 
       {/* Payroll History */}
       <Card sx={{ borderRadius: 3 }}>
+        {calcError && (
+          <Alert
+            severity="error"
+            onClose={() => setCalcError(null)}
+            sx={{ borderRadius: 0 }}
+          >
+            {calcError}
+          </Alert>
+        )}
         <Box sx={{ p: 3, borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: { xs: 'column', sm: 'row' }, gap: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <History size={20} />

@@ -11,7 +11,7 @@ import {
   Users, ClipboardCheck, CalendarDays, Calendar, ArrowLeftRight,
   LayoutList, Network, Wallet, BarChart2, BookOpen, ShieldCheck,
   Lock, Printer, HardDrive, FileCheck, Star, Megaphone, UserPlus,
-  MapPin, Building2, LayoutDashboard,
+  MapPin, Building2, LayoutDashboard, Car, DollarSign, TrendingDown,
 } from 'lucide-react';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useNotifications, NotificationType } from '../contexts/NotificationContext';
@@ -96,6 +96,7 @@ const ADMIN_CATEGORIES: NavCategory[] = [
       { label: 'گۆڕینەوەی شفتەکان',    path: '/shift-swaps',           icon: <ArrowLeftRight size={15} />, permissionKey: 'page:shift-swaps' },
       { label: 'خشتەی کارمەندان',       path: '/roster',                icon: <LayoutList size={15} />,     permissionKey: 'page:roster' },
       { label: 'ئۆتۆماتیکی ئامادەبوون', path: '/attendance/automation', icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance-automation' },
+      { label: 'بەڕێوەبردنی ئۆتۆمبێلەکان', path: '/fleet',               icon: <Car size={15} />,            permissionKey: 'page:fleet' },
       { label: 'شوێنەکانی پرۆژە',       path: '/project-sites',         icon: <MapPin size={15} />,         adminOnly: true },
       { label: 'ئاگادارییەکان',         path: '/announcements',         icon: <Megaphone size={15} />,      permissionKey: 'page:announcements' },
     ],
@@ -105,6 +106,8 @@ const ADMIN_CATEGORIES: NavCategory[] = [
     label: 'دارایی و مووچە',
     items: [
       { label: 'مووچە',              path: '/payroll',             icon: <Wallet size={15} />,    permissionKey: 'page:payroll' },
+      { label: 'پاداشتەکان',           path: '/bonuses',             icon: <DollarSign size={15} />,permissionKey: 'page:payroll' },
+      { label: 'بڕینەکان',             path: '/deductions',          icon: <TrendingDown size={15} />,permissionKey: 'page:payroll' },
       { label: 'ڕاپۆرتەکان',        path: '/reports',             icon: <BarChart2 size={15} />, permissionKey: 'page:reports' },
       { label: 'سەنتەری ژمێریاری', path: '/accounting-messages', icon: <BookOpen size={15} />,  permissionKey: 'page:accounting' },
       { label: 'پابەندبوون',        path: '/compliance',          icon: <FileCheck size={15} />, permissionKey: 'page:compliance' },

@@ -35,6 +35,7 @@ import {
   Printer,
   ShieldAlert,
   ScrollText,
+  Car,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -135,10 +136,18 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           permissionKey: 'page:attendance',
           icon: <Clock size={18} />,
           path: '/attendance',
-          iconColor: '#3B82F6',
+          iconColor: '#2DD4BF',
         },
         {
-          text: 'خشتەی من',
+          text: 'بەڕێوەبردنی ئۆتۆمبێلەکان',
+          key: 'fleet',
+          permissionKey: 'page:fleet',
+          icon: <Car size={18} />,
+          path: '/fleet',
+          iconColor: '#F43F5E',
+        },
+        {
+          text: 'شەفتەکان',
           key: 'roster',
           permissionKey: 'page:roster',
           icon: <CalendarDays size={18} />,

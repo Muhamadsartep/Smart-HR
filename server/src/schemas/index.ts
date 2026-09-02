@@ -49,7 +49,8 @@ export const updateEmployeeSchema = createEmployeeSchema.partial().extend({
 
 /* ── Payroll ──────────────────────────────────────────────────────────── */
 export const calculatePayrollSchema = z.object({
-  employeeId:       z.string().uuid(),
+  // Prisma uses `cuid()` for IDs, not `uuid()`
+  employeeId:       z.string().trim().min(1, 'employeeId is required').max(64),
   month:            z.coerce.number().int().min(1).max(12),
   year:             z.coerce.number().int().min(2000).max(2100),
   overtimeHours:    z.coerce.number().min(0).max(744).optional(),

@@ -37,6 +37,8 @@ const AttendanceAutomation= lazyWithRetry(() => import('./pages/AttendanceAutoma
 const StaffAttendance     = lazyWithRetry(() => import('./pages/staff/StaffAttendance'));
 const Payroll             = lazyWithRetry(() => import('./pages/Payroll'));
 const PayrollAdjustments  = lazyWithRetry(() => import('./pages/PayrollAdjustments'));
+const Bonuses             = lazyWithRetry(() => import('./pages/Bonuses'));
+const Deductions          = lazyWithRetry(() => import('./pages/Deductions'));
 const Settings            = lazyWithRetry(() => import('./pages/Settings'));
 const UserManagement      = lazyWithRetry(() => import('./pages/UserManagement'));
 const LeaveManagement     = lazyWithRetry(() => import('./pages/staff/LeaveManagement'));
@@ -58,6 +60,7 @@ const PrintSettings       = lazyWithRetry(() => import('./pages/PrintSettings'))
 const AuditLogs           = lazyWithRetry(() => import('./pages/AuditLogs'));
 const SystemBackup        = lazyWithRetry(() => import('./pages/SystemBackup'));
 const ProjectSites        = lazyWithRetry(() => import('./pages/ProjectSites'));
+const FleetManagement     = lazyWithRetry(() => import('./pages/FleetManagement'));
 
 function PageLoader() {
   return (
@@ -145,6 +148,10 @@ function AppRoutes() {
           <Route path="/" element={<MainLayout />}>
             <Route index element={<DashboardRouter />} />
             <Route path="not-subscribed" element={<NotSubscribed />} />
+            
+            <Route path="fleet" element={
+              <ProtectedRoute pageKey="fleet"><FleetManagement /></ProtectedRoute>
+            } />
 
             <Route path="staff" element={
               <FeatureGuard feature="staff"><ProtectedRoute permission="staff:view" pageKey="staff"><StaffDirectory /></ProtectedRoute></FeatureGuard>
@@ -188,6 +195,12 @@ function AppRoutes() {
 
             <Route path="payroll/adjustments" element={
               <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments" allowedRoles={['HR_MANAGER', 'HR']}><PayrollAdjustments /></ProtectedRoute></FeatureGuard>
+            } />
+            <Route path="bonuses" element={
+              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll" allowedRoles={['HR_MANAGER', 'HR']}><Bonuses /></ProtectedRoute></FeatureGuard>
+            } />
+            <Route path="deductions" element={
+              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll" allowedRoles={['HR_MANAGER', 'HR']}><Deductions /></ProtectedRoute></FeatureGuard>
             } />
             <Route path="compliance" element={
               <FeatureGuard feature="compliance"><ProtectedRoute permission="compliance:view" pageKey="compliance"><Compliance /></ProtectedRoute></FeatureGuard>

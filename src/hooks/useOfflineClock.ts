@@ -7,6 +7,10 @@
  *
  * Server-side errors (4xx / 5xx) are re-thrown so the caller can surface
  * them to the user immediately — they are not queued.
+ *
+ * A live punch sends no clock reading — the server stamps it. The tap time of a
+ * queued punch is preserved by offlineQueue and attached by syncService at flush
+ * time, so a network dead zone never reads as lateness.
  */
 import { attendanceApi } from '../services/api';
 import { enqueue } from '../services/offlineQueue';
@@ -43,7 +47,6 @@ export function useOfflineClock() {
       employeeId: user.id,
       latitude:   options.latitude,
       longitude:  options.longitude,
-      offlineTimestamp: new Date().toISOString(),
     };
     if (options.shiftType) payload.shiftType = options.shiftType;
     if (options.notes)     payload.notes     = options.notes;
@@ -73,7 +76,6 @@ export function useOfflineClock() {
       employeeId: user.id,
       latitude:   options.latitude,
       longitude:  options.longitude,
-      offlineTimestamp: new Date().toISOString(),
     };
 
     try {
@@ -100,7 +102,6 @@ export function useOfflineClock() {
       employeeId: user.id,
       latitude:   options.latitude,
       longitude:  options.longitude,
-      offlineTimestamp: new Date().toISOString(),
     };
 
     try {
@@ -127,7 +128,6 @@ export function useOfflineClock() {
       employeeId: user.id,
       latitude:   options.latitude,
       longitude:  options.longitude,
-      offlineTimestamp: new Date().toISOString(),
     };
 
     try {

@@ -13,7 +13,7 @@
  *   network  → stop flushing, retry on next 'online' event
  */
 import { toast } from 'sonner';
-import { dequeueAll, remove } from './offlineQueue';
+import { dequeueAll, remove, type QueueEntry } from './offlineQueue';
 import { attendanceApi, primeCsrfToken } from './api';
 
 // Set by AuthContext whenever the authenticated user changes.
@@ -36,6 +36,23 @@ export function setCurrentUser(userId: string | null): void {
 }
 
 let _flushing = false;
+
+/**
+ * Rebuild a queued punch for submission.
+ *
+ * A worker in a network dead zone must not be marked late for the minutes the
+ * connection took to come back, so the tap time recorded at enqueue is sent as
+ * `offlineTimestamp`. The backend accepts it only alongside `offlineSync`, only
+ * within its own sanity bounds, and flags the row for HR review either way.
+ */
+function asDeferredPunch(entry: QueueEntry): Record<string, unknown> {
+  const { offlineTimestamp: _stale, ...rest } = entry.payload ?? {};
+  return {
+    ...rest,
+    offlineSync: true,
+    offlineTimestamp: new Date(entry.timestamp).toISOString(),
+  };
+}
 
 async function flushQueue(): Promise<void> {
   if (_flushing) return;
@@ -68,14 +85,15 @@ async function flushQueue(): Promise<void> {
       if (_currentUserId !== userId || _authEpoch !== epoch) break;
 
       try {
+        const payload = asDeferredPunch(entry);
         if (entry.type === 'clock-in') {
-          await attendanceApi.clockIn(entry.payload as any);
+          await attendanceApi.clockIn(payload as any);
         } else if (entry.type === 'pause') {
-          await attendanceApi.pause(entry.payload as any);
+          await attendanceApi.pause(payload as any);
         } else if (entry.type === 'resume') {
-          await attendanceApi.resume(entry.payload as any);
+          await attendanceApi.resume(payload as any);
         } else {
-          await attendanceApi.clockOut(entry.payload as any);
+          await attendanceApi.clockOut(payload as any);
         }
 
         // Re-check epoch after the async API call before touching the queue

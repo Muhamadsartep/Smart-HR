@@ -10,7 +10,9 @@
     "seed": "tsx prisma/seed.ts",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "attendance:recalc-late": "tsx scripts/recalc-late-minutes.ts",
+    "attendance:verify-overtime": "tsx scripts/verify-rest-day-overtime.ts"
   },
   "keywords": [],
   "author": "",

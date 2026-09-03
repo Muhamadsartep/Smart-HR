@@ -9,7 +9,7 @@
  *   latePenalty   = Math.round(totalLateMinutes * perMinuteWage)
  */
 
-import { calculatePayroll, countExpectedWorkingDays, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes } from '../businessLogic.js';
+import { calculatePayroll, countExpectedWorkingDays, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes, parseTimeOfDay, resolveTemplateWindow, baghdadWallMinutes, baghdadDayStart, ATTENDANCE_TIMEZONE, DEFAULT_SHIFT_START_MINUTES, summarizeAttendanceForPayroll } from '../businessLogic.js';
 
 const TEST_MONTH = 9;
 const TEST_YEAR = 2026;
@@ -228,6 +228,110 @@ describe('calculateAttendance — shift matching and 15-minute grace', () => {
   });
 });
 
+describe('parseTimeOfDay — never silently falls back to midnight', () => {
+  it('parses 24-hour and 12-hour clock strings', () => {
+    expect(parseTimeOfDay('08:00')).toBe(480);
+    expect(parseTimeOfDay('8:05')).toBe(485);
+    expect(parseTimeOfDay('20:30')).toBe(1230);
+    expect(parseTimeOfDay('08:00:00')).toBe(480);
+    expect(parseTimeOfDay(' 8:00 AM ')).toBe(480);
+    expect(parseTimeOfDay('8:00 PM')).toBe(1200);
+    expect(parseTimeOfDay('12:00 AM')).toBe(0);
+    expect(parseTimeOfDay('12:00 PM')).toBe(720);
+    expect(parseTimeOfDay('00:00')).toBe(0);
+    expect(parseTimeOfDay('24:00')).toBe(0);
+  });
+
+  it('returns null instead of 0 for missing or malformed values', () => {
+    for (const bad of [null, undefined, '', '   ', 'morning', '08', '8:0:', '25:00', '08:75', '2026-09-03T08:00:00Z']) {
+      expect(parseTimeOfDay(bad as any)).toBeNull();
+    }
+  });
+});
+
+describe('resolveTemplateWindow — rest days are distinct from missing data', () => {
+  it('resolves a real template', () => {
+    expect(resolveTemplateWindow({ startTime: '08:00', endTime: '16:00' }, '1'))
+      .toEqual({ kind: 'window', startMins: 480, endMins: 960 });
+  });
+
+  it('reports the OFF roster type as a rest day', () => {
+    expect(resolveTemplateWindow({ startTime: '00:00', endTime: '00:00' }, 'OFF'))
+      .toEqual({ kind: 'rest' });
+  });
+
+  it('reports a zero-length 00:00–00:00 placeholder as a rest day', () => {
+    expect(resolveTemplateWindow({ startTime: '00:00', endTime: '00:00' }, 'CUSTOM'))
+      .toEqual({ kind: 'rest' });
+  });
+
+  it('reports any start == end template as a rest day, not just midnight', () => {
+    expect(resolveTemplateWindow({ startTime: '08:00', endTime: '08:00' }, 'CUSTOM'))
+      .toEqual({ kind: 'rest' });
+  });
+
+  it('separates unreadable roster data from a deliberate day off', () => {
+    expect(resolveTemplateWindow({ startTime: 'n/a', endTime: '16:00' }, '1')).toEqual({ kind: 'none' });
+    expect(resolveTemplateWindow(null, undefined)).toEqual({ kind: 'none' });
+  });
+
+  it('a rest day never falls back to the 08:00 default', () => {
+    const window = resolveTemplateWindow({ startTime: '00:00', endTime: '00:00' }, 'OFF');
+    expect(window.kind).toBe('rest');
+    // The caller must not reach for DEFAULT_SHIFT_START_MINUTES here; a rest-day
+    // punch is overtime, so there is nothing to be late against.
+    expect(DEFAULT_SHIFT_START_MINUTES).toBe(480);
+  });
+
+  it('missing roster data still yields a default to score against', () => {
+    const window = resolveTemplateWindow(null, undefined);
+    const startMins = window.kind === 'window' ? window.startMins : DEFAULT_SHIFT_START_MINUTES;
+    const checkIn = new Date('2026-09-03T10:34:09.000+03:00');
+    expect(baghdadWallMinutes(checkIn) - startMins).toBe(154);
+  });
+});
+
+describe('baghdadWallMinutes', () => {
+  it('reads Baghdad local time, not the host timezone', () => {
+    expect(baghdadWallMinutes(new Date('2026-09-03T10:34:09.000+03:00'))).toBe(634);
+    expect(baghdadWallMinutes(new Date('2026-09-03T07:34:09.000Z'))).toBe(634);
+  });
+
+  it('reports midnight as 0, never 1440', () => {
+    expect(baghdadWallMinutes(new Date('2026-09-03T00:00:00.000+03:00'))).toBe(0);
+    expect(baghdadWallMinutes(new Date('2026-09-03T00:20:00.000+03:00'))).toBe(20);
+  });
+
+  it('is pinned to the business timezone regardless of the host TZ', () => {
+    const original = process.env.TZ;
+    try {
+      process.env.TZ = 'UTC';
+      expect(ATTENDANCE_TIMEZONE).toBe('Asia/Baghdad');
+      expect(baghdadWallMinutes(new Date('2026-09-03T07:34:09.000Z'))).toBe(634);
+    } finally {
+      process.env.TZ = original;
+    }
+  });
+});
+
+describe('baghdadDayStart — punch and roster land on the same day marker', () => {
+  it('maps an instant to UTC midnight of its Baghdad calendar day', () => {
+    expect(baghdadDayStart(new Date('2026-09-03T10:34:09.000+03:00')).toISOString())
+      .toBe('2026-09-03T00:00:00.000Z');
+  });
+
+  it('a 00:30 Baghdad punch belongs to that Baghdad day, not the previous UTC one', () => {
+    // 00:30 on the 3rd in Baghdad is still 21:30 on the 2nd in UTC.
+    expect(baghdadDayStart(new Date('2026-09-02T21:30:00.000Z')).toISOString())
+      .toBe('2026-09-03T00:00:00.000Z');
+  });
+
+  it('a 23:30 Baghdad punch stays on the current day', () => {
+    expect(baghdadDayStart(new Date('2026-09-03T20:30:00.000Z')).toISOString())
+      .toBe('2026-09-03T00:00:00.000Z');
+  });
+});
+
 describe('Friday rest day (Jum\'a)', () => {
   it('detects Friday in Asia/Baghdad', () => {
     expect(isBaghdadFriday(new Date('2026-09-04T12:00:00.000+03:00'))).toBe(true);
@@ -246,6 +350,102 @@ describe('Friday rest day (Jum\'a)', () => {
     expect(penalizableLateMinutes(15)).toBe(0);
     expect(penalizableLateMinutes(16)).toBe(1);
     expect(penalizableLateMinutes(0)).toBe(0);
+  });
+});
+
+describe('summarizeAttendanceForPayroll — rest-day work is paid entirely as overtime', () => {
+  // Thursday: a normal expected working day, so the Friday exclusion never fires
+  // and the rest-day rule is what is actually under test.
+  const THURSDAY = new Date('2026-09-03T00:00:00.000Z');
+  const templatesByName = {
+    OFF: { startTime: '00:00', endTime: '00:00' },
+    DAY: { startTime: '08:00', endTime: '16:00' },
+  };
+  const base = {
+    templatesByName,
+    overtimeThreshold: 8,
+    overtimeRulesEnabled: true,
+  };
+
+  const restDayRow = (over: Partial<Parameters<typeof summarizeAttendanceForPayroll>[0]['attendances'][number]> = {}) => ({
+    date: THURSDAY,
+    hoursWorked: 6,
+    shiftType: 'DAY',
+    lateMinutes: 0,
+    checkIn: new Date('2026-09-03T07:34:00.000Z'),
+    checkOut: new Date('2026-09-03T13:34:00.000Z'),
+    breakMinutes: 0,
+    status: 'OVERTIME',
+    ...over,
+  });
+
+  it('credits the whole shift, not just the hours past the 8-hour threshold', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      attendances: [restDayRow()],
+      shifts: [{ date: THURSDAY, type: 'OFF' }],
+    });
+    expect(summary.overtimeHours).toBe(6);
+  });
+
+  it('credits a long rest-day shift in full rather than only the excess', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      attendances: [restDayRow({ hoursWorked: 11 })],
+      shifts: [{ date: THURSDAY, type: 'OFF' }],
+    });
+    // The old rule paid 11 - 8 = 3.
+    expect(summary.overtimeHours).toBe(11);
+  });
+
+  it('still counts the day as presence so no absence penalty is booked', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      attendances: [restDayRow()],
+      shifts: [{ date: THURSDAY, type: 'OFF' }],
+    });
+    // A rest-day Thursday is still inside countExpectedWorkingDays, so dropping
+    // presence here would turn a volunteered shift into an absence deduction.
+    expect(summary.uniqueAttendanceDays).toBe(1);
+  });
+
+  it('bills no lateness on a rest day even if the row still carries late minutes', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      attendances: [restDayRow({ lateMinutes: 154, status: 'LATE' })],
+      shifts: [{ date: THURSDAY, type: 'OFF' }],
+    });
+    expect(summary.totalPenalizableLateMinutes).toBe(0);
+    expect(summary.overtimeHours).toBe(6);
+  });
+
+  it('recognises a rest day from the OVERTIME status even with no roster row', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      attendances: [restDayRow()],
+      shifts: [],
+    });
+    expect(summary.overtimeHours).toBe(6);
+  });
+
+  it('leaves a scheduled day on the ordinary threshold rule', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      attendances: [restDayRow({ hoursWorked: 11, status: 'COMPLETED' })],
+      shifts: [{ date: THURSDAY, type: 'DAY' }],
+    });
+    expect(summary.overtimeHours).toBe(3);
+    expect(summary.uniqueAttendanceDays).toBe(1);
+  });
+
+  it('honours the overtime toggle on rest days too', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      overtimeRulesEnabled: false,
+      attendances: [restDayRow()],
+      shifts: [{ date: THURSDAY, type: 'OFF' }],
+    });
+    expect(summary.overtimeHours).toBe(0);
   });
 });
 

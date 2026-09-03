@@ -14,21 +14,91 @@ export const NIGHT_SHIFT_ALLOWANCE_RATE = 0.15; // 15% of base for night shift
 export const HAZARD_ALLOWANCE_RATE = 0.10;      // 10% of base for hazard pay
 export const HOURLY_OVERTIME_DIVISOR = 160;     // Monthly hours = 20 days * 8 hours
 
+/**
+ * The single timezone every attendance and payroll wall-clock read resolves in.
+ *
+ * Deliberately pinned rather than taken from the host's TZ: a container that
+ * boots in UTC would silently shift every shift boundary by three hours and
+ * re-create the very miscalculation this constant exists to prevent. Iraq has
+ * observed no DST since 2008, so the fixed offset below stays in step with it.
+ */
+export const ATTENDANCE_TIMEZONE = 'Asia/Baghdad';
 const BAGHDAD_OFFSET = '+03:00';
 
-/** Parse "HH:mm", "H:mm", or "h:mm AM/PM" into minutes from midnight. */
-export function parseTimeToMinutes(timeStr: string | null | undefined): number {
-  if (!timeStr) return 0;
+/** Start of the working day used when a roster carries no usable shift window. */
+export const DEFAULT_SHIFT_START_MINUTES = 8 * 60;
+
+const TIME_OF_DAY_RE = /^(\d{1,2}):(\d{2})(?::\d{2})?$/;
+
+/**
+ * Parse "HH:mm", "H:mm", or "h:mm AM/PM" into minutes from midnight.
+ *
+ * Returns null for missing or malformed values instead of falling back to 0 —
+ * a silent midnight fallback makes every punch look like a full day of lateness.
+ */
+export function parseTimeOfDay(timeStr: string | null | undefined): number | null {
+  if (typeof timeStr !== 'string') return null;
   const cleaned = timeStr.trim().toUpperCase();
-  const isPM = cleaned.includes('PM');
-  const isAM = cleaned.includes('AM');
-  const timePart = cleaned.replace(/[AMP\s]/g, '');
-  const parts = timePart.split(':');
-  let hours = parseInt(parts[0], 10) || 0;
-  const minutes = parseInt(parts[1], 10) || 0;
-  if (isPM && hours < 12) hours += 12;
-  else if (isAM && hours === 12) hours = 0;
+  if (!cleaned) return null;
+
+  const meridiem = /\b(AM|PM)\b/.exec(cleaned)?.[1] ?? null;
+  const match = TIME_OF_DAY_RE.exec(cleaned.replace(/\s*(AM|PM)\s*$/, '').trim());
+  if (!match) return null;
+
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (minutes > 59) return null;
+
+  if (meridiem) {
+    if (hours < 1 || hours > 12) return null;
+    if (meridiem === 'PM' && hours < 12) hours += 12;
+    if (meridiem === 'AM' && hours === 12) hours = 0;
+  } else if (hours > 24) {
+    return null;
+  }
+  if (hours === 24) {
+    if (minutes !== 0) return null;
+    hours = 0;
+  }
+
   return hours * 60 + minutes;
+}
+
+export type ShiftWindow = { startMins: number; endMins: number | null };
+
+/**
+ * What a roster template says about a day.
+ *
+ * `rest` and `none` both mean "no working window", but they are not the same
+ * thing: `rest` is a deliberate day off, so showing up is voluntary overtime,
+ * while `none` is missing or unreadable roster data that still needs a default
+ * to score against.
+ */
+export type ShiftWindowResolution =
+  | ({ kind: 'window' } & ShiftWindow)
+  | { kind: 'rest' }
+  | { kind: 'none' };
+
+/**
+ * Resolve a roster template into a real working window.
+ *
+ * `OFF` days and templates stored as the "00:00"–"00:00" placeholder describe
+ * the absence of a shift, so they must never be scored as a midnight start.
+ */
+export function resolveTemplateWindow(
+  template: { startTime?: string | null; endTime?: string | null } | null | undefined,
+  shiftTypeName?: string | null,
+): ShiftWindowResolution {
+  if (isOffShiftType(shiftTypeName)) return { kind: 'rest' };
+  if (!template) return { kind: 'none' };
+
+  const startMins = parseTimeOfDay(template.startTime);
+  if (startMins == null) return { kind: 'none' };
+
+  const endMins = parseTimeOfDay(template.endTime);
+  if (endMins != null && endMins === startMins) return { kind: 'rest' };
+
+  return { kind: 'window', startMins, endMins };
 }
 
 /** Duration in minutes, wrapping overnight shifts (e.g. 20:00 → 08:00 = 12h). */
@@ -43,12 +113,24 @@ export function isOffShiftType(type?: string | null): boolean {
 
 /** Friday in Asia/Baghdad (Jum'a). */
 export function isBaghdadFriday(date: Date): boolean {
-  const weekday = date.toLocaleDateString('en-US', { timeZone: 'Asia/Baghdad', weekday: 'short' });
+  const weekday = date.toLocaleDateString('en-US', { timeZone: ATTENDANCE_TIMEZONE, weekday: 'short' });
   return weekday === 'Fri';
 }
 
+/** The "YYYY-MM-DD" Baghdad calendar day an instant falls on. */
 export function baghdadDateKey(date: Date): string {
-  return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+  return date.toLocaleDateString('en-CA', { timeZone: ATTENDANCE_TIMEZONE });
+}
+
+/**
+ * The stored day marker for the Baghdad calendar day an instant falls on.
+ *
+ * Attendance rows key their `date` column to UTC midnight of the local calendar
+ * day. Everything that reads or writes that column must go through here so a
+ * punch and its roster row can never land on different days.
+ */
+export function baghdadDayStart(date: Date): Date {
+  return new Date(`${baghdadDateKey(date)}T00:00:00.000Z`);
 }
 
 /**
@@ -104,10 +186,27 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function baghdadWallMinutes(date: Date): number {
-  const str = date.toLocaleTimeString('en-US', { timeZone: 'Asia/Baghdad', hour12: false });
-  const [h, m] = str.split(':').map(Number);
-  return h * 60 + m;
+const BAGHDAD_WALL_TIME_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: ATTENDANCE_TIMEZONE,
+  hourCycle: 'h23',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/**
+ * Minutes from midnight of an instant as read off a Baghdad wall clock.
+ *
+ * Pinned to the h23 hour cycle: h24 locales report midnight as "24:00", which
+ * would push an after-midnight punch a full day past its shift start.
+ */
+export function baghdadWallMinutes(date: Date): number {
+  const parts = BAGHDAD_WALL_TIME_FMT.formatToParts(date);
+  const hours = Number(parts.find(p => p.type === 'hour')?.value ?? NaN);
+  const minutes = Number(parts.find(p => p.type === 'minute')?.value ?? NaN);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) {
+    throw new RangeError(`Cannot read Baghdad wall time from ${date.toISOString()}`);
+  }
+  return (hours % 24) * 60 + minutes;
 }
 
 function shiftWindowAbs(
@@ -117,7 +216,7 @@ function shiftWindowAbs(
   endHour: number,
   endMinute: number,
 ): { start: Date; end: Date } {
-  const dateStr = checkIn.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+  const dateStr = baghdadDateKey(checkIn);
   const start = new Date(`${dateStr}T${pad2(startHour)}:${pad2(startMinute)}:00.000${BAGHDAD_OFFSET}`);
   let end = new Date(`${dateStr}T${pad2(endHour)}:${pad2(endMinute)}:00.000${BAGHDAD_OFFSET}`);
   if (end.getTime() <= start.getTime()) {
@@ -406,6 +505,7 @@ export function attendanceRulesFromSetting(setting?: {
  * Daily / weekly payroll aggregation:
  *  - skip Fridays unless a working roster shift (weekend override) is assigned
  *  - unscheduled Friday hours become overtime, not presence credit
+ *  - a rest-day shift is owed in full: no threshold, no lateness, no early leave
  *  - late / early-leave minutes are billed only beyond the per-day grace window
  */
 export function summarizeAttendanceForPayroll(params: {
@@ -459,21 +559,36 @@ export function summarizeAttendanceForPayroll(params: {
       continue;
     }
 
+    const template = rosterType ? params.templatesByName[rosterType] : undefined;
+    const window = resolveTemplateWindow(template, rosterType);
+
+    // Voluntary work on an assigned day off. The roster is checked alongside the
+    // status so records written before OVERTIME existed are still paid correctly.
+    const restDay = a.status === 'OVERTIME' || window.kind === 'rest';
+
+    // Presence still counts. Only Fridays are dropped from the expected working
+    // days, so withholding credit for a rest-day Tuesday would book the employee
+    // absent and penalise them for turning up.
     if (present) presenceKeys.add(key);
     if (a.shiftType === 'NIGHT') nightShiftDays++;
 
-    if (params.overtimeRulesEnabled && hours > params.overtimeThreshold) {
-      overtimeHours += hours - params.overtimeThreshold;
+    if (params.overtimeRulesEnabled) {
+      if (restDay) {
+        // Nothing was expected of this day, so there is no shift to work off
+        // before overtime starts: the whole thing is overtime.
+        if (hours > 0) overtimeHours += hours;
+      } else if (hours > params.overtimeThreshold) {
+        overtimeHours += hours - params.overtimeThreshold;
+      }
     }
 
-    if (billLate) {
+    // A day with no scheduled start cannot be started late or left early.
+    if (billLate && !restDay) {
       totalPenalizableLateMinutes += penalizableLateMinutes(a.lateMinutes ?? 0, grace);
     }
 
-    const template = rosterType ? params.templatesByName[rosterType] : undefined;
-    if (billEarly && a.checkIn && a.checkOut && template?.startTime && template?.endTime) {
-      const startMins = parseTimeToMinutes(template.startTime);
-      const endMins = parseTimeToMinutes(template.endTime);
+    if (billEarly && !restDay && a.checkIn && a.checkOut && window.kind === 'window' && window.endMins != null) {
+      const { startMins, endMins } = window;
       const calc = calculateAttendance(
         a.checkIn,
         a.checkOut,

@@ -4,13 +4,17 @@ import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
 import {
   calculateAttendance,
   GRACE_PERIOD_MINUTES,
-  parseTimeToMinutes,
+  DEFAULT_SHIFT_START_MINUTES,
+  resolveTemplateWindow,
+  baghdadWallMinutes,
+  baghdadDayStart,
   isBaghdadFriday,
   isOffShiftType,
   attendanceRulesFromSetting,
 } from '../businessLogic.js';
 import { distanceMetres } from '../lib/haversine.js';
 import { ensureAttendanceSettingColumns } from '../lib/ensureAttendanceSettings.js';
+import { serverNow, stripClientTimestamps, resolvePunchTime } from '../lib/serverClock.js';
 
 const router = Router();
 
@@ -19,6 +23,9 @@ type ShiftTemplateRow = { name: string; startTime: string; endTime: string };
 async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
   assignedShift: { type: string } | null;
   template: ShiftTemplateRow | null;
+  /** The roster assigns a rest day (OFF, or a template whose start equals its end). */
+  restDayRoster: boolean;
+  /** Falls back to DEFAULT_SHIFT_START_MINUTES when the roster carries no window. */
   startMins: number;
   endMins: number | null;
   graceMinutes: number;
@@ -43,8 +50,7 @@ async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
   }
   const rules = attendanceRulesFromSetting(setting);
 
-  const startMins = template?.startTime ? parseTimeToMinutes(template.startTime) : 8 * 60;
-  const endMins = template?.endTime ? parseTimeToMinutes(template.endTime) : null;
+  const resolution = resolveTemplateWindow(template, assignedShift?.type);
   const weekendOverride = rules.fridayRestDayExclusion
     && isBaghdadFriday(day)
     && !!assignedShift
@@ -53,12 +59,20 @@ async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
   return {
     assignedShift,
     template: template as ShiftTemplateRow | null,
-    startMins,
-    endMins,
+    restDayRoster: resolution.kind === 'rest',
+    startMins: resolution.kind === 'window' ? resolution.startMins : DEFAULT_SHIFT_START_MINUTES,
+    endMins: resolution.kind === 'window' ? resolution.endMins : null,
     graceMinutes: rules.graceMinutes,
     weekendOverride,
     excludeFridays: rules.fridayRestDayExclusion,
   };
+}
+
+/** Paid time on a rest day: everything between the punches, minus breaks. */
+function overtimeHours(checkIn: Date, checkOut: Date, breakMinutes: number): number {
+  const rawHours = (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60);
+  const worked = Math.min(Math.max(0, rawHours - breakMinutes / 60), 24);
+  return parseFloat(worked.toFixed(2));
 }
 
 function attendanceShiftType(templateName?: string | null, requested?: string): 'DAY' | 'NIGHT' {
@@ -290,8 +304,7 @@ router.get('/history', async (req: Request, res: Response) => {
 router.get('/stats/today', async (req: Request, res: Response) => {
   try {
 
-    const baghdadDateStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
-    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
+    const today = baghdadDayStart(serverNow());
 
     const [records, onLeaveCount] = await Promise.all([
       prisma.attendance.findMany({
@@ -340,12 +353,15 @@ async function enforceGeofence(
   req: Request,
   res: Response,
 ): Promise<{ projectSiteId: string; offlineBypass?: boolean } | null> {
-  const { latitude, longitude, offlineTimestamp } = req.body as {
+  const { latitude, longitude, offlineSync } = req.body as {
     latitude?: number;
     longitude?: number;
-    offlineTimestamp?: string;
+    offlineSync?: boolean;
   };
-  const isOfflineSync = Boolean(offlineTimestamp);
+  // Only a queue flush may relax the geofence. This used to key off the presence
+  // of `offlineTimestamp`, which the client attached to *every* punch — so the
+  // radius check was effectively disabled for all of them.
+  const isOfflineSync = offlineSync === true;
 
   if (latitude == null || longitude == null) {
     // Offline punches must never be dropped for missing GPS at flush time.
@@ -402,24 +418,19 @@ async function enforceGeofence(
 
 // ── CLOCK IN ──────────────────────────────────────────────────────────────────
 // POST /api/attendance/clock-in
-router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req: Request, res: Response) => {
+router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), stripClientTimestamps, async (req: Request, res: Response) => {
   try {
-    const { shiftType = 'DAY', notes, offlineTimestamp } = req.body;
+    const { shiftType = 'DAY', notes } = req.body;
     const employeeId = req.user.id;
 
     const geo = await enforceGeofence(req, res);
     if (geo === null) return;
 
-    let now = new Date();
-    if (offlineTimestamp) {
-      const parsed = new Date(offlineTimestamp);
-      if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
-        now = parsed;
-      }
-    }
+    const punch = resolvePunchTime(req.body);
+    if (punch.kind === 'invalid') return res.status(400).json({ error: punch.error });
+    const now = punch.at;
 
-    const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
-    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
+    const today = baghdadDayStart(now);
     const todayEnd = new Date(today.getTime() + 24 * 60 * 60 * 1000);
 
     const [existing, window] = await Promise.all([
@@ -430,23 +441,23 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req
 
     const friday = isBaghdadFriday(now);
     const treatAsWeekendOt = window.excludeFridays && friday && !window.weekendOverride;
+    // Turning up on an assigned day off is voluntary work, never lateness.
+    const restDay = window.restDayRoster || treatAsWeekendOt;
 
     const resolvedShiftType = attendanceShiftType(window.template?.name, shiftType);
 
     let status: any = 'ON_TIME';
     let lateMinutes = 0;
     let noteParts = [notes].filter(Boolean) as string[];
-    if (geo.offlineBypass) noteParts.push('offline-sync');
+    if (punch.isOfflineRecord) noteParts.push('offline-sync');
     if (treatAsWeekendOt) noteParts.push('friday-overtime-override');
+    if (window.restDayRoster) noteParts.push('rest-day-overtime');
 
-    // Rest-day Friday with no roster override: do not score lateness against a default start.
-    const matchAgainstTemplate = window.template && (!friday || !window.excludeFridays || window.weekendOverride);
-
-    if (matchAgainstTemplate) {
-      const baghdadTimeStr = now.toLocaleTimeString('en-US', { timeZone: 'Asia/Baghdad', hour12: false });
-      const [h, m] = baghdadTimeStr.split(':').map(Number);
-      const actualMinutes = h * 60 + m;
-      const diff = actualMinutes - window.startMins;
+    if (restDay) {
+      status = 'OVERTIME';
+      lateMinutes = 0;
+    } else {
+      const diff = baghdadWallMinutes(now) - window.startMins;
       lateMinutes = Math.max(0, diff);
       if (diff < 0) status = 'EARLY';
       else if (diff > window.graceMinutes) status = 'LATE';
@@ -456,15 +467,8 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req
     const siteData = geo.projectSiteId ? { projectSiteId: geo.projectSiteId } : {};
     const mergedNotes = noteParts.join('; ') || null;
 
+    // The first punch of the day stands. A later flush cannot rewrite it.
     if (existing?.checkIn) {
-      // Conflict: keep the earlier punch so a delayed offline sync cannot make the worker "later".
-      if (now < existing.checkIn) {
-        const record = await prisma.attendance.update({
-          where: { id: existing.id },
-          data: { checkIn: now, status, lateMinutes, notes: mergedNotes, ...siteData },
-        });
-        return res.json({ message: 'Clock-in merged (earlier offline punch kept).', record, conflict: 'merged' });
-      }
       return res.status(409).json({ error: 'Already clocked in today', record: existing });
     }
 
@@ -472,7 +476,14 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req
     if (existing) {
       record = await prisma.attendance.update({
         where: { id: existing.id },
-        data: { checkIn: now, status, lateMinutes, notes: mergedNotes, shiftType: resolvedShiftType, ...siteData } });
+        data: {
+          checkIn: now,
+          status,
+          lateMinutes,
+          notes: mergedNotes,
+          shiftType: resolvedShiftType,
+          isOfflineRecord: punch.isOfflineRecord,
+          ...siteData } });
     } else {
       record = await prisma.attendance.create({
         data: {
@@ -484,6 +495,7 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req
           lateMinutes,
           breakMinutes: resolvedShiftType === 'NIGHT' ? 60 : 0,
           notes: mergedNotes,
+          isOfflineRecord: punch.isOfflineRecord,
           ...siteData } as any });
     }
 
@@ -496,7 +508,7 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), async (req
 
 // ── CLOCK OUT ─────────────────────────────────────────────────────────────────
 // POST /api/attendance/clock-out
-router.post('/clock-out', async (req: Request, res: Response) => {
+router.post('/clock-out', stripClientTimestamps, async (req: Request, res: Response) => {
   if (!req.user?.id) {
     return res.status(401).json({ error: 'Authentication required' });
   }
@@ -505,18 +517,12 @@ router.post('/clock-out', async (req: Request, res: Response) => {
   if (geo === null) return;
 
   try {
-    const { offlineTimestamp } = req.body;
     const employeeId = req.user.id;
-    let now = new Date();
 
-    if (offlineTimestamp) {
-      const parsed = new Date(offlineTimestamp);
-      if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
-        now = parsed;
-      }
-    }
-    const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
-    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
+    const punch = resolvePunchTime(req.body);
+    if (punch.kind === 'invalid') return res.status(400).json({ error: punch.error });
+    const now = punch.at;
+    const today = baghdadDayStart(now);
 
     const existing = await prisma.attendance.findFirst({
       where: { employeeId, date: today },
@@ -524,9 +530,9 @@ router.post('/clock-out', async (req: Request, res: Response) => {
     });
     if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
 
-    // Conflict: keep the later punch so a delayed sync cannot cut legitimate hours.
-    if (existing.checkOut && now <= existing.checkOut) {
-      return res.json({ message: 'Clock-out already recorded.', record: existing, conflict: 'kept-later' });
+    // A repeat flush of an already-closed day must not re-stamp the checkout.
+    if (existing.checkOut) {
+      return res.json({ message: 'Clock-out already recorded.', record: existing, conflict: 'kept-earlier' });
     }
 
     let finalBreakMinutes = existing.breakMinutes;
@@ -543,31 +549,41 @@ router.post('/clock-out', async (req: Request, res: Response) => {
 
     const window = await resolveShiftWindow(employeeId, today);
     const friday = isBaghdadFriday(now);
-    const matchAgainstTemplate = window.template && (!friday || !window.excludeFridays || window.weekendOverride);
+    const fridayRestDay = friday && window.excludeFridays && !window.weekendOverride;
+    const restDay = window.restDayRoster || fridayRestDay;
 
-    const startMins = matchAgainstTemplate ? window.startMins : 8 * 60;
-    const endMins = matchAgainstTemplate ? window.endMins : null;
-
-    const calc = calculateAttendance(
-      existing.checkIn,
-      now,
-      existing.shiftType as 'DAY' | 'NIGHT',
-      Math.floor(startMins / 60),
-      startMins % 60,
-      finalBreakMinutes,
-      endMins != null ? Math.floor(endMins / 60) : undefined,
-      endMins != null ? endMins % 60 : undefined,
-      window.graceMinutes,
-    );
+    // A rest day has no schedule to measure against, so hours are simply the
+    // time on site and neither lateness nor early leave can apply.
+    const closing = restDay
+      ? {
+          hoursWorked: overtimeHours(existing.checkIn, now, finalBreakMinutes),
+          status: 'OVERTIME' as const,
+          lateMinutes: 0,
+        }
+      : (() => {
+          const startMins = window.startMins;
+          const endMins = window.endMins;
+          const calc = calculateAttendance(
+            existing.checkIn,
+            now,
+            existing.shiftType as 'DAY' | 'NIGHT',
+            Math.floor(startMins / 60),
+            startMins % 60,
+            finalBreakMinutes,
+            endMins != null ? Math.floor(endMins / 60) : undefined,
+            endMins != null ? endMins % 60 : undefined,
+            window.graceMinutes,
+          );
+          return { hoursWorked: calc.hoursWorked, status: calc.status, lateMinutes: calc.lateMinutes };
+        })();
 
     const record = await prisma.attendance.update({
       where: { id: existing.id },
       data: {
         checkOut: now,
-        hoursWorked: calc.hoursWorked,
-        status: calc.status,
-        lateMinutes: calc.lateMinutes,
+        ...closing,
         breakMinutes: finalBreakMinutes,
+        ...(punch.isOfflineRecord ? { isOfflineRecord: true } : {}),
       }
     });
 
@@ -580,7 +596,7 @@ router.post('/clock-out', async (req: Request, res: Response) => {
 
 // ── PAUSE / BREAK ─────────────────────────────────────────────────────────────
 // POST /api/attendance/pause
-router.post('/pause', async (req: Request, res: Response) => {
+router.post('/pause', stripClientTimestamps, async (req: Request, res: Response) => {
   if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
 
   // Optional: Enforce Geofence on pause too
@@ -588,18 +604,13 @@ router.post('/pause', async (req: Request, res: Response) => {
   if (geo === null) return;
 
   try {
-    const { offlineTimestamp, latitude, longitude } = req.body;
+    const { latitude, longitude } = req.body;
     const employeeId = req.user.id;
-    let now = new Date();
-    
-    if (offlineTimestamp) {
-      const parsed = new Date(offlineTimestamp);
-      if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
-        now = parsed;
-      }
-    }
-    const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
-    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
+
+    const punch = resolvePunchTime(req.body);
+    if (punch.kind === 'invalid') return res.status(400).json({ error: punch.error });
+    const now = punch.at;
+    const today = baghdadDayStart(now);
 
     const existing = await prisma.attendance.findFirst({ 
       where: { employeeId, date: today },
@@ -620,6 +631,14 @@ router.post('/pause', async (req: Request, res: Response) => {
         longitude: longitude ? parseFloat(longitude) : null }
     });
 
+    // The break bounds the day's paid hours, so a device-timed one is auditable.
+    if (punch.isOfflineRecord) {
+      await prisma.attendance.update({
+        where: { id: existing.id },
+        data: { isOfflineRecord: true },
+      });
+    }
+
     res.json({ message: 'Break started.' });
   } catch (error) {
     console.error('POST /attendance/pause error:', error);
@@ -629,7 +648,7 @@ router.post('/pause', async (req: Request, res: Response) => {
 
 // ── RESUME ───────────────────────────────────────────────────────────────────
 // POST /api/attendance/resume
-router.post('/resume', async (req: Request, res: Response) => {
+router.post('/resume', stripClientTimestamps, async (req: Request, res: Response) => {
   if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
 
   // Optional: Enforce Geofence on resume too
@@ -637,18 +656,12 @@ router.post('/resume', async (req: Request, res: Response) => {
   if (geo === null) return;
 
   try {
-    const { offlineTimestamp } = req.body;
     const employeeId = req.user.id;
-    let now = new Date();
-    
-    if (offlineTimestamp) {
-      const parsed = new Date(offlineTimestamp);
-      if (!isNaN(parsed.getTime()) && parsed <= new Date()) {
-        now = parsed;
-      }
-    }
-    const baghdadDateStr = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
-    const today = new Date(`${baghdadDateStr}T00:00:00.000Z`);
+
+    const punch = resolvePunchTime(req.body);
+    if (punch.kind === 'invalid') return res.status(400).json({ error: punch.error });
+    const now = punch.at;
+    const today = baghdadDayStart(now);
 
     const existing = await prisma.attendance.findFirst({ 
       where: { employeeId, date: today },
@@ -670,7 +683,10 @@ router.post('/resume', async (req: Request, res: Response) => {
       }),
       prisma.attendance.update({
         where: { id: existing.id },
-        data: { breakMinutes: newTotalBreaks }
+        data: {
+          breakMinutes: newTotalBreaks,
+          ...(punch.isOfflineRecord ? { isOfflineRecord: true } : {}),
+        }
       })
     ]);
 

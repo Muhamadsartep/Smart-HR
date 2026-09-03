@@ -67,6 +67,7 @@ const STATUS_MAP: Record<string, string> = {
   COMPLETED:   'کاتەکەی تەواو کردووە',
   ABSENT:      'نەهاتوو',
   DAY_OFF:     'ڕۆژی پشوو',
+  OVERTIME:    'کاری زیادە',
 };
 
 const PulsingChip = ({ label, status, mode, lateMinutes = 0 }: any) => {

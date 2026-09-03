@@ -97,6 +97,7 @@ const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   ABSENT:      { label: "نەهاتوو",         cls: "bg-red-50 text-red-700 border border-red-200" },
   COMPLETED:   { label: "تەواو بووە",      cls: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
   EARLY_LEAVE: { label: "زوو ڕۆیشتووە",   cls: "bg-orange-50 text-orange-700 border border-orange-200" },
+  OVERTIME:    { label: "کاری زیادە",      cls: "bg-violet-50 text-violet-700 border border-violet-200" },
   SCHEDULED:   { label: "چاوەڕێکراو",     cls: "bg-gray-100 text-gray-600 border border-gray-200" },
 };
 

@@ -118,6 +118,9 @@ model Attendance {
   breakMinutes  Int               @default(0)
   lateMinutes   Int               @default(0)
   notes         String?
+  /// Punch time came from the worker's device via the offline queue, not the
+  /// server clock. Flagged so HR can audit it before payroll is finalised.
+  isOfflineRecord Boolean         @default(false)
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   projectSiteId String?
@@ -128,6 +131,7 @@ model Attendance {
   @@index([employeeId, date])
   @@index([date])
   @@index([employeeId])
+  @@index([isOfflineRecord])
 }
 
 model AttendanceBreak {
@@ -519,6 +523,8 @@ enum AttendanceStatus {
   DAY_OFF
   EARLY
   COMPLETED
+  // Voluntary work on a rest day. Never carries a lateness penalty.
+  OVERTIME
 }
 
 enum ShiftType {

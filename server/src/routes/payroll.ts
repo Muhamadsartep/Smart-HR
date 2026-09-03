@@ -295,11 +295,12 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
       fridayRestDayExclusion: rules.fridayRestDayExclusion,
     });
 
+    const restDaySet = new Set(summary.restDayKeys);
     let approvedFullDayLeaves = 0;
     for (const l of leaveRecords) {
       const start = new Date(Math.max(l.startDate.getTime(), periodStart.getTime()));
       const end = new Date(Math.min(l.endDate.getTime(), periodEnd.getTime()));
-      if (start <= end) approvedFullDayLeaves += countLeaveWeekdays(start, end, rules.fridayRestDayExclusion);
+      if (start <= end) approvedFullDayLeaves += countLeaveWeekdays(start, end, rules.fridayRestDayExclusion, restDaySet);
     }
 
     const calc = calculatePayroll({
@@ -316,6 +317,8 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
       uniqueAttendanceDays: summary.uniqueAttendanceDays,
       approvedFullDayLeaves,
       fridayOverrideDays: summary.fridayOverrideCount,
+      fridayOverrideDateKeys: summary.fridayOverrideKeys,
+      restDayKeys: summary.restDayKeys,
       excludeFridays: rules.fridayRestDayExclusion });
 
     const payroll = await prisma.payroll.upsert({
@@ -431,14 +434,15 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
         const employeeDeductions = allDeductions.filter(d => d.employeeId === employee.id);
         const otherDeductions = employeeDeductions.reduce((sum, d) => sum + Number(d.amount), 0);
 
-        // 3. Absence & Leave — Fridays excluded from leave day count
+        // 3. Absence & Leave — Fridays and rostered days off excluded
         const employeeLeaves = allLeaves.filter(l => l.employeeId === employee.id && !l.isHourly);
+        const restDaySet = new Set(summary.restDayKeys);
         let approvedFullDayLeaves = 0;
         
         employeeLeaves.forEach(l => {
           const start = new Date(Math.max(l.startDate.getTime(), startDate.getTime()));
           const end = new Date(Math.min(l.endDate.getTime(), endDate.getTime()));
-          if (start <= end) approvedFullDayLeaves += countLeaveWeekdays(start, end, rules.fridayRestDayExclusion);
+          if (start <= end) approvedFullDayLeaves += countLeaveWeekdays(start, end, rules.fridayRestDayExclusion, restDaySet);
         });
 
         const calc = calculatePayroll({ 
@@ -449,6 +453,8 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
           uniqueAttendanceDays: summary.uniqueAttendanceDays,
           approvedFullDayLeaves,
           fridayOverrideDays: summary.fridayOverrideCount,
+          fridayOverrideDateKeys: summary.fridayOverrideKeys,
+          restDayKeys: summary.restDayKeys,
           excludeFridays: rules.fridayRestDayExclusion,
         });
 
@@ -560,6 +566,8 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
       periodYear: existing.periodYear,
       uniqueAttendanceDays,
       fridayOverrideDays: summary.fridayOverrideCount,
+      fridayOverrideDateKeys: summary.fridayOverrideKeys,
+      restDayKeys: summary.restDayKeys,
       excludeFridays: rules.fridayRestDayExclusion });
 
     // When nightShiftDays is omitted, preserve the existing allowance rather than

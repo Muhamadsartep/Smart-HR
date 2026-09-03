@@ -11,7 +11,7 @@ import emptyImg   from '@assets/empty.png';
 import {
   Clock, Search, Printer, Calendar, CheckCircle2, XCircle,
   AlertCircle, AlertTriangle, X, Sun, Moon, Upload, RotateCcw, Users, Building2,
-  MapPin, ShieldX, Timer, ArrowUpDown, ArrowUp, ArrowDown, Filter,
+  MapPin, ShieldX, Timer, ArrowUpDown, ArrowUp, ArrowDown, Filter, WifiOff,
 } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { format } from 'date-fns';
@@ -21,6 +21,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { attendanceApi, departmentsApi, employeesApi } from '../services/api';
 import { useOfflineClock } from '../hooks/useOfflineClock';
+import { isPresentStatus } from '../utils/attendanceStatus';
 
 const KU_MONTHS = ['کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران','تەممووز','ئاب','ئەیلوول','تشرینی یەکەم','تشرینی دووەم','کانوونی یەکەم'];
 const KU_DAYS   = ['یەکشەممە','دووشەممە','سێشەممە','چوارشەممە','پێنجشەممە','هەینی','شەممە'];
@@ -74,7 +75,14 @@ const PulsingChip = ({ label, status, mode, lateMinutes = 0 }: any) => {
   const isSuccess = status === 'ON_TIME' || status === 'EARLY' || status === 'COMPLETED';
   const isWarning = status === 'LATE';
   const isAbsent  = status === 'ABSENT';
-  const hexColor  = isSuccess ? '#10b981' : isWarning ? '#f59e0b' : isAbsent ? '#ef4444' : '#6366f1';
+  // Violet reads as earned rather than at fault, and keeps voluntary rest-day
+  // work clearly apart from the amber of a late arrival.
+  const isOvertime = status === 'OVERTIME';
+  const hexColor  = isSuccess ? '#10b981'
+    : isWarning ? '#f59e0b'
+    : isAbsent ? '#ef4444'
+    : isOvertime ? '#8b5cf6'
+    : '#6366f1';
   const bgColor   = mode === 'light' ? `${hexColor}20` : `${hexColor}30`;
 
   const baseLabel = STATUS_MAP[status] || status;
@@ -135,6 +143,7 @@ export default function Attendance() {
   const [departmentId, setDepartmentId] = useState(() => (isDeptHead && user?.departmentId) ? user.departmentId : '');
   const [employeeFilter, setEmployeeFilter] = useState<any | null>(null);
   const [statusFilter, setStatusFilter] = useState('All');
+  const [offlineOnly,  setOfflineOnly]  = useState(false);
   const [searchTerm,   setSearchTerm]   = useState('');
 
   useEffect(() => {
@@ -229,6 +238,7 @@ export default function Attendance() {
       if (departmentId)          params.department  = departmentId;
       if (employeeFilter?.id)    params.employeeId  = employeeFilter.id;
       if (statusFilter !== 'All') params.status     = statusFilter;
+      if (offlineOnly)           params.offlineOnly = 'true';
 
       const records = await attendanceApi.getAll(params as any);
       setAttendanceData(records);
@@ -239,7 +249,7 @@ export default function Attendance() {
     }
   };
 
-  useEffect(() => { loadData(); }, [startDate, endDate, departmentId, employeeFilter, statusFilter]);
+  useEffect(() => { loadData(); }, [startDate, endDate, departmentId, employeeFilter, statusFilter, offlineOnly]);
 
 
   // ── Clock-in handler ───────────────────────────────────────────────────────
@@ -288,8 +298,10 @@ export default function Attendance() {
 
   // ── Compute summary stats from fetched (filtered) records ──────────────────
   const computedStats = useMemo(() => {
+    // Anyone who punched counts as present, including a rest-day OVERTIME shift
+    // and anyone who has already clocked out for the day.
     const late    = attendanceData.filter(r => r.status === 'LATE').length;
-    const present = attendanceData.filter(r => r.status === 'ON_TIME').length + late;
+    const present = attendanceData.filter(r => isPresentStatus(r.status)).length;
     const absent  = attendanceData.filter(r => r.status === 'ABSENT').length;
     const onLeave = attendanceData.filter(r => r.status === 'DAY_OFF').length;
     return { present, late, absent, onLeave };
@@ -379,13 +391,21 @@ export default function Attendance() {
     setDepartmentId(isDeptHead && user?.departmentId ? user.departmentId : '');
     setEmployeeFilter(null);
     setStatusFilter('All');
+    setOfflineOnly(false);
     setSearchTerm('');
     setHoursFilter(null);
     setDelayFilter(null);
     setLocationFilter(null);
   };
 
-  const hasActiveFilters = startDate || endDate || (isDeptHead ? false : departmentId) || employeeFilter || statusFilter !== 'All' || searchTerm || hoursFilter || delayFilter || locationFilter;
+  const hasActiveFilters = startDate || endDate || (isDeptHead ? false : departmentId) || employeeFilter || statusFilter !== 'All' || offlineOnly || searchTerm || hoursFilter || delayFilter || locationFilter;
+
+  // Surfaced next to the toggle so HR can see there is something to audit
+  // without switching the view first.
+  const offlineCount = useMemo(
+    () => attendanceData.filter(r => r.isOfflineRecord).length,
+    [attendanceData],
+  );
 
   // ── PDF export ─────────────────────────────────────────────────────────────
   const handleDownloadPDF = async () => {
@@ -777,8 +797,43 @@ export default function Attendance() {
                 <MenuItem value="LATE">درەنگ هاتووە</MenuItem>
                 <MenuItem value="ABSENT">نەهاتوو</MenuItem>
                 <MenuItem value="DAY_OFF">ڕۆژی پشوو</MenuItem>
+                <MenuItem value="OVERTIME">کاری زیادە</MenuItem>
               </Select>
             </FormControl>
+
+            {/* Offline audit toggle */}
+            <Tooltip title="تەنها ئەو تۆمارانە پیشان بدە کە کاتیان لە ئامێری کارمەندەوە هاتووە و پێویستیان بە پێداچوونەوەی HR هەیە">
+              <Button
+                size="small"
+                variant={offlineOnly ? 'contained' : 'outlined'}
+                startIcon={<WifiOff size={14} />}
+                onClick={() => { setOfflineOnly(v => !v); setAttPage(1); }}
+                sx={{
+                  borderRadius: 2, textTransform: 'none', fontSize: '0.82rem',
+                  fontWeight: 600, whiteSpace: 'nowrap',
+                  ...(offlineOnly
+                    ? { bgcolor: '#f59e0b', color: '#fff', '&:hover': { bgcolor: '#d97706' } }
+                    : {
+                        borderColor: isDark ? 'rgba(255,255,255,0.2)' : '#CBD5E1',
+                        color: isDark ? '#94A3B8' : '#475569',
+                        '&:hover': { borderColor: '#f59e0b', color: '#d97706', bgcolor: 'rgba(245,158,11,0.05)' },
+                      }),
+                }}
+              >
+                تۆماری ئۆفلاین
+                {!offlineOnly && offlineCount > 0 && (
+                  <Box
+                    component="span"
+                    sx={{
+                      ml: 0.75, px: 0.75, py: 0.1, borderRadius: 99, fontSize: '0.7rem',
+                      fontWeight: 700, bgcolor: 'rgba(245,158,11,0.18)', color: '#d97706',
+                    }}
+                  >
+                    {offlineCount}
+                  </Box>
+                )}
+              </Button>
+            </Tooltip>
 
             {/* Reset */}
             <AnimatePresence>
@@ -989,7 +1044,14 @@ export default function Attendance() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredData.slice((attPage - 1) * attPageSize, attPage * attPageSize).map((row, index) => (
-                      <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
+                      <tr
+                        key={row.id}
+                        className={
+                          row.isOfflineRecord
+                            ? 'bg-amber-50/70 hover:bg-amber-100/70 transition-colors'
+                            : 'hover:bg-slate-50/50 transition-colors'
+                        }
+                      >
                         <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start font-medium print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           {index + 1}
                         </td>
@@ -1017,9 +1079,26 @@ export default function Attendance() {
                           <Typography variant="body2">{fmtBaghdadDate(row.date)}</Typography>
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
-                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {row.checkIn ? fmtBaghdadTime(row.checkIn) : '—'}
-                          </Typography>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                              {row.checkIn ? fmtBaghdadTime(row.checkIn) : '—'}
+                            </Typography>
+                            {row.isOfflineRecord && (
+                              <Tooltip title="ئەم کاتە لە ئامێری کارمەندەکەوە تۆمار کراوە لە کاتی نەبوونی ئینتەرنێت، نەک لە سێرڤەرەوە. پێویستی بە پێداچوونەوەی HR هەیە.">
+                                <Box sx={{
+                                  display: 'inline-flex', alignItems: 'center', gap: 0.4,
+                                  px: 0.75, py: 0.25, borderRadius: 99, cursor: 'help',
+                                  bgcolor: 'rgba(245,158,11,0.15)',
+                                  border: '1px solid rgba(245,158,11,0.45)',
+                                }}>
+                                  <WifiOff size={11} color="#d97706" />
+                                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#d97706', lineHeight: 1 }}>
+                                    ئۆفلاین
+                                  </Typography>
+                                </Box>
+                              </Tooltip>
+                            )}
+                          </Box>
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2">

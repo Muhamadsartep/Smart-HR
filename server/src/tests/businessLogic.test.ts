@@ -398,15 +398,16 @@ describe('summarizeAttendanceForPayroll — rest-day work is paid entirely as ov
     expect(summary.overtimeHours).toBe(11);
   });
 
-  it('still counts the day as presence so no absence penalty is booked', () => {
+  it('reports the day as outside the expected-work baseline, not as presence', () => {
     const summary = summarizeAttendanceForPayroll({
       ...base,
       attendances: [restDayRow()],
       shifts: [{ date: THURSDAY, type: 'OFF' }],
     });
-    // A rest-day Thursday is still inside countExpectedWorkingDays, so dropping
-    // presence here would turn a volunteered shift into an absence deduction.
-    expect(summary.uniqueAttendanceDays).toBe(1);
+    // Dropped from both sides of the absence subtraction: out of the presence
+    // tally here, and out of expected working days via restDayKeys.
+    expect(summary.uniqueAttendanceDays).toBe(0);
+    expect(summary.restDayKeys).toEqual(['2026-09-03']);
   });
 
   it('bills no lateness on a rest day even if the row still carries late minutes', () => {
@@ -436,6 +437,18 @@ describe('summarizeAttendanceForPayroll — rest-day work is paid entirely as ov
     });
     expect(summary.overtimeHours).toBe(3);
     expect(summary.uniqueAttendanceDays).toBe(1);
+    expect(summary.restDayKeys).toEqual([]);
+  });
+
+  it('reports a rostered day off the employee never worked', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      attendances: [],
+      shifts: [{ date: THURSDAY, type: 'OFF' }],
+    });
+    // No attendance row exists, so the roster is the only evidence this day was
+    // not expected. Missing it is what produced the phantom absence.
+    expect(summary.restDayKeys).toEqual(['2026-09-03']);
   });
 
   it('honours the overtime toggle on rest days too', () => {
@@ -446,6 +459,175 @@ describe('summarizeAttendanceForPayroll — rest-day work is paid entirely as ov
       shifts: [{ date: THURSDAY, type: 'OFF' }],
     });
     expect(summary.overtimeHours).toBe(0);
+  });
+});
+
+describe('absence over a full payroll period is roster-aware', () => {
+  // September 2026: 30 days, Fridays on the 4th, 11th, 18th and 25th.
+  const FRIDAYS = [4, 11, 18, 25];
+  const ROSTERED_OFF = [3, 10, 17, 24];
+  const SCHEDULED = Array.from({ length: 30 }, (_, i) => i + 1)
+    .filter(d => !FRIDAYS.includes(d) && !ROSTERED_OFF.includes(d));
+
+  const iso = (d: number) => `2026-09-${String(d).padStart(2, '0')}`;
+  const dayDate = (d: number) => new Date(`${iso(d)}T00:00:00.000Z`);
+
+  const templatesByName = {
+    OFF: { startTime: '00:00', endTime: '00:00' },
+    DAY: { startTime: '08:00', endTime: '16:00' },
+  };
+
+  /** A roster row for every non-Friday: OFF on the rest days, DAY otherwise. */
+  const roster = Array.from({ length: 30 }, (_, i) => i + 1)
+    .filter(d => !FRIDAYS.includes(d))
+    .map(d => ({ date: dayDate(d), type: ROSTERED_OFF.includes(d) ? 'OFF' : 'DAY' }));
+
+  const workedOn = (days: number[]) => days.map(d => ({
+    date: dayDate(d),
+    hoursWorked: 8,
+    shiftType: 'DAY',
+    lateMinutes: 0,
+    checkIn: new Date(`${iso(d)}T05:00:00.000Z`),
+    checkOut: new Date(`${iso(d)}T13:00:00.000Z`),
+    breakMinutes: 0,
+    status: 'COMPLETED',
+  }));
+
+  const runPeriod = (attendedDays: number[], approvedFullDayLeaves = 0) => {
+    const summary = summarizeAttendanceForPayroll({
+      attendances: workedOn(attendedDays),
+      shifts: roster,
+      templatesByName,
+      overtimeThreshold: 8,
+      overtimeRulesEnabled: true,
+    });
+    const payroll = calculatePayroll({
+      baseSalary: 1_000_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: summary.uniqueAttendanceDays,
+      approvedFullDayLeaves,
+      restDayKeys: summary.restDayKeys,
+      fridayOverrideDateKeys: summary.fridayOverrideKeys,
+      excludeFridays: true,
+    });
+    return { summary, payroll };
+  };
+
+  it('drops the 4 rostered days off from the 26 non-Friday expected days', () => {
+    expect(SCHEDULED).toHaveLength(22);
+    expect(countExpectedWorkingDays(2026, 9)).toBe(26);
+    expect(countExpectedWorkingDays(2026, 9, undefined, true, new Set(ROSTERED_OFF.map(iso)))).toBe(22);
+  });
+
+  it('an employee who works every scheduled day owes nothing for staying home on OFF days', () => {
+    const { summary, payroll } = runPeriod(SCHEDULED);
+    expect(summary.uniqueAttendanceDays).toBe(22);
+    expect(summary.restDayKeys.sort()).toEqual(ROSTERED_OFF.map(iso));
+    expect(payroll.absentDays).toBe(0);
+    expect(payroll.absencePenalty).toBe(0);
+  });
+
+  it('the roster-blind baseline would have charged those 4 days as absences', () => {
+    const { summary } = runPeriod(SCHEDULED);
+    const blind = calculatePayroll({
+      baseSalary: 1_000_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: summary.uniqueAttendanceDays,
+      excludeFridays: true,
+    });
+    expect(blind.absentDays).toBe(4);
+    expect(blind.absencePenalty).toBeGreaterThan(0);
+  });
+
+  it('absentDays still increments for an unexcused miss on a scheduled day', () => {
+    const { payroll } = runPeriod(SCHEDULED.filter(d => d !== 7));
+    expect(payroll.absentDays).toBe(1);
+    expect(payroll.absencePenalty).toBeGreaterThan(0);
+  });
+
+  it('counts every unexcused scheduled miss, and only those', () => {
+    const missed = [7, 8, 14];
+    const { payroll } = runPeriod(SCHEDULED.filter(d => !missed.includes(d)));
+    expect(payroll.absentDays).toBe(missed.length);
+  });
+
+  it('approved leave covers a scheduled miss without over-crediting', () => {
+    const { payroll } = runPeriod(SCHEDULED.filter(d => d !== 7), 1);
+    expect(payroll.absentDays).toBe(0);
+  });
+
+  it('working a rostered day off adds overtime without touching the absence count', () => {
+    const summary = summarizeAttendanceForPayroll({
+      attendances: [
+        ...workedOn(SCHEDULED),
+        {
+          date: dayDate(10),
+          hoursWorked: 6,
+          shiftType: 'DAY',
+          lateMinutes: 0,
+          checkIn: new Date('2026-09-10T07:34:00.000Z'),
+          checkOut: new Date('2026-09-10T13:34:00.000Z'),
+          breakMinutes: 0,
+          status: 'OVERTIME',
+        },
+      ],
+      shifts: roster,
+      templatesByName,
+      overtimeThreshold: 8,
+      overtimeRulesEnabled: true,
+    });
+    const payroll = calculatePayroll({
+      baseSalary: 1_000_000,
+      overtimeHours: summary.overtimeHours,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: summary.uniqueAttendanceDays,
+      restDayKeys: summary.restDayKeys,
+      fridayOverrideDateKeys: summary.fridayOverrideKeys,
+      excludeFridays: true,
+    });
+    expect(summary.overtimeHours).toBe(6);
+    expect(payroll.absentDays).toBe(0);
+    expect(payroll.overtimePay).toBeGreaterThan(0);
+  });
+
+  it('a Friday override stays an expected working day alongside rostered days off', () => {
+    const withFridayShift = [...roster, { date: dayDate(11), type: 'DAY' }];
+    const summary = summarizeAttendanceForPayroll({
+      attendances: workedOn([...SCHEDULED, 11]),
+      shifts: withFridayShift,
+      templatesByName,
+      overtimeThreshold: 8,
+      overtimeRulesEnabled: true,
+    });
+    expect(summary.fridayOverrideKeys).toEqual(['2026-09-11']);
+    // 22 scheduled + the overridden Friday, and the 4 days off still excluded.
+    expect(countExpectedWorkingDays(2026, 9, new Set(summary.fridayOverrideKeys), true, new Set(summary.restDayKeys)))
+      .toBe(23);
+    const payroll = calculatePayroll({
+      baseSalary: 1_000_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: summary.uniqueAttendanceDays,
+      restDayKeys: summary.restDayKeys,
+      fridayOverrideDateKeys: summary.fridayOverrideKeys,
+      excludeFridays: true,
+    });
+    expect(summary.uniqueAttendanceDays).toBe(23);
+    expect(payroll.absentDays).toBe(0);
   });
 });
 

@@ -260,7 +260,10 @@ router.get('/trends', async (req: Request, res: Response) => {
           select: { employee: { select: { departmentId: true } } } }),
       ]);
 
-    const PRESENT_STATUSES = new Set(['ON_TIME', 'EARLY', 'COMPLETED', 'EARLY_LEAVE']);
+    // Present, excluding LATE — callers below bucket lateness separately.
+    // OVERTIME belongs here: a rest-day shift is a person on site, and leaving
+    // it out both lost them from the trend and depressed the department rate.
+    const PRESENT_STATUSES = new Set(['ON_TIME', 'EARLY', 'COMPLETED', 'EARLY_LEAVE', 'OVERTIME']);
 
     // ── Weekly trend buckets (8 weeks, oldest first) ─────────────────────
     const weekly = Array.from({ length: 8 }, (_, i) => {

@@ -142,37 +142,61 @@ export function isRestDay(date: Date, shiftType?: string | null): boolean {
   return !shiftType || isOffShiftType(shiftType);
 }
 
-/** Calendar days in a month that are expected working days (skip Fridays unless overridden). */
+/**
+ * Calendar days in a month the employee was actually expected to work.
+ *
+ * Fridays are skipped unless a working shift overrides them, and any date the
+ * roster assigns as a day off is skipped outright. Without that second rule the
+ * baseline is roster-blind: an employee correctly staying home on an assigned
+ * OFF weekday shows up as an unexcused absence and is docked for it.
+ *
+ * @param rosteredOffKeys `YYYY-MM-DD` (Baghdad) dates the roster marks as off.
+ */
 export function countExpectedWorkingDays(
   periodYear: number,
   periodMonth: number,
   fridayOverrideKeys?: Set<string>,
   excludeFridays = true,
+  rosteredOffKeys?: Set<string>,
 ): number {
   const totalDays = new Date(periodYear, periodMonth, 0).getDate();
-  if (!excludeFridays) return Math.max(1, totalDays);
   let expected = 0;
   for (let day = 1; day <= totalDays; day++) {
     const iso = `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const noon = new Date(`${iso}T12:00:00.000${BAGHDAD_OFFSET}`);
-    if (isBaghdadFriday(noon)) {
-      if (fridayOverrideKeys?.has(iso)) expected++;
-      continue;
+    if (rosteredOffKeys?.has(iso)) continue;
+    if (excludeFridays) {
+      const noon = new Date(`${iso}T12:00:00.000${BAGHDAD_OFFSET}`);
+      if (isBaghdadFriday(noon)) {
+        if (fridayOverrideKeys?.has(iso)) expected++;
+        continue;
+      }
     }
     expected++;
   }
+  // Never zero: the daily rate and late penalty both divide by this.
   return Math.max(1, expected);
 }
 
-/** Count approved-leave weekdays, optionally skipping Fridays. */
-export function countLeaveWeekdays(start: Date, end: Date, excludeFridays = true): number {
+/**
+ * Count approved-leave weekdays, skipping Fridays and rostered days off.
+ *
+ * Leave spent on a day that was never expected must not consume leave credit,
+ * or the employee is charged twice for one day away.
+ */
+export function countLeaveWeekdays(
+  start: Date,
+  end: Date,
+  excludeFridays = true,
+  rosteredOffKeys?: Set<string>,
+): number {
   let count = 0;
   const cursor = new Date(start);
   cursor.setHours(12, 0, 0, 0);
   const last = new Date(end);
   last.setHours(12, 0, 0, 0);
   while (cursor <= last) {
-    if (!excludeFridays || !isBaghdadFriday(cursor)) count++;
+    const restingByRoster = rosteredOffKeys?.has(baghdadDateKey(cursor)) ?? false;
+    if (!restingByRoster && (!excludeFridays || !isBaghdadFriday(cursor))) count++;
     cursor.setDate(cursor.getDate() + 1);
   }
   return count;
@@ -353,6 +377,10 @@ export function calculatePayroll(params: {
   uniqueAttendanceDays?: number;
   approvedFullDayLeaves?: number;
   fridayOverrideDays?: number;
+  /** Exact Friday-override dates. Preferred over the `fridayOverrideDays` count. */
+  fridayOverrideDateKeys?: string[];
+  /** `YYYY-MM-DD` dates the roster assigns off, excluded from expected days. */
+  restDayKeys?: string[];
   excludeFridays?: boolean;
 }): {
   overtimePay: number;
@@ -380,17 +408,26 @@ export function calculatePayroll(params: {
   const periodYear = n(params.periodYear) || new Date().getFullYear();
   const approvedFullDayLeaves = n(params.approvedFullDayLeaves);
 
+  const restDayKeys = new Set(params.restDayKeys ?? []);
+
+  // Exact dates when the caller has them. The count-based fallback only knows
+  // how many Fridays were overridden, so it tags the earliest ones in the month
+  // — fine for a total, but it can collide with a specific rostered day off.
   const fridayOverrideKeys = new Set<string>();
-  const overrideCount = Math.max(0, Math.round(n(params.fridayOverrideDays)));
-  if (overrideCount > 0) {
-    const totalDays = new Date(periodYear, periodMonth, 0).getDate();
-    let tagged = 0;
-    for (let day = 1; day <= totalDays && tagged < overrideCount; day++) {
-      const iso = `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const noon = new Date(`${iso}T12:00:00.000${BAGHDAD_OFFSET}`);
-      if (isBaghdadFriday(noon)) {
-        fridayOverrideKeys.add(iso);
-        tagged++;
+  if (params.fridayOverrideDateKeys?.length) {
+    for (const key of params.fridayOverrideDateKeys) fridayOverrideKeys.add(key);
+  } else {
+    const overrideCount = Math.max(0, Math.round(n(params.fridayOverrideDays)));
+    if (overrideCount > 0) {
+      const totalDays = new Date(periodYear, periodMonth, 0).getDate();
+      let tagged = 0;
+      for (let day = 1; day <= totalDays && tagged < overrideCount; day++) {
+        const iso = `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const noon = new Date(`${iso}T12:00:00.000${BAGHDAD_OFFSET}`);
+        if (isBaghdadFriday(noon) && !restDayKeys.has(iso)) {
+          fridayOverrideKeys.add(iso);
+          tagged++;
+        }
       }
     }
   }
@@ -400,6 +437,7 @@ export function calculatePayroll(params: {
     periodMonth,
     params.excludeFridays === false ? undefined : fridayOverrideKeys,
     params.excludeFridays !== false,
+    restDayKeys,
   );
 
   // Missing attendance data must NOT be treated as "zero days worked" —
@@ -507,6 +545,10 @@ export function attendanceRulesFromSetting(setting?: {
  *  - unscheduled Friday hours become overtime, not presence credit
  *  - a rest-day shift is owed in full: no threshold, no lateness, no early leave
  *  - late / early-leave minutes are billed only beyond the per-day grace window
+ *
+ * `restDayKeys` is the set of dates that fall outside the expected-work
+ * baseline. It must be handed to {@link calculatePayroll} so the same days are
+ * removed from both sides of the absence subtraction.
  */
 export function summarizeAttendanceForPayroll(params: {
   attendances: PeriodAttendanceRow[];
@@ -521,6 +563,10 @@ export function summarizeAttendanceForPayroll(params: {
 }): {
   uniqueAttendanceDays: number;
   fridayOverrideCount: number;
+  /** Exact Friday-override dates, for an accurate expected-days baseline. */
+  fridayOverrideKeys: string[];
+  /** Dates the employee was not expected to work: rostered off, or worked as overtime. */
+  restDayKeys: string[];
   overtimeHours: number;
   totalPenalizableLateMinutes: number;
   totalEarlyLeaveMinutes: number;
@@ -532,10 +578,17 @@ export function summarizeAttendanceForPayroll(params: {
   const billEarly = params.earlyLeavePenaltiesEnabled !== false;
   const shiftByDate = new Map<string, string>();
   const fridayOverrideKeys = new Set<string>();
+  // Days outside the expected-work baseline. Seeded from the roster so a day
+  // off the employee never turned up for is still recognised as not-expected.
+  const restDayKeys = new Set<string>();
   for (const s of params.shifts) {
     const key = baghdadDateKey(s.date);
     shiftByDate.set(key, s.type);
-    if (excludeFridays && isBaghdadFriday(s.date) && !isOffShiftType(s.type)) {
+    if (resolveTemplateWindow(params.templatesByName[s.type], s.type).kind === 'rest') {
+      restDayKeys.add(key);
+      continue;
+    }
+    if (excludeFridays && isBaghdadFriday(s.date)) {
       fridayOverrideKeys.add(key);
     }
   }
@@ -554,40 +607,36 @@ export function summarizeAttendanceForPayroll(params: {
     const hours = Number(a.hoursWorked || 0);
     const present = Boolean(a.checkIn) || (hours > 0 && a.status !== 'ABSENT' && a.status !== 'DAY_OFF');
 
-    if (excludeFridays && friday && !override) {
+    const template = rosterType ? params.templatesByName[rosterType] : undefined;
+    const window = resolveTemplateWindow(template, rosterType);
+
+    // Voluntary work on a day off. The roster is checked alongside the status so
+    // records written before OVERTIME existed are still paid correctly.
+    const fridayRest = excludeFridays && friday && !override;
+    const restDay = fridayRest || a.status === 'OVERTIME' || window.kind === 'rest';
+
+    if (restDay) {
+      // Nothing was scheduled, so there is no shift to work off before overtime
+      // starts and no start time to be late against. The day is dropped from the
+      // presence tally because it is also dropped from the expected-days
+      // baseline — counting it on one side only would hide a real absence.
+      restDayKeys.add(key);
       if (params.overtimeRulesEnabled && hours > 0) overtimeHours += hours;
       continue;
     }
 
-    const template = rosterType ? params.templatesByName[rosterType] : undefined;
-    const window = resolveTemplateWindow(template, rosterType);
-
-    // Voluntary work on an assigned day off. The roster is checked alongside the
-    // status so records written before OVERTIME existed are still paid correctly.
-    const restDay = a.status === 'OVERTIME' || window.kind === 'rest';
-
-    // Presence still counts. Only Fridays are dropped from the expected working
-    // days, so withholding credit for a rest-day Tuesday would book the employee
-    // absent and penalise them for turning up.
     if (present) presenceKeys.add(key);
     if (a.shiftType === 'NIGHT') nightShiftDays++;
 
-    if (params.overtimeRulesEnabled) {
-      if (restDay) {
-        // Nothing was expected of this day, so there is no shift to work off
-        // before overtime starts: the whole thing is overtime.
-        if (hours > 0) overtimeHours += hours;
-      } else if (hours > params.overtimeThreshold) {
-        overtimeHours += hours - params.overtimeThreshold;
-      }
+    if (params.overtimeRulesEnabled && hours > params.overtimeThreshold) {
+      overtimeHours += hours - params.overtimeThreshold;
     }
 
-    // A day with no scheduled start cannot be started late or left early.
-    if (billLate && !restDay) {
+    if (billLate) {
       totalPenalizableLateMinutes += penalizableLateMinutes(a.lateMinutes ?? 0, grace);
     }
 
-    if (billEarly && !restDay && a.checkIn && a.checkOut && window.kind === 'window' && window.endMins != null) {
+    if (billEarly && a.checkIn && a.checkOut && window.kind === 'window' && window.endMins != null) {
       const { startMins, endMins } = window;
       const calc = calculateAttendance(
         a.checkIn,
@@ -607,6 +656,8 @@ export function summarizeAttendanceForPayroll(params: {
   return {
     uniqueAttendanceDays: presenceKeys.size,
     fridayOverrideCount: fridayOverrideKeys.size,
+    fridayOverrideKeys: [...fridayOverrideKeys],
+    restDayKeys: [...restDayKeys],
     overtimeHours: parseFloat(overtimeHours.toFixed(2)),
     totalPenalizableLateMinutes,
     totalEarlyLeaveMinutes,

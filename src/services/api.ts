@@ -342,6 +342,8 @@ export const attendanceApi = {
     endDate?: string;
     status?: string;
     department?: string;
+    /** Restrict to device-timed punches awaiting HR review. */
+    offlineOnly?: boolean;
   }) => {
     const qs = new URLSearchParams(params as any).toString();
     return request<any[]>(`/attendance${qs ? `?${qs}` : ''}`);

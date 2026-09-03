@@ -117,7 +117,9 @@ async function main() {
     const ok =
       Math.abs(credited - worked) < 0.011 &&
       summary.totalPenalizableLateMinutes === 0 &&
-      summary.uniqueAttendanceDays === 1;
+      // Outside the expected-work baseline, so it is neither presence nor absence.
+      summary.uniqueAttendanceDays === 0 &&
+      summary.restDayKeys.length === 1;
 
     if (!ok) failures++;
     console.log(
@@ -126,7 +128,7 @@ async function main() {
       `       worked ${worked.toFixed(2)}h → overtime ${credited.toFixed(2)}h` +
       ` (old ${rules.overtimeThreshold}h-threshold rule would credit ${oldRule.toFixed(2)}h)\n` +
       `       late billed ${summary.totalPenalizableLateMinutes} min, early leave ${summary.totalEarlyLeaveMinutes} min,` +
-      ` presence days ${summary.uniqueAttendanceDays}`,
+      ` outside expected days (no absence booked)`,
     );
   }
 

@@ -94,6 +94,8 @@ async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx
     periodYear,
     uniqueAttendanceDays: summary.uniqueAttendanceDays,
     fridayOverrideDays: summary.fridayOverrideCount,
+    fridayOverrideDateKeys: summary.fridayOverrideKeys,
+    restDayKeys: summary.restDayKeys,
     excludeFridays: rules.fridayRestDayExclusion,
   });
 

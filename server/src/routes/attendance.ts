@@ -191,10 +191,10 @@ router.put('/automation-settings', requirePermissionOrAdmin(['page:attendance-au
 });
 
 // ── GET ALL ───────────────────────────────────────────────────────────────────
-// GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&limit=&offset=]
+// GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&offlineOnly=&limit=&offset=]
 router.get('/', requirePermissionOrAdmin('page:attendance'), async (req: Request, res: Response) => {
   try {
-    const { employeeId, date, startDate, endDate, status, department } = req.query as Record<string, string>;
+    const { employeeId, date, startDate, endDate, status, department, offlineOnly } = req.query as Record<string, string>;
 
     // Validate date range parameters before passing them to Prisma
     if (date && isNaN(Date.parse(date))) {
@@ -215,6 +215,10 @@ router.get('/', requirePermissionOrAdmin('page:attendance'), async (req: Request
 
     if (employeeId) where.employeeId = employeeId;
     if (status)     where.status = status.toUpperCase();
+
+    // Audit view. Filtering here rather than in the browser matters because the
+    // list is paginated: a client-side toggle would only sift the loaded page.
+    if (parseBool(offlineOnly, false)) where.isOfflineRecord = true;
 
     if (date) {
       where.date = new Date(date);

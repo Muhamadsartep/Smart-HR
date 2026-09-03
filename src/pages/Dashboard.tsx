@@ -33,6 +33,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { dashboardApi, shiftSwapsApi } from "../services/api";
 import { toast } from "sonner";
 import { useNotifications } from "../contexts/NotificationContext";
+import { isPresentOnTimeStatus } from "../utils/attendanceStatus";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface DashboardData {
@@ -330,7 +331,7 @@ export default function Dashboard() {
       const tabMatch =
         activeTab === "All" ||
         row.status === activeTab ||
-        (activeTab === "PRESENT" && ["PRESENT", "ON_TIME", "EARLY", "COMPLETED"].includes(row.status));
+        (activeTab === "PRESENT" && isPresentOnTimeStatus(row.status));
       const name = `${row.employee?.firstName ?? ""} ${row.employee?.lastName ?? ""}`.toLowerCase();
       const dept = (row.employee?.department?.name ?? "").toLowerCase();
       const q    = search.toLowerCase();
@@ -347,9 +348,8 @@ export default function Dashboard() {
 
   const tabCounts = useMemo(() => ({
     All:     dashboardData.roster.length,
-    PRESENT: (dashboardData.roster as any[]).filter((r: any) =>
-      ["PRESENT", "ON_TIME", "EARLY", "COMPLETED"].includes(r.status)
-    ).length,
+    // LATE has its own tab, so it is excluded here to keep the buckets disjoint.
+    PRESENT: (dashboardData.roster as any[]).filter((r: any) => isPresentOnTimeStatus(r.status)).length,
     LATE:    (dashboardData.roster as any[]).filter((r: any) => r.status === "LATE").length,
     ABSENT:  (dashboardData.roster as any[]).filter((r: any) => r.status === "ABSENT").length,
   }), [dashboardData.roster]);

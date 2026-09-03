@@ -12,7 +12,8 @@
     "db:generate": "prisma generate",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "attendance:recalc-late": "tsx scripts/recalc-late-minutes.ts",
-    "attendance:verify-overtime": "tsx scripts/verify-rest-day-overtime.ts"
+    "attendance:verify-overtime": "tsx scripts/verify-rest-day-overtime.ts",
+    "attendance:verify-absence": "tsx scripts/verify-absence-baseline.ts"
   },
   "keywords": [],
   "author": "",

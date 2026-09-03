@@ -5,6 +5,7 @@ export default {
   roots: ['<rootDir>/src/tests'],
   extensionsToTreatAsEsm: ['.ts'],
   globalSetup: '<rootDir>/src/tests/globalSetup.ts',
+  globalTeardown: '<rootDir>/src/tests/globalTeardown.ts',
   // Runtime ESM specifiers carry a .js suffix that does not exist on disk.
   moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
   transform: {

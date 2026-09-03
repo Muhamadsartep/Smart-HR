@@ -131,6 +131,19 @@ async function rosterStartedMinutesAgo(lateBy: number): Promise<number> {
   return applied;
 }
 
+/** Roster a working shift that starts at an explicit wall-clock minute today. */
+async function rosterStartingAt(startMins: number): Promise<void> {
+  await prisma.shiftTemplate.create({
+    data: {
+      name: FIXTURE.shiftTemplate,
+      label: 'Jest fixed-start shift',
+      startTime: hhmm(startMins),
+      endTime: hhmm(startMins + 8 * 60),
+    },
+  });
+  await roster(FIXTURE.shiftTemplate);
+}
+
 // ──────────────────────────────────────────────────────────────────────────────
 // Server clock authority
 // ──────────────────────────────────────────────────────────────────────────────
@@ -200,6 +213,145 @@ describeDb('Attendance — working a rostered day off', () => {
     expect(res.body.record.lateMinutes).toBe(0);
     // hoursWorked is a Decimal column, so it arrives as a string.
     expect(Number(res.body.record.hoursWorked)).toBeCloseTo(3, 1);
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Lateness follows the roster, not a built-in default
+// ──────────────────────────────────────────────────────────────────────────────
+describeDb('Attendance — the rostered start time is the only yardstick', () => {
+  const EIGHT = 8 * 60;
+  const TEN = 10 * 60;
+
+  it('scores a 10:00 shift against 10:00 rather than 08:00', async () => {
+    await rosterStartingAt(TEN);
+
+    const res = await clockIn({ ...SITE });
+    expect(res.status).toBe(201);
+
+    const wall = baghdadWallMinutes(new Date());
+    const expected = Math.max(0, wall - TEN);
+    const ifHardcodedTo0800 = Math.max(0, wall - EIGHT);
+
+    expect(Math.abs(res.body.record.lateMinutes - expected)).toBeLessThanOrEqual(1);
+    // Only meaningful when the two yardsticks actually disagree at this hour.
+    if (expected !== ifHardcodedTo0800) {
+      expect(res.body.record.lateMinutes).not.toBe(ifHardcodedTo0800);
+    }
+  });
+
+  it('treats an arrival inside the grace window as on time', async () => {
+    await rosterStartedMinutesAgo(Math.max(0, graceMinutes - 1));
+
+    const res = await clockIn({ ...SITE });
+
+    expect(res.status).toBe(201);
+    expect(res.body.record.status).toBe('ON_TIME');
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Days the roster does not cover
+// ──────────────────────────────────────────────────────────────────────────────
+describeDb('Attendance — a day with no rostered shift', () => {
+  it('credits work as OVERTIME instead of scoring it against a default shift', async () => {
+    // beforeEach cleared every Shift row, so today is genuinely unrostered.
+    const res = await clockIn({ ...SITE });
+
+    expect(res.status).toBe(201);
+    expect(res.body.record.status).toBe('OVERTIME');
+    expect(res.body.record.lateMinutes).toBe(0);
+  });
+
+  it('credits the whole time on site as overtime at clock-out', async () => {
+    await clockIn({ ...SITE });
+    await prisma.attendance.updateMany({
+      where: { employeeId },
+      data: { checkIn: new Date(Date.now() - 2 * HOUR) },
+    });
+
+    const res = await clockOut({ ...SITE });
+
+    expect(res.status).toBe(200);
+    expect(res.body.record.status).toBe('OVERTIME');
+    expect(res.body.record.lateMinutes).toBe(0);
+    expect(Number(res.body.record.hoursWorked)).toBeCloseTo(2, 1);
+  });
+
+  it('treats a roster row whose template no longer exists as unscheduled', async () => {
+    await roster('__JEST_DELETED_TEMPLATE__');
+
+    const res = await clockIn({ ...SITE });
+
+    expect(res.status).toBe(201);
+    expect(res.body.record.status).toBe('OVERTIME');
+    expect(res.body.record.lateMinutes).toBe(0);
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Shifts-page edits reach the next punch with no restart or cache flush
+// ──────────────────────────────────────────────────────────────────────────────
+describeDb('Attendance — roster edits apply to the very next punch', () => {
+  it('honours a day reassigned from OFF to a working shift', async () => {
+    await prisma.shift.create({
+      data: { employeeId, date: baghdadDayStart(new Date()), type: FIXTURE.offTemplate },
+    });
+
+    // The Shifts page moves this employee onto a shift that began an hour past grace.
+    const wall = baghdadWallMinutes(new Date());
+    const startMins = Math.max(0, wall - (graceMinutes + 60));
+    await prisma.shiftTemplate.create({
+      data: {
+        name: FIXTURE.shiftTemplate,
+        label: 'Jest reassigned shift',
+        startTime: hhmm(startMins),
+        endTime: hhmm(startMins + 8 * 60),
+      },
+    });
+    await prisma.shift.updateMany({
+      where: { employeeId },
+      data: { type: FIXTURE.shiftTemplate },
+    });
+
+    const res = await clockIn({ ...SITE });
+
+    expect(res.status).toBe(201);
+    // Was OVERTIME under the old roster; the edit alone flips it to LATE.
+    expect(res.body.record.status).toBe('LATE');
+    expect(res.body.record.lateMinutes).toBeGreaterThan(graceMinutes);
+  });
+
+  it('honours an edit to the template start time itself', async () => {
+    await rosterStartedMinutesAgo(graceMinutes + 60);
+
+    // Same roster row, but the template is retimed to start right now.
+    const wall = baghdadWallMinutes(new Date());
+    await prisma.shiftTemplate.update({
+      where: { name: FIXTURE.shiftTemplate },
+      data: { startTime: hhmm(wall), endTime: hhmm(wall + 8 * 60) },
+    });
+
+    const res = await clockIn({ ...SITE });
+
+    expect(res.status).toBe(201);
+    expect(res.body.record.status).toBe('ON_TIME');
+    expect(res.body.record.lateMinutes).toBeLessThanOrEqual(1);
+  });
+
+  it('honours a day reassigned from a working shift to OFF', async () => {
+    await rosterStartedMinutesAgo(graceMinutes + 60);
+
+    await prisma.shift.updateMany({
+      where: { employeeId },
+      data: { type: FIXTURE.offTemplate },
+    });
+
+    const res = await clockIn({ ...SITE });
+
+    expect(res.status).toBe(201);
+    expect(res.body.record.status).toBe('OVERTIME');
+    expect(res.body.record.lateMinutes).toBe(0);
   });
 });
 

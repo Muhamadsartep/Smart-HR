@@ -4,7 +4,6 @@ import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
 import {
   calculateAttendance,
   GRACE_PERIOD_MINUTES,
-  DEFAULT_SHIFT_START_MINUTES,
   resolveTemplateWindow,
   baghdadWallMinutes,
   baghdadDayStart,
@@ -25,8 +24,14 @@ async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
   template: ShiftTemplateRow | null;
   /** The roster assigns a rest day (OFF, or a template whose start equals its end). */
   restDayRoster: boolean;
-  /** Falls back to DEFAULT_SHIFT_START_MINUTES when the roster carries no window. */
-  startMins: number;
+  /**
+   * No working window could be read for this day: no roster row at all, a row
+   * pointing at a template that no longer exists, or unreadable times. There is
+   * no schedule to be late against, so the day cannot be scored for lateness.
+   */
+  unscheduled: boolean;
+  /** The rostered start/end, in minutes past local midnight. Null when unscheduled or a rest day. */
+  startMins: number | null;
   endMins: number | null;
   graceMinutes: number;
   weekendOverride: boolean;
@@ -60,7 +65,8 @@ async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
     assignedShift,
     template: template as ShiftTemplateRow | null,
     restDayRoster: resolution.kind === 'rest',
-    startMins: resolution.kind === 'window' ? resolution.startMins : DEFAULT_SHIFT_START_MINUTES,
+    unscheduled: resolution.kind === 'none',
+    startMins: resolution.kind === 'window' ? resolution.startMins : null,
     endMins: resolution.kind === 'window' ? resolution.endMins : null,
     graceMinutes: rules.graceMinutes,
     weekendOverride,
@@ -445,8 +451,11 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), stripClien
 
     const friday = isBaghdadFriday(now);
     const treatAsWeekendOt = window.excludeFridays && friday && !window.weekendOverride;
-    // Turning up on an assigned day off is voluntary work, never lateness.
-    const restDay = window.restDayRoster || treatAsWeekendOt;
+    // Turning up on an assigned day off is voluntary work, never lateness. So is
+    // turning up on a day the roster says nothing about — inventing a default
+    // start time there would bill the worker for lateness against a shift that
+    // was never scheduled.
+    const restDay = window.restDayRoster || window.unscheduled || treatAsWeekendOt;
 
     const resolvedShiftType = attendanceShiftType(window.template?.name, shiftType);
 
@@ -456,12 +465,17 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), stripClien
     if (punch.isOfflineRecord) noteParts.push('offline-sync');
     if (treatAsWeekendOt) noteParts.push('friday-overtime-override');
     if (window.restDayRoster) noteParts.push('rest-day-overtime');
+    if (window.unscheduled) noteParts.push('no-roster-overtime');
 
-    if (restDay) {
+    // Lateness is only ever measured against the start time the roster actually
+    // carries for today, so editing the shift changes the rule immediately.
+    const scheduledStart = restDay ? null : window.startMins;
+
+    if (scheduledStart == null) {
       status = 'OVERTIME';
       lateMinutes = 0;
     } else {
-      const diff = baghdadWallMinutes(now) - window.startMins;
+      const diff = baghdadWallMinutes(now) - scheduledStart;
       lateMinutes = Math.max(0, diff);
       if (diff < 0) status = 'EARLY';
       else if (diff > window.graceMinutes) status = 'LATE';
@@ -554,18 +568,19 @@ router.post('/clock-out', stripClientTimestamps, async (req: Request, res: Respo
     const window = await resolveShiftWindow(employeeId, today);
     const friday = isBaghdadFriday(now);
     const fridayRestDay = friday && window.excludeFridays && !window.weekendOverride;
-    const restDay = window.restDayRoster || fridayRestDay;
+    const restDay = window.restDayRoster || window.unscheduled || fridayRestDay;
+    const scheduledStart = restDay ? null : window.startMins;
 
-    // A rest day has no schedule to measure against, so hours are simply the
-    // time on site and neither lateness nor early leave can apply.
-    const closing = restDay
+    // With no scheduled window there is nothing to measure against, so hours are
+    // simply the time on site and neither lateness nor early leave can apply.
+    const closing = scheduledStart == null
       ? {
           hoursWorked: overtimeHours(existing.checkIn, now, finalBreakMinutes),
           status: 'OVERTIME' as const,
           lateMinutes: 0,
         }
       : (() => {
-          const startMins = window.startMins;
+          const startMins = scheduledStart;
           const endMins = window.endMins;
           const calc = calculateAttendance(
             existing.checkIn,

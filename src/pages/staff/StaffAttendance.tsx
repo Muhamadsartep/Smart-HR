@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Box, Typography, Button, CircularProgress, Snackbar, Alert,
-  Dialog, DialogTitle, DialogContent, DialogActions, IconButton
+  Dialog, DialogTitle, DialogContent, DialogActions, IconButton, Pagination
 } from '@mui/material';
 import {
   MapPin, LogIn, LogOut, CheckCircle2,
@@ -28,6 +28,10 @@ const glass = {
 
 
 
+/** The history card covers one week, five rows to a page. */
+const HISTORY_DAYS = 7;
+const LOGS_PER_PAGE = 5;
+
 // ── Format helpers ─────────────────────────────────────────────
 function fmtSecs(secs: number) {
   const h = String(Math.floor(secs / 3600)).padStart(2, '0');
@@ -41,8 +45,23 @@ function fmtClockTime(dt: Date | null) {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12: true }).format(dt);
 }
 
+/** e.g. "03 Sept 2026" */
 function fmtLogDate(dt: string | Date) {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baghdad', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(dt));
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Baghdad', day: '2-digit', month: 'short', year: 'numeric',
+  }).format(new Date(dt));
+}
+
+/** e.g. "10:23 AM — 02:29 PM" */
+function fmtClockRange(checkIn?: string | null, checkOut?: string | null) {
+  const from = checkIn  ? fmtClockTime(new Date(checkIn))  : '--:-- --';
+  const to   = checkOut ? fmtClockTime(new Date(checkOut)) : '--:-- --';
+  return `${from} — ${to}`;
+}
+
+/** Calendar day in Baghdad as YYYY-MM-DD, which sorts and compares as text. */
+function baghdadDayKey(dt: string | Date) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date(dt));
 }
 
 function dbStatusToKu(status: string, hoursWorked?: number | null) {
@@ -100,6 +119,7 @@ export default function StaffAttendance() {
   const [gpsPromptOpen, setGpsPromptOpen]   = useState(false); // GPS modal state
   const [recentLogs, setRecentLogs]         = useState<any[]>([]);
   const [logsLoading, setLogsLoading]       = useState(true);
+  const [logPage, setLogPage]               = useState(1);
 
 
 
@@ -114,10 +134,31 @@ export default function StaffAttendance() {
 
   // ── Doc upload ────────────────────────────────────────────
   const [uploadOpen, setUploadOpen]             = useState(false);
-  const [uploadLogIdx, setUploadLogIdx]         = useState<number | null>(null);
+  // Keyed by record id, not row index: the list is paged, so an index would
+  // point at the wrong day once the worker turns the page.
+  const [uploadLogId, setUploadLogId]           = useState<string | null>(null);
   const [selectedFile, setSelectedFile]         = useState<File | null>(null);
   const [uploadedIds, setUploadedIds]           = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // ── History window — the card promises 7 days, so show 7 days ──
+  // The endpoint hands back up to 90 records; trim to the last week of
+  // Baghdad calendar days, today inclusive.
+  const weekLogs = useMemo(() => {
+    const cutoff = baghdadDayKey(new Date(Date.now() - (HISTORY_DAYS - 1) * 86_400_000));
+    return recentLogs.filter(log => baghdadDayKey(log.date) >= cutoff);
+  }, [recentLogs]);
+
+  const pageCount = Math.max(1, Math.ceil(weekLogs.length / LOGS_PER_PAGE));
+  const pagedLogs = useMemo(
+    () => weekLogs.slice((logPage - 1) * LOGS_PER_PAGE, logPage * LOGS_PER_PAGE),
+    [weekLogs, logPage],
+  );
+
+  // A reload can shorten the list out from under the current page.
+  useEffect(() => {
+    if (logPage > pageCount) setLogPage(pageCount);
+  }, [logPage, pageCount]);
 
   // ── Toast helper ──────────────────────────────────────────
   const toast = (msg: string, sev: 'success' | 'error' = 'success') => {
@@ -233,7 +274,8 @@ export default function StaffAttendance() {
             loadHistory();
           }
         } catch (err: any) {
-          toast(err?.message || err?.rawMessage || 'تۆمارکردن سەرکەوتوو نەبوو', 'error');
+          // ApiError.message is already translated by the api layer.
+          toast(err?.message || 'تۆمارکردن سەرکەوتوو نەبوو', 'error');
         } finally {
           setActionLoading(false);
           setGpsPromptOpen(false);
@@ -300,9 +342,8 @@ export default function StaffAttendance() {
 
   // ── 6. Doc upload (local state only — no backend yet) ─────
   const handleUploadSubmit = () => {
-    if (uploadLogIdx !== null && selectedFile) {
-      const logId = recentLogs[uploadLogIdx]?.id;
-      if (logId) setUploadedIds(prev => new Set(prev).add(logId));
+    if (uploadLogId && selectedFile) {
+      setUploadedIds(prev => new Set(prev).add(uploadLogId));
       setUploadOpen(false);
       toast('Supporting document uploaded');
     }
@@ -572,33 +613,41 @@ export default function StaffAttendance() {
           <Box sx={{ p: 4, textAlign: 'center' }}>
             <CircularProgress size={24} sx={{ color: '#2b7cee' }} />
           </Box>
-        ) : recentLogs.length === 0 ? (
+        ) : weekLogs.length === 0 ? (
           <Box sx={{ p: 4, textAlign: 'center' }}>
             <Typography variant="body2" color="text.secondary">
               هیچ تۆماری ئامادەبوونی نییە
             </Typography>
           </Box>
         ) : (
-          recentLogs.map((log, idx) => {
+          pagedLogs.map((log, idx) => {
             const colors = dbStatusColor(log.status, log.hoursWorked);
             const isIssue = log.status === 'LATE' || log.status === 'ABSENT';
             const docUploaded = uploadedIds.has(log.id);
+            const hours = Number(log.hoursWorked);
             return (
               <Box key={log.id} sx={{ px: 2.5, py: 1.8,
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                borderBottom: idx < recentLogs.length - 1 ? '1px solid rgba(226,232,240,0.5)' : 'none' }}>
+                borderBottom: idx < pagedLogs.length - 1 ? '1px solid rgba(226,232,240,0.5)' : 'none' }}>
                 <Box>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{fmtLogDate(log.date)}</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {log.checkIn ? fmtClockTime(new Date(log.checkIn)) : '--'} → {log.checkOut ? fmtClockTime(new Date(log.checkOut)) : '--'}
-                    {log.hoursWorked ? ` · ${log.hoursWorked}h` : ''}
+                  {/* Latin dates and clock times are LTR runs inside an RTL page.
+                      Without an isolate the browser reorders them into nonsense
+                      such as "Thu 3 Sept AM — 02:29 PM · 4.11h 10:23". */}
+                  <Typography variant="body2" sx={{ fontWeight: 700, direction: 'ltr', unicodeBidi: 'isolate', textAlign: 'start' }}>
+                    {fmtLogDate(log.date)}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                    <Box component="span" sx={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                      {fmtClockRange(log.checkIn, log.checkOut)}
+                    </Box>
+                    {hours > 0 && <Box component="span">({hours.toFixed(2)} کاتژمێر)</Box>}
                   </Typography>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   {isIssue && !docUploaded && (
                     <Button size="small" variant="text" color="primary"
                       startIcon={<Upload size={13} />}
-                      onClick={() => { setUploadLogIdx(idx); setSelectedFile(null); setUploadOpen(true); }}
+                      onClick={() => { setUploadLogId(log.id); setSelectedFile(null); setUploadOpen(true); }}
                       sx={{ fontSize: 10, fontWeight: 700, py: 0.3, px: 1, borderRadius: 99, minHeight: 0 }}>
                       دۆکیومێنت
                     </Button>
@@ -619,6 +668,20 @@ export default function StaffAttendance() {
               </Box>
             );
           })
+        )}
+
+        {!logsLoading && pageCount > 1 && (
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 1.5,
+            borderTop: '1px solid rgba(226,232,240,0.6)' }}>
+            <Pagination
+              count={pageCount}
+              page={logPage}
+              onChange={(_, value) => setLogPage(value)}
+              size="small"
+              color="primary"
+              siblingCount={0}
+            />
+          </Box>
         )}
       </Box>
 

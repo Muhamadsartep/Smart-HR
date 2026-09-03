@@ -14,7 +14,6 @@ import {
   resolveTemplateWindow,
   isBaghdadFriday,
   isOffShiftType,
-  DEFAULT_SHIFT_START_MINUTES,
 } from '../src/businessLogic.js';
 import { ensureAttendanceSettingColumns } from '../src/lib/ensureAttendanceSettings.js';
 
@@ -82,18 +81,20 @@ async function main() {
     const template = assignedShift ? templateCache.get(assignedShift.type) : null;
 
     const window = resolveTemplateWindow(template, assignedShift?.type);
-    const startMins = window.kind === 'window' ? window.startMins : DEFAULT_SHIFT_START_MINUTES;
 
     const weekendOverride = rules.fridayRestDayExclusion
       && isBaghdadFriday(day)
       && !!assignedShift
       && !isOffShiftType(assignedShift.type);
     const fridayRestDay = isBaghdadFriday(day) && rules.fridayRestDayExclusion && !weekendOverride;
-    const restDay = window.kind === 'rest' || fridayRestDay;
+    // Matches the live punch path: a day off, or a day with no readable roster
+    // window, is overtime. Neither may be scored against an invented start time.
+    const restDay = window.kind !== 'window' || fridayRestDay;
+    const startMins = window.kind === 'window' ? window.startMins : null;
 
     let nextLate: number;
     let nextStatus: string;
-    if (restDay) {
+    if (restDay || startMins == null) {
       // Voluntary work on a day off: paid as overtime, never scored for lateness.
       nextLate = 0;
       nextStatus = 'OVERTIME';

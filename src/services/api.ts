@@ -112,6 +112,89 @@ const KU_ERROR_MAP: Record<string, string> = {
     'شیفتی داواکراو موڵکی ئەو کارمەندە نییە.',
   'You cannot approve or reject your own shift swap request.':
     'ناتوانیت داواکاری گۆڕینەوەی شیفتی خۆت پەسەند یان ڕەت بکەیتەوە.',
+
+  // ── Attendance: punching in and out ──────────────────────────────────────
+  // Everything a worker can trigger from the clock button. These reach a
+  // toast on a Kurdish-only screen, so none of them may stay in English.
+  'Already clocked in today':
+    'ئەمڕۆ پێشتر پەنچەت لێداوە',
+  'Already clocked out':
+    'پێشتر کۆتاییت بە دەوام هێناوە',
+  'No clock-in record':
+    'هیچ تۆمارێکی دەستپێکردنی دەوام نییە',
+  'Already on a break':
+    'پێشتر لە پشوودایت',
+  'Not currently on a break':
+    'ئێستا لە پشوودا نیت',
+  'Authentication required':
+    'پێویستە سەرەتا بچیتە ژوورەوە.',
+
+  // ── Attendance: geofence ─────────────────────────────────────────────────
+  'GPS coordinates required':
+    'پێویستە شوێنی جوگرافی (GPS) دیاری بکەیت',
+  'Invalid GPS coordinates':
+    'شوێنی جوگرافی (GPS) نادروستە',
+  'Distance exceeds allowed site radius. Check-in blocked.':
+    'لە دەرەوەی بازنەی ڕێگەپێدراوی شوێنی کارەکەتیت. ناتوانیت پەنچە لێبدەیت.',
+
+  // ── Attendance: offline queue flush ──────────────────────────────────────
+  // The server refused the tap time the device recorded while it was offline.
+  'offlineTimestamp cannot be in the future':
+    'کاتی تۆمارکراوی ئامێرەکە لە داهاتوودایە و پەسەند ناکرێت',
+  'offlineTimestamp is older than 24 hours':
+    'کاتی تۆمارکراوی ئامێرەکە لە ٢٤ کاتژمێر کۆنترە و پەسەند ناکرێت',
+  'offlineTimestamp is not a valid date':
+    'کاتی تۆمارکراوی ئامێرەکە دروست نییە',
+  'offlineTimestamp must be an ISO date string':
+    'فۆرماتی کاتی تۆمارکراوی ئامێرەکە هەڵەیە',
+
+  // ── Attendance: punch could not be saved ─────────────────────────────────
+  'Failed to record clock-in':
+    'تۆمارکردنی دەستپێکردنی دەوام سەرکەوتوو نەبوو',
+  'Failed to record clock-out':
+    'تۆمارکردنی کۆتایی دەوام سەرکەوتوو نەبوو',
+  'Failed to start break':
+    'دەستپێکردنی پشوو سەرکەوتوو نەبوو',
+  'Failed to resume shift':
+    'گەڕانەوە بۆ دەوام سەرکەوتوو نەبوو',
+
+  // ── Attendance: HR records and settings ──────────────────────────────────
+  'Attendance record not found':
+    'تۆماری ئامادەبوون نەدۆزرایەوە',
+  'employeeId and date are required':
+    'پێویستە کارمەند و بەروار دیاری بکرێن',
+  'employeeId is required':
+    'پێویستە کارمەند دیاری بکرێت',
+  'Forbidden: you may only view your own attendance history':
+    'تەنها دەتوانیت مێژووی ئامادەبوونی خۆت ببینیت.',
+  'Invalid date parameter':
+    'بەرواری داواکراو نادروستە',
+  'Invalid startDate parameter':
+    'بەرواری دەستپێک نادروستە',
+  'Invalid endDate parameter':
+    'بەرواری کۆتایی نادروستە',
+  'Department ID is required':
+    'پێویستە بەش دیاری بکرێت',
+  'Department head has no department assigned':
+    'بەڕێوەبەری بەش هیچ بەشێکی پێ نەدراوە',
+  'Failed to fetch attendance records':
+    'هێنانی تۆمارەکانی ئامادەبوون سەرکەوتوو نەبوو',
+  'Failed to fetch attendance history':
+    'هێنانی مێژووی ئامادەبوون سەرکەوتوو نەبوو',
+  'Failed to fetch today stats':
+    'هێنانی ئاماری ئەمڕۆ سەرکەوتوو نەبوو',
+  'Failed to fetch geofence settings':
+    'هێنانی ڕێکخستنەکانی جیۆفێنس سەرکەوتوو نەبوو',
+  'Failed to fetch automation settings':
+    'هێنانی ڕێکخستنەکانی ئۆتۆماتیکی دەوام سەرکەوتوو نەبوو',
+  'Failed to save automation settings':
+    'پاشەکەوتکردنی ڕێکخستنەکانی ئۆتۆماتیکی دەوام سەرکەوتوو نەبوو',
+  'Failed to create attendance record':
+    'دروستکردنی تۆماری ئامادەبوون سەرکەوتوو نەبوو',
+  'Failed to update attendance record':
+    'نوێکردنەوەی تۆماری ئامادەبوون سەرکەوتوو نەبوو',
+  'Failed to delete attendance record':
+    'سڕینەوەی تۆماری ئامادەبوون سەرکەوتوو نەبوو',
 };
 
 function translateError(raw: string | undefined, status: number): string {

@@ -71,7 +71,31 @@ export default defineConfig(({mode}) => {
         '/api': {
           target: 'http://127.0.0.1:3001',
           changeOrigin: true,
-          secure: false
+          secure: false,
+          configure: (proxy, _options) => {
+            proxy.on('proxyReq', (proxyReq, req, _res) => {
+              // Fix Header overflow: deduplicate bloated legacy cookies before sending to backend
+              const cookieHeader = req.headers.cookie;
+              if (cookieHeader && typeof cookieHeader === 'string' && cookieHeader.length > 2000) {
+                const cookies = cookieHeader.split(';').map(c => c.trim());
+                const uniqueCookies = new Map();
+                for (const c of cookies) {
+                  const [key, ...valParts] = c.split('=');
+                  // Keep only the first occurrence (usually the most recent for the correct path in standard setups, 
+                  // or at least trims the 50KB payload down to 1KB)
+                  if (!uniqueCookies.has(key)) {
+                    uniqueCookies.set(key, valParts.join('='));
+                  }
+                }
+                const cleaned = Array.from(uniqueCookies.entries()).map(([k, v]) => `${k}=${v}`).join('; ');
+                proxyReq.setHeader('cookie', cleaned);
+              }
+              // For login, we don't need old session cookies anyway
+              if (req.url && req.url.includes('/auth/login')) {
+                proxyReq.removeHeader('cookie');
+              }
+            });
+          }
         },
         '/uploads': {
           target: 'http://127.0.0.1:3001',

@@ -68,10 +68,12 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     next();
   } catch (err: any) {
+    // Clear the invalid token so the client is forced to log out cleanly
+    res.clearCookie(AUTH_COOKIE_NAME);
     const message = err?.name === 'TokenExpiredError'
       ? 'Token has expired. Please log in again.'
       : 'Invalid token. Please log in again.';
-    return res.status(401).json({ error: message });
+    return res.status(401).json({ error: message, code: 'INVALID_TOKEN' });
   }
 }
 

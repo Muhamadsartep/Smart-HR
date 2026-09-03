@@ -27,7 +27,6 @@ import dashboardRoutes from './routes/dashboard.js';
 import licensesRoutes from './routes/licenses.js';
 import shiftTypesRoutes from './routes/shiftTypes.js';
 import shiftSwapsRoutes from './routes/shiftSwaps.js';
-import dashboardRoutes from './routes/dashboard.js';
 import systemRoutes from './routes/system.js';
 import { maintenanceGuard } from './middleware/maintenance.js';
 import rolesRoutes from './routes/roles.js';
@@ -65,12 +64,13 @@ app.use(cors({
     'http://gmc-kalar.com',
     'http://www.gmc-kalar.com'
   ], 
-  credentials: true 
+  credentials: true,
+  maxAge: 86400 // Cache preflight requests for 24 hours
 }));
 app.use(compression());
 app.use(cookieParser()); // populates req.cookies — required by auth + CSRF
 app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
 app.use('/uploads', express.static(path.join(__dirname, '../../uploads')));
 

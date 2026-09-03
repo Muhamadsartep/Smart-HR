@@ -87,7 +87,7 @@ function buildPayload(employee: any) {
     isTenantAdmin: employee.role?.isTenantAdmin || isSuperAdminRole,
     isPlatformAdmin,
     departmentId: employee.departmentId,
-    avatar: employee.avatar,
+    avatar: (typeof employee.avatar === 'string' && employee.avatar.length < 256 && !employee.avatar.startsWith('data:')) ? employee.avatar : null,
     annualLeaveBalance: employee.annualLeaveBalance,
     sickLeaveBalance: employee.sickLeaveBalance,
     permissions: employee.permissions ?? [],
@@ -186,6 +186,7 @@ function issueSession(res: Response, employee: any) {
   issueCsrfToken(res);
 
   res.json({
+    token,
     user: {
       id: employee.id,
       
@@ -431,6 +432,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
     issueCsrfToken(res);
 
     res.json({
+      token: newToken,
       user: {
         id: employee.id,
         email: employee.email,

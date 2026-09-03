@@ -43,6 +43,12 @@ export default function Login() {
       setError('تکایە هەموو خانەکان پڕبکەوە.');
       return;
     }
+    
+    // Purge any bloated legacy cookies that might cause Header Overflow on the Vite proxy
+    document.cookie.split(";").forEach((c) => {
+      document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
+    });
+
     setLoading(true);
     setError('');
     loadingStore.show();

@@ -275,7 +275,7 @@ router.get('/trends', async (req: Request, res: Response) => {
       if (idx < 0 || idx > 7) continue;
       // Jum'a is a rest day: skip unless the worker actually punched (weekend/OT override).
       if (isBaghdadFriday(new Date(a.date)) && (a.status === 'ABSENT' || a.status === 'DAY_OFF')) continue;
-      if (a.status === 'LATE') weekly[idx].late++;
+      if (a.status === 'LATE' || a.status === 'LATE_AND_EARLY_LEAVE') weekly[idx].late++;
       else if (a.status === 'ABSENT') weekly[idx].absent++;
       else if (PRESENT_STATUSES.has(a.status)) weekly[idx].present++;
     }

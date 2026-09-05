@@ -56,14 +56,17 @@ function addDays(date: Date, days: number) {
   return d;
 }
 function toDateStr(date: Date) {
-  return date.toISOString().slice(0, 10);
-}
-// Local-timezone date string — used only for UI comparisons (e.g. "today" highlight)
-function toLocalDateStr(date: Date) {
+  // Local calendar day, not UTC. `toISOString().slice(0, 10)` is yesterday in
+  // Iraq (UTC+3) for any Date sitting at local midnight — so assigning a
+  // morning shift on "today" wrote yesterday's roster row, and punch-in
+  // (which keys the Baghdad calendar day) never saw it.
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+function toLocalDateStr(date: Date) {
+  return toDateStr(date);
 }
 
 // ─── ShiftCell (Memoized Click-to-Edit) ──────────────────────────────────────

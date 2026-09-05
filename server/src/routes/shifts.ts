@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
-import { isBaghdadFriday, isOffShiftType, attendanceRulesFromSetting } from '../businessLogic.js';
+import { isBaghdadFriday, isOffShiftType, attendanceRulesFromSetting, baghdadDayStart, addBaghdadDays } from '../businessLogic.js';
 
 const router = Router();
 
@@ -32,17 +32,13 @@ router.get('/', async (req: Request, res: Response) => {
         return res.status(400).json({ error: 'Invalid startDate or endDate' });
       }
       where.date = {};
-      if (gte) where.date.gte = gte;
-      if (lteRaw) {
-        lteRaw.setHours(23, 59, 59, 999);
-        where.date.lte = lteRaw;
-      }
+      if (gte) where.date.gte = baghdadDayStart(gte);
+      if (lteRaw) where.date.lt = addBaghdadDays(baghdadDayStart(lteRaw), 1);
     } else if (weekStart) {
       const start = parseDate(weekStart);
       if (!start) return res.status(400).json({ error: 'Invalid weekStart' });
-      const end = new Date(start);
-      end.setDate(end.getDate() + 6);
-      where.date = { gte: start, lte: end };
+      const weekBegin = baghdadDayStart(start);
+      where.date = { gte: weekBegin, lt: addBaghdadDays(weekBegin, 7) };
     }
     if (isDeptHead(req)) {
       where.employee = { departmentId: req.user.departmentId };
@@ -181,7 +177,13 @@ router.post('/', requirePermissionOrAdmin('page:shifts'), async (req: Request, r
     }
 
     const resolvedApproval = approvalStatus ?? 'APPROVED';
-    const resolvedDate     = new Date(date);
+    const parsedDate = new Date(date);
+    if (isNaN(parsedDate.getTime())) {
+      return res.status(400).json({ error: 'Invalid date' });
+    }
+    // Same day marker attendance uses on punch-in, so a Shifts-page edit is
+    // visible to the very next clock-in.
+    const resolvedDate = baghdadDayStart(parsedDate);
 
     const shift = await prisma.shift.upsert({
       where: {
@@ -221,7 +223,9 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
 
     const resolvedStart = new Date(startDate);
     const resolvedEnd = new Date(endDate);
-    resolvedEnd.setHours(23, 59, 59, 999);
+    if (isNaN(resolvedStart.getTime()) || isNaN(resolvedEnd.getTime())) {
+      return res.status(400).json({ error: 'Invalid startDate or endDate' });
+    }
 
     const empWhere: any = { isActive: true };
 
@@ -246,10 +250,8 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
 
     // Build upsert operations
     const upsertOperations: any[] = [];
-    const currentDate = new Date(resolvedStart);
-    currentDate.setHours(0, 0, 0, 0);
-    const endDateOnly = new Date(resolvedEnd);
-    endDateOnly.setHours(0, 0, 0, 0);
+    let currentDate = baghdadDayStart(resolvedStart);
+    const endDateOnly = baghdadDayStart(resolvedEnd);
 
     const settingDeptId = isDeptHead(req)
       ? req.user.departmentId
@@ -283,7 +285,7 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
               approvalStatus } })
         );
       }
-      currentDate.setDate(currentDate.getDate() + 1);
+      currentDate = addBaghdadDays(currentDate, 1);
     }
 
     // Execute all upserts safely inside a transaction

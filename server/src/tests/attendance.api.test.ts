@@ -18,8 +18,10 @@ import app from '../app.js';
 import prisma from '../prisma.js';
 import {
   attendanceRulesFromSetting,
+  baghdadDateKey,
   baghdadDayStart,
   baghdadWallMinutes,
+  graceThresholdMinutes,
 } from '../businessLogic.js';
 import { FIXTURE } from './fixtureNames.js';
 import { login, mutate, type Session } from './session.js';
@@ -230,8 +232,8 @@ describeDb('Attendance — the rostered start time is the only yardstick', () =>
     expect(res.status).toBe(201);
 
     const wall = baghdadWallMinutes(new Date());
-    const expected = Math.max(0, wall - TEN);
-    const ifHardcodedTo0800 = Math.max(0, wall - EIGHT);
+    const expected = graceThresholdMinutes(wall - TEN, graceMinutes);
+    const ifHardcodedTo0800 = graceThresholdMinutes(wall - EIGHT, graceMinutes);
 
     expect(Math.abs(res.body.record.lateMinutes - expected)).toBeLessThanOrEqual(1);
     // Only meaningful when the two yardsticks actually disagree at this hour.
@@ -247,6 +249,7 @@ describeDb('Attendance — the rostered start time is the only yardstick', () =>
 
     expect(res.status).toBe(201);
     expect(res.body.record.status).toBe('ON_TIME');
+    expect(res.body.record.lateMinutes).toBe(0);
   });
 });
 
@@ -502,5 +505,93 @@ describeDb('Attendance — GET /api/attendance', () => {
     expect(res.status).toBe(200);
     expect(res.body.length).toBe(1);
     expect(res.body[0].isOfflineRecord).toBe(true);
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Late arrival survives an early clock-out
+// ──────────────────────────────────────────────────────────────────────────────
+describeDb('Attendance — late minutes and early leave are independent', () => {
+  it('clock-out early does not wipe clock-in lateness and combines the status', async () => {
+    const expectedLate = await rosterStartedMinutesAgo(graceMinutes + 60);
+
+    const inRes = await clockIn({ ...SITE });
+    expect(inRes.status).toBe(201);
+    expect(inRes.body.record.status).toBe('LATE');
+    const lateAtCheckIn = inRes.body.record.lateMinutes;
+    expect(Math.abs(lateAtCheckIn - expectedLate)).toBeLessThanOrEqual(1);
+
+    const outRes = await clockOut({ ...SITE });
+    expect(outRes.status).toBe(200);
+    // Same late score clock-in wrote — not recalculated away, not zeroed.
+    expect(outRes.body.record.lateMinutes).toBe(lateAtCheckIn);
+    expect(outRes.body.record.earlyLeaveMinutes).toBeGreaterThan(0);
+    expect(outRes.body.record.status).toBe('LATE_AND_EARLY_LEAVE');
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Shifts UI → next punch (no cache, calendar-day match)
+// ──────────────────────────────────────────────────────────────────────────────
+describeDb('Attendance — a Shifts-page morning assignment is used on the next punch', () => {
+  const EIGHT = 8 * 60;
+
+  async function createMorningTemplate() {
+    await prisma.shiftTemplate.create({
+      data: {
+        name: FIXTURE.shiftTemplate,
+        label: 'Jest morning 08-16',
+        startTime: '08:00',
+        endTime: '16:00',
+      },
+    });
+  }
+
+  it('scores against 08:00 when the roster is written as a YYYY-MM-DD date string', async () => {
+    await createMorningTemplate();
+
+    const save = await mutate(session, 'post', '/api/shifts').send({
+      employeeId,
+      date: baghdadDateKey(new Date()),
+      type: FIXTURE.shiftTemplate,
+    });
+    expect(save.status).toBe(201);
+
+    const res = await clockIn({ ...SITE });
+    expect(res.status).toBe(201);
+    expect(res.body.record.status).not.toBe('OVERTIME');
+
+    const expected = graceThresholdMinutes(baghdadWallMinutes(new Date()) - EIGHT, graceMinutes);
+    expect(Math.abs(res.body.record.lateMinutes - expected)).toBeLessThanOrEqual(1);
+    if (expected > 0) expect(res.body.record.status).toBe('LATE');
+    else expect(res.body.record.status).toBe('ON_TIME');
+  });
+
+  it('still finds the shift when the client sends Baghdad local midnight', async () => {
+    await createMorningTemplate();
+    const key = baghdadDateKey(new Date());
+
+    const save = await mutate(session, 'post', '/api/shifts').send({
+      employeeId,
+      date: `${key}T00:00:00.000+03:00`,
+      type: FIXTURE.shiftTemplate,
+    });
+    expect(save.status).toBe(201);
+
+    const res = await clockIn({ ...SITE });
+    expect(res.status).toBe(201);
+    expect(res.body.record.status).not.toBe('OVERTIME');
+    const expected = graceThresholdMinutes(baghdadWallMinutes(new Date()) - EIGHT, graceMinutes);
+    expect(Math.abs(res.body.record.lateMinutes - expected)).toBeLessThanOrEqual(1);
+  });
+
+  it('does not treat a working 08:00–16:00 template as a rest day', async () => {
+    await createMorningTemplate();
+    await roster(FIXTURE.shiftTemplate);
+
+    const res = await clockIn({ ...SITE });
+    expect(res.status).toBe(201);
+    expect(res.body.record.status).not.toBe('OVERTIME');
+    expect(res.body.record.notes || '').not.toMatch(/rest-day-overtime|no-roster-overtime/);
   });
 });

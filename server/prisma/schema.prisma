@@ -117,6 +117,9 @@ model Attendance {
   hoursWorked   Decimal?          @db.Decimal(5, 2)
   breakMinutes  Int               @default(0)
   lateMinutes   Int               @default(0)
+  /// Minutes left before the rostered end, after the early-leave grace.
+  /// Stored separately from lateMinutes so a clock-out cannot wipe a late arrival.
+  earlyLeaveMinutes Int           @default(0)
   notes         String?
   /// Punch time came from the worker's device via the offline queue, not the
   /// server clock. Flagged so HR can audit it before payroll is finalised.
@@ -520,6 +523,8 @@ enum AttendanceStatus {
   LATE
   ABSENT
   EARLY_LEAVE
+  /// Arrived late and left early. lateMinutes and earlyLeaveMinutes both apply.
+  LATE_AND_EARLY_LEAVE
   DAY_OFF
   EARLY
   COMPLETED

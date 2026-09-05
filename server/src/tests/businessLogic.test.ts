@@ -9,7 +9,7 @@
  *   latePenalty   = Math.round(totalLateMinutes * perMinuteWage)
  */
 
-import { calculatePayroll, countExpectedWorkingDays, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes, parseTimeOfDay, resolveTemplateWindow, baghdadWallMinutes, baghdadDayStart, ATTENDANCE_TIMEZONE, DEFAULT_SHIFT_START_MINUTES, summarizeAttendanceForPayroll } from '../businessLogic.js';
+import { calculatePayroll, countExpectedWorkingDays, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes, parseTimeOfDay, resolveTemplateWindow, baghdadWallMinutes, baghdadDayStart, rosterDayFilter, addBaghdadDays, ATTENDANCE_TIMEZONE, DEFAULT_SHIFT_START_MINUTES, summarizeAttendanceForPayroll } from '../businessLogic.js';
 
 const TEST_MONTH = 9;
 const TEST_YEAR = 2026;
@@ -188,21 +188,21 @@ describe('calculateAttendance — shift matching and 15-minute grace', () => {
   const start = new Date(`${day}T08:00:00.000+03:00`);
   const end = new Date(`${day}T16:00:00.000+03:00`);
 
-  it('check-in at shift start + 15 min is ON_TIME', () => {
+  it('check-in at shift start + 15 min is ON_TIME and bills nothing', () => {
     const checkIn = new Date(`${day}T08:15:00.000+03:00`);
     const calc = calculateAttendance(checkIn, null, 'DAY', 8, 0);
     expect(calc.status).toBe('ON_TIME');
-    expect(calc.lateMinutes).toBe(15);
+    expect(calc.lateMinutes).toBe(0);
     expect(calc.penalizableLateMinutes).toBe(0);
     expect(GRACE_PERIOD_MINUTES).toBe(15);
   });
 
-  it('check-in at shift start + 16 min is LATE and bills 1 minute', () => {
+  it('check-in at shift start + 16 min is LATE and bills the full 16 minutes', () => {
     const checkIn = new Date(`${day}T08:16:00.000+03:00`);
     const calc = calculateAttendance(checkIn, null, 'DAY', 8, 0);
     expect(calc.status).toBe('LATE');
     expect(calc.lateMinutes).toBe(16);
-    expect(calc.penalizableLateMinutes).toBe(1);
+    expect(calc.penalizableLateMinutes).toBe(16);
   });
 
   it('clock-out 10 min early still COMPLETED and keeps scheduled hours', () => {
@@ -212,11 +212,29 @@ describe('calculateAttendance — shift matching and 15-minute grace', () => {
     expect(calc.hoursWorked).toBe(8);
   });
 
-  it('clock-out 30 min early is EARLY_LEAVE and bills minutes beyond grace', () => {
+  it('clock-out 30 min early is EARLY_LEAVE and bills the full 30 minutes', () => {
     const calc = calculateAttendance(start, new Date(`${day}T15:30:00.000+03:00`), 'DAY', 8, 0, 0, 16, 0);
     expect(calc.status).toBe('EARLY_LEAVE');
-    expect(calc.earlyLeaveMinutes).toBe(15); // 30 - 15 grace
+    expect(calc.earlyLeaveMinutes).toBe(30);
     expect(calc.hoursWorked).toBe(7.5);
+  });
+
+  it('a late arrival plus an early leave bills the exact missing minutes on each side', () => {
+    const lateIn = new Date(`${day}T08:20:00.000+03:00`);
+    const earlyOut = new Date(`${day}T15:30:00.000+03:00`);
+    const calc = calculateAttendance(lateIn, earlyOut, 'DAY', 8, 0, 0, 16, 0);
+    expect(calc.lateMinutes).toBe(20);
+    expect(calc.earlyLeaveMinutes).toBe(30);
+    expect(calc.lateMinutes + calc.earlyLeaveMinutes).toBe(50);
+    expect(calc.status).toBe('LATE_AND_EARLY_LEAVE');
+  });
+
+  it('clock-out on time after a late arrival keeps LATE rather than overwriting to COMPLETED', () => {
+    const lateIn = new Date(`${day}T08:20:00.000+03:00`);
+    const calc = calculateAttendance(lateIn, end, 'DAY', 8, 0, 0, 16, 0);
+    expect(calc.lateMinutes).toBe(20);
+    expect(calc.earlyLeaveMinutes).toBe(0);
+    expect(calc.status).toBe('LATE');
   });
 
   it('overnight night shift uses template endTime the next morning', () => {
@@ -330,6 +348,20 @@ describe('baghdadDayStart — punch and roster land on the same day marker', () 
     expect(baghdadDayStart(new Date('2026-09-03T20:30:00.000Z')).toISOString())
       .toBe('2026-09-03T00:00:00.000Z');
   });
+
+  it('normalizes Baghdad local midnight to the same stored day as a date-only string', () => {
+    expect(baghdadDayStart(new Date('2026-09-05T00:00:00.000+03:00')).toISOString())
+      .toBe('2026-09-05T00:00:00.000Z');
+    expect(baghdadDayStart(new Date('2026-09-05')).toISOString())
+      .toBe('2026-09-05T00:00:00.000Z');
+  });
+
+  it('rosterDayFilter covers the whole stored calendar day and no other', () => {
+    const filter = rosterDayFilter(new Date('2026-09-05T10:00:00.000+03:00'));
+    expect(filter.gte.toISOString()).toBe('2026-09-05T00:00:00.000Z');
+    expect(filter.lt.toISOString()).toBe('2026-09-06T00:00:00.000Z');
+    expect(addBaghdadDays(filter.gte, 1).toISOString()).toBe(filter.lt.toISOString());
+  });
 });
 
 describe('Friday rest day (Jum\'a)', () => {
@@ -346,9 +378,9 @@ describe('Friday rest day (Jum\'a)', () => {
     expect(countExpectedWorkingDays(2026, 9, new Set(['2026-09-04']))).toBe(27);
   });
 
-  it('penalizableLateMinutes subtracts the 15-minute grace per punch', () => {
+  it('grace is a threshold: inside it bills 0, past it bills the full miss', () => {
     expect(penalizableLateMinutes(15)).toBe(0);
-    expect(penalizableLateMinutes(16)).toBe(1);
+    expect(penalizableLateMinutes(16)).toBe(16);
     expect(penalizableLateMinutes(0)).toBe(0);
   });
 });

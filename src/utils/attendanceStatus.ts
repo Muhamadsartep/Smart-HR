@@ -13,8 +13,21 @@ const PRESENT_STATUSES = new Set([
   'LATE',
   'COMPLETED',
   'EARLY_LEAVE',
+  'LATE_AND_EARLY_LEAVE',
   'OVERTIME',     // voluntary work on a rest day
 ]);
+
+const LATE_STATUSES = new Set(['LATE', 'LATE_AND_EARLY_LEAVE']);
+
+/** Arrived after the rostered start — including a late arrival who also left early. */
+export function isLateStatus(status?: string | null): boolean {
+  return !!status && LATE_STATUSES.has(status);
+}
+
+/** Minutes billed on the HR deductions column: arrival lateness plus early leave. */
+export function penaltyMinutes(lateMinutes?: number | null, earlyLeaveMinutes?: number | null): number {
+  return Math.max(0, Number(lateMinutes) || 0) + Math.max(0, Number(earlyLeaveMinutes) || 0);
+}
 
 /** True when the status means the employee was physically at work. */
 export function isPresentStatus(status?: string | null): boolean {
@@ -28,5 +41,5 @@ export function isPresentStatus(status?: string | null): boolean {
  * double-count someone who appears in both.
  */
 export function isPresentOnTimeStatus(status?: string | null): boolean {
-  return isPresentStatus(status) && status !== 'LATE';
+  return isPresentStatus(status) && !isLateStatus(status);
 }

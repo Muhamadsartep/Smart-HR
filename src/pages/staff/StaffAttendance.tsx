@@ -69,6 +69,7 @@ function dbStatusToKu(status: string, hoursWorked?: number | null) {
   if (status === 'OVERTIME') return 'کاری زیادە';
   if (status === 'COMPLETED') return 'کاتەکەی تەواو کردووە';
   if (status === 'EARLY_LEAVE') return 'زوو ڕۆیشتووە';
+  if (status === 'LATE_AND_EARLY_LEAVE') return 'درەنگ هاتووە - زوو ڕۆیشتووە';
   if (status === 'ABSENT') return 'نەهاتووە';
   if (status === 'PRESENT' || status === 'ON_TIME') return 'لە دەوامە';
   if (status === 'LATE') return 'درەنگ';
@@ -91,6 +92,7 @@ function dbStatusColor(status: string, hoursWorked?: number | null) {
   if (status === 'COMPLETED') return green;
   if (status === 'PRESENT' || status === 'ON_TIME') return green;
   if (status === 'EARLY_LEAVE') return yellow; // Yellow/Amber for early departure warning
+  if (status === 'LATE_AND_EARLY_LEAVE') return yellow;
   if (status === 'LATE') return yellow;
   if (status === 'EARLY') return green;
   if (status === 'ABSENT') return red;

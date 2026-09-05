@@ -134,6 +134,23 @@ export function baghdadDayStart(date: Date): Date {
 }
 
 /**
+ * Inclusive start / exclusive end for a single Baghdad calendar day.
+ *
+ * Roster and attendance `@db.Date` rows must be matched by this window, not by
+ * exact Date equality: a value written as local midnight (`…T00:00+03:00`) is
+ * 21:00 UTC the day before, and an equality check against UTC midnight misses it.
+ */
+export function rosterDayFilter(day: Date): { gte: Date; lt: Date } {
+  const start = baghdadDayStart(day);
+  return { gte: start, lt: new Date(start.getTime() + 24 * 60 * 60 * 1000) };
+}
+
+/** Advance `day` by N Baghdad calendar days (Iraq has no DST, so 24h steps are safe). */
+export function addBaghdadDays(day: Date, days: number): Date {
+  return new Date(baghdadDayStart(day).getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+/**
  * Friday is a weekly rest day unless a working (non-OFF) roster shift is assigned.
  * That assigned shift is the overtime / weekend-work override.
  */
@@ -202,8 +219,22 @@ export function countLeaveWeekdays(
   return count;
 }
 
+/**
+ * Grace is a threshold, not a discount.
+ *
+ * Inside the window the miss is forgiven entirely. Once the window is
+ * exceeded the billed minutes are the full miss (`actual − scheduled`),
+ * never `miss − grace`.
+ */
+export function graceThresholdMinutes(missedMinutes: number, grace = GRACE_PERIOD_MINUTES): number {
+  if (!Number.isFinite(missedMinutes) || missedMinutes <= 0) return 0;
+  const gate = Number.isFinite(grace) ? Math.max(0, grace) : GRACE_PERIOD_MINUTES;
+  return missedMinutes <= gate ? 0 : missedMinutes;
+}
+
+/** @deprecated Use {@link graceThresholdMinutes}. Kept as the payroll alias. */
 export function penalizableLateMinutes(lateMinutes: number, grace = GRACE_PERIOD_MINUTES): number {
-  return Math.max(0, lateMinutes - grace);
+  return graceThresholdMinutes(lateMinutes, grace);
 }
 
 function pad2(n: number): string {
@@ -249,8 +280,15 @@ function shiftWindowAbs(
   return { start, end };
 }
 
+export type AttendanceArrivalStatus = 'ON_TIME' | 'EARLY' | 'LATE';
+export type AttendanceCalcStatus =
+  | AttendanceArrivalStatus
+  | 'EARLY_LEAVE'
+  | 'LATE_AND_EARLY_LEAVE'
+  | 'COMPLETED';
+
 export type AttendanceCalc = {
-  status: 'ON_TIME' | 'EARLY' | 'LATE' | 'EARLY_LEAVE' | 'COMPLETED';
+  status: AttendanceCalcStatus;
   hoursWorked: number;
   lateMinutes: number;
   breakMinutes: number;
@@ -259,17 +297,38 @@ export type AttendanceCalc = {
 };
 
 /**
+ * Arrival lateness and early leave are independent. Clock-out may add an
+ * early-leave score; it must never invent a new late score or hide one that
+ * clock-in already stored. When both are present the status names both.
+ */
+export function resolveCombinedAttendanceStatus(
+  lateMinutes: number,
+  earlyLeaveMinutes: number,
+  arrivalStatus: string = 'ON_TIME',
+): AttendanceCalcStatus | 'OVERTIME' | string {
+  const late = Math.max(0, lateMinutes);
+  const early = Math.max(0, earlyLeaveMinutes);
+  if (arrivalStatus === 'OVERTIME') return 'OVERTIME';
+  if (late > 0 && early > 0) return 'LATE_AND_EARLY_LEAVE';
+  if (early > 0) return 'EARLY_LEAVE';
+  if (arrivalStatus === 'LATE') return 'LATE';
+  if (arrivalStatus === 'EARLY' || arrivalStatus === 'ON_TIME') return 'COMPLETED';
+  return arrivalStatus || 'COMPLETED';
+}
+
+/**
  * Match a punch pair against an assigned ShiftTemplate window.
  *
  * Clock-in:
- *  - within GRACE_PERIOD_MINUTES of start → ON_TIME (rights protected)
- *  - earlier → EARLY; later than grace → LATE
+ *  - within grace of start → ON_TIME, lateMinutes = 0
+ *  - earlier → EARLY
+ *  - later than grace → LATE, lateMinutes = actual − start (full miss)
  *
  * Clock-out:
  *  - compared to template endTime (overnight-safe via absolute Baghdad timestamps)
- *  - within EARLY_LEAVE_GRACE_MINUTES of end → COMPLETED and payable hours
- *    are not reduced below the scheduled duration (legitimate hours kept)
- *  - earlier than that → EARLY_LEAVE; only minutes beyond grace are penalized
+ *  - within grace of end → COMPLETED, earlyLeaveMinutes = 0, payable hours
+ *    are not reduced below the scheduled duration
+ *  - earlier than that → EARLY_LEAVE, earlyLeaveMinutes = end − actual (full miss)
  *
  * Hours are exact (checkOut − checkIn − breaks), then lifted to scheduled
  * duration when the checkout sits inside the early-leave grace window.
@@ -295,16 +354,16 @@ export function calculateAttendance(
 
   const actualCheckInMinutes = baghdadWallMinutes(checkIn);
   const calculatedLateMinutes = actualCheckInMinutes - startMins;
-  const lateMinutes = Math.max(0, calculatedLateMinutes);
+  const lateMinutes = graceThresholdMinutes(calculatedLateMinutes, graceMinutes);
 
-  let status: AttendanceCalc['status'] = 'ON_TIME';
-  if (calculatedLateMinutes < 0) status = 'EARLY';
-  else if (lateMinutes > graceMinutes) status = 'LATE';
-  else status = 'ON_TIME';
+  let arrivalStatus: AttendanceArrivalStatus = 'ON_TIME';
+  if (calculatedLateMinutes < 0) arrivalStatus = 'EARLY';
+  else if (lateMinutes > 0) arrivalStatus = 'LATE';
 
-  const penalizableLate = penalizableLateMinutes(lateMinutes, graceMinutes);
+  const penalizableLate = lateMinutes;
   let hoursWorked = 0;
   let earlyLeaveMinutes = 0;
+  let status: AttendanceCalc['status'] = arrivalStatus;
 
   if (checkOut) {
     const rawHours = (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60);
@@ -319,16 +378,14 @@ export function calculateAttendance(
     );
 
     const minutesBeforeEnd = Math.round((shiftEndAbs.getTime() - checkOut.getTime()) / 60000);
+    earlyLeaveMinutes = graceThresholdMinutes(minutesBeforeEnd, graceMinutes);
 
-    if (minutesBeforeEnd <= graceMinutes) {
-      status = 'COMPLETED';
-      earlyLeaveMinutes = 0;
+    if (earlyLeaveMinutes === 0) {
       hoursWorked = Math.max(actualHours, scheduledHours);
     } else {
-      status = 'EARLY_LEAVE';
-      earlyLeaveMinutes = Math.max(0, minutesBeforeEnd - graceMinutes);
       hoursWorked = actualHours;
     }
+    status = resolveCombinedAttendanceStatus(lateMinutes, earlyLeaveMinutes, arrivalStatus) as AttendanceCalcStatus;
   }
 
   return {

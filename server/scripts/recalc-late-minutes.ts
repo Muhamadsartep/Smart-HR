@@ -14,10 +14,11 @@ import {
   resolveTemplateWindow,
   isBaghdadFriday,
   isOffShiftType,
+  rosterDayFilter,
 } from '../src/businessLogic.js';
 import { ensureAttendanceSettingColumns } from '../src/lib/ensureAttendanceSettings.js';
 
-const RECALCULABLE_STATUSES = new Set(['ON_TIME', 'LATE', 'EARLY', 'EARLY_LEAVE', 'COMPLETED', 'OVERTIME']);
+const RECALCULABLE_STATUSES = new Set(['ON_TIME', 'LATE', 'EARLY', 'EARLY_LEAVE', 'LATE_AND_EARLY_LEAVE', 'COMPLETED', 'OVERTIME']);
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -70,7 +71,7 @@ async function main() {
     const rules = attendanceRulesFromSetting(departmentId ? settingCache.get(departmentId) : null);
 
     const assignedShift = await prisma.shift.findFirst({
-      where: { employeeId: record.employeeId, date: day },
+      where: { employeeId: record.employeeId, date: rosterDayFilter(day) },
     });
     if (assignedShift && !templateCache.has(assignedShift.type)) {
       templateCache.set(
@@ -93,10 +94,12 @@ async function main() {
     const startMins = window.kind === 'window' ? window.startMins : null;
 
     let nextLate: number;
+    let nextEarly: number;
     let nextStatus: string;
     if (restDay || startMins == null) {
       // Voluntary work on a day off: paid as overtime, never scored for lateness.
       nextLate = 0;
+      nextEarly = 0;
       nextStatus = 'OVERTIME';
     } else {
       const endMins = window.kind === 'window' ? window.endMins : null;
@@ -112,6 +115,7 @@ async function main() {
         rules.graceMinutes,
       );
       nextLate = calc.lateMinutes;
+      nextEarly = calc.earlyLeaveMinutes;
       nextStatus = calc.status;
     }
 
@@ -126,7 +130,11 @@ async function main() {
         ? `${assignedShift?.type ?? 'rest'} (rest day → overtime)`
         : `${assignedShift?.type ?? 'no roster'} (no window → default ${Math.floor(startMins / 60)}:00)`;
 
-    if (nextLate === record.lateMinutes && nextStatus === record.status) {
+    if (
+      nextLate === record.lateMinutes
+      && nextEarly === record.earlyLeaveMinutes
+      && nextStatus === record.status
+    ) {
       console.log(`  ok   ${name} — in ${checkInLocal}, ${shiftLabel}, ${record.lateMinutes} min ${record.status}`);
       continue;
     }
@@ -134,13 +142,13 @@ async function main() {
     changed++;
     console.log(
       `  FIX  ${name} — in ${checkInLocal}, ${shiftLabel}: ` +
-        `${record.lateMinutes} min ${record.status} → ${nextLate} min ${nextStatus}`,
+        `${record.lateMinutes}m/${record.earlyLeaveMinutes}m ${record.status} → ${nextLate}m/${nextEarly}m ${nextStatus}`,
     );
 
     if (apply) {
       await prisma.attendance.update({
         where: { id: record.id },
-        data: { lateMinutes: nextLate, status: nextStatus as any },
+        data: { lateMinutes: nextLate, earlyLeaveMinutes: nextEarly, status: nextStatus as any },
       });
     }
   }

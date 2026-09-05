@@ -3,10 +3,13 @@ import prisma from '../prisma.js';
 import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
 import {
   calculateAttendance,
+  resolveCombinedAttendanceStatus,
+  graceThresholdMinutes,
   GRACE_PERIOD_MINUTES,
   resolveTemplateWindow,
   baghdadWallMinutes,
   baghdadDayStart,
+  rosterDayFilter,
   isBaghdadFriday,
   isOffShiftType,
   attendanceRulesFromSetting,
@@ -38,9 +41,15 @@ async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
   excludeFridays: boolean;
 }> {
   await ensureAttendanceSettingColumns();
-  const assignedShift = await prisma.shift.findFirst({ where: { employeeId, date: day } });
+  // Match the Baghdad calendar day, not a single Date instant. The Shifts page
+  // used to persist local midnight (`YYYY-MM-DDT00:00+03:00` → 21:00 UTC the
+  // previous day); an equality check against `baghdadDayStart` then missed the
+  // working template and the punch fell through to overtime.
+  const assignedShift = await prisma.shift.findFirst({
+    where: { employeeId, date: rosterDayFilter(day) },
+  });
   const template = assignedShift
-    ? await prisma.shiftTemplate.findUnique({ where: { name: assignedShift.type } })
+    ? await prisma.shiftTemplate.findFirst({ where: { name: assignedShift.type } })
     : null;
 
   const employee = await prisma.employee.findUnique({
@@ -330,7 +339,7 @@ router.get('/stats/today', async (req: Request, res: Response) => {
     for (const r of records) {
       if (r.status === 'ABSENT')    { stats.absent++;  continue; }
       if (r.status === 'DAY_OFF')   continue;
-      if (r.status === 'LATE')      { stats.late++;    stats.present++; }
+      if (r.status === 'LATE' || r.status === 'LATE_AND_EARLY_LEAVE') { stats.late++; stats.present++; }
       else                          { stats.present++; }
     }
 
@@ -476,9 +485,11 @@ router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), stripClien
       lateMinutes = 0;
     } else {
       const diff = baghdadWallMinutes(now) - scheduledStart;
-      lateMinutes = Math.max(0, diff);
+      // Grace is a gate: arrive inside it and lateness is 0; miss it and the
+      // billed minutes are the full gap from shift start, not gap − grace.
+      lateMinutes = graceThresholdMinutes(diff, window.graceMinutes);
       if (diff < 0) status = 'EARLY';
-      else if (diff > window.graceMinutes) status = 'LATE';
+      else if (lateMinutes > 0) status = 'LATE';
       else status = 'ON_TIME';
     }
 
@@ -573,11 +584,17 @@ router.post('/clock-out', stripClientTimestamps, async (req: Request, res: Respo
 
     // With no scheduled window there is nothing to measure against, so hours are
     // simply the time on site and neither lateness nor early leave can apply.
+    // Clock-in already scored arrival. Re-using that lateMinutes value is the
+    // only way a late punch survives an early clock-out — calculateAttendance
+    // used to replace the whole row with EARLY_LEAVE and a fresh late score.
+    const preservedLate = existing.lateMinutes ?? 0;
+
     const closing = scheduledStart == null
       ? {
           hoursWorked: overtimeHours(existing.checkIn, now, finalBreakMinutes),
           status: 'OVERTIME' as const,
-          lateMinutes: 0,
+          lateMinutes: preservedLate,
+          earlyLeaveMinutes: 0,
         }
       : (() => {
           const startMins = scheduledStart;
@@ -593,7 +610,13 @@ router.post('/clock-out', stripClientTimestamps, async (req: Request, res: Respo
             endMins != null ? endMins % 60 : undefined,
             window.graceMinutes,
           );
-          return { hoursWorked: calc.hoursWorked, status: calc.status, lateMinutes: calc.lateMinutes };
+          const earlyLeaveMinutes = calc.earlyLeaveMinutes;
+          return {
+            hoursWorked: calc.hoursWorked,
+            earlyLeaveMinutes,
+            lateMinutes: preservedLate,
+            status: resolveCombinedAttendanceStatus(preservedLate, earlyLeaveMinutes, existing.status),
+          };
         })();
 
     const record = await prisma.attendance.update({

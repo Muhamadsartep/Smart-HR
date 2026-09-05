@@ -21,7 +21,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { attendanceApi, departmentsApi, employeesApi } from '../services/api';
 import { useOfflineClock } from '../hooks/useOfflineClock';
-import { isPresentStatus } from '../utils/attendanceStatus';
+import { isPresentStatus, isLateStatus, penaltyMinutes } from '../utils/attendanceStatus';
 
 const KU_MONTHS = ['کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران','تەممووز','ئاب','ئەیلوول','تشرینی یەکەم','تشرینی دووەم','کانوونی یەکەم'];
 const KU_DAYS   = ['یەکشەممە','دووشەممە','سێشەممە','چوارشەممە','پێنجشەممە','هەینی','شەممە'];
@@ -65,6 +65,7 @@ const STATUS_MAP: Record<string, string> = {
   ON_TIME:     'لە کاتی خۆیەتی',
   LATE:        'درەنگ هاتووە',
   EARLY_LEAVE: 'زوو ڕۆیشتووە',
+  LATE_AND_EARLY_LEAVE: 'درەنگ هاتووە - زوو ڕۆیشتووە',
   COMPLETED:   'کاتەکەی تەواو کردووە',
   ABSENT:      'نەهاتوو',
   DAY_OFF:     'ڕۆژی پشوو',
@@ -73,7 +74,7 @@ const STATUS_MAP: Record<string, string> = {
 
 const PulsingChip = ({ label, status, mode, lateMinutes = 0 }: any) => {
   const isSuccess = status === 'ON_TIME' || status === 'EARLY' || status === 'COMPLETED';
-  const isWarning = status === 'LATE';
+  const isWarning = status === 'LATE' || status === 'LATE_AND_EARLY_LEAVE' || status === 'EARLY_LEAVE';
   const isAbsent  = status === 'ABSENT';
   // Violet reads as earned rather than at fault, and keeps voluntary rest-day
   // work clearly apart from the amber of a late arrival.
@@ -87,9 +88,11 @@ const PulsingChip = ({ label, status, mode, lateMinutes = 0 }: any) => {
 
   const baseLabel = STATUS_MAP[status] || status;
   const displayLabel =
-    status === 'LATE' && lateMinutes > 0
-      ? `${baseLabel} (${lateMinutes} خولەک)`
-      : baseLabel;
+    status === 'LATE_AND_EARLY_LEAVE'
+      ? 'درەنگ هاتووە - زوو ڕۆیشتووە'
+      : status === 'LATE' && lateMinutes > 0
+        ? `${baseLabel} (${lateMinutes} خولەک)`
+        : baseLabel;
 
   return (
     <motion.div
@@ -300,7 +303,7 @@ export default function Attendance() {
   const computedStats = useMemo(() => {
     // Anyone who punched counts as present, including a rest-day OVERTIME shift
     // and anyone who has already clocked out for the day.
-    const late    = attendanceData.filter(r => r.status === 'LATE').length;
+    const late    = attendanceData.filter(r => isLateStatus(r.status)).length;
     const present = attendanceData.filter(r => isPresentStatus(r.status)).length;
     const absent  = attendanceData.filter(r => r.status === 'ABSENT').length;
     const onLeave = attendanceData.filter(r => r.status === 'DAY_OFF').length;
@@ -443,7 +446,10 @@ export default function Attendance() {
           row.checkOut ? formatHours(grossHrs) : '—',
           row.breakMinutes > 0 ? String(row.breakMinutes) : '0',
           formatHours(row.hoursWorked),
-          (row.lateMinutes ?? 0) > 0 ? String(row.lateMinutes) : '—',
+          (() => {
+            const penalty = penaltyMinutes(row.lateMinutes, row.earlyLeaveMinutes);
+            return penalty > 0 ? String(penalty) : '—';
+          })(),
           row.status?.replace('_', ' '),
         ];
       }),
@@ -795,6 +801,8 @@ export default function Attendance() {
                 <MenuItem value="All">هەموو بارودۆخەکان</MenuItem>
                 <MenuItem value="ON_TIME">لە کاتی خۆیەتی</MenuItem>
                 <MenuItem value="LATE">درەنگ هاتووە</MenuItem>
+                <MenuItem value="EARLY_LEAVE">زوو ڕۆیشتووە</MenuItem>
+                <MenuItem value="LATE_AND_EARLY_LEAVE">درەنگ هاتووە - زوو ڕۆیشتووە</MenuItem>
                 <MenuItem value="ABSENT">نەهاتوو</MenuItem>
                 <MenuItem value="DAY_OFF">ڕۆژی پشوو</MenuItem>
                 <MenuItem value="OVERTIME">کاری زیادە</MenuItem>
@@ -1140,23 +1148,33 @@ export default function Attendance() {
                         </td>
                         {/* ── Penalty minutes column ──────────────────────── */}
                         <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
-                          {(row.lateMinutes ?? 0) > 0 ? (
-                            <Tooltip title={`${row.lateMinutes} خولەک درەنگ هاتووە`}>
-                              <Box sx={{
-                                display: 'inline-flex', alignItems: 'center', gap: 0.5,
-                                px: 1.25, py: 0.4, borderRadius: 99,
-                                bgcolor: 'rgba(245,158,11,0.12)',
-                                border: '1px solid rgba(245,158,11,0.35)',
-                              }}>
-                                <Timer size={12} color="#d97706" />
-                                <Typography variant="caption" sx={{ fontWeight: 700, color: '#d97706', lineHeight: 1 }}>
-                                  {row.lateMinutes}م
-                                </Typography>
-                              </Box>
-                            </Tooltip>
-                          ) : (
-                            <Typography variant="body2" color="text.disabled">—</Typography>
-                          )}
+                          {(() => {
+                            const late = Number(row.lateMinutes ?? 0);
+                            const early = Number(row.earlyLeaveMinutes ?? 0);
+                            const penalty = penaltyMinutes(late, early);
+                            if (penalty <= 0) {
+                              return <Typography variant="body2" color="text.disabled">—</Typography>;
+                            }
+                            const tip = [
+                              late > 0 ? `${late} خولەک درەنگ هاتووە` : null,
+                              early > 0 ? `${early} خولەک زوو ڕۆیشتووە` : null,
+                            ].filter(Boolean).join(' + ');
+                            return (
+                              <Tooltip title={tip}>
+                                <Box sx={{
+                                  display: 'inline-flex', alignItems: 'center', gap: 0.5,
+                                  px: 1.25, py: 0.4, borderRadius: 99,
+                                  bgcolor: 'rgba(245,158,11,0.12)',
+                                  border: '1px solid rgba(245,158,11,0.35)',
+                                }}>
+                                  <Timer size={12} color="#d97706" />
+                                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#d97706', lineHeight: 1 }}>
+                                    {penalty}م
+                                  </Typography>
+                                </Box>
+                              </Tooltip>
+                            );
+                          })()}
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} />

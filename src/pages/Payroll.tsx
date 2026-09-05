@@ -279,9 +279,9 @@ const PayrollListPrintModal = ({
                     {data.map((row, idx) => {
                       const base = Number(row.baseSalary || 0);
                       const allowances = Number(row.otherAllowances || 0) + Number(row.nightShiftAllowance || 0) + Number(row.hazardAllowance || 0) + Number(row.overtimePay || 0);
-                      const deductions = Number(row.otherDeductions || 0) + Number(row.taxDeduction || 0) + Number(row.insuranceDeduction || 0);
-                      const absencePenalty = Number(row.absencePenalty || 0);
                       const penalty = Number(row.latePenalty || 0);
+                      const deductions = Number(row.otherDeductions || 0) + Number(row.taxDeduction || 0) + Number(row.insuranceDeduction || 0) + penalty;
+                      const absencePenalty = Number(row.absencePenalty || 0);
                       const net = Number(row.netPay || 0);
 
                       return (
@@ -873,10 +873,11 @@ export default function Payroll() {
                 // was rolled into the payroll record's own allowance/deduction
                 // totals so processed rows still display non-zero values.
                 const bonusTotal = (change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0);
-                const deductionTotal = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
+                const manualDeductions = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
                 const incDelta = change?.incrementDelta ?? 0;
                 const latePenalty = Number(emp.latePenalty || 0);
                 const totalLateMinutes = Number(emp.totalLateMinutes || 0);
+                const deductionTotal = manualDeductions + latePenalty;
                 return (
                 <tr key={emp.id} className="group hover:bg-slate-50/60 transition-colors">
                   <td className="px-6 py-4 text-sm font-medium text-slate-400">{globalIndex}</td>

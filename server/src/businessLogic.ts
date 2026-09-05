@@ -416,9 +416,10 @@ function n(value: unknown): number {
  * Allowances = overtime pay + night-shift allowance + hazard allowance.
  * Bonuses    = otherAllowances (period bonuses).
  *
- * Late penalty uses minutes *beyond* the 15-minute grace window, plus
- * early-departure minutes beyond grace. Fridays are excluded from expected
- * working days unless `fridayOverrideDays` is supplied.
+ * Time-shortfall penalty: monthly `lateMinutes + earlyLeaveMinutes` converted
+ * to hours and billed at the employee's hourly wage
+ * (`baseSalary / (expectedWorkingDays × 8)`). Grace is applied per punch when
+ * those minute fields are written — never against the monthly sum.
  */
 export function calculatePayroll(params: {
   baseSalary: number;
@@ -520,10 +521,12 @@ export function calculatePayroll(params: {
 
   const allowances = overtimePay + nightShiftAllowance + hazardAllowance;
 
-  // Callers must pass per-day minutes already beyond the 15-minute grace window.
-  // Grace is applied per punch — never against the monthly sum.
+  // Minutes are already grace-thresholded per punch. Convert the month's
+  // combined shortfall to hours and bill at this employee's hourly wage.
   const timeShortfallMinutes = totalLateMinutes + totalEarlyLeaveMinutes;
-  const latePenalty = Math.round(timeShortfallMinutes * (baseSalary / expectedWorkingDays / 8 / 60));
+  const scheduledHours = expectedWorkingDays * 8;
+  const hourlyWage = scheduledHours > 0 ? baseSalary / scheduledHours : 0;
+  const latePenalty = Math.round((timeShortfallMinutes / 60) * hourlyWage);
   const absencePenalty = Math.round(absentDays * dailyBase);
 
   const taxDeduction = n(((baseSalary + bonuses + allowances) * TAX_RATE).toFixed(2));
@@ -555,6 +558,7 @@ export type PeriodAttendanceRow = {
   date: Date;
   hoursWorked?: unknown;
   lateMinutes?: number | null;
+  earlyLeaveMinutes?: number | null;
   shiftType?: string | null;
   checkIn?: Date | null;
   checkOut?: Date | null;
@@ -601,7 +605,8 @@ export function attendanceRulesFromSetting(setting?: {
  *  - skip Fridays unless a working roster shift (weekend override) is assigned
  *  - unscheduled Friday hours become overtime, not presence credit
  *  - a rest-day shift is owed in full: no threshold, no lateness, no early leave
- *  - late / early-leave minutes are billed only beyond the per-day grace window
+ *  - late / early-leave minutes come from the Attendance row (already
+ *    grace-thresholded at punch time); both are summed for the month
  *
  * `restDayKeys` is the set of dates that fall outside the expected-work
  * baseline. It must be handed to {@link calculatePayroll} so the same days are
@@ -690,23 +695,31 @@ export function summarizeAttendanceForPayroll(params: {
     }
 
     if (billLate) {
-      totalPenalizableLateMinutes += penalizableLateMinutes(a.lateMinutes ?? 0, grace);
+      // Stored lateMinutes is already 0 inside grace. Re-apply the threshold
+      // so older rows that recorded the raw miss are not billed for it.
+      totalPenalizableLateMinutes += graceThresholdMinutes(a.lateMinutes ?? 0, grace);
     }
 
-    if (billEarly && a.checkIn && a.checkOut && window.kind === 'window' && window.endMins != null) {
-      const { startMins, endMins } = window;
-      const calc = calculateAttendance(
-        a.checkIn,
-        a.checkOut,
-        (a.shiftType === 'NIGHT' ? 'NIGHT' : 'DAY'),
-        Math.floor(startMins / 60),
-        startMins % 60,
-        a.breakMinutes ?? 0,
-        Math.floor(endMins / 60),
-        endMins % 60,
-        grace,
-      );
-      totalEarlyLeaveMinutes += calc.earlyLeaveMinutes;
+    if (billEarly) {
+      const storedEarly = a.earlyLeaveMinutes;
+      if (storedEarly != null && storedEarly > 0) {
+        totalEarlyLeaveMinutes += storedEarly;
+      } else if (a.checkIn && a.checkOut && window.kind === 'window' && window.endMins != null) {
+        // Rows written before earlyLeaveMinutes existed: derive from the punches.
+        const { startMins, endMins } = window;
+        const calc = calculateAttendance(
+          a.checkIn,
+          a.checkOut,
+          (a.shiftType === 'NIGHT' ? 'NIGHT' : 'DAY'),
+          Math.floor(startMins / 60),
+          startMins % 60,
+          a.breakMinutes ?? 0,
+          Math.floor(endMins / 60),
+          endMins % 60,
+          grace,
+        );
+        totalEarlyLeaveMinutes += calc.earlyLeaveMinutes;
+      }
     }
   }
 

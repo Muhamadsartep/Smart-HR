@@ -452,6 +452,38 @@ describe('summarizeAttendanceForPayroll — rest-day work is paid entirely as ov
     expect(summary.overtimeHours).toBe(6);
   });
 
+  it('sums stored lateMinutes and earlyLeaveMinutes for a working day', () => {
+    const summary = summarizeAttendanceForPayroll({
+      ...base,
+      attendances: [restDayRow({
+        hoursWorked: 7,
+        lateMinutes: 20,
+        earlyLeaveMinutes: 30,
+        status: 'LATE_AND_EARLY_LEAVE',
+      })],
+      shifts: [{ date: THURSDAY, type: 'DAY' }],
+    });
+    expect(summary.totalPenalizableLateMinutes).toBe(20);
+    expect(summary.totalEarlyLeaveMinutes).toBe(30);
+  });
+
+  it('bills the combined shortfall at the employee hourly wage', () => {
+    const baseSalary = 520_000;
+    const days = countExpectedWorkingDays(TEST_YEAR, TEST_MONTH);
+    const hourlyWage = baseSalary / (days * 8);
+    const result = calculatePayroll({
+      baseSalary,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      ...period,
+      totalLateMinutes: 20,
+      totalEarlyLeaveMinutes: 30,
+    });
+    expect(result.totalLateMinutes).toBe(50);
+    expect(result.latePenalty).toBe(Math.round((50 / 60) * hourlyWage));
+  });
+
   it('recognises a rest day from the OVERTIME status even with no roster row', () => {
     const summary = summarizeAttendanceForPayroll({
       ...base,

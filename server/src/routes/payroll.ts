@@ -263,7 +263,7 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
     const [attendanceRecords, leaveRecords, shiftRecords, templates, deptSetting] = await Promise.all([
       prisma.attendance.findMany({
         where: { employeeId, date: { gte: periodStart, lte: periodEnd } },
-        select: { lateMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
+        select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
       prisma.leave.findMany({
         where: {
           employeeId,
@@ -361,7 +361,7 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
           department: { select: { name: true } } } }),
       prisma.attendance.findMany({
         where: { date: { gte: startDate, lte: endDate } },
-        select: { employeeId: true, hoursWorked: true, shiftType: true, lateMinutes: true, date: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
+        select: { employeeId: true, hoursWorked: true, shiftType: true, lateMinutes: true, earlyLeaveMinutes: true, date: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
       prisma.attendanceSetting.findMany({
         where: {  } }),
       prisma.bonus.findMany({
@@ -529,7 +529,7 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
     const [lateRecords, shiftRecords, templates, deptSetting] = await Promise.all([
       prisma.attendance.findMany({
         where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
-        select: { lateMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
+        select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
       prisma.shift.findMany({
         where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
         select: { date: true, type: true } }),

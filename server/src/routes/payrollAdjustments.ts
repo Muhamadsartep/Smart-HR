@@ -51,7 +51,7 @@ async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx
     }),
     tx.attendance.findMany({
       where: { employeeId, date: { gte: startDate, lte: endDate } },
-      select: { lateMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true },
+      select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true },
     }),
     tx.shift.findMany({
       where: { employeeId, date: { gte: startDate, lte: endDate } },
@@ -117,7 +117,8 @@ async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx
       taxDeduction: calc.taxDeduction,
       insuranceDeduction: calc.insuranceDeduction,
       netPay: calc.netPay,
-      latePenalty: calc.latePenalty
+      latePenalty: calc.latePenalty,
+      totalLateMinutes: calc.totalLateMinutes,
     }
   });
 }

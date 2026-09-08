@@ -49,6 +49,7 @@ function userFromPayload(u: any): User {
     isTenantAdmin: !!u.isTenantAdmin || isHRManager,
     isPlatformAdmin: !!u.isPlatformAdmin || isHRManager,
     customPermissions: u.customPermissions || {},
+    canDriveFleet: !!u.canDriveFleet,
   } as User;
 }
 
@@ -226,8 +227,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const hasPermission = (key: string): boolean => {
     if (!user) return false;
     if (isSuperUser(user)) return true;
+    // customPermissions is already a merged map of (permissionGroup.permissions + employee.customPermissions)
+    // resolved server-side. Check it first, then fall back to the permissions array.
     const perms = user.customPermissions || {};
-    return perms[key] === true;
+    if (perms[key] === true) return true;
+    // Also honour the legacy flat `permissions` array (e.g. ['page:attendance', 'page:staff'])
+    const permArray: string[] = (user as any).permissions ?? [];
+    return permArray.includes(key);
   };
 
   const canSeeMenu = (key: string): boolean => {

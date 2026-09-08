@@ -150,6 +150,92 @@ export function addBaghdadDays(day: Date, days: number): Date {
   return new Date(baghdadDayStart(day).getTime() + days * 24 * 60 * 60 * 1000);
 }
 
+/** Default payroll cycle: 26th of the previous month → 25th of the selected month. */
+export const DEFAULT_PAYROLL_CYCLE_START_DAY = 26;
+export const DEFAULT_PAYROLL_CYCLE_END_DAY = 25;
+
+function isoDay(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/** Clamp a day-of-month onto a real calendar day (Feb 31 → 28/29). */
+export function clampDayOfMonth(year: number, month: number, day: number): number {
+  const last = new Date(year, month, 0).getDate();
+  return Math.min(Math.max(1, Math.round(day) || 1), last);
+}
+
+/**
+ * Resolve the inclusive Baghdad cycle window for a payroll period.
+ *
+ * When start day is after end day (26 → 25) the window starts in the previous
+ * month. When start ≤ end (1 → 30) both ends fall in the selected month.
+ */
+export function resolvePayrollCycleBounds(
+  periodYear: number,
+  periodMonth: number,
+  cycleStartDay = DEFAULT_PAYROLL_CYCLE_START_DAY,
+  cycleEndDay = DEFAULT_PAYROLL_CYCLE_END_DAY,
+): { start: Date; end: Date; startKey: string; endKey: string } {
+  const rawStart = Math.min(31, Math.max(1, Math.round(Number(cycleStartDay)) || DEFAULT_PAYROLL_CYCLE_START_DAY));
+  const rawEnd = Math.min(31, Math.max(1, Math.round(Number(cycleEndDay)) || DEFAULT_PAYROLL_CYCLE_END_DAY));
+
+  let startYear = periodYear;
+  let startMonth = periodMonth;
+  if (rawStart > rawEnd) {
+    startMonth -= 1;
+    if (startMonth < 1) {
+      startMonth = 12;
+      startYear -= 1;
+    }
+  }
+
+  const startDay = clampDayOfMonth(startYear, startMonth, rawStart);
+  const endDay = clampDayOfMonth(periodYear, periodMonth, rawEnd);
+  const startKey = isoDay(startYear, startMonth, startDay);
+  const endKey = isoDay(periodYear, periodMonth, endDay);
+  return {
+    start: new Date(`${startKey}T00:00:00.000Z`),
+    end: new Date(`${endKey}T00:00:00.000Z`),
+    startKey,
+    endKey,
+  };
+}
+
+/** Inclusive start / exclusive end for Prisma `@db.Date` queries over a cycle. */
+export function payrollCycleDateFilter(start: Date, end: Date): { gte: Date; lt: Date } {
+  return { gte: baghdadDayStart(start), lt: addBaghdadDays(end, 1) };
+}
+
+/**
+ * Expected working days between two inclusive Baghdad calendar dates.
+ * Fridays are skipped when `excludeFridays` is true, unless overridden.
+ */
+export function countExpectedWorkingDaysBetween(
+  start: Date,
+  end: Date,
+  fridayOverrideKeys?: Set<string>,
+  excludeFridays = true,
+  rosteredOffKeys?: Set<string>,
+): number {
+  let expected = 0;
+  let cursor = baghdadDayStart(start);
+  const last = baghdadDayStart(end);
+  if (cursor.getTime() > last.getTime()) return 1;
+
+  while (cursor.getTime() <= last.getTime()) {
+    const iso = baghdadDateKey(cursor);
+    if (!rosteredOffKeys?.has(iso)) {
+      if (excludeFridays && isBaghdadFriday(cursor)) {
+        if (fridayOverrideKeys?.has(iso)) expected++;
+      } else {
+        expected++;
+      }
+    }
+    cursor = addBaghdadDays(cursor, 1);
+  }
+  return Math.max(1, expected);
+}
+
 /**
  * Friday is a weekly rest day unless a working (non-OFF) roster shift is assigned.
  * That assigned shift is the overtime / weekend-work override.
@@ -177,21 +263,9 @@ export function countExpectedWorkingDays(
   rosteredOffKeys?: Set<string>,
 ): number {
   const totalDays = new Date(periodYear, periodMonth, 0).getDate();
-  let expected = 0;
-  for (let day = 1; day <= totalDays; day++) {
-    const iso = `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    if (rosteredOffKeys?.has(iso)) continue;
-    if (excludeFridays) {
-      const noon = new Date(`${iso}T12:00:00.000${BAGHDAD_OFFSET}`);
-      if (isBaghdadFriday(noon)) {
-        if (fridayOverrideKeys?.has(iso)) expected++;
-        continue;
-      }
-    }
-    expected++;
-  }
-  // Never zero: the daily rate and late penalty both divide by this.
-  return Math.max(1, expected);
+  const start = new Date(`${isoDay(periodYear, periodMonth, 1)}T00:00:00.000Z`);
+  const end = new Date(`${isoDay(periodYear, periodMonth, totalDays)}T00:00:00.000Z`);
+  return countExpectedWorkingDaysBetween(start, end, fridayOverrideKeys, excludeFridays, rosteredOffKeys);
 }
 
 /**
@@ -440,6 +514,15 @@ export function calculatePayroll(params: {
   /** `YYYY-MM-DD` dates the roster assigns off, excluded from expected days. */
   restDayKeys?: string[];
   excludeFridays?: boolean;
+  /** When true, Fridays count as expected work; when false, Fridays are rest days. Takes precedence over excludeFridays if provided. */
+  includeFridays?: boolean;
+  /** Day-of-month the cycle starts (previous month when greater than `cycleEndDay`). */
+  cycleStartDay?: number;
+  /** Day-of-month the cycle ends in the selected period month. */
+  cycleEndDay?: number;
+  /** Optional reference date for mid-month calculation capping (defaults to current date). */
+  asOfDate?: Date;
+  isAttendanceExempt?: boolean;
 }): {
   overtimePay: number;
   nightShiftAllowance: number;
@@ -490,13 +573,56 @@ export function calculatePayroll(params: {
     }
   }
 
-  const expectedWorkingDays = countExpectedWorkingDays(
-    periodYear,
-    periodMonth,
-    params.excludeFridays === false ? undefined : fridayOverrideKeys,
-    params.excludeFridays !== false,
-    restDayKeys,
-  );
+  const excludeFridays = params.includeFridays !== undefined
+    ? !params.includeFridays
+    : params.excludeFridays !== false;
+  const useCycle = params.cycleStartDay != null || params.cycleEndDay != null;
+  const cycle = useCycle
+    ? resolvePayrollCycleBounds(periodYear, periodMonth, params.cycleStartDay, params.cycleEndDay)
+    : null;
+  const overrideKeys = excludeFridays ? fridayOverrideKeys : undefined;
+
+  // ── Two separate working-day counts ───────────────────────────────────────
+  //
+  // totalCycleDays   — total contracted period used as the denominator for
+  //                    daily rate (dailyBase) and hourly wage. If excludeFridays
+  //                    is true, the number of Fridays in that cycle is subtracted
+  //                    from totalCycleDays so the daily rate is divided by ~26
+  //                    instead of 30.
+  //
+  // elapsedWorkingDays — working days within the cycle window capped at TODAY,
+  //                    ensuring future days are not penalized as absences.
+  //
+  const todayBaghdad = baghdadDayStart(params.asOfDate ?? new Date());
+
+  const cycleStart = cycle
+    ? cycle.start
+    : new Date(`${isoDay(periodYear, periodMonth, 1)}T00:00:00.000Z`);
+  const totalDays  = new Date(periodYear, periodMonth, 0).getDate();
+  const cycleEnd   = cycle
+    ? cycle.end
+    : new Date(`${isoDay(periodYear, periodMonth, totalDays)}T00:00:00.000Z`);
+
+  const rawCalendarDays = Math.max(1, Math.round((cycleEnd.getTime() - cycleStart.getTime()) / (24 * 60 * 60 * 1000)) + 1);
+
+  let cycleFridays = 0;
+  let cursor = baghdadDayStart(cycleStart);
+  const cycleEndMs = baghdadDayStart(cycleEnd).getTime();
+  while (cursor.getTime() <= cycleEndMs) {
+    if (isBaghdadFriday(cursor)) cycleFridays++;
+    cursor = addBaghdadDays(cursor, 1);
+  }
+
+  const totalCycleDays = Math.max(1, excludeFridays ? rawCalendarDays - cycleFridays : rawCalendarDays);
+
+  // Elapsed window: cap cycleEnd to today so future days are not penalized
+  const effectiveCycleEnd = cycleEnd.getTime() > todayBaghdad.getTime()
+    ? todayBaghdad
+    : cycleEnd;
+  const elapsedWorkingDays = effectiveCycleEnd.getTime() < cycleStart.getTime()
+    ? 0
+    : countExpectedWorkingDaysBetween(cycleStart, effectiveCycleEnd, overrideKeys, excludeFridays, restDayKeys);
+  // ─────────────────────────────────────────────────────────────────────────
 
   // Missing attendance data must NOT be treated as "zero days worked" —
   // that used to set absencePenalty ≈ baseSalary and wipe net pay down
@@ -505,14 +631,23 @@ export function calculatePayroll(params: {
     params.uniqueAttendanceDays !== undefined && params.uniqueAttendanceDays !== null;
   const uniqueAttendanceDays = attendanceProvided
     ? n(params.uniqueAttendanceDays)
-    : expectedWorkingDays;
+    : elapsedWorkingDays;
 
-  const absentDays = Math.max(0, expectedWorkingDays - uniqueAttendanceDays - approvedFullDayLeaves);
+  // Absence = elapsed expected days − attended days − approved leaves.
+  // Future days (beyond today) are excluded via elapsedWorkingDays.
+  const absentDays = params.isAttendanceExempt ? 0 : Math.max(0, elapsedWorkingDays - uniqueAttendanceDays - approvedFullDayLeaves);
+
+  // ── Rates derived from the FULL cycle (not the elapsed portion) ───────────
+  // Using totalCycleDays keeps dailyRate / hourlyWage stable throughout the
+  // month — an employee whose salary is IQD 1,000,000 / 26 days always has
+  // a daily rate of ~38,462, regardless of whether it's day 5 or day 26.
+  const dailyBase      = baseSalary / Math.max(1, totalCycleDays);
+  const scheduledHours = Math.max(1, totalCycleDays) * 8;
+  const hourlyWage     = baseSalary / scheduledHours;
 
   const hourlyRate = baseSalary / HOURLY_OVERTIME_DIVISOR;
   const overtimePay = n((overtimeHours * hourlyRate * OVERTIME_RATE).toFixed(2));
 
-  const dailyBase = baseSalary / expectedWorkingDays;
   const nightShiftAllowance = n((nightShiftDays * dailyBase * NIGHT_SHIFT_ALLOWANCE_RATE).toFixed(2));
 
   const hazardAllowance = params.includeHazardPay
@@ -523,11 +658,9 @@ export function calculatePayroll(params: {
 
   // Minutes are already grace-thresholded per punch. Convert the month's
   // combined shortfall to hours and bill at this employee's hourly wage.
-  const timeShortfallMinutes = totalLateMinutes + totalEarlyLeaveMinutes;
-  const scheduledHours = expectedWorkingDays * 8;
-  const hourlyWage = scheduledHours > 0 ? baseSalary / scheduledHours : 0;
-  const latePenalty = Math.round((timeShortfallMinutes / 60) * hourlyWage);
-  const absencePenalty = Math.round(absentDays * dailyBase);
+  const timeShortfallMinutes = params.isAttendanceExempt ? 0 : (totalLateMinutes + totalEarlyLeaveMinutes);
+  const latePenalty    = params.isAttendanceExempt ? 0 : Math.round((timeShortfallMinutes / 60) * hourlyWage);
+  const absencePenalty = params.isAttendanceExempt ? 0 : Math.round(absentDays * dailyBase);
 
   const taxDeduction = n(((baseSalary + bonuses + allowances) * TAX_RATE).toFixed(2));
   const insuranceDeduction = n((baseSalary * INSURANCE_RATE).toFixed(2));
@@ -542,6 +675,8 @@ export function calculatePayroll(params: {
     overtimePay,
     nightShiftAllowance,
     hazardAllowance,
+    // otherAllowances strictly takes the explicit manual value entered or stored,
+    // keeping overtimePay isolated in its own dedicated field.
     otherAllowances: bonuses,
     grossPay,
     taxDeduction,
@@ -622,6 +757,8 @@ export function summarizeAttendanceForPayroll(params: {
   lateDeductionsEnabled?: boolean;
   earlyLeavePenaltiesEnabled?: boolean;
   fridayRestDayExclusion?: boolean;
+  /** When set with Friday exclusion, Fridays never count as presence or expected work. */
+  strictFridayExclusion?: boolean;
 }): {
   uniqueAttendanceDays: number;
   fridayOverrideCount: number;
@@ -636,6 +773,7 @@ export function summarizeAttendanceForPayroll(params: {
 } {
   const grace = params.graceMinutes ?? GRACE_PERIOD_MINUTES;
   const excludeFridays = params.fridayRestDayExclusion !== false;
+  const strictFridayExclusion = params.strictFridayExclusion === true && excludeFridays;
   const billLate = params.lateDeductionsEnabled !== false;
   const billEarly = params.earlyLeavePenaltiesEnabled !== false;
   const shiftByDate = new Map<string, string>();
@@ -650,7 +788,7 @@ export function summarizeAttendanceForPayroll(params: {
       restDayKeys.add(key);
       continue;
     }
-    if (excludeFridays && isBaghdadFriday(s.date)) {
+    if (excludeFridays && !strictFridayExclusion && isBaghdadFriday(s.date)) {
       fridayOverrideKeys.add(key);
     }
   }
@@ -674,7 +812,7 @@ export function summarizeAttendanceForPayroll(params: {
 
     // Voluntary work on a day off. The roster is checked alongside the status so
     // records written before OVERTIME existed are still paid correctly.
-    const fridayRest = excludeFridays && friday && !override;
+    const fridayRest = excludeFridays && friday && (strictFridayExclusion || !override);
     const restDay = fridayRest || a.status === 'OVERTIME' || window.kind === 'rest';
 
     if (restDay) {

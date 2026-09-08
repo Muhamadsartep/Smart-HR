@@ -53,8 +53,12 @@ function canSeeItem(user: any, item: SubItem): boolean {
   if (item.adminOnly) return isSuperUser(user);
   if (isSuperUser(user)) return true;
   if (item.permissionKey) {
-    const perms: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
-    return perms.includes(item.permissionKey);
+    // customPermissions is pre-merged (group perms + direct perms) on the backend
+    const permsMap: Record<string, boolean> = user?.customPermissions || {};
+    if (permsMap[item.permissionKey] === true) return true;
+    // Fallback: legacy flat permissions array
+    const permsArr: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
+    return permsArr.includes(item.permissionKey);
   }
   return true;
 }

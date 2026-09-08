@@ -66,6 +66,8 @@ export default function AddEmployee() {
     confirmPassword: '',
     annualLeaveBalance: '14',
     sickLeaveBalance: '7',
+    isAttendanceExempt: false,
+    canDriveFleet: false,
   });
   const [showPassword, setShowPassword] = useState(false);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
@@ -808,6 +810,44 @@ export default function AddEmployee() {
                       helperText={t('defaultDays7')}
                     />
                   </Grid>
+                  { (user?.role === 'SUPER_ADMIN' || user?.role === 'HR_MANAGER' || (user?.roleName || '').toUpperCase() === 'HR_MANAGER') && (
+                    <Grid size={{ xs: 12 }}>
+                      <FormControlLabel
+                        control={
+                          <Checkbox
+                            checked={formData.isAttendanceExempt}
+                            onChange={(e) => setFormData(f => ({ ...f, isAttendanceExempt: e.target.checked }))}
+                            color="primary"
+                          />
+                        }
+                        label={
+                          <Box>
+                            <Typography variant="body1">لێخۆشبوون لە پەنجەمۆر (Attendance Exempt)</Typography>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              ئەم کارمەندە لێخۆشبووە لە سزای دواکەوتن و نەهاتن. (Bypass attendance penalties)
+                            </Typography>
+                          </Box>
+                        }
+                      />
+                      <FormControlLabel
+                        control={
+                          <Checkbox
+                            checked={formData.canDriveFleet}
+                            onChange={(e) => setFormData(f => ({ ...f, canDriveFleet: e.target.checked }))}
+                            color="primary"
+                          />
+                        }
+                        label={
+                          <Box>
+                            <Typography variant="body1">ڕێگەپێدان بۆ شۆفێری (Can Drive Fleet)</Typography>
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              ئەم کارمەندە دەتوانێت ئۆتۆمبێلەکان سکان بکات و بەکاریان بهێنێت.
+                            </Typography>
+                          </Box>
+                        }
+                      />
+                    </Grid>
+                  )}
                 </Grid>
               </motion.div>
             )}

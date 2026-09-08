@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box, Typography, Button, CircularProgress, Snackbar, Alert,
-  Dialog, DialogTitle, DialogContent, DialogActions, IconButton, Pagination
+  Dialog, DialogTitle, DialogContent, DialogActions, Pagination
 } from '@mui/material';
 import {
-  MapPin, LogIn, LogOut, CheckCircle2,
-  History, Upload, FileText, X,
+  MapPin, LogIn, LogOut,
+  History,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -133,15 +133,6 @@ export default function StaffAttendance() {
   // ── Dialogs ───────────────────────────────────────────────
   const [confirmClockOutOpen, setConfirmClockOutOpen] = useState(false);
   const { clockIn: offlineClockIn, clockOut: offlineClockOut, pause: offlinePause, resume: offlineResume } = useOfflineClock();
-
-  // ── Doc upload ────────────────────────────────────────────
-  const [uploadOpen, setUploadOpen]             = useState(false);
-  // Keyed by record id, not row index: the list is paged, so an index would
-  // point at the wrong day once the worker turns the page.
-  const [uploadLogId, setUploadLogId]           = useState<string | null>(null);
-  const [selectedFile, setSelectedFile]         = useState<File | null>(null);
-  const [uploadedIds, setUploadedIds]           = useState<Set<string>>(new Set());
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── History window — the card promises 7 days, so show 7 days ──
   // The endpoint hands back up to 90 records; trim to the last week of
@@ -340,15 +331,6 @@ export default function StaffAttendance() {
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     );
-  };
-
-  // ── 6. Doc upload (local state only — no backend yet) ─────
-  const handleUploadSubmit = () => {
-    if (uploadLogId && selectedFile) {
-      setUploadedIds(prev => new Set(prev).add(uploadLogId));
-      setUploadOpen(false);
-      toast('Supporting document uploaded');
-    }
   };
 
   const handlePauseToggle = () => {
@@ -624,8 +606,6 @@ export default function StaffAttendance() {
         ) : (
           pagedLogs.map((log, idx) => {
             const colors = dbStatusColor(log.status, log.hoursWorked);
-            const isIssue = log.status === 'LATE' || log.status === 'ABSENT';
-            const docUploaded = uploadedIds.has(log.id);
             const hours = Number(log.hoursWorked);
             return (
               <Box key={log.id} sx={{ px: 2.5, py: 1.8,
@@ -645,27 +625,10 @@ export default function StaffAttendance() {
                     {hours > 0 && <Box component="span">({hours.toFixed(2)} کاتژمێر)</Box>}
                   </Typography>
                 </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  {isIssue && !docUploaded && (
-                    <Button size="small" variant="text" color="primary"
-                      startIcon={<Upload size={13} />}
-                      onClick={() => { setUploadLogId(log.id); setSelectedFile(null); setUploadOpen(true); }}
-                      sx={{ fontSize: 10, fontWeight: 700, py: 0.3, px: 1, borderRadius: 99, minHeight: 0 }}>
-                      دۆکیومێنت
-                    </Button>
-                  )}
-                  {isIssue && docUploaded && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.4, px: 1, py: 0.3,
-                      borderRadius: 99, bgcolor: 'rgba(220,252,231,0.8)', border: '1px solid rgba(134,239,172,0.5)' }}>
-                      <CheckCircle2 size={11} color="#10b981" />
-                      <Typography variant="caption" sx={{ fontSize: 10, fontWeight: 700, color: '#059669' }}>بارکرا</Typography>
-                    </Box>
-                  )}
-                  <Box sx={{ px: 1.2, py: 0.4, borderRadius: 99, bgcolor: colors.bg, border: `1px solid ${colors.border}` }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 10, color: colors.text }}>
-                      {dbStatusToKu(log.status, log.hoursWorked)}
-                    </Typography>
-                  </Box>
+                <Box sx={{ px: 1.2, py: 0.4, borderRadius: 99, bgcolor: colors.bg, border: `1px solid ${colors.border}` }}>
+                  <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 10, color: colors.text }}>
+                    {dbStatusToKu(log.status, log.hoursWorked)}
+                  </Typography>
                 </Box>
               </Box>
             );
@@ -686,43 +649,6 @@ export default function StaffAttendance() {
           </Box>
         )}
       </Box>
-
-      {/* ── Upload Dialog ────────────────────────────────────── */}
-      <Dialog open={uploadOpen} onClose={() => setUploadOpen(false)} maxWidth="xs" fullWidth PaperProps={{ sx: { borderRadius: 4 } }}>
-        <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Typography variant="h6" sx={{ fontWeight: 800 }}>بارکردنی دۆکیومێنت</Typography>
-          <IconButton onClick={() => setUploadOpen(false)} size="small"><X size={20} /></IconButton>
-        </DialogTitle>
-        <DialogContent>
-          <Box onClick={() => fileInputRef.current?.click()} sx={{
-            p: 4, border: '2px dashed', borderColor: selectedFile ? 'primary.main' : 'divider',
-            bgcolor: selectedFile ? 'rgba(219,234,254,0.3)' : 'rgba(248,250,252,0.8)',
-            borderRadius: 3, textAlign: 'center', cursor: 'pointer',
-            '&:hover': { borderColor: 'primary.main', bgcolor: 'rgba(219,234,254,0.3)' } }}>
-            <input type="file" ref={fileInputRef} style={{ display: 'none' }}
-              onChange={e => setSelectedFile(e.target.files?.[0] || null)} accept=".pdf,.jpg,.jpeg,.png" />
-            {selectedFile ? (
-              <Box>
-                <FileText size={40} color="#2b7cee" style={{ margin: '0 auto 12px' }} />
-                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.main', wordBreak: 'break-all' }}>{selectedFile.name}</Typography>
-                <Typography variant="caption" color="text.secondary">{(selectedFile.size / 1024 / 1024).toFixed(2)} MB</Typography>
-              </Box>
-            ) : (
-              <Box>
-                <Upload size={40} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 0.5 }}>کرتەکە بکە بۆ هەڵبژاردنی فایل</Typography>
-                <Typography variant="caption" color="text.secondary">PDF, JPG, PNG — ب 5MB</Typography>
-              </Box>
-            )}
-          </Box>
-        </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setUploadOpen(false)} color="inherit" sx={{ fontWeight: 600 }}>پاشگەزبوونەوە</Button>
-          <Button onClick={handleUploadSubmit} variant="contained" disabled={!selectedFile} sx={{ fontWeight: 700, borderRadius: 2 }}>
-            ناردن
-          </Button>
-        </DialogActions>
-      </Dialog>
 
       {/* ── Clock Out Confirmation ────────────────────────────── */}
       <Dialog open={confirmClockOutOpen} onClose={() => setConfirmClockOutOpen(false)} PaperProps={{ sx: { borderRadius: 4, p: 1 } }}>

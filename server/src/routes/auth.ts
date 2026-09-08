@@ -71,6 +71,20 @@ const PLATFORM_ADMIN_EMAILS = (process.env.PLATFORM_ADMIN_EMAILS || '')
 //   - employee.role.isTenantAdmin  (database flag on the Role record)
 //   - PLATFORM_ADMIN_EMAILS        (env-var allowlist for cross-tenant admins)
 // Role name strings are NEVER used to escalate privileges here.
+//
+// Permission resolution order (later entries win):
+//   permissionGroup.permissions → employee.customPermissions
+// This lets per-employee overrides take precedence over group defaults while
+// still exposing all group-level grants to the frontend.
+function resolvePermissions(employee: any): Record<string, boolean> {
+  const groupPerms: Record<string, boolean> =
+    (employee.permissionGroup?.permissions as Record<string, boolean> | null) ?? {};
+  const directPerms: Record<string, boolean> =
+    (employee.customPermissions as Record<string, boolean> | null) ?? {};
+  // Merge: direct per-employee keys override group defaults.
+  return { ...groupPerms, ...directPerms };
+}
+
 function buildPayload(employee: any) {
   const isPlatformAdmin = PLATFORM_ADMIN_EMAILS.includes(
     (employee.email ?? '').toLowerCase()
@@ -91,7 +105,8 @@ function buildPayload(employee: any) {
     annualLeaveBalance: employee.annualLeaveBalance,
     sickLeaveBalance: employee.sickLeaveBalance,
     permissions: employee.permissions ?? [],
-    customPermissions: employee.customPermissions ?? {} };
+    customPermissions: resolvePermissions(employee),
+    canDriveFleet: employee.canDriveFleet ?? false };
 }
 
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
@@ -115,7 +130,8 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
         twoFactorEnabled: true, twoFactorSecret: true,
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
-        permissions: true, customPermissions: true,
+        permissions: true, customPermissions: true, canDriveFleet: true,
+        permissionGroup: { select: { permissions: true } },
         role: { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } } } });
 
@@ -202,6 +218,7 @@ function issueSession(res: Response, employee: any) {
       sickLeaveBalance: employee.sickLeaveBalance,
       permissions: employee.permissions ?? [],
       customPermissions: employee.customPermissions ?? {},
+      canDriveFleet: employee.canDriveFleet ?? false,
       twoFactorEnabled: employee.twoFactorEnabled } });
 }
 
@@ -245,6 +262,7 @@ router.post('/change-initial-password', authLimiter, async (req: Request, res: R
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
+        permissionGroup: { select: { permissions: true } },
         role: { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } } } });
     if (!employee || !employee.isActive) {
@@ -317,6 +335,7 @@ router.post('/2fa/verify', authLimiter, async (req: Request, res: Response) => {
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
+        permissionGroup: { select: { permissions: true } },
         role: { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } } } });
     if (!employee || !employee.isActive) {
@@ -422,6 +441,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
+        permissionGroup: { select: { permissions: true } },
         role: { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } } } });
     if (!employee) return res.status(401).json({ error: 'User not found' });
@@ -465,7 +485,8 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
         isActive: true, twoFactorEnabled: true,
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
-        permissions: true, customPermissions: true,
+        permissions: true, customPermissions: true, canDriveFleet: true,
+        permissionGroup: { select: { permissions: true } },
         role: { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } } } });
     if (!employee) return res.status(404).json({ error: 'User not found' });
@@ -487,6 +508,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
         sickLeaveBalance: employee.sickLeaveBalance,
         permissions: employee.permissions ?? [],
         customPermissions: employee.customPermissions ?? {},
+        canDriveFleet: (employee as any).canDriveFleet ?? false,
         twoFactorEnabled: employee.twoFactorEnabled } });
   } catch (error) {
     console.error('GET /me error:', error);

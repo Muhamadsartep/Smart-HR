@@ -29,7 +29,7 @@ function daysBetween(start: Date, end: Date): number {
 }
 
 // ── GET leave requests — RBAC + date-range filtering ─────────────────────────
-router.get('/', requirePermissionOrAdmin(['page:leave-dashboard', 'page:leave']), async (req: Request, res: Response) => {
+router.get('/', async (req: Request, res: Response) => {
   try {
     const { employeeId, status, type, startDate, endDate, departmentId } = req.query;
 
@@ -497,3 +497,4 @@ router.delete('/:id', requirePermissionOrAdmin('page:leave'), async (req: Reques
 });
 
 export default router;
+

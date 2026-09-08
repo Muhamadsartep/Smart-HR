@@ -371,7 +371,20 @@ describeDb('Payroll API', () => {
       const record = res.body.records[0];
       expect(record).toHaveProperty('baseSalary');
       expect(record).toHaveProperty('netPay');
+      expect(record).toHaveProperty('latePenalty');
+      expect(record).toHaveProperty('totalLateMinutes');
     }
+  });
+
+  it('POST /api/payroll/recalculate without month/year → 400', async () => {
+    const res = await mutate(session, 'post', '/api/payroll/recalculate').send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('POST /api/payroll/recalculate returns historyUpdated flag', async () => {
+    const res = await mutate(session, 'post', '/api/payroll/recalculate').send({ month: 9, year: 2026 });
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty('historyUpdated');
   });
 });
 

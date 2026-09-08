@@ -38,7 +38,7 @@ export default defineConfig(({mode}) => {
           maximumFileSizeToCacheInBytes: 10_485_760, // 10 MB
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
@@ -56,7 +56,7 @@ export default defineConfig(({mode}) => {
       include: ['jspdf', 'jspdf-autotable', 'xlsx'],
     },
     server: {
-      host: '0.0.0.0',
+      host: true,
       port: 5000,
       strictPort: true,
       allowedHosts: true,

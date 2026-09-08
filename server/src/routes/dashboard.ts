@@ -8,11 +8,52 @@ const router = Router();
 
 const DASHBOARD_TTL = 10_000;
 
+// ── Role helpers ─────────────────────────────────────────────────────────────
+// Mirrors the same logic used in employees.ts and other routes for consistency.
+function resolveAccess(user: Express.Request['user']): {
+  isSuperAdmin: boolean;
+  isHRManager: boolean;
+  isDeptHead: boolean;
+  departmentId: string | null;
+} {
+  const role = (user.role || user.roleName || '').toUpperCase();
+  const isSuperAdmin =
+    user.isTenantAdmin ||
+    user.isPlatformAdmin ||
+    role === 'SUPER_ADMIN' ||
+    role === 'ADMIN';
+  const isHRManager =
+    !isSuperAdmin &&
+    (role === 'HR_MANAGER' || role === 'HR MANAGER' || role === 'HR');
+  const isDeptHead =
+    !isSuperAdmin &&
+    !isHRManager &&
+    (role === 'DEPARTMENT_HEAD' || role === 'DEPT_HEAD');
+  return {
+    isSuperAdmin,
+    isHRManager,
+    isDeptHead,
+    departmentId: user.departmentId ?? null,
+  };
+}
+
 router.get('/stats', async (req: Request, res: Response) => {
   try {
-    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
-    const deptId = isDeptHead ? req.user.departmentId : null;
-    const cacheKey = 'dashboard';
+    const { isSuperAdmin, isHRManager, isDeptHead, departmentId } = resolveAccess(req.user);
+
+    // ── Security gate: DEPT_HEAD without a departmentId must never see global data ──
+    if (isDeptHead && !departmentId) {
+      return res.status(403).json({
+        error: 'Forbidden: Department head account has no department assigned. Contact your administrator.',
+      });
+    }
+
+    // ── Per-role cache key prevents cross-role cache poisoning ──────────────────
+    // Global admins share one key; dept heads each get their own scoped key.
+    const cacheKey = isDeptHead
+      ? `dashboard-stats-dept-${departmentId}`
+      : 'dashboard-stats-global';
+
     const cached = cache.get(cacheKey);
     if (cached) return res.json(cached);
 
@@ -27,33 +68,37 @@ router.get('/stats', async (req: Request, res: Response) => {
     const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
     const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
 
+    // ── Build scoped where-clauses ───────────────────────────────────────────
+    // Dept heads see only their department. Super-admins and HR managers see all.
+    const deptFilter = isDeptHead ? departmentId : null;
+
     const empWhere: any = { isActive: true, status: 'ACTIVE' };
-    if (isDeptHead && deptId) empWhere.departmentId = deptId;
+    if (deptFilter) empWhere.departmentId = deptFilter;
 
     const shiftWhere: any = { date: { gte: today, lt: tomorrow }, status: 'SCHEDULED' };
-    if (isDeptHead && deptId) shiftWhere.employee = { departmentId: deptId };
+    if (deptFilter) shiftWhere.employee = { departmentId: deptFilter };
 
     const leaveWhere: any = { status: { in: ['PENDING_HEAD', 'PENDING_HR'] } };
-    if (isDeptHead && deptId) leaveWhere.employee = { departmentId: deptId };
+    if (deptFilter) leaveWhere.employee = { departmentId: deptFilter };
 
     const licenseWhere: any = {
       isActive: true,
       licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow } };
-    if (isDeptHead && deptId) licenseWhere.departmentId = deptId;
+    if (deptFilter) licenseWhere.departmentId = deptFilter;
 
     const todayShiftsWhere: any = { date: { gte: today, lt: tomorrow }, status: 'SCHEDULED' };
-    if (isDeptHead && deptId) todayShiftsWhere.employee = { departmentId: deptId };
+    if (deptFilter) todayShiftsWhere.employee = { departmentId: deptFilter };
 
     const todayAttendanceWhere: any = { date: { gte: today, lt: tomorrow } };
-    if (isDeptHead && deptId) todayAttendanceWhere.employee = { departmentId: deptId };
+    if (deptFilter) todayAttendanceWhere.employee = { departmentId: deptFilter };
 
     const recentLeavesWhere: any = { status: { in: ['PENDING_HEAD', 'PENDING_HR'] } };
-    if (isDeptHead && deptId) recentLeavesWhere.employee = { departmentId: deptId };
+    if (deptFilter) recentLeavesWhere.employee = { departmentId: deptFilter };
 
     const expiringEmployeesWhere: any = {
       isActive: true,
       licenseExpiryDate: { gte: today, lte: thirtyDaysFromNow } };
-    if (isDeptHead && deptId) expiringEmployeesWhere.departmentId = deptId;
+    if (deptFilter) expiringEmployeesWhere.departmentId = deptFilter;
 
     const [
       totalActiveEmployees,
@@ -205,11 +250,20 @@ router.get('/stats', async (req: Request, res: Response) => {
 //  - deptRates:   attendance rate per department over the last 30 days
 router.get('/trends', async (req: Request, res: Response) => {
   try {
-    const role = (req.user.role || '').toUpperCase();
-    const isDeptHead = role === 'DEPARTMENT_HEAD' || role === 'DEPT_HEAD';
-    const deptId = isDeptHead ? req.user.departmentId : null;
+    const { isSuperAdmin, isHRManager, isDeptHead, departmentId } = resolveAccess(req.user);
 
-    const cacheKey = isDeptHead && deptId ? `dashboard-trends-${deptId}` : 'dashboard-trends';
+    // ── Security gate: DEPT_HEAD without a departmentId must never see global data ──
+    if (isDeptHead && !departmentId) {
+      return res.status(403).json({
+        error: 'Forbidden: Department head account has no department assigned. Contact your administrator.',
+      });
+    }
+
+    // ── Per-role cache key prevents cross-role cache poisoning ──────────────────
+    const cacheKey = isDeptHead
+      ? `dashboard-trends-dept-${departmentId}`
+      : 'dashboard-trends-global';
+
     const cached = cache.get(cacheKey);
     if (cached) return res.json(cached);
 
@@ -226,11 +280,14 @@ router.get('/trends', async (req: Request, res: Response) => {
     const eightWeeksAgo = new Date(thisWeekStart.getTime() - 7 * 7 * DAY);
     const thirtyDaysAgo = new Date(today.getTime() - 30 * DAY);
 
+    // ── Scoped where-clauses ─────────────────────────────────────────────────
+    const deptFilter = isDeptHead ? departmentId : null;
+
     const attendanceScope: any = {};
-    if (isDeptHead && deptId) attendanceScope.employee = { departmentId: deptId };
+    if (deptFilter) attendanceScope.employee = { departmentId: deptFilter };
 
     const deptWhere: any = {};
-    if (isDeptHead && deptId) deptWhere.id = deptId;
+    if (deptFilter) deptWhere.id = deptFilter;
 
     const [weeklyAttendance, periodAttendance, departments, todayAttendance, activeLeaves] =
       await Promise.all([
@@ -256,7 +313,7 @@ router.get('/trends', async (req: Request, res: Response) => {
             status: 'APPROVED',
             startDate: { lt: tomorrow },
             endDate: { gte: today },
-            ...(isDeptHead && deptId ? { employee: { departmentId: deptId } } : {}) },
+            ...(deptFilter ? { employee: { departmentId: deptFilter } } : {}) },
           select: { employee: { select: { departmentId: true } } } }),
       ]);
 

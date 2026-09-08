@@ -6,12 +6,13 @@ import {
   Skeleton, Divider, Alert, Snackbar, InputAdornment,
   Stack, Tooltip, IconButton,
 } from '@mui/material';
-import { Megaphone, Plus, Globe, Building2, Clock, Search, X, ShieldCheck, User, Trash2 } from 'lucide-react';
+import { Megaphone, Plus, Globe, Building2, Clock, Search, X, ShieldCheck, User, Trash2, CheckCheck } from 'lucide-react';
 import { formatDistanceToNow, format, isToday, isYesterday, isThisWeek } from 'date-fns';
 import { announcementsApi, departmentsApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
+import { useNotifications } from '../contexts/NotificationContext';
 import AnimatedState from '../components/AnimatedState';
 import emptyImg  from '@assets/empty.png';
 import searchImg from '@assets/search.png';
@@ -33,7 +34,8 @@ interface Announcement {
   imageUrl?: string | null;
   createdAt: string;
   sender: { firstName: string; lastName: string; jobTitle: string; role: string; avatar?: string };
-  targetDepartment: { name: string } | null;
+  targetDepartment: { id?: string; name: string } | null;
+  isRead?: boolean;
 }
 
 function groupByDate(items: Announcement[]) {
@@ -113,6 +115,13 @@ export default function Announcements() {
   const { user } = useAuth();
   const { t } = useLanguage();
   const { mode } = useThemeMode();
+  const {
+    isAnnouncementRead,
+    markAnnouncementAsRead,
+    markAllAnnouncementsAsRead,
+    refreshAnnouncements,
+  } = useNotifications();
+
   const isDark = mode === 'dark';
   const canPost = CAN_POST.includes(user?.role ?? '');
   const canDelete = ['SUPER_ADMIN', 'HR_MANAGER'].includes(user?.role ?? '');
@@ -129,22 +138,36 @@ export default function Announcements() {
   const [imageFile, setImageFile]   = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
-  const [search, setSearch]         = useState('');
-  const [filterDept, setFilterDept] = useState('');
-  const [filterDate, setFilterDate] = useState('today');
+  const [search, setSearch]                 = useState('');
+  const [filterDept, setFilterDept]         = useState('');
+  const [filterDate, setFilterDate]         = useState(''); // DEFAULT TO EMPTY (ALL DATES)!
+  const [filterReadStatus, setFilterReadStatus] = useState(''); // DEFAULT TO EMPTY (ALL)!
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await announcementsApi.getAll();
+      const qParams = {
+        search: search.trim() || undefined,
+        department: filterDept || undefined,
+        date: filterDate || undefined,
+        readStatus: filterReadStatus || undefined,
+      };
+      const data = await announcementsApi.getAll(qParams);
       setAnnouncements(data);
     } catch { /* silent */ }
     setLoading(false);
-  }, []);
+  }, [search, filterDept, filterDate, filterReadStatus]);
 
   useEffect(() => {
-    load();
     departmentsApi.getAll().then(setDepartments).catch(() => {});
+  }, []);
+
+  // Debounced API fetch when filters change
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      load();
+    }, 200);
+    return () => clearTimeout(timer);
   }, [load]);
 
   const resetModal = () => {
@@ -168,6 +191,7 @@ export default function Announcements() {
       resetModal();
       setSnack({ open: true, msg: t('messageSent'), sev: 'success' });
       setAnnouncements(prev => [newAnn, ...prev]);
+      refreshAnnouncements();
     } catch {
       setSnack({ open: true, msg: 'Failed to post announcement.', sev: 'error' });
     }
@@ -191,6 +215,7 @@ export default function Announcements() {
       await announcementsApi.delete(annToDelete);
       setSnack({ open: true, msg: 'سڕایەوە', sev: 'success' });
       setAnnouncements(prev => prev.filter(a => a.id !== annToDelete));
+      refreshAnnouncements();
     } catch {
       setSnack({ open: true, msg: 'سڕینەوە سەرنەکەوت', sev: 'error' });
     }
@@ -198,32 +223,39 @@ export default function Announcements() {
     setAnnToDelete(null);
   };
 
-  const clearFilters = () => { setSearch(''); setFilterDept(''); setFilterDate(''); };
-  const hasFilters   = !!(search || filterDept || filterDate);
+  const clearFilters = () => {
+    setSearch('');
+    setFilterDept('');
+    setFilterDate('');
+    setFilterReadStatus('');
+  };
+  const hasFilters = !!(search || filterDept || filterDate || filterReadStatus);
 
+  const handleMarkAsRead = (id: string) => {
+    markAnnouncementAsRead(id);
+    setAnnouncements(prev => prev.map(a => a.id === id ? { ...a, isRead: true } : a));
+  };
+
+  const handleMarkAllRead = () => {
+    markAllAnnouncementsAsRead();
+    setAnnouncements(prev => prev.map(a => ({ ...a, isRead: true })));
+    setSnack({ open: true, msg: 'هەموو ئاگادارییەکان وەک خوێندراوە دیاریکران', sev: 'success' });
+  };
+
+  // Synchronized unread count for banner button
+  const unreadCount = useMemo(() => {
+    return announcements.filter(a => !(isAnnouncementRead(a.id) || a.isRead)).length;
+  }, [announcements, isAnnouncementRead]);
+
+  // Client-side quick filter safety in case API takes a moment
   const filtered = useMemo(() => announcements.filter(ann => {
-    const q = search.toLowerCase();
-    const senderName = `${ann.sender.firstName} ${ann.sender.lastName}`.toLowerCase();
-    if (search && !ann.title.toLowerCase().includes(q) && !ann.content.toLowerCase().includes(q) && !senderName.includes(q)) return false;
-    if (filterDept) {
-      if (filterDept === 'broadcast' && ann.targetDepartment !== null) return false;
-      if (filterDept !== 'broadcast' && ann.targetDepartment?.name !== filterDept) return false;
-    }
-    if (filterDate) {
-      const d = new Date(ann.createdAt);
-      if (filterDate === 'today' && !isToday(d)) return false;
-      if (filterDate === 'week' && !isThisWeek(d)) return false;
-      if (filterDate === 'month' && !(d.getMonth() === new Date().getMonth() && d.getFullYear() === new Date().getFullYear())) return false;
-    }
+    const isRead = isAnnouncementRead(ann.id) || !!ann.isRead;
+    if (filterReadStatus === 'read' && !isRead) return false;
+    if (filterReadStatus === 'unread' && isRead) return false;
     return true;
-  }), [announcements, search, filterDept, filterDate]);
+  }), [announcements, isAnnouncementRead, filterReadStatus]);
 
   const groups = useMemo(() => groupByDate(filtered), [filtered]);
-
-  const uniqueDeptNames = useMemo(() =>
-    [...new Set(announcements.filter(a => a.targetDepartment).map(a => a.targetDepartment!.name))],
-    [announcements]);
-
 
   return (
     <Box sx={{ p: { xs: 0, md: 0 }, maxWidth: 860, mx: 'auto' }}>
@@ -237,14 +269,35 @@ export default function Announcements() {
           <Typography sx={{ fontSize: '0.82rem', color: 'text.secondary', fontWeight: 500 }}>
             {!loading && (
               <>
-                {filtered.length} {filtered.length === 1 ? 'announcement' : 'announcements'}
-                {announcements.length !== filtered.length && ` · filtered from ${announcements.length}`}
+                {filtered.length} {filtered.length === 1 ? 'ئاگاداری' : 'ئاگاداری'}
+                {unreadCount > 0 && ` · ${unreadCount} نەخوێندراوە`}
               </>
             )}
           </Typography>
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          {unreadCount > 0 && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<CheckCheck size={14} />}
+              onClick={handleMarkAllRead}
+              sx={{
+                borderRadius: '10px',
+                fontWeight: 700,
+                fontSize: '0.78rem',
+                px: 1.75,
+                py: 0.75,
+                color: '#6366F1',
+                borderColor: 'rgba(99,102,241,0.3)',
+                '&:hover': { bgcolor: 'rgba(99,102,241,0.08)', borderColor: '#6366F1' },
+              }}
+            >
+              هەموو بخوێنەوە ({unreadCount})
+            </Button>
+          )}
+
           <Tooltip title={t('immutableRecord')}>
             <Chip
               icon={<ShieldCheck size={12} />}
@@ -322,17 +375,17 @@ export default function Announcements() {
                   <Globe size={13} /> {t('broadcastAll')}
                 </Box>
               </MenuItem>
-              {uniqueDeptNames.map(name => (
-                <MenuItem key={name} value={name}>
+              {departments.map((d: any) => (
+                <MenuItem key={d.id} value={d.id}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Building2 size={13} /> {name}
+                    <Building2 size={13} /> {d.name}
                   </Box>
                 </MenuItem>
               ))}
             </Select>
           </FormControl>
 
-          <FormControl size="small" sx={{ minWidth: 145, flexShrink: 0 }}>
+          <FormControl size="small" sx={{ minWidth: 140, flexShrink: 0 }}>
             <InputLabel sx={{ fontSize: '0.82rem', fontFamily: 'inherit' }}>کات</InputLabel>
             <Select
               value={filterDate}
@@ -349,8 +402,30 @@ export default function Announcements() {
             >
               <MenuItem value="" sx={{ fontSize: '0.85rem' }}>هەموو کاتەکان</MenuItem>
               <MenuItem value="today" sx={{ fontSize: '0.85rem' }}>ڕۆژی ئەمڕۆ</MenuItem>
+              <MenuItem value="yesterday" sx={{ fontSize: '0.85rem' }}>دوێنێ</MenuItem>
               <MenuItem value="week" sx={{ fontSize: '0.85rem' }}>ئەم هەفتەیە</MenuItem>
               <MenuItem value="month" sx={{ fontSize: '0.85rem' }}>ئەم مانگە</MenuItem>
+            </Select>
+          </FormControl>
+
+          <FormControl size="small" sx={{ minWidth: 140, flexShrink: 0 }}>
+            <InputLabel sx={{ fontSize: '0.82rem', fontFamily: 'inherit' }}>دۆخی خوێندنەوە</InputLabel>
+            <Select
+              value={filterReadStatus}
+              label="دۆخی خوێندنەوە"
+              onChange={e => setFilterReadStatus(e.target.value)}
+              sx={{ 
+                borderRadius: '10px', 
+                fontSize: '0.85rem', 
+                fontFamily: 'inherit',
+                '& .MuiOutlinedInput-notchedOutline': { borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' },
+                '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#0EA5E9' },
+                '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#0EA5E9' }
+              }}
+            >
+              <MenuItem value="" sx={{ fontSize: '0.85rem' }}>هەموو</MenuItem>
+              <MenuItem value="unread" sx={{ fontSize: '0.85rem' }}>نەخوێندراوە</MenuItem>
+              <MenuItem value="read" sx={{ fontSize: '0.85rem' }}>خوێندراوە</MenuItem>
             </Select>
           </FormControl>
 
@@ -408,6 +483,7 @@ export default function Announcements() {
               {/* Cards */}
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.75 }}>
                 {group.items.map(ann => {
+                  const isRead = isAnnouncementRead(ann.id) || !!ann.isRead;
                   const senderName = `${ann.sender.firstName} ${ann.sender.lastName}`;
                   const initials   = `${ann.sender.firstName[0]}${ann.sender.lastName[0]}`.toUpperCase();
                   const ago        = formatDistanceToNow(new Date(ann.createdAt), { addSuffix: true });
@@ -418,14 +494,20 @@ export default function Announcements() {
                     <Paper
                       key={ann.id}
                       elevation={0}
+                      onClick={() => handleMarkAsRead(ann.id)}
                       sx={{
                         borderRadius: '16px',
                         overflow: 'hidden',
                         border: '1px solid',
-                        borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
-                        bgcolor: isDark ? '#1E293B' : '#FFFFFF',
+                        borderColor: !isRead
+                          ? (isDark ? '#6366F1' : '#818CF8')
+                          : (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)'),
+                        bgcolor: isDark
+                          ? (!isRead ? '#1A2035' : '#1E293B')
+                          : (!isRead ? '#F8FAFF' : '#FFFFFF'),
                         boxShadow: isDark ? '0 4px 20px rgba(0,0,0,0.2)' : '0 10px 30px rgba(226,232,240,0.5)',
                         position: 'relative',
+                        cursor: !isRead ? 'pointer' : 'default',
                         transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                         '&:hover': {
                           boxShadow: isDark ? '0 8px 30px rgba(0,0,0,0.3)' : '0 20px 40px rgba(226,232,240,0.8)',
@@ -437,9 +519,11 @@ export default function Announcements() {
                       <Box sx={{
                         height: 4,
                         width: '100%',
-                        background: isGlobal
-                          ? 'linear-gradient(90deg, #0EA5E9 0%, #38BDF8 100%)'
-                          : 'linear-gradient(90deg, #10B981 0%, #34D399 100%)',
+                        background: !isRead
+                          ? 'linear-gradient(90deg, #6366F1 0%, #A855F7 100%)'
+                          : isGlobal
+                            ? 'linear-gradient(90deg, #0EA5E9 0%, #38BDF8 100%)'
+                            : 'linear-gradient(90deg, #10B981 0%, #34D399 100%)',
                       }} />
 
                       <Box sx={{ p: { xs: 2.5, sm: 3.5 } }}>
@@ -483,15 +567,40 @@ export default function Announcements() {
                             </Box>
                           </Box>
 
-                          {/* Audience badge + delete */}
+                          {/* Audience badge + unread badge + delete */}
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+                            {!isRead && (
+                              <Tooltip title="کرتە بکە بۆ نیشانەکردن وەک خوێندراوە">
+                                <Chip
+                                  size="small"
+                                  label="نوێ"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleMarkAsRead(ann.id);
+                                  }}
+                                  sx={{
+                                    cursor: 'pointer',
+                                    height: 22,
+                                    fontSize: '0.68rem',
+                                    fontWeight: 800,
+                                    bgcolor: isDark ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.1)',
+                                    color: '#EF4444',
+                                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                                    '&:hover': {
+                                      bgcolor: isDark ? 'rgba(239, 68, 68, 0.3)' : 'rgba(239, 68, 68, 0.2)',
+                                    },
+                                  }}
+                                />
+                              </Tooltip>
+                            )}
+
                             <Chip
                               size="small"
                               icon={isGlobal
                                 ? <Globe size={11} style={{ color: '#0EA5E9' }} />
                                 : <Building2 size={11} style={{ color: '#10B981' }} />
                               }
-                              label={isGlobal ? t('allStaff') : ann.targetDepartment!.name}
+                              label={isGlobal ? t('allStaff') : (ann.targetDepartment?.name || 'بەش')}
                               sx={{
                                 fontSize: '0.68rem', fontWeight: 700, height: 22,
                                 bgcolor: isGlobal ? 'rgba(14,165,233,0.08)' : 'rgba(16,185,129,0.08)',
@@ -503,7 +612,10 @@ export default function Announcements() {
                               <Tooltip title={t('deleteAnnouncement')}>
                                 <IconButton
                                   size="small"
-                                  onClick={() => handleDeleteClick(ann.id)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteClick(ann.id);
+                                  }}
                                   sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' }, p: 0.5 }}
                                 >
                                   <Trash2 size={14} />

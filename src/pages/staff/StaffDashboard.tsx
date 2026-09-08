@@ -4,13 +4,17 @@ import { alpha } from '@mui/material/styles';
 import { useThemeMode } from '../../contexts/ThemeContext';
 import {
   Clock, Umbrella, CalendarClock, Users, Briefcase,
-  CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowLeft, ClipboardList,
+  CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowLeft, ClipboardList, ScanLine, Car, MapPin, Search, Plus
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { shiftsApi, attendanceApi } from '../../services/api';
+import { vehiclesApi, Vehicle } from '../../services/vehiclesApi';
+import { Html5Qrcode } from 'html5-qrcode';
+import { Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button as MuiButton } from '@mui/material';
+import { toast } from 'sonner';
 
 // ── Kurdish locale helpers ────────────────────────────────────────
 const KU_DAYS    = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
@@ -90,6 +94,131 @@ export default function StaffDashboard() {
 
   const isManagement = ['MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
 
+  // ── Fleet Scanner & Tracking State ─────────────────────────────
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [returnDialogOpen, setReturnDialogOpen] = useState(false);
+  const [assignForm, setAssignForm] = useState({ shiftType: 'DAY', startMileage: '' });
+  const [returnForm, setReturnForm] = useState({ endMileage: '' });
+  const [activeDrivingVehicleId, setActiveDrivingVehicleId] = useState<string | null>(
+    localStorage.getItem('activeDrivingVehicleId')
+  );
+
+  useEffect(() => {
+    if (!activeDrivingVehicleId || !navigator.geolocation) return;
+
+    const updateLoc = () => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude).catch(console.error);
+        },
+        (err) => console.warn('Geolocation Error:', err),
+        { enableHighAccuracy: true }
+      );
+    };
+
+    updateLoc();
+    const interval = setInterval(updateLoc, 30000);
+    return () => clearInterval(interval);
+  }, [activeDrivingVehicleId]);
+
+  useEffect(() => {
+    let scanner: Html5Qrcode | null = null;
+    let timer: NodeJS.Timeout;
+
+    if (scannerOpen) {
+      // Delay initialization to allow MUI Dialog portal to mount the element
+      timer = setTimeout(() => {
+        if (!document.getElementById("staff-qr-reader")) return;
+
+        scanner = new Html5Qrcode("staff-qr-reader");
+        scanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 250, height: 250 } },
+          async (decodedText) => {
+            console.log("[QR Scanner] Decoded QR Text:", decodedText);
+            scanner?.stop().then(() => scanner?.clear()).catch(console.error);
+            setScannerOpen(false);
+            try {
+              const vehicle = await vehiclesApi.scanVehicle(decodedText);
+              setSelectedVehicle(vehicle);
+              if (vehicle.status === 'AVAILABLE') {
+                setAssignDialogOpen(true);
+              } else if (vehicle.status === 'IN_USE') {
+                const currentAssign = vehicle.assignments?.[0];
+                if (currentAssign?.employeeId === user?.id) {
+                  setReturnDialogOpen(true);
+                } else {
+                  toast.error(`ئۆتۆمبێلەکە لای کارمەندێکی ترە`);
+                }
+              } else {
+                toast.error(`ئۆتۆمبێل لە دۆخی ${vehicle.status} دایە`);
+              }
+            } catch (e: any) {
+              console.error("[QR Scanner] API Error:", e);
+              const errMsg = e.response?.data?.error || e.message || 'کۆدی نەناسراو یان کێشە لە هێنان';
+              toast.error(errMsg);
+            }
+          },
+          (err) => {}
+        ).catch(err => {
+          console.error("Failed to start scanner", err);
+          toast.error("کێشە لە کردنەوەی کامێرا هەیە");
+        });
+      }, 150);
+    }
+    
+    return () => {
+      if (timer) clearTimeout(timer);
+      if (scanner && scanner.isScanning) {
+        scanner.stop().then(() => scanner?.clear()).catch(e => console.error(e));
+      } else {
+        scanner?.clear();
+      }
+    };
+  }, [scannerOpen, user?.id]);
+
+  const handleSelfAssign = async () => {
+    if (!selectedVehicle || !user?.id) return;
+    try {
+      await vehiclesApi.assign({
+        vehicleId: selectedVehicle.id,
+        employeeId: user.id,
+        shiftType: assignForm.shiftType,
+        startMileage: parseInt(assignForm.startMileage || '0', 10)
+      });
+      localStorage.setItem('activeDrivingVehicleId', selectedVehicle.id);
+      setActiveDrivingVehicleId(selectedVehicle.id);
+      toast.success('ئۆتۆمبێلەکە بە سەرکەوتوویی وەرگیرا');
+      setAssignDialogOpen(false);
+      setAssignForm({ shiftType: 'DAY', startMileage: '' });
+    } catch (error: any) {
+      toast.error(error.message || 'وەرگرتن سەرکەوتوو نەبوو');
+    }
+  };
+
+  const handleSelfReturn = async () => {
+    if (!selectedVehicle) return;
+    const assignmentId = selectedVehicle.assignments?.[0]?.id;
+    if (!assignmentId) return;
+    try {
+      await vehiclesApi.returnVehicle({
+        assignmentId,
+        endMileage: parseInt(returnForm.endMileage || '0', 10)
+      });
+      if (localStorage.getItem('activeDrivingVehicleId') === selectedVehicle.id) {
+        localStorage.removeItem('activeDrivingVehicleId');
+        setActiveDrivingVehicleId(null);
+      }
+      toast.success('ئۆتۆمبێلەکە تەسلیم کرایەوە');
+      setReturnDialogOpen(false);
+      setReturnForm({ endMileage: '' });
+    } catch (error: any) {
+      toast.error(error.message || 'تەسلیمکردنەوە سەرکەوتوو نەبوو');
+    }
+  };
+
   // ── Upcoming shift ─────────────────────────────────────────────
   const [upcomingData, setUpcomingData] = useState<{ shift: any; template: any | null } | null | undefined>(undefined);
   const [shiftLoading, setShiftLoading] = useState(true);
@@ -124,6 +253,12 @@ export default function StaffDashboard() {
     { label: t('clockIn'),      icon: Clock,          color: '#059669', bg: 'rgba(5,150,105,0.08)',  border: 'rgba(5,150,105,0.18)', path: '/attendance'   },
     { label: 'داواکارییەکانم',  icon: ClipboardList,  color: '#0284c7', bg: 'rgba(2,132,199,0.08)',  border: 'rgba(2,132,199,0.18)', path: '/shift-swaps'  },
   ];
+
+  if (user?.canDriveFleet || activeDrivingVehicleId) {
+    quickActions.push({
+      label: 'سکانکردنی ئۆتۆمبێل', icon: ScanLine, color: '#f43f5e', bg: 'rgba(244,63,94,0.08)', border: 'rgba(244,63,94,0.18)', path: '#scan'
+    });
+  }
 
   // ── Derived shift display values ───────────────────────────────
   const shift        = upcomingData?.shift    ?? null;
@@ -321,7 +456,13 @@ export default function StaffDashboard() {
                 <Grid size={{ xs: colSpan }} key={action.path}>
                   <motion.div whileTap={{ scale: 0.93 }} style={{ height: '100%' }}>
                     <Box
-                      onClick={() => navigate(action.path)}
+                      onClick={() => {
+                        if (action.path === '#scan') {
+                          setScannerOpen(true);
+                        } else {
+                          navigate(action.path);
+                        }
+                      }}
                       sx={{
                         borderRadius: '20px',
                         background: surface,
@@ -498,6 +639,63 @@ export default function StaffDashboard() {
         </motion.div>
 
       </motion.div>
+
+      {/* ── Scanner Modal ── */}
+      <Dialog open={scannerOpen} onClose={() => setScannerOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>سکانکردنی کۆدی ئۆتۆمبێل</DialogTitle>
+        <DialogContent>
+          <Box id="staff-qr-reader" sx={{ width: '100%', mt: 2 }}></Box>
+        </DialogContent>
+        <DialogActions>
+          <MuiButton onClick={() => setScannerOpen(false)}>داخستن</MuiButton>
+        </DialogActions>
+      </Dialog>
+
+      {/* ── Assign Modal ── */}
+      <Dialog open={assignDialogOpen} onClose={() => setAssignDialogOpen(false)}>
+        <DialogTitle>وەرگرتنی ئۆتۆمبێل</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1, minWidth: 300 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              ئۆتۆمبێل: {selectedVehicle?.plateNumber} - {selectedVehicle?.model}
+            </Typography>
+            <TextField
+              fullWidth
+              label="کیلۆمەترەکانی ئێستا"
+              type="number"
+              value={assignForm.startMileage}
+              onChange={e => setAssignForm({ ...assignForm, startMileage: e.target.value })}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <MuiButton onClick={() => setAssignDialogOpen(false)}>پاشگەزبوونەوە</MuiButton>
+          <MuiButton onClick={handleSelfAssign} variant="contained" color="primary">وەرگرتن</MuiButton>
+        </DialogActions>
+      </Dialog>
+
+      {/* ── Return Modal ── */}
+      <Dialog open={returnDialogOpen} onClose={() => setReturnDialogOpen(false)}>
+        <DialogTitle>تەسلیمکردنەوەی ئۆتۆمبێل</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1, minWidth: 300 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              ئۆتۆمبێل: {selectedVehicle?.plateNumber} - {selectedVehicle?.model}
+            </Typography>
+            <TextField
+              fullWidth
+              label="کیلۆمەترەکانی کۆتایی"
+              type="number"
+              value={returnForm.endMileage}
+              onChange={e => setReturnForm({ ...returnForm, endMileage: e.target.value })}
+            />
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <MuiButton onClick={() => setReturnDialogOpen(false)}>پاشگەزبوونەوە</MuiButton>
+          <MuiButton onClick={handleSelfReturn} variant="contained" color="primary">تەسلیمکردنەوە</MuiButton>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

@@ -79,7 +79,9 @@ function isSuperUser(user: any): boolean {
  * Rules:
  *   1. adminOnly → isSuperUser(user)
  *   2. isSuperUser(user) → always true
- *   3. permissionKey present → user.permissions.includes(permissionKey)
+ *   3. permissionKey present →
+ *        a. user.customPermissions[permissionKey] === true  (merged group + direct)
+ *        b. OR user.permissions array includes the key (legacy flat array)
  *   4. no permissionKey → true (open authenticated item)
  */
 function userCanSeeItem(user: any, item: MenuItem): boolean {
@@ -87,8 +89,12 @@ function userCanSeeItem(user: any, item: MenuItem): boolean {
   if (item.adminOnly) return isSuperUser(user);
   if (isSuperUser(user)) return true;
   if (item.permissionKey) {
-    const perms = user?.customPermissions || {};
-    return perms[item.permissionKey] === true;
+    // customPermissions is pre-merged (group perms + direct perms) by the backend
+    const perms: Record<string, boolean> = user?.customPermissions || {};
+    if (perms[item.permissionKey] === true) return true;
+    // Fallback: legacy flat permissions array
+    const permArray: string[] = user?.permissions ?? [];
+    return permArray.includes(item.permissionKey);
   }
   return true;
 }
@@ -600,7 +606,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
                     return (
                       <ListItem key={item.key} disablePadding sx={{ mb: '2px' }}>
                         <Tooltip
-                          title={isCollapsed ? t(item.key) : ''}
+                          title={isCollapsed ? t(item.key as any) : ''}
                           placement={isRTL ? 'left' : 'right'}
                           arrow
                           disableHoverListener={!isCollapsed}
@@ -640,7 +646,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
 
                             {!isCollapsed && (
                               <ListItemText
-                                primary={t(item.key)}
+                                primary={t(item.key as any)}
                                 sx={{ whiteSpace: 'nowrap', m: 0 }}
                                 primaryTypographyProps={{
                                   sx: {

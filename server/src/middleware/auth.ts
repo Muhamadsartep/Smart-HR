@@ -25,6 +25,7 @@ export interface AuthUser {
   /** Unified permission set: `page:*` + `action:*` strings. Source of truth. */
   permissions: string[];
   customPermissions: Record<string, boolean>;
+  canDriveFleet?: boolean;
 }
 
 // ── Extend Express Request so TypeScript knows req.user exists ────────────────
@@ -64,7 +65,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       isPlatformAdmin: payload.isPlatformAdmin   ?? false,
       departmentId:    payload.departmentId,
       permissions:     payload.permissions       ?? [],
-      customPermissions: payload.customPermissions ?? {} };
+      customPermissions: payload.customPermissions ?? {},
+      canDriveFleet:   payload.canDriveFleet     ?? false };
 
     next();
   } catch (err: any) {
@@ -149,3 +151,4 @@ export function requirePermission(requiredPermission: string) {
     }
   };
 }
+

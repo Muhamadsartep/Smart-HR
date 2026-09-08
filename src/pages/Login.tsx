@@ -8,25 +8,25 @@ import { toast } from '../lib/toast';
 
 export default function Login() {
   const { login, verify2Fa, changeInitialPassword } = useAuth();
-  const { t }      = useLanguage();
-  const { mode }   = useThemeMode();
+  const { t } = useLanguage();
+  const { mode } = useThemeMode();
 
-  const [email,    setEmail]    = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [loading,  setLoading]  = useState(false);
-  const [error,    setError]    = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   // ── 2FA step state ───────────────────────────────────────────────────────
-  const [step,        setStep]      = useState<'credentials' | 'totp' | 'password-change'>('credentials');
-  const [tempToken,   setTempToken] = useState<string>('');
-  const [totpCode,    setTotpCode]  = useState<string>('');
+  const [step, setStep] = useState<'credentials' | 'totp' | 'password-change'>('credentials');
+  const [tempToken, setTempToken] = useState<string>('');
+  const [totpCode, setTotpCode] = useState<string>('');
 
   // ── Forced password change step state ───────────────────────────────────
-  const [newPassword,        setNewPassword]        = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const [showNewPass,        setShowNewPass]        = useState(false);
-  const [showConfirmPass,    setShowConfirmPass]    = useState(false);
+  const [showNewPass, setShowNewPass] = useState(false);
+  const [showConfirmPass, setShowConfirmPass] = useState(false);
 
   const resetToCredentials = () => {
     setStep('credentials');
@@ -43,7 +43,7 @@ export default function Login() {
       setError('تکایە هەموو خانەکان پڕبکەوە.');
       return;
     }
-    
+
     // Purge any bloated legacy cookies that might cause Header Overflow on the Vite proxy
     document.cookie.split(";").forEach((c) => {
       document.cookie = c.replace(/^ +/, "").replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
@@ -184,7 +184,7 @@ export default function Login() {
         <svg className="absolute inset-0 w-full h-full opacity-10" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
-              <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#93c5fd" strokeWidth="0.5"/>
+              <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#93c5fd" strokeWidth="0.5" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#grid)" />
@@ -203,10 +203,10 @@ export default function Login() {
         {/* Hard hat icon */}
         <div className="absolute top-12 right-10 opacity-15">
           <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <ellipse cx="60" cy="72" rx="44" ry="8" fill="white"/>
-            <path d="M16 72 Q16 36 60 28 Q104 36 104 72 Z" fill="white"/>
-            <rect x="10" y="70" width="100" height="10" rx="5" fill="white"/>
-            <rect x="14" y="66" width="92" height="4" rx="2" fill="white" opacity="0.6"/>
+            <ellipse cx="60" cy="72" rx="44" ry="8" fill="white" />
+            <path d="M16 72 Q16 36 60 28 Q104 36 104 72 Z" fill="white" />
+            <rect x="10" y="70" width="100" height="10" rx="5" fill="white" />
+            <rect x="14" y="66" width="92" height="4" rx="2" fill="white" opacity="0.6" />
           </svg>
         </div>
 
@@ -223,9 +223,9 @@ export default function Login() {
           <div className="mb-8 w-16 h-16 rounded-2xl flex items-center justify-center shadow-2xl"
             style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}>
             <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M4 26L12 10L20 18L26 8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-              <circle cx="26" cy="8" r="2.5" fill="white"/>
-              <rect x="4" y="24" width="24" height="3" rx="1.5" fill="white" opacity="0.6"/>
+              <path d="M4 26L12 10L20 18L26 8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="26" cy="8" r="2.5" fill="white" />
+              <rect x="4" y="24" width="24" height="3" rx="1.5" fill="white" opacity="0.6" />
             </svg>
           </div>
 
@@ -248,8 +248,8 @@ export default function Login() {
           <div className="absolute bottom-10 left-10 right-10 flex gap-4">
             {[
               { label: 'بەکارهێنەر', value: '500+' },
-              { label: 'پرۆژە',       value: '120+' },
-              { label: 'بەردەوامی',   value: '99.9%' },
+              { label: 'پرۆژە', value: '120+' },
+              { label: 'بەردەوامی', value: '99.9%' },
             ].map(m => (
               <div key={m.label} className="flex-1 bg-white/5 border border-white/10 rounded-xl p-3 text-center backdrop-blur-sm">
                 <div className="text-white font-bold text-lg">{m.value}</div>
@@ -273,20 +273,20 @@ export default function Login() {
             <div className="lg:hidden mb-6 w-12 h-12 rounded-xl flex items-center justify-center shadow-lg mx-auto"
               style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}>
               <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
-                <path d="M4 26L12 10L20 18L26 8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-                <circle cx="26" cy="8" r="2.5" fill="white"/>
-                <rect x="4" y="24" width="24" height="3" rx="1.5" fill="white" opacity="0.6"/>
+                <path d="M4 26L12 10L20 18L26 8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="26" cy="8" r="2.5" fill="white" />
+                <rect x="4" y="24" width="24" height="3" rx="1.5" fill="white" opacity="0.6" />
               </svg>
             </div>
             <h2 className="text-2xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight mb-1.5">
-              {step === 'credentials'     ? 'جووڵانەوە و چوونەژوورەوە'   :
-               step === 'password-change' ? 'گۆڕینی تێپەڕەوشە'          :
-                                           'پشتڕاستکردنەوەی دوو هەنگاوی'}
+              {step === 'credentials' ? '  چوونەژوورەوە' :
+                step === 'password-change' ? 'گۆڕینی تێپەڕەوشە' :
+                  'پشتڕاستکردنەوەی دوو هەنگاوی'}
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              {step === 'credentials'     ? 'بەخێربێیتەوە، تکایە زانیارییەکانت داخڵ بکە' :
-               step === 'password-change' ? 'تێپەڕەوشەیەکی نوێ بۆ هەژمارەکەت دابنێ'      :
-                                           'کۆدی ٦ ژمارەیی لە ئەپی Authenticator بنووسە'}
+              {step === 'credentials' ? 'بەخێربێیتەوە، تکایە زانیارییەکانت داخڵ بکە' :
+                step === 'password-change' ? 'تێپەڕەوشەیەکی نوێ بۆ هەژمارەکەت دابنێ' :
+                  'کۆدی ٦ ژمارەیی لە ئەپی Authenticator بنووسە'}
             </p>
           </div>
 
@@ -354,9 +354,9 @@ export default function Login() {
                   {loading
                     ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     : <>
-                        <span>چوونەژوورەوە</span>
-                        <ArrowRight size={17} className="rotate-180" />
-                      </>
+                      <span>چوونەژوورەوە</span>
+                      <ArrowRight size={17} className="rotate-180" />
+                    </>
                   }
                 </button>
               </div>
@@ -426,9 +426,9 @@ export default function Login() {
                   {loading
                     ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     : <>
-                        <span>گۆڕین و چوونەژوورەوە</span>
-                        <ArrowRight size={17} className="rotate-180" />
-                      </>
+                      <span>گۆڕین و چوونەژوورەوە</span>
+                      <ArrowRight size={17} className="rotate-180" />
+                    </>
                   }
                 </button>
                 <button type="button" onClick={resetToCredentials} disabled={loading}

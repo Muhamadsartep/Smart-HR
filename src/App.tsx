@@ -298,9 +298,13 @@ function ForceUpdateGate({ children }: { children: React.ReactNode }) {
             
             // Unregister all Service Workers to kill PWA caching
             if ('serviceWorker' in navigator) {
-              const registrations = await navigator.serviceWorker.getRegistrations();
-              for (const registration of registrations) {
-                await registration.unregister();
+              try {
+                const registrations = await navigator.serviceWorker.getRegistrations();
+                for (const registration of registrations) {
+                  await registration.unregister();
+                }
+              } catch (e) {
+                console.warn('Failed to unregister service worker:', e);
               }
             }
             

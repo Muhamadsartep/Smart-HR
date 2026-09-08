@@ -138,7 +138,7 @@ router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(creat
       licenseNumber, issuingAuthority, licenseExpiryDate,
       employeeId, experience,
       annualLeaveBalance, sickLeaveBalance,
-      avatar } = req.body;
+      avatar, isAttendanceExempt, canDriveFleet } = req.body;
 
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead && departmentId !== req.user.departmentId) {
@@ -215,6 +215,8 @@ router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(creat
         sickLeaveBalance:   sickLeaveBalance   !== undefined ? parseInt(sickLeaveBalance)   : 7,
         avatar:        avatar || null,
         passwordHash,
+        isAttendanceExempt: isAttendanceExempt === true,
+        canDriveFleet: canDriveFleet === true,
         // Force the new hire to set their own password on first login.
         // The /login route checks this flag and returns a 15-min temp token
         // (no auth cookie) so a session cannot be established until the
@@ -277,7 +279,8 @@ router.put('/:id', requireSelfOrAdmin('id'), requirePermissionOrAdmin('page:staf
     let {
       firstName, lastName, email, phone, gender, address,
       roleId, jobTitle, employmentType, status,
-      departmentId, baseSalary, experience, password, permissionGroupId
+      departmentId, baseSalary, experience, password, permissionGroupId,
+      isAttendanceExempt, canDriveFleet
     } = req.body;
 
     if (!isAdmin) {
@@ -289,6 +292,8 @@ router.put('/:id', requireSelfOrAdmin('id'), requirePermissionOrAdmin('page:staf
       employmentType = undefined;
       experience = undefined;
       permissionGroupId = undefined;
+      isAttendanceExempt = undefined; // only admins may change exemption status
+      canDriveFleet = undefined;
     }
 
     // Hash the password if provided (10 rounds as per security requirement)
@@ -310,6 +315,8 @@ router.put('/:id', requireSelfOrAdmin('id'), requirePermissionOrAdmin('page:staf
         passwordHash,
         permissionGroup: permissionGroupId === null ? { disconnect: true } : (permissionGroupId ? { connect: { id: permissionGroupId } } : undefined),
         ...(permissionGroupId === null && { customPermissions: {} }), // Reset custom permissions when group is removed
+        ...(isAttendanceExempt !== undefined && { isAttendanceExempt: Boolean(isAttendanceExempt) }),
+        ...(canDriveFleet !== undefined && { canDriveFleet: Boolean(canDriveFleet) }),
       },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },

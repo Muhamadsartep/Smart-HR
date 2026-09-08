@@ -15,13 +15,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { UserRole } from '../types';
 import {
   Calendar, Clock, CheckCircle, XCircle, Plus, Download, MoreVertical,
-  User, PieChart, Users, Info, Filter, KeyRound, RotateCcw, Building2,
+  User, Users, Info, Filter, KeyRound, RotateCcw, Building2,
   ChevronLeft, ChevronRight, Lock, Printer,
 } from 'lucide-react';
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartTooltip, ResponsiveContainer,
-  PieChart as RePieChart, Pie, Cell, Legend,
-} from 'recharts';
 import { leavesApi, departmentsApi } from '../services/api';
 import AnimatedState from '../components/AnimatedState';
 import emptyImg from '@assets/empty.png';
@@ -50,44 +46,36 @@ function statusColor(status: string) {
   return { bg: '#dbeafe', text: '#2563eb' };
 }
 
+// ── Premium Tailwind KPI Card ─────────────────────────────────────────────
 const StatCard = ({
-  title, value, total, icon: Icon, color, loading,
+  title, value, icon: Icon, color, bg, badge, loading,
 }: {
-  title: string; value: number; total?: number; icon: any; color: string; loading?: boolean;
+  title: string; value: number; icon: any; color: string; bg: string;
+  badge?: string; loading?: boolean;
 }) => (
-  <Card sx={{ height: '100%', borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.06)', transition: 'transform 0.3s', '&:hover': { transform: 'translateY(-4px)' } }}>
-    <CardContent sx={{ p: '16px !important', display: 'flex', alignItems: 'center', gap: 2 }}>
-      <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: `${color}18`, color, display: 'flex' }}>
-        <Icon size={24} />
-      </Box>
-      <Box sx={{ flex: 1 }}>
-        {loading ? (
-          <Skeleton width="60%" height={28} />
-        ) : (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="h5" sx={{ fontWeight: 800 }}>{value}</Typography>
-            {total !== undefined && (
-              <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>/ {total}</Typography>
-            )}
-          </Box>
+  <div className={`relative overflow-hidden rounded-[22px] p-5 bg-white border shadow-[0_2px_8px_rgba(15,23,42,0.05),_0_8px_24px_rgba(15,23,42,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(15,23,42,0.1)]`} style={{ borderColor: color + '22' }}>
+    <div className="absolute -top-6 -right-6 w-20 h-20 rounded-full blur-xl pointer-events-none" style={{ backgroundColor: color + '18' }} />
+    <div className="relative">
+      <div className="flex items-center justify-between mb-3">
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center ring-1" style={{ backgroundColor: color + '18', color, '--tw-ring-color': color + '33' } as React.CSSProperties}>
+          <Icon size={20} style={{ color }} />
+        </div>
+        {badge && (
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border" style={{ color, backgroundColor: color + '12', borderColor: color + '33' }}>
+            {badge}
+          </span>
         )}
-        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, display: 'block', mt: 0.5 }}>{title}</Typography>
-        {total !== undefined && (
-          <Box sx={{ mt: 1 }}>
-            <LinearProgress
-              variant="determinate"
-              value={total > 0 ? Math.min(100, (value / total) * 100) : 0}
-              sx={{
-                height: 4, borderRadius: 2, bgcolor: `${color}18`,
-                '& .MuiLinearProgress-bar': { bgcolor: color, borderRadius: 2 },
-              }}
-            />
-          </Box>
-        )}
-      </Box>
-    </CardContent>
-  </Card>
+      </div>
+      {loading ? (
+        <div className="h-8 rounded-lg animate-pulse w-20 mb-1" style={{ backgroundColor: color + '18' }} />
+      ) : (
+        <p className="text-3xl font-black tracking-tight tabular-nums" style={{ color }} dir="ltr">{value}</p>
+      )}
+      <p className="text-xs font-semibold text-slate-500 mt-1">{title}</p>
+    </div>
+  </div>
 );
+
 
 export default function LeaveDashboard() {
   const { t } = useLanguage();
@@ -233,48 +221,6 @@ export default function LeaveDashboard() {
   // ── Chart data ───────────────────────────────────────────────────────────
   const pendingLeaves = leaveRequests.filter(r => r.status === 'PENDING_HEAD' || r.status === 'PENDING_HR');
 
-  const DUMMY_TYPE_CHART = [
-    { name: 'مۆڵەتی ساڵانە',     value: 42 },
-    { name: 'مۆڵەتی نەخۆشی',     value: 28 },
-    { name: 'مۆڵەتی فریاکەوتن',  value: 14 },
-    { name: 'مۆڵەتی ئەنجوومان',  value: 10 },
-    { name: 'مۆڵەتی بێ مووچە',   value: 6  },
-  ];
-  const rawTypeChartData = Object.entries(
-    leaveRequests.reduce<Record<string, number>>((acc, r) => {
-      acc[r.type] = (acc[r.type] || 0) + 1;
-      return acc;
-    }, {})
-  ).map(([name, value]) => ({ name: TYPE_LABEL[name] || name, value }));
-  const typeChartData = rawTypeChartData.length > 0 ? rawTypeChartData : DUMMY_TYPE_CHART;
-
-  const KU_MONTHS_SHORT = ['کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران','تەممووز','ئاب','ئەیلوول','تشرینی١','تشرینی٢','کانوونی١'];
-  const DUMMY_TREND = [
-    { name: 'کانوونی دووەم', sick: 3, annual: 5, emergency: 1 },
-    { name: 'شوبات',          sick: 2, annual: 7, emergency: 2 },
-    { name: 'ئازار',          sick: 4, annual: 6, emergency: 1 },
-    { name: 'نیسان',          sick: 1, annual: 9, emergency: 3 },
-    { name: 'ئایار',          sick: 5, annual: 8, emergency: 2 },
-    { name: 'حوزەیران',       sick: 2, annual: 4, emergency: 1 },
-    { name: 'تەممووز',        sick: 3, annual: 11, emergency: 0 },
-    { name: 'ئاب',            sick: 1, annual: 10, emergency: 2 },
-    { name: 'ئەیلوول',        sick: 4, annual: 6,  emergency: 1 },
-    { name: 'تشرینی١',       sick: 6, annual: 5,  emergency: 3 },
-    { name: 'تشرینی٢',       sick: 5, annual: 7,  emergency: 2 },
-    { name: 'کانوونی١',      sick: 3, annual: 9,  emergency: 1 },
-  ];
-  const rawTrendData = KU_MONTHS_SHORT.map((month, idx) => {
-    const inMonth = leaveRequests.filter(r => new Date(r.startDate).getMonth() === idx);
-    return {
-      name: month,
-      sick: inMonth.filter(r => r.type === 'SICK').length,
-      annual: inMonth.filter(r => r.type === 'ANNUAL').length,
-      emergency: inMonth.filter(r => r.type === 'EMERGENCY').length,
-    };
-  });
-  const hasRealTrendData = rawTrendData.some(d => d.sick + d.annual + d.emergency > 0);
-  const trendData = hasRealTrendData ? rawTrendData : DUMMY_TREND;
-
   const hasFilters = !!(filterStartDate || filterEndDate || (isAdmin && filterDeptId));
   const lockedDeptName = isDeptHead ? (departments.find(d => d.id === filterDeptId)?.name || 'بەشەکەت') : null;
 
@@ -290,7 +236,7 @@ export default function LeaveDashboard() {
   const printFooterImage = localStorage.getItem('shahd_hr_footer');
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1280, mx: 'auto' }}>
+    <div className="w-full font-sans min-h-screen bg-gradient-to-b from-slate-50/60 to-transparent px-4 sm:px-6 lg:px-8 py-8" dir="rtl">
       <style>{`
         @media print {
           header, nav, aside, .sidebar { display: none !important; }
@@ -366,308 +312,264 @@ export default function LeaveDashboard() {
         )}
       </Box>
 
-      <Box className="no-print">
-      {/* ── Page Header ─────────────────────────────────────────────── */}
-      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, justifyContent: 'space-between', alignItems: { xs: 'flex-start', md: 'center' }, mb: 3, gap: 2 }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5, color: 'primary.main' }}>
-            مۆڵەت
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
-            داواکارییەکانی مۆڵەت · {t('leaveOverview')}
-          </Typography>
-        </Box>
-        <Box sx={{ display: 'flex', gap: 1.5 }}>
-          <Button
-            variant="outlined"
+      <div className="no-print">
+
+      {/* ── Page Header ────────────────────────────────────────────────── */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-[0_4px_14px_rgba(16,185,129,0.3)]">
+            <Calendar size={22} />
+          </div>
+          <div>
+            <h1 className="text-2xl font-black text-slate-900 tracking-tight">مۆڵەت</h1>
+            <p className="text-xs font-medium text-slate-500">داواکارییەکانی مۆڵەت &bull; {t('leaveOverview')}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
             onClick={() => window.print()}
-            startIcon={<Printer size={16} />}
-            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, fontSize: '0.85rem' }}
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-sm transition-all cursor-pointer"
           >
-            Print
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<Download size={16} />}
-            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, fontSize: '0.85rem' }}
+            <Printer size={15} />
+            چاپکردن
+          </button>
+          <button
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-sm transition-all cursor-pointer"
           >
+            <Download size={15} />
             {t('exportReport')}
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={<Plus size={16} />}
+          </button>
+          <button
             onClick={() => navigate('/leave')}
-            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, fontSize: '0.85rem' }}
+            className="inline-flex items-center gap-2 h-10 px-5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-700 hover:to-teal-600 shadow-[0_4px_14px_rgba(16,185,129,0.25)] hover:shadow-[0_6px_20px_rgba(16,185,129,0.35)] transition-all transform hover:-translate-y-0.5 cursor-pointer"
           >
+            <Plus size={16} />
             {t('applyForLeave')}
-          </Button>
-        </Box>
-      </Box>
+          </button>
+        </div>
+      </div>
 
-      {/* ── Filter Bar (managers only) ───────────────────────────────── */}
+      {/* ── Filter Bar (managers only) ──────────────────────────────────── */}
       {canSeeTeam && (
-        <Paper
-          elevation={1}
-          sx={{ mb: 3, p: 2, borderRadius: 3 }}
-        >
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1.5}
-            alignItems={{ xs: 'stretch', sm: 'center' }}
-            flexWrap="wrap"
-          >
-            {/* Filter icon + label */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', flexShrink: 0 }}>
-              <Filter size={16} />
-              <Typography variant="caption" sx={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                فلتەرەکان
-              </Typography>
-            </Box>
+        <div className="mb-6 bg-white rounded-2xl border border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,0.04),_0_4px_12px_rgba(15,23,42,0.04)] overflow-hidden">
+          <div className="px-5 py-4 flex flex-wrap items-center gap-3">
+            {/* Label */}
+            <div className="flex items-center gap-1.5 text-slate-500 flex-shrink-0">
+              <Filter size={15} />
+              <span className="text-[11px] font-black uppercase tracking-wider">فلتەرەکان</span>
+            </div>
 
-            <Divider orientation="vertical" flexItem sx={{ display: { xs: 'none', sm: 'block' } }} />
+            <div className="w-px h-6 bg-slate-200 hidden sm:block" />
 
-            {/* Start Date */}
-            <TextField
-              type="date"
-              size="small"
-              label="لە بەرواری"
-              value={filterStartDate}
-              onChange={e => setFilterStartDate(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-              inputProps={{ max: filterEndDate || undefined, placeholder: 'ساڵ/مانگ/ڕۆژ' }}
-              sx={{ minWidth: 160 }}
-            />
+            {/* Date From */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-400">لە:</span>
+              <input
+                type="date"
+                value={filterStartDate}
+                onChange={e => setFilterStartDate(e.target.value)}
+                max={filterEndDate || undefined}
+                className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all"
+              />
+            </div>
 
-            {/* End Date */}
-            <TextField
-              type="date"
-              size="small"
-              label="تا بەرواری"
-              value={filterEndDate}
-              onChange={e => setFilterEndDate(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-              inputProps={{ min: filterStartDate || undefined, placeholder: 'ساڵ/مانگ/ڕۆژ' }}
-              sx={{ minWidth: 160 }}
-            />
+            {/* Date To */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-400">تا:</span>
+              <input
+                type="date"
+                value={filterEndDate}
+                onChange={e => setFilterEndDate(e.target.value)}
+                min={filterStartDate || undefined}
+                className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all"
+              />
+            </div>
 
             {/* Department — admin only */}
             {isAdmin && (
-              <FormControl size="small" sx={{ minWidth: 200 }}>
-                <InputLabel>بەش</InputLabel>
-                <Select
+              <>
+                <div className="w-px h-6 bg-slate-200 hidden sm:block" />
+                <select
                   value={filterDeptId}
-                  label="بەش"
                   onChange={e => setFilterDeptId(e.target.value)}
-                  startAdornment={<Building2 size={15} style={{ marginLeft: 6, opacity: 0.5 }} />}
+                  className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all cursor-pointer"
                 >
-                  <MenuItem value=""><em>هەموو بەشەکان</em></MenuItem>
+                  <option value="">هەموو بەشەکان</option>
                   {departments?.map(d => (
-                    <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
-                  )) || []}
-                </Select>
-              </FormControl>
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+              </>
             )}
 
             {/* Status Filter */}
-            {canSeeTeam && (
-              <FormControl size="small" sx={{ minWidth: 140 }}>
-                <InputLabel>دۆخ</InputLabel>
-                <Select
-                  value={filterStatus}
-                  label="دۆخ"
-                  onChange={e => setFilterStatus(e.target.value)}
-                >
-                  <MenuItem value=""><em>هەمووی</em></MenuItem>
-                  <MenuItem value="PENDING">چاوەڕوانکراو</MenuItem>
-                  <MenuItem value="APPROVED">پەسەندکراو</MenuItem>
-                  <MenuItem value="REJECTED">ڕەتکراوە</MenuItem>
-                </Select>
-              </FormControl>
-            )}
+            <select
+              value={filterStatus}
+              onChange={e => setFilterStatus(e.target.value)}
+              className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all cursor-pointer"
+            >
+              <option value="">هەموو دۆخەکان</option>
+              <option value="PENDING">چاوەڕوانکراو</option>
+              <option value="APPROVED">پەسەندکراو</option>
+              <option value="REJECTED">ڕەتکراوە</option>
+            </select>
 
-            {/* DEPT_HEAD: locked department chip */}
+            {/* DEPT_HEAD locked chip */}
             {isDeptHead && (
-              <Tooltip title="تەنها دەتوانیت داواکارییەکانی بەشی خۆت ببینیت">
-                <Chip
-                  icon={<Lock size={13} />}
-                  label={`بەش: ${lockedDeptName}`}
-                  size="small"
-                  color="primary"
-                  variant="outlined"
-                  sx={{ fontWeight: 600, borderRadius: 2, cursor: 'default' }}
-                />
-              </Tooltip>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                <Lock size={11} />
+                بەش: {lockedDeptName}
+              </span>
             )}
 
-            {/* Result count */}
+            {/* Counts & Clear */}
+            <div className="flex items-center gap-2 mr-auto">
+              {hasFilters && (
+                <button
+                  onClick={clearFilters}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer"
+                >
+                  <RotateCcw size={11} /> پاككردنەوە
+                </button>
+              )}
+              <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-lg">
+                {teamFiltered.length} داواکاری
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── KPI Summary Cards ───────────────────────────────────────────── */}
+      {canSeeTeam && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          {/* 1. Dark Feature Card — Total */}
+          <div className="relative overflow-hidden rounded-[22px] p-5 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white shadow-[0_8px_32px_rgba(15,23,42,0.22),_0_1px_0_rgba(255,255,255,0.05)_inset]">
+            <div className="absolute -top-8 -left-8 w-28 h-28 rounded-full bg-emerald-500/15 blur-2xl pointer-events-none" />
+            <div className="absolute -bottom-8 -right-8 w-28 h-28 rounded-full bg-teal-500/15 blur-2xl pointer-events-none" />
+            <div className="relative">
+              <div className="flex items-center justify-between mb-3">
+                <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center ring-1 ring-white/20 shadow-inner">
+                  <Calendar size={20} className="text-emerald-300" />
+                </div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 bg-emerald-500/20 px-2.5 py-1 rounded-full flex items-center gap-1 ring-1 ring-emerald-400/20">
+                  TOTAL
+                </span>
+              </div>
+              {leavesLoading
+                ? <div className="h-9 bg-white/10 rounded-lg animate-pulse w-20 mb-1" />
+                : <p className="text-3xl font-black tracking-tight tabular-nums" dir="ltr">{leaveRequests?.length || 0}</p>
+              }
+              <p className="text-xs font-semibold text-slate-400 mt-1">{t('totalRequests')}</p>
+            </div>
+          </div>
+
+          {/* 2. Approved — Emerald */}
+          <StatCard
+            title={t('approvedLabel')}
+            value={stats?.approved || 0}
+            icon={CheckCircle}
+            color="#059669"
+            bg="#ecfdf5"
+            badge="پەسەندکراو"
+            loading={statsLoading}
+          />
+
+          {/* 3. Pending — Amber */}
+          <StatCard
+            title={t('pendingApproval')}
+            value={stats?.pending || 0}
+            icon={Clock}
+            color="#d97706"
+            bg="#fffbeb"
+            badge="چاوەڕوان"
+            loading={statsLoading}
+          />
+
+          {/* 4. On Leave Today — Purple */}
+          <StatCard
+            title={t('onLeaveToday2')}
+            value={stats?.onLeaveToday || 0}
+            icon={Users}
+            color="#7c3aed"
+            bg="#f5f3ff"
+            badge="ئەمڕۆ"
+            loading={statsLoading}
+          />
+        </div>
+      )}
+
+      {/* ── Tabs ─────────────────────────────────────────────────────────── */}
+      {/* ── Pending List (Always visible for managers) ──────────────────── */}
+      {canSeeTeam && (
+        <div className="mb-8 bg-white rounded-[22px] border border-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.05),_0_8px_24px_rgba(15,23,42,0.04)] overflow-hidden">
+          <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
+            <h3 className="text-base font-black text-slate-900">داواکارییەکانی چاوەڕوان</h3>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              {pendingLeaves?.length || 0} چاوەڕوان
+            </span>
+          </div>
+          <div className="px-6 py-4">
+            {leavesLoading ? (
+              [1,2,3].map(i => <div key={i} className="h-14 bg-slate-100 rounded-xl animate-pulse mb-2" />)
+            ) : pendingLeaves?.length === 0 ? (
+              <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={120} title="هیچ داواکارییەکی چاوەڕوان نییە" py={4} />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {pendingLeaves?.map(leave => {
+                  const initials = `${leave?.employee?.firstName?.[0] || ''}${leave?.employee?.lastName?.[0] || ''}`;
+                  const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
+                  const sc = statusColor(leave.status);
+                  return (
+                    <div key={leave.id} className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50/60 transition-all group">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 text-white font-bold text-xs flex items-center justify-center shadow-sm">
+                          {initials}
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900 leading-tight">
+                            {leave?.employee?.firstName} {leave?.employee?.lastName}
+                          </p>
+                          <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                            {TYPE_LABEL[leave.type] || leave.type} · {days} ڕۆژ · {leave?.employee?.department?.name}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold border" style={{ backgroundColor: sc.bg, color: sc.text, borderColor: sc.bg }}>
+                        {STATUS_LABEL[leave.status] || leave.status}
+                      </span>
+                    </div>
+                  );
+                }) || []}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Tabs ─────────────────────────────────────────────────────────── */}
+      <div className="mb-6">
+        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+          <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} sx={{ '& .MuiTab-root': { fontWeight: 600, textTransform: 'none', minHeight: 48 } }}>
+            <Tab label={t('myRequests')} icon={<User size={16} />} iconPosition="start" />
             {canSeeTeam && (
-              <Chip
-                label={`${teamFiltered.length} داواکاری`}
-                size="small"
-                variant="outlined"
-                sx={{ fontWeight: 600, color: 'text.secondary', borderColor: 'divider', ml: 'auto !important' }}
+              <Tab
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                    داواکارییەکانی تیم
+                  </Box>
+                }
+                icon={<Filter size={16} />}
+                iconPosition="start"
               />
             )}
+          </Tabs>
+        </Box>
+      </div>
 
-            {/* Clear filters */}
-            {hasFilters && (
-              <Tooltip title="سڕینەوەی هەموو فلتەرەکان">
-                <IconButton
-                  size="small"
-                  onClick={clearFilters}
-                  sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
-                >
-                  <RotateCcw size={16} />
-                </IconButton>
-              </Tooltip>
-            )}
-          </Stack>
-        </Paper>
-      )}
-
-      {/* ── Stat Cards ──────────────────────────────────────────────── */}
-      {canSeeTeam && (
-        <Grid container spacing={2.5} sx={{ mb: 3 }}>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <StatCard title={t('totalRequests')} value={leaveRequests?.length || 0} icon={Calendar} color="#2563eb" loading={leavesLoading} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <StatCard title={t('approvedLabel')} value={stats?.approved || 0} icon={CheckCircle} color="#16a34a" loading={statsLoading} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <StatCard title={t('pendingApproval')} value={stats?.pending || 0} icon={Clock} color="#d97706" loading={statsLoading} />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <StatCard title={t('onLeaveToday2')} value={stats?.onLeaveToday || 0} icon={Users} color="#7c3aed" loading={statsLoading} />
-          </Grid>
-        </Grid>
-      )}
-
-      {/* ── Tabs ────────────────────────────────────────────────────── */}
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-        <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} sx={{ '& .MuiTab-root': { fontWeight: 600, textTransform: 'none', minHeight: 48 } }}>
-          {canSeeTeam && <Tab label={t('leaveOverview')} icon={<PieChart size={16} />} iconPosition="start" />}
-          <Tab label={t('myRequests')} icon={<User size={16} />} iconPosition="start" />
-          {canSeeTeam && (
-            <Tab
-              label={
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                  داواکارییەکانی تیم
-                  {teamFiltered.some(r => r.status === 'PENDING_HEAD' || r.status === 'PENDING_HR') && (
-                    <Chip
-                      label={teamFiltered.filter(r => r.status === 'PENDING_HEAD' || r.status === 'PENDING_HR').length}
-                      size="small"
-                      color="warning"
-                      sx={{ height: 18, fontSize: 11, fontWeight: 700, '& .MuiChip-label': { px: 0.75 } }}
-                    />
-                  )}
-                </Box>
-              }
-              icon={<Filter size={16} />}
-              iconPosition="start"
-            />
-          )}
-        </Tabs>
-      </Box>
-
-      {/* ── Tab 0: Overview ─────────────────────────────────────────── */}
-      {tabValue === 0 && canSeeTeam && (
-        <Grid container spacing={3}>
-          <Grid size={{ xs: 12, md: 8 }}>
-            <Card sx={{ height: '100%', borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.04)' }}>
-              <CardContent>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('leaveTrends')}</Typography>
-                  <IconButton size="small"><MoreVertical size={16} /></IconButton>
-                </Box>
-                <Box sx={{ height: 340 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={trendData} margin={{ top: 10, right: 20, left: 0, bottom: 40 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(15,23,42,0.06)" />
-                      <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 9 }} dy={8} angle={-35} textAnchor="end" interval={0} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} allowDecimals={false} />
-                      <RechartTooltip cursor={{ fill: 'rgba(15,23,42,0.03)' }} contentStyle={{ borderRadius: 10, border: '1px solid #E5E7EB', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', fontSize: 12 }} />
-                      <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, paddingTop: 16 }} />
-                      <Bar dataKey="sick" name="مۆڵەتی نەخۆشی" stackId="a" fill="#ef4444" radius={[0,0,4,4]} barSize={20} />
-                      <Bar dataKey="emergency" name="مۆڵەتی فریاکەوتن" stackId="a" fill="#f59e0b" barSize={20} />
-                      <Bar dataKey="annual" name="مۆڵەتی ساڵانە" stackId="a" fill="#10b981" radius={[4,4,0,0]} barSize={20} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </Box>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          <Grid size={{ xs: 12, md: 4 }}>
-            <Card sx={{ height: '100%', borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.04)' }}>
-              <CardContent>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                  <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('leaveTypeDistribution')}</Typography>
-                  <IconButton size="small"><MoreVertical size={16} /></IconButton>
-                </Box>
-                <Box sx={{ height: 290 }}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <RePieChart>
-                      <Pie data={typeChartData} cx="50%" cy="45%" innerRadius={55} outerRadius={82} paddingAngle={4} dataKey="value">
-                        {typeChartData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                      </Pie>
-                      <RechartTooltip contentStyle={{ borderRadius: 10, border: '1px solid #E5E7EB', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', fontSize: 12 }} />
-                      <Legend verticalAlign="bottom" height={36} iconSize={8} wrapperStyle={{ fontSize: 11 }} />
-                    </RePieChart>
-                  </ResponsiveContainer>
-                </Box>
-              </CardContent>
-            </Card>
-          </Grid>
-
-          {canSeeTeam && (
-            <Grid size={{ xs: 12 }}>
-              <Card sx={{ borderRadius: 4, boxShadow: '0 4px 24px rgba(0,0,0,0.04)' }}>
-                <CardContent>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
-                    <Typography variant="h6" sx={{ fontWeight: 700 }}>داواکارییەکانی چاوەڕوان</Typography>
-                    <Chip label={`${pendingLeaves?.length || 0} چاوەڕوان`} size="small" color="warning" sx={{ fontWeight: 700 }} />
-                  </Box>
-                  {leavesLoading ? (
-                    [1,2,3].map(i => <Skeleton key={i} height={58} sx={{ mb: 1, borderRadius: 2 }} />)
-                  ) : pendingLeaves?.length === 0 ? (
-                    <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={120} title="هیچ داواکارییەکی چاوەڕوان نییە" py={4} />
-                  ) : (
-                    <Stack spacing={1.25}>
-                      {pendingLeaves?.map(leave => {
-                        const initials = `${leave?.employee?.firstName?.[0] || ''}${leave?.employee?.lastName?.[0] || ''}`;
-                        const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
-                        const sc = statusColor(leave.status);
-                        return (
-                          <Box key={leave.id} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1.75, bgcolor: 'background.paper', borderRadius: 3, border: '1px solid', borderColor: 'divider', boxShadow: '0 2px 10px rgba(0,0,0,0.02)', transition: 'all 0.2s', '&:hover': { bgcolor: 'action.hover', transform: 'translateY(-2px)' } }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                              <Avatar src={leave?.employee?.avatar || undefined} sx={{ width: 36, height: 36, bgcolor: 'primary.light', color: 'primary.main', fontWeight: 700, fontSize: 13 }}>
-                                {initials}
-                              </Avatar>
-                              <Box>
-                                <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                                  {leave?.employee?.firstName} {leave?.employee?.lastName}
-                                </Typography>
-                                <Typography variant="caption" color="text.secondary">
-                                  {TYPE_LABEL[leave.type] || leave.type} · {days} ڕۆژ · {leave?.employee?.department?.name}
-                                </Typography>
-                              </Box>
-                            </Box>
-                            <Chip label={STATUS_LABEL[leave.status] || leave.status} size="small" sx={{ fontWeight: 700, fontSize: 10, bgcolor: sc.bg, color: sc.text }} />
-                          </Box>
-                        );
-                      }) || []}
-                    </Stack>
-                  )}
-                </CardContent>
-              </Card>
-            </Grid>
-          )}
-        </Grid>
-      )}
-
-      {/* ── Tab 1: My Requests ──────────────────────────────────────── */}
-      {((!canSeeTeam && tabValue === 0) || tabValue === 1) && (
+      {/* ── Tab 0: My Requests ──────────────────────────────────────── */}
+      {tabValue === 0 && (
         <Box>
           <Typography variant="h6" sx={{ mb: 2.5, fontWeight: 700 }}>{t('myRequests')}</Typography>
           {leavesLoading ? (
@@ -752,8 +654,8 @@ export default function LeaveDashboard() {
         </Box>
       )}
 
-      {/* ── Tab 2: Team Requests ────────────────────────────────────── */}
-      {tabValue === 2 && canSeeTeam && (
+      {/* ── Tab 1: Team Requests ────────────────────────────────────── */}
+      {tabValue === 1 && canSeeTeam && (
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2.5 }}>
             <Typography variant="h6" sx={{ fontWeight: 700 }}>داواکارییەکانی تیم</Typography>
@@ -909,7 +811,7 @@ export default function LeaveDashboard() {
         </Box>
       )}
 
-      </Box>
+      </div>
 
       <Snackbar
         open={snackbar.open}
@@ -921,6 +823,6 @@ export default function LeaveDashboard() {
           {snackbar.message}
         </Alert>
       </Snackbar>
-    </Box>
+    </div>
   );
 }

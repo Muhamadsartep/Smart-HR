@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import {
   Box, Typography, Card, CardContent, Grid, TextField, Button,
   Avatar, Divider, IconButton, Chip, Tooltip, Dialog, DialogTitle,
-  DialogContent, DialogActions, Snackbar, Alert, CircularProgress, Skeleton
+  DialogContent, DialogActions, Snackbar, Alert, CircularProgress, Skeleton,
+  Checkbox, FormControlLabel
 } from '@mui/material';
 import { Camera, Save, Phone, User as UserIcon, Star, MapPin, ShieldCheck, Eye, Download, Upload, X, Trash2, FileText } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -84,6 +85,10 @@ export default function StaffProfile() {
   const [form, setForm] = useState({
     firstName: '', lastName: '', email: '', phone: '', address: '',
     contactName: '', relationship: '', emergencyPhone: '',
+    isAttendanceExempt: false,
+    canDriveFleet: false,
+    permissionGroupId: '',
+    experience: '0',
   });
 
   /* ── Load real data ── */
@@ -106,6 +111,10 @@ export default function StaffProfile() {
         contactName:    '',
         relationship:   '',
         emergencyPhone: '',
+        experience: emp.experience?.toString() || '0',
+        permissionGroupId: emp.permissionGroup?.id || '',
+        isAttendanceExempt: emp.isAttendanceExempt ?? false,
+        canDriveFleet: emp.canDriveFleet ?? false,
       });
       setDocuments(Array.isArray(docs) ? docs : []);
     } catch {
@@ -128,6 +137,9 @@ export default function StaffProfile() {
         email:     form.email,
         phone:     form.phone,
         address:   form.address,
+        permissionGroupId: form.permissionGroupId || null,
+        isAttendanceExempt: form.isAttendanceExempt,
+        canDriveFleet: form.canDriveFleet,
       });
       setSnackbar({ open: true, message: t('profileSaved'), severity: 'success' });
     } catch {
@@ -418,6 +430,44 @@ export default function StaffProfile() {
                         InputProps={{ readOnly: !canEditCore }}
                       />
                     </Grid>
+                    { canEditCore && (
+                      <Grid size={{ xs: 12 }}>
+                        <FormControlLabel
+                          control={
+                            <Checkbox
+                              checked={form.isAttendanceExempt}
+                              onChange={(e) => setForm(f => ({ ...f, isAttendanceExempt: e.target.checked }))}
+                              color="primary"
+                            />
+                          }
+                          label={
+                            <Box>
+                              <Typography variant="body1">لێخۆشبوون لە پەنجەمۆر (Attendance Exempt)</Typography>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                ئەم کارمەندە لێخۆشبووە لە سزای دواکەوتن و نەهاتن. (Bypass attendance penalties)
+                              </Typography>
+                            </Box>
+                          }
+                        />
+                        <FormControlLabel
+                          control={
+                            <Checkbox
+                              checked={form.canDriveFleet}
+                              onChange={(e) => setForm(f => ({ ...f, canDriveFleet: e.target.checked }))}
+                              color="primary"
+                            />
+                          }
+                          label={
+                            <Box>
+                              <Typography variant="body1">ڕێگەپێدان بۆ شۆفێری (Can Drive Fleet)</Typography>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                ئەم کارمەندە دەتوانێت ئۆتۆمبێلەکان سکان بکات و بەکاریان بهێنێت.
+                              </Typography>
+                            </Box>
+                          }
+                        />
+                      </Grid>
+                    )}
                   </Grid>
                 </CardContent>
               </Card>

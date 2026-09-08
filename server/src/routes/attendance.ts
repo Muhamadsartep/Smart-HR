@@ -626,7 +626,7 @@ router.post('/clock-out', stripClientTimestamps, async (req: Request, res: Respo
         ...closing,
         breakMinutes: finalBreakMinutes,
         ...(punch.isOfflineRecord ? { isOfflineRecord: true } : {}),
-      }
+      } as any
     });
 
     res.json({ message: 'Clock-out recorded.', record });

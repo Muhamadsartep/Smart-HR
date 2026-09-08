@@ -486,8 +486,29 @@ export const payrollApi = {
   },
   processAll: (data?: { month?: number; year?: number }) =>
     request<any>('/payroll/process-all', { method: 'POST', body: JSON.stringify(data || {}) }),
-  submitForApproval: (data?: { month?: number; year?: number }) =>
+  recalculate: (data: {
+    month: number;
+    year: number;
+    cycleStartDay?: number;
+    cycleEndDay?: number;
+    includeFridays?: boolean;
+  }) =>
+    request<any>('/payroll/recalculate', { method: 'POST', body: JSON.stringify(data) }),
+  submitForApproval: (data?: {
+    month?: number;
+    year?: number;
+    cycleStartDay?: number;
+    cycleEndDay?: number;
+    includeFridays?: boolean;
+  }) =>
     request<any>('/payroll/submit-for-approval', { method: 'POST', body: JSON.stringify(data || {}) }),
+  getHistory: (params?: { month?: number; year?: number }) => {
+    const qs = new URLSearchParams(
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
+    ).toString();
+    return request<{ records: any[] }>(`/payroll/history${qs ? `?${qs}` : ''}`);
+  },
+  getHistoryById: (id: string) => request<any>(`/payroll/history/${id}`),
   updateStatus: (id: string, status: string) =>
     request<any>(`/payroll/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   update: (id: string, data: any) => request<any>(`/payroll/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -778,7 +799,19 @@ export const reportsApi = {
 // Announcements
 // ─────────────────────────────────────────────────
 export const announcementsApi = {
-  getAll: () => request<any[]>('/announcements'),
+  getAll: (params?: { department?: string; date?: string; search?: string; readStatus?: string; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.department) q.append('department', params.department);
+    if (params?.date) q.append('date', params.date);
+    if (params?.search) q.append('search', params.search);
+    if (params?.readStatus) q.append('readStatus', params.readStatus);
+    if (params?.limit) q.append('limit', String(params.limit));
+    const qs = q.toString();
+    return request<any[]>(`/announcements${qs ? `?${qs}` : ''}`);
+  },
+  getReadStatus: () => request<{ readIds: string[]; unreadCount: number }>('/announcements/read-status'),
+  markAsRead: (id: string) => request<any>(`/announcements/${id}/read`, { method: 'POST' }),
+  markAllAsRead: () => request<any>('/announcements/mark-all-read', { method: 'POST' }),
   history: () => request<any[]>('/announcements/history'),
   create: (data: { title: string; content: string; targetDepartmentId?: string | null; image?: File | null }) => {
     const form = new FormData();

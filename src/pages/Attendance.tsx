@@ -121,6 +121,7 @@ export default function Attendance() {
   const isDeptHead = user?.role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
   const navigate = useNavigate();
   const location = useLocation();
+  const tableRef = useRef<HTMLDivElement>(null);
 
   // Clock-in modal
   const [clockInOpen, setClockInOpen] = useState(false);
@@ -469,20 +470,56 @@ export default function Attendance() {
     },
   };
 
+  const handlePrintIframe = () => {
+    if (!tableRef.current) return;
+    const iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    document.body.appendChild(iframe);
+    
+    const doc = iframe.contentWindow?.document;
+    if (!doc) return;
+    
+    doc.write(`
+      <html dir="rtl" lang="ku">
+        <head>
+          <title>ڕاپۆرتی ئامادەبوونی کارمەندان</title>
+          <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet">
+          <style>
+            @page { size: landscape; margin: 10mm; }
+            body { direction: rtl; font-family: 'Vazirmatn', sans-serif; margin: 0; padding: 20px; }
+            table { width: 100%; border-collapse: collapse; font-size: 14px; }
+            th, td { border: 1px solid #cbd5e1; padding: 12px 8px; text-align: right; }
+            th { background-color: #f1f5f9; font-weight: bold; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            .hidden { display: none !important; }
+            h2 { font-size: 24px; font-weight: bold; margin-bottom: 8px; text-align: center; }
+            p { font-size: 14px; color: #64748b; margin-top: 0; margin-bottom: 24px; text-align: center; }
+          </style>
+        </head>
+        <body>
+          ${tableRef.current.innerHTML}
+        </body>
+      </html>
+    `);
+    doc.close();
+    
+    iframe.contentWindow?.focus();
+    setTimeout(() => {
+      iframe.contentWindow?.print();
+      setTimeout(() => {
+        if (document.body.contains(iframe)) {
+          document.body.removeChild(iframe);
+        }
+      }, 500);
+    }, 250);
+  };
+
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, display: 'flex', flexDirection: 'column', gap: 4 }}>
       <Snackbar open={snackbar.open} autoHideDuration={5000} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>
         <Alert severity={snackbar.severity} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>{snackbar.message}</Alert>
       </Snackbar>
 
-      <style type="text/css">{`
-        @media print {
-          body * { visibility: hidden !important; }
-          #printable-area, #printable-area * { visibility: visible !important; }
-          #printable-area { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
-          @page { size: landscape; margin: 15mm; }
-        }
-      `}</style>
       {/* ── Page Header ──────────────────────────────────────────────────── */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="print:hidden">
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
@@ -495,7 +532,7 @@ export default function Attendance() {
 <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handlePrintIframe}
               className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm font-medium transition-all"
             >
               <Printer size={16} />
@@ -894,13 +931,7 @@ export default function Attendance() {
             />
           ) : (
             <>
-              <div id="printable-area" className="w-full border border-slate-300 rounded-lg overflow-hidden print:border-none print:overflow-visible">
-                <style>{`
-                  @media print {
-                    @page { size: A4 landscape; margin: 15mm; }
-                    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                  }
-                `}</style>
+              <div ref={tableRef} id="printable-area" className="w-full border border-slate-300 rounded-lg overflow-hidden">
                 <div className="hidden print:block text-center pt-8 pb-4 border-b border-slate-300 bg-white">
                   <h2 className="text-2xl font-bold text-slate-800">ڕاپۆرتی ئامادەبوونی کارمەندان</h2>
                   <p className="text-slate-500 mt-2">بەرواری دەرکردن: {new Date().toLocaleDateString('en-GB')}</p>
@@ -1240,3 +1271,4 @@ export default function Attendance() {
     </Box>
   );
 }
+

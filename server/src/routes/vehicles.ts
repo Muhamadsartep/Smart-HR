@@ -30,6 +30,104 @@ router.get('/', requirePermissionOrAdmin('page:fleet'), async (req: Request, res
   }
 });
 
+// GET /api/vehicles/scan/:qrToken - Fetch vehicle by QR token
+router.get('/scan/:qrToken', async (req: Request, res: Response) => {
+  try {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    
+    const isFleetAdmin = user.isTenantAdmin || user.isPlatformAdmin || user.roleName === 'SUPER_ADMIN' || user.permissions?.includes('page:fleet');
+    if (!user.canDriveFleet && !isFleetAdmin) {
+      return res.status(403).json({ error: 'ببورە، تۆ مۆڵەتی لێخوڕینی ئۆتۆمبێلت نییە (No Permission)' });
+    }
+
+    const qrToken = req.params.qrToken as string;
+    
+    if (!qrToken) {
+      return res.status(400).json({ error: 'QR token is required' });
+    }
+
+    const vehicle = await prisma.vehicle.findUnique({
+      where: { qrToken },
+      include: {
+        assignments: {
+          where: { checkInTime: null },
+          include: {
+            employee: {
+              select: { id: true, firstName: true, lastName: true, employeeId: true }
+            }
+          },
+          take: 1
+        }
+      }
+    });
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found for this QR code' });
+    }
+
+    res.json(vehicle);
+  } catch (error) {
+    console.error('GET /api/vehicles/scan error:', error);
+    res.status(500).json({ error: 'Failed to scan vehicle' });
+  }
+});
+
+// GET /api/vehicles/locations - Fetch live locations of active vehicles
+router.get('/locations', requirePermissionOrAdmin('page:fleet'), async (req: Request, res: Response) => {
+  try {
+    const vehicles = await prisma.vehicle.findMany({
+      where: { status: 'IN_USE' },
+      select: {
+        id: true,
+        plateNumber: true,
+        model: true,
+        currentLatitude: true,
+        currentLongitude: true,
+        lastLocationUpdate: true,
+        assignments: {
+          where: { checkInTime: null },
+          include: {
+            employee: {
+              select: { id: true, firstName: true, lastName: true }
+            }
+          },
+          take: 1
+        }
+      }
+    });
+    res.json(vehicles);
+  } catch (error) {
+    console.error('GET /api/vehicles/locations error:', error);
+    res.status(500).json({ error: 'Failed to fetch vehicle locations' });
+  }
+});
+
+// POST /api/vehicles/location - Update vehicle live location
+router.post('/location', requirePermissionOrAdmin('page:fleet'), async (req: Request, res: Response) => {
+  try {
+    const { vehicleId, latitude, longitude } = req.body;
+    
+    if (!vehicleId || latitude == null || longitude == null) {
+      return res.status(400).json({ error: 'vehicleId, latitude, and longitude are required' });
+    }
+
+    const vehicle = await prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: {
+        currentLatitude: latitude,
+        currentLongitude: longitude,
+        lastLocationUpdate: new Date()
+      }
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('POST /api/vehicles/location error:', error);
+    res.status(500).json({ error: 'Failed to update vehicle location' });
+  }
+});
+
 // POST /api/vehicles - Create a new vehicle
 router.post('/', requirePermissionOrAdmin('page:fleet'), async (req: Request, res: Response) => {
   try {
@@ -185,6 +283,73 @@ router.post('/expense', requirePermissionOrAdmin('page:fleet'), async (req: Requ
   } catch (error) {
     console.error('POST /api/vehicles/expense error:', error);
     res.status(500).json({ error: 'Failed to log expense' });
+  }
+});
+
+// GET /api/vehicles/:id - Fetch comprehensive vehicle details, assignments, and expenses
+router.get('/:id', requirePermissionOrAdmin('page:fleet'), async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+
+    const vehicle = await prisma.vehicle.findUnique({
+      where: { id },
+      include: {
+        assignments: {
+          include: {
+            employee: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                employeeId: true,
+                department: { select: { name: true } }
+              }
+            }
+          },
+          orderBy: { checkOutTime: 'desc' }
+        },
+        expenses: {
+          orderBy: { date: 'desc' }
+        }
+      }
+    });
+
+    if (!vehicle) {
+      return res.status(404).json({ error: 'Vehicle not found' });
+    }
+
+    // Correlate expenses with the driver who was assigned at that time
+    const expensesWithDriver = (vehicle as any).expenses.map((exp: any) => {
+      const expDate = new Date(exp.date);
+      const expDay = new Date(expDate.getFullYear(), expDate.getMonth(), expDate.getDate()).getTime();
+
+      const matchedAssignment = (vehicle as any).assignments.find((a: any) => {
+        const outDate = new Date(a.checkOutTime);
+        const outDay = new Date(outDate.getFullYear(), outDate.getMonth(), outDate.getDate()).getTime();
+        if (expDay < outDay) return false;
+
+        if (a.checkInTime) {
+          const inDate = new Date(a.checkInTime);
+          const inDay = new Date(inDate.getFullYear(), inDate.getMonth(), inDate.getDate()).getTime();
+          return expDay <= inDay;
+        }
+        return true; // Still active assignment
+      });
+
+      return {
+        ...exp,
+        driver: matchedAssignment?.employee || null,
+        shiftType: matchedAssignment?.shiftType || null
+      };
+    });
+
+    res.json({
+      ...vehicle,
+      expenses: expensesWithDriver
+    });
+  } catch (error) {
+    console.error('GET /api/vehicles/:id error:', error);
+    res.status(500).json({ error: 'Failed to fetch vehicle details' });
   }
 });
 

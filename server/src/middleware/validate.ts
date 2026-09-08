@@ -17,6 +17,7 @@ export function validate(schema: ZodSchema, source: 'body' | 'query' | 'params' 
     } catch (err) {
       if (err instanceof ZodError) {
         const issues = (err as any).issues ?? (err as any).errors ?? [];
+        console.error(`[VALIDATION ERROR] on ${req.method} ${req.url}:`, JSON.stringify(issues, null, 2));
         return res.status(400).json({
           error: 'Invalid request payload',
           details: issues.map((e: any) => ({

@@ -12,6 +12,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "seed": "cd server && npm run seed",
+    "payroll:clear-history": "cd server && npm run payroll:clear-history",
     "test:e2e": "npx playwright test",
     "test:e2e:report": "npx playwright show-report"
   },

@@ -86,8 +86,8 @@ async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx
     overtimeHours: summary.overtimeHours || Number(payroll.overtimeHours),
     nightShiftDays: summary.nightShiftDays,
     includeHazardPay,
-    otherAllowances: totalBonuses,
-    otherDeductions: totalDeductions,
+    otherAllowances: totalBonuses > 0 ? totalBonuses : Number(payroll.otherAllowances) || 0,
+    otherDeductions: totalDeductions > 0 ? totalDeductions : Number(payroll.otherDeductions) || 0,
     totalLateMinutes: summary.totalPenalizableLateMinutes,
     totalEarlyLeaveMinutes: summary.totalEarlyLeaveMinutes,
     periodMonth,
@@ -97,6 +97,7 @@ async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx
     fridayOverrideDateKeys: summary.fridayOverrideKeys,
     restDayKeys: summary.restDayKeys,
     excludeFridays: rules.fridayRestDayExclusion,
+    isAttendanceExempt: payroll.employee.isAttendanceExempt,
   });
 
   const existingNightAllowance = Number(payroll.nightShiftAllowance);

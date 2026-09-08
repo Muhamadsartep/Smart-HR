@@ -9,12 +9,12 @@
  *   latePenalty   = Math.round(totalLateMinutes * perMinuteWage)
  */
 
-import { calculatePayroll, countExpectedWorkingDays, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes, parseTimeOfDay, resolveTemplateWindow, baghdadWallMinutes, baghdadDayStart, rosterDayFilter, addBaghdadDays, ATTENDANCE_TIMEZONE, DEFAULT_SHIFT_START_MINUTES, summarizeAttendanceForPayroll } from '../businessLogic.js';
+import { calculatePayroll, countExpectedWorkingDays, countExpectedWorkingDaysBetween, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes, parseTimeOfDay, resolveTemplateWindow, baghdadWallMinutes, baghdadDayStart, rosterDayFilter, addBaghdadDays, ATTENDANCE_TIMEZONE, DEFAULT_SHIFT_START_MINUTES, summarizeAttendanceForPayroll, resolvePayrollCycleBounds, clampDayOfMonth } from '../businessLogic.js';
 
 const TEST_MONTH = 9;
 const TEST_YEAR = 2026;
 
-/** Isolated penalty calculation — mirrors the formula in businessLogic exactly. */
+/** Isolated penalty calculation — mirrors the formula in businessLogic exactly (divided by expected days). */
 function expectedPenalty(baseSalary: number, lateMinutes: number): number {
   const days = countExpectedWorkingDays(TEST_YEAR, TEST_MONTH);
   return Math.round((baseSalary / days / 8 / 60) * lateMinutes);
@@ -577,6 +577,7 @@ describe('absence over a full payroll period is roster-aware', () => {
       restDayKeys: summary.restDayKeys,
       fridayOverrideDateKeys: summary.fridayOverrideKeys,
       excludeFridays: true,
+      asOfDate: new Date('2026-10-01T00:00:00.000Z'),
     });
     return { summary, payroll };
   };
@@ -606,6 +607,7 @@ describe('absence over a full payroll period is roster-aware', () => {
       periodYear: 2026,
       uniqueAttendanceDays: summary.uniqueAttendanceDays,
       excludeFridays: true,
+      asOfDate: new Date('2026-10-01T00:00:00.000Z'),
     });
     expect(blind.absentDays).toBe(4);
     expect(blind.absencePenalty).toBeGreaterThan(0);
@@ -692,6 +694,157 @@ describe('absence over a full payroll period is roster-aware', () => {
     });
     expect(summary.uniqueAttendanceDays).toBe(23);
     expect(payroll.absentDays).toBe(0);
+  });
+});
+
+describe('configurable payroll cycle and Friday exclusion', () => {
+  it('defaults 26→25 to the previous month through the selected month', () => {
+    const cycle = resolvePayrollCycleBounds(2026, 9, 26, 25);
+    expect(cycle.startKey).toBe('2026-08-26');
+    expect(cycle.endKey).toBe('2026-09-25');
+  });
+
+  it('wraps January start day into December of the previous year', () => {
+    const cycle = resolvePayrollCycleBounds(2026, 1, 26, 25);
+    expect(cycle.startKey).toBe('2025-12-26');
+    expect(cycle.endKey).toBe('2026-01-25');
+  });
+
+  it('keeps start≤end inside the selected month', () => {
+    const cycle = resolvePayrollCycleBounds(2026, 9, 1, 30);
+    expect(cycle.startKey).toBe('2026-09-01');
+    expect(cycle.endKey).toBe('2026-09-30');
+  });
+
+  it('clamps impossible days onto the last real calendar day', () => {
+    expect(clampDayOfMonth(2026, 2, 31)).toBe(28);
+    const cycle = resolvePayrollCycleBounds(2026, 2, 26, 31);
+    expect(cycle.endKey).toBe('2026-02-28');
+  });
+
+  it('26→25 September 2026 has 26 expected days when Fridays are rest', () => {
+    const cycle = resolvePayrollCycleBounds(2026, 9, 26, 25);
+    expect(countExpectedWorkingDaysBetween(cycle.start, cycle.end, undefined, true)).toBe(26);
+    expect(countExpectedWorkingDaysBetween(cycle.start, cycle.end, undefined, false)).toBe(31);
+  });
+
+  it('does not bill Fridays as absences when includeFridays is false', () => {
+    const payroll = calculatePayroll({
+      baseSalary: 1_000_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: 0,
+      excludeFridays: true,
+      cycleStartDay: 26,
+      cycleEndDay: 25,
+      asOfDate: new Date('2026-10-01T00:00:00.000Z'),
+    });
+    expect(payroll.absentDays).toBe(26);
+  });
+
+  it('counts Fridays as expected work when includeFridays is true', () => {
+    const payroll = calculatePayroll({
+      baseSalary: 1_000_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: 0,
+      excludeFridays: false,
+      cycleStartDay: 26,
+      cycleEndDay: 25,
+      asOfDate: new Date('2026-10-01T00:00:00.000Z'),
+    });
+    expect(payroll.absentDays).toBe(31);
+  });
+
+  it('totalCycleDays subtracts Fridays in cycle (31 - 5 = 26) when excludeFridays is true, dividing by ~26', () => {
+    const payroll = calculatePayroll({
+      baseSalary: 1_040_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: 0,
+      excludeFridays: true, // 5 Fridays subtracted: totalCycleDays = 31 - 5 = 26
+      cycleStartDay: 26,
+      cycleEndDay: 25,
+      asOfDate: new Date('2026-10-01T00:00:00.000Z'),
+    });
+    // Aug 26 to Sep 25 = 31 calendar days, 5 Fridays
+    // totalCycleDays = 26
+    // dailyBase = baseSalary / 26 = 1,040,000 / 26 = 40,000
+    // absentDays = 26 (Fridays excluded from elapsed working days)
+    // absencePenalty = 26 * 40,000 = 1,040,000
+    expect(payroll.absentDays).toBe(26);
+    expect(payroll.absencePenalty).toBe(1_040_000);
+  });
+
+  it('supports includeFridays parameter directly and affects elapsedWorkingDays and totalCycleDays', () => {
+    const payrollWithFridays = calculatePayroll({
+      baseSalary: 930_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: 0,
+      includeFridays: true,
+      cycleStartDay: 26,
+      cycleEndDay: 25,
+      asOfDate: new Date('2026-10-01T00:00:00.000Z'),
+    });
+    // With Fridays: totalCycleDays = 31, dailyBase = 930,000 / 31 = 30,000
+    expect(payrollWithFridays.absentDays).toBe(31);
+    expect(payrollWithFridays.absencePenalty).toBe(930_000); // 31 * 30,000
+
+    const payrollWithoutFridays = calculatePayroll({
+      baseSalary: 1_040_000,
+      overtimeHours: 0,
+      nightShiftDays: 0,
+      includeHazardPay: false,
+      periodMonth: 9,
+      periodYear: 2026,
+      uniqueAttendanceDays: 0,
+      includeFridays: false,
+      cycleStartDay: 26,
+      cycleEndDay: 25,
+      asOfDate: new Date('2026-10-01T00:00:00.000Z'),
+    });
+    // Without Fridays: totalCycleDays = 26, dailyBase = 1,040,000 / 26 = 40,000
+    expect(payrollWithoutFridays.absentDays).toBe(26);
+    expect(payrollWithoutFridays.absencePenalty).toBe(1_040_000); // 26 * 40,000
+  });
+
+  it('strict Friday exclusion treats a worked Friday as overtime, not presence', () => {
+    const friday = new Date('2026-09-11T00:00:00.000Z');
+    const summary = summarizeAttendanceForPayroll({
+      attendances: [{
+        date: friday,
+        hoursWorked: 8,
+        shiftType: 'DAY',
+        lateMinutes: 0,
+        checkIn: new Date('2026-09-11T05:00:00.000Z'),
+        checkOut: new Date('2026-09-11T13:00:00.000Z'),
+        breakMinutes: 0,
+        status: 'COMPLETED',
+      }],
+      shifts: [{ date: friday, type: 'DAY' }],
+      templatesByName: { DAY: { startTime: '08:00', endTime: '16:00' } },
+      overtimeThreshold: 8,
+      overtimeRulesEnabled: true,
+      fridayRestDayExclusion: true,
+      strictFridayExclusion: true,
+    });
+    expect(summary.uniqueAttendanceDays).toBe(0);
+    expect(summary.fridayOverrideKeys).toEqual([]);
+    expect(summary.overtimeHours).toBe(8);
+    expect(summary.restDayKeys).toContain('2026-09-11');
   });
 });
 

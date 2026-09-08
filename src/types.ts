@@ -23,6 +23,7 @@ export interface User {
   twoFactorEnabled?: boolean;
   isPlatformAdmin?: boolean;
   isTenantAdmin?: boolean;
+  canDriveFleet?: boolean;
 }
 
 export interface Permission {

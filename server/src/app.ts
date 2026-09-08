@@ -55,15 +55,20 @@ app.use(helmet({
 app.set('trust proxy', 1);
 
 app.use(cors({ 
-  origin: [
-    'http://localhost:5000', 
-    'http://10.0.0.2:5000', 
-    'http://localhost:3000',
-    'https://gmc-kalar.com',
-    'https://www.gmc-kalar.com',
-    'http://gmc-kalar.com',
-    'http://www.gmc-kalar.com'
-  ], 
+  origin: function (origin, callback) {
+    if (!origin) return callback(null, true);
+    
+    // Allow localhost, local LAN IPs (10.x, 192.168.x, 172.x), and production domains
+    if (/^https?:\/\/localhost(:\d+)?$/.test(origin) ||
+        /^https?:\/\/10\.\d+\.\d+\.\d+(:\d+)?$/.test(origin) ||
+        /^https?:\/\/192\.168\.\d+\.\d+(:\d+)?$/.test(origin) ||
+        /^https?:\/\/172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+(:\d+)?$/.test(origin) ||
+        origin.includes('gmc-kalar.com')) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true,
   maxAge: 86400 // Cache preflight requests for 24 hours
 }));

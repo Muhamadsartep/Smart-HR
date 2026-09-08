@@ -30,6 +30,7 @@ export async function removeFixture(prisma: PrismaClient): Promise<void> {
   });
 
   if (employee) {
+    await prisma.payroll.deleteMany({ where: { employeeId: employee.id } });
     await prisma.attendance.deleteMany({ where: { employeeId: employee.id } });
     await prisma.shift.deleteMany({ where: { employeeId: employee.id } });
     await prisma.employee.delete({ where: { id: employee.id } });

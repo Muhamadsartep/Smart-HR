@@ -12,6 +12,8 @@ async function main() {
   await prisma.bonus.deleteMany();
   await prisma.recurringDeduction.deleteMany();
   await prisma.salaryIncrease.deleteMany();
+  await prisma.payrollHistoryItem.deleteMany();
+  await prisma.payrollHistory.deleteMany();
   await prisma.payroll.deleteMany();
   await prisma.leave.deleteMany();
   await prisma.attendance.deleteMany();

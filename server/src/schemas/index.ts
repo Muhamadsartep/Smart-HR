@@ -38,7 +38,10 @@ export const createEmployeeSchema = z.object({
   sickLeaveBalance:   z.union([z.number(), z.string()]).optional(),
   password:     z.string().min(8).max(200).optional(),
   // Employee.avatar is a real column (data URL or file URL) — accept it.
-  avatar:       z.string().max(2_000_000).optional().nullable() }).strict();
+  avatar:       z.string().max(2_000_000).optional().nullable(),
+  isAttendanceExempt: z.boolean().optional(),
+  canDriveFleet: z.boolean().optional(),
+  permissionGroupId: z.string().optional().nullable() }).strict();
 
 export const updateEmployeeSchema = createEmployeeSchema.partial().extend({
   email: z.string().trim().toLowerCase().email().max(254).optional() });
@@ -56,7 +59,15 @@ export const calculatePayrollSchema = z.object({
 
 export const processAllPayrollSchema = z.object({
   month: z.coerce.number().int().min(1).max(12),
-  year:  z.coerce.number().int().min(2000).max(2100) });
+  year:  z.coerce.number().int().min(2000).max(2100),
+  cycleStartDay: z.coerce.number().int().min(1).max(31).optional(),
+  cycleEndDay:   z.coerce.number().int().min(1).max(31).optional(),
+  includeFridays: z.preprocess((v) => typeof v === 'string' ? (v === 'true' ? true : v === 'false' ? false : v) : v, z.boolean().optional()).optional() });
+
+export const recalculatePayrollSchema = processAllPayrollSchema.extend({
+  cycleStartDay: z.coerce.number().int().min(1).max(31).optional(),
+  cycleEndDay:   z.coerce.number().int().min(1).max(31).optional(),
+  includeFridays: z.preprocess((v) => typeof v === 'string' ? (v === 'true' ? true : v === 'false' ? false : v) : v, z.boolean().optional()).optional() });
 
 export const updatePayrollStatusSchema = z.object({
   status: z.enum(['DRAFT', 'READY', 'PROCESSED', 'CANCELLED']) });
@@ -87,3 +98,4 @@ export const createSalaryIncreaseSchema = z.object({
   newSalary: z.coerce.number().min(0),
   effectiveDate: z.union([z.string().min(1), z.date()]),
   reason: z.string().min(1) });
+

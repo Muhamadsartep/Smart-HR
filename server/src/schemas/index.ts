@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 /* ── Auth ─────────────────────────────────────────────────────────────── */
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email('Invalid email address').max(254),
+  identifier: z.string().trim().toLowerCase().min(3, 'Invalid identifier').max(254).optional(),
+  email: z.string().trim().toLowerCase().min(3, 'Invalid identifier').max(254).optional(),
   password: z.string().min(1, 'Password is required').max(200),
   tenantSlug: z.string().trim().max(100).optional().or(z.literal('')) });
 

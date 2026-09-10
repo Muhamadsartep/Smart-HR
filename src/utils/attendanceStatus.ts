@@ -25,8 +25,8 @@ export function isLateStatus(status?: string | null): boolean {
 }
 
 /** Minutes billed on the HR deductions column: arrival lateness plus early leave. */
-export function penaltyMinutes(lateMinutes?: number | null, earlyLeaveMinutes?: number | null): number {
-  return Math.max(0, Number(lateMinutes) || 0) + Math.max(0, Number(earlyLeaveMinutes) || 0);
+export function penaltyMinutes(lateMinutes?: number | null, earlyLeaveMinutes?: number | null, isEarlyLeaveApproved?: boolean): number {
+  return Math.max(0, Number(lateMinutes) || 0) + (isEarlyLeaveApproved ? 0 : Math.max(0, Number(earlyLeaveMinutes) || 0));
 }
 
 /** True when the status means the employee was physically at work. */

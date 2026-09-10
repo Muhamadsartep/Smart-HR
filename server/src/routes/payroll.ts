@@ -170,6 +170,24 @@ router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, r
       }
     }
 
+    const startMonth = new Date(where.periodYear as number, (where.periodMonth as number) - 1, 1);
+    const endMonth = new Date(where.periodYear as number, where.periodMonth as number, 1);
+    
+    const hourlyLeaves = await prisma.leave.groupBy({
+      by: ['employeeId'],
+      where: {
+        type: 'HOURLY',
+        status: 'APPROVED',
+        startDate: { gte: startMonth, lt: endMonth }
+      },
+      _sum: { durationHours: true }
+    });
+    const hourlyLeaveMap = new Map(hourlyLeaves.map(h => [h.employeeId, Number(h._sum.durationHours || 0)]));
+
+    records.forEach((r: any) => {
+      r.totalHourlyLeaveHours = hourlyLeaveMap.get(r.employeeId) || 0;
+    });
+
     const totalBase       = records.reduce((s, r) => s + Number(r.baseSalary), 0);
     const totalGross      = records.reduce((s, r) => s + Number(r.grossPay), 0);
     const totalNet        = records.reduce((s, r) => s + Number(r.netPay), 0);
@@ -328,7 +346,7 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
     const [attendanceRecords, leaveRecords, shiftRecords, templates, deptSetting, bonusRecords, existingPayroll] = await Promise.all([
       prisma.attendance.findMany({
         where: { employeeId, date: { gte: periodStart, lte: periodEnd } },
-        select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
+        select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true, isEarlyLeaveApproved: true } }),
       prisma.leave.findMany({
         where: {
           employeeId,
@@ -453,7 +471,7 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
           department: { select: { name: true } } } }),
       prisma.attendance.findMany({
         where: { date: { gte: startDate, lte: endDate } },
-        select: { employeeId: true, hoursWorked: true, shiftType: true, lateMinutes: true, earlyLeaveMinutes: true, date: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
+        select: { employeeId: true, hoursWorked: true, shiftType: true, lateMinutes: true, earlyLeaveMinutes: true, date: true, checkIn: true, checkOut: true, breakMinutes: true, status: true, isEarlyLeaveApproved: true } }),
       prisma.attendanceSetting.findMany({
         where: {  } }),
       prisma.bonus.findMany({
@@ -692,7 +710,7 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
     const [lateRecords, shiftRecords, templates, deptSetting] = await Promise.all([
       prisma.attendance.findMany({
         where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
-        select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true } }),
+        select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true, isEarlyLeaveApproved: true } }),
       prisma.shift.findMany({
         where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
         select: { date: true, type: true } }),

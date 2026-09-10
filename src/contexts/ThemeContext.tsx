@@ -71,7 +71,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const accentHover = isDark ? colors.light : colors.hover;
 
     // ── Palette tokens ────────────────────────────────────────────
-    const bgDefault   = isDark ? '#09090B'  : '#F9FAFB';   // bg-gray-50
+    const bgDefault   = isDark ? '#09090B'  : '#F9FAFB';   // bg-gray-50 dark:bg-gray-900
     const bgPaper     = isDark ? '#111318'  : '#FFFFFF';
     const borderColor = isDark ? 'rgba(255,255,255,0.08)' : '#E2E8F0'; // slate-200
 
@@ -236,7 +236,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Card ── (white + border-gray-200, reference spec) ───────
+        // ── Card ── (white + border-gray-200 dark:border-gray-700, reference spec) ───────
         MuiCard: {
           defaultProps: { elevation: 0 },
           styleOverrides: {
@@ -321,7 +321,7 @@ export const ThemeModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           },
         },
 
-        // ── Table ── (white + border-gray-200) ─────────────────────
+        // ── Table ── (white + border-gray-200 dark:border-gray-700) ─────────────────────
         MuiTableContainer: {
           styleOverrides: {
             root: {

@@ -877,4 +877,55 @@ router.delete('/:id', requirePermissionOrAdmin('action:attendance:edit'), async 
   }
 });
 
+// ── APPROVE EARLY LEAVE ───────────────────────────────────────────────────────
+// POST /api/attendance/:id/approve-early-leave
+router.post('/:id/approve-early-leave', requirePermissionOrAdmin('action:attendance:edit'), async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    
+    const attendance = await prisma.attendance.findUnique({
+      where: { id: String(id) }
+    });
+    
+    if (!attendance) return res.status(404).json({ error: 'Attendance record not found' });
+    if (attendance.isEarlyLeaveApproved) return res.status(400).json({ error: 'Early leave already approved' });
+    if (!attendance.checkOut) return res.status(400).json({ error: 'No check-out time recorded' });
+    
+    const missedMinutes = attendance.earlyLeaveMinutes;
+    if (missedMinutes <= 0) {
+      return res.status(400).json({ error: 'No early leave to approve' });
+    }
+    
+    const durationHours = parseFloat((missedMinutes / 60).toFixed(2));
+    
+    const updated = await prisma.$transaction(async (tx) => {
+       const updatedAtt = await tx.attendance.update({
+         where: { id: attendance.id },
+         data: { isEarlyLeaveApproved: true }
+       });
+       
+       await tx.leave.create({
+         data: {
+           employeeId: attendance.employeeId,
+           type: 'HOURLY',
+           startDate: attendance.date,
+           endDate: attendance.date,
+           isHourly: true,
+           durationHours: durationHours,
+           reason: 'Converted from Early Leave (Approved)',
+           status: 'APPROVED',
+           approvedById: req.user.id
+         }
+       });
+       
+       return updatedAtt;
+    });
+    
+    res.json({ message: 'Early leave approved and converted to hourly leave', record: updated });
+  } catch (error) {
+    console.error('POST /attendance/:id/approve-early-leave error:', error);
+    res.status(500).json({ error: 'Failed to approve early leave' });
+  }
+});
+
 export default router;

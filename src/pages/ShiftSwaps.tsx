@@ -505,7 +505,7 @@ export default function ShiftSwaps() {
       </Box>
 
       {/* ── Filter bar ─────────────────────────────────────────────── */}
-      <div className={`rounded-2xl shadow-sm border p-4 mb-6 flex flex-wrap gap-4 items-center ${isDark ? 'bg-[#1C1F26] border-white/10' : 'bg-white border-gray-100'}`}>
+      <div className={`rounded-2xl shadow-sm border p-4 mb-6 flex flex-wrap gap-4 items-center ${isDark ? 'bg-[#1C1F26] border-white/10' : 'bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-800'}`}>
         <div className="relative flex-1 min-w-[200px]">
           <Search size={18} className={`absolute right-3 top-1/2 -translate-y-1/2 ${isDark ? 'text-gray-400' : 'text-gray-400'}`} />
           <input 
@@ -513,14 +513,14 @@ export default function ShiftSwaps() {
             placeholder="گەڕان بەپێی ناو..." 
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            className={`w-full py-2 pr-10 pl-4 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow ${isDark ? 'bg-white/5 border-white/10 text-white placeholder-gray-500' : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'} border`}
+            className={`w-full py-2 pr-10 pl-4 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow ${isDark ? 'bg-white/5 border-white/10 text-white placeholder-gray-500' : 'bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400'} border`}
           />
         </div>
         <div className="min-w-[160px]">
           <select
             value={statusFilter}
             onChange={e => setStatusFilter(e.target.value)}
-            className={`w-full py-2 px-4 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow appearance-none ${isDark ? 'bg-white/5 border-white/10 text-white' : 'bg-gray-50 border-gray-200 text-gray-900'} border`}
+            className={`w-full py-2 px-4 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow appearance-none ${isDark ? 'bg-white/5 border-white/10 text-white' : 'bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100'} border`}
             style={{ backgroundPosition: 'left 12px center', backgroundSize: '16px', backgroundRepeat: 'no-repeat', backgroundImage: `url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e")` }}
           >
             <option value="ALL">هەمووی (All)</option>
@@ -556,13 +556,13 @@ export default function ShiftSwaps() {
                   className={`flex items-center gap-2 px-4 py-2 text-sm transition-colors whitespace-nowrap ${
                     active 
                       ? 'bg-blue-50 text-blue-700 font-semibold rounded-lg dark:bg-blue-900/30 dark:text-blue-300' 
-                      : 'text-gray-500 hover:bg-gray-50 rounded-lg dark:text-gray-400 dark:hover:bg-white/5'
+                      : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:bg-gray-900 rounded-lg dark:text-gray-400 dark:hover:bg-white/5'
                   }`}
                 >
                   {t.label}
                   {t.count > 0 && (
                     <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                      active ? 'bg-blue-600 text-white dark:bg-blue-500' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300'
+                      active ? 'bg-blue-600 text-white dark:bg-blue-500' : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 dark:bg-white/10 dark:text-gray-300'
                     }`}>
                       {t.count}
                     </span>

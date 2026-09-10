@@ -449,6 +449,7 @@ export const attendanceApi = {
   create: (data: any) => request<any>('/attendance', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => request<any>(`/attendance/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/attendance/${id}`, { method: 'DELETE' }),
+  approveEarlyLeave: (id: string) => request<any>(`/attendance/${id}/approve-early-leave`, { method: 'POST' }),
 };
 
 // ─────────────────────────────────────────────────
@@ -580,8 +581,8 @@ export type LoginResponse =
   | { user?: undefined; requires2Fa?: false; requirePasswordChange: true; tempToken: string };
 
 export const authApi = {
-  login: (data: { email: string; password: string; tenantSlug?: string }) =>
-    request<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
+  login: (credentials: { identifier?: string; email?: string; password: string; tenantSlug?: string }) =>
+    request<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: any }>('/auth/me'),
   refresh: () => request<{ user: any }>('/auth/refresh', { method: 'POST' }),

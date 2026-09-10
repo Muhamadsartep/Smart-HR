@@ -11,7 +11,7 @@ export default function Login() {
   const { t } = useLanguage();
   const { mode } = useThemeMode();
 
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -39,7 +39,7 @@ export default function Login() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password) {
+    if (!identifier.trim() || !password) {
       setError('تکایە هەموو خانەکان پڕبکەوە.');
       return;
     }
@@ -53,7 +53,7 @@ export default function Login() {
     setError('');
     loadingStore.show();
     try {
-      const result: any = await login(email.trim(), password);
+      const result: any = await login(identifier.trim(), password);
       if (!result.ok && result.requirePasswordChange) {
         setTempToken(result.tempToken);
         setStep('password-change');
@@ -133,15 +133,15 @@ export default function Login() {
   const pillInput = [
     'w-full rounded-full',
     'px-5 py-3.5 text-sm text-right',
-    'bg-slate-50/70 dark:bg-white/5',
-    'border border-slate-200/70 dark:border-white/10',
+    'bg-slate-50 dark:bg-slate-900/70 dark:bg-white/5',
+    'border border-slate-200 dark:border-slate-700/70 dark:border-white/10',
     'text-slate-900 dark:text-slate-100',
-    'placeholder:text-slate-400 dark:placeholder:text-slate-500',
+    'placeholder:text-slate-400 dark:placeholder:text-slate-500 dark:text-slate-400',
     'outline-none transition-all duration-200',
-    'focus:bg-white dark:focus:bg-white/10',
+    'focus:bg-white dark:bg-gray-800 dark:focus:bg-white/10',
     'focus:ring-2 focus:ring-blue-600/20 dark:focus:ring-blue-500/30',
     'focus:border-blue-500 dark:focus:border-blue-500',
-    'hover:bg-white/80 dark:hover:bg-white/8 hover:border-slate-300 dark:hover:border-white/20',
+    'hover:bg-white/80 dark:hover:bg-white/8 hover:border-slate-300 dark:border-slate-600 dark:hover:border-white/20',
   ].join(' ');
 
   // ── Shared primary pill button ───────────────────────────────────────────
@@ -161,16 +161,16 @@ export default function Login() {
 
   // ── TOTP code input ───────────────────────────────────────────────────────
   const totpInputClass = [
-    'w-full bg-slate-50/70 dark:bg-white/5',
-    'border border-slate-200/70 dark:border-white/10',
+    'w-full bg-slate-50 dark:bg-slate-900/70 dark:bg-white/5',
+    'border border-slate-200 dark:border-slate-700/70 dark:border-white/10',
     'rounded-full px-5 py-3.5',
     'text-center text-2xl tracking-[0.5em] font-mono font-bold',
     'text-slate-900 dark:text-slate-100',
     'outline-none transition-all duration-200',
-    'focus:bg-white dark:focus:bg-white/10',
+    'focus:bg-white dark:bg-gray-800 dark:focus:bg-white/10',
     'focus:ring-2 focus:ring-blue-600/20 dark:focus:ring-blue-500/30',
     'focus:border-blue-500 dark:focus:border-blue-500',
-    'hover:bg-white/80 dark:hover:bg-white/8 hover:border-slate-300 dark:hover:border-white/20',
+    'hover:bg-white/80 dark:hover:bg-white/8 hover:border-slate-300 dark:border-slate-600 dark:hover:border-white/20',
   ].join(' ');
 
   return (
@@ -303,22 +303,20 @@ export default function Login() {
               {/* Email */}
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide text-right">
-                  ئیمەیڵ
+                  ئیمەیڵ یان ژمارەی مۆبایل
                 </label>
-                <div className="relative">
+                <div className="relative group">
+                  <Mail className="absolute right-4 top-3.5 h-5 w-5 text-slate-400 group-focus-within:text-blue-500 transition-colors pointer-events-none" />
                   <input
-                    type="email"
-                    placeholder="you@organisation.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
+                    type="text"
                     required
-                    autoComplete="email"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
                     className={pillInput}
-                    style={{ paddingLeft: '2.75rem' }}
+                    placeholder="ئیمەیڵ یان ژمارەی مۆبایل"
+                    dir="rtl"
+                    style={{ paddingRight: '2.75rem' }}
                   />
-                  <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
-                    <Mail size={17} />
-                  </div>
                 </div>
               </div>
 
@@ -341,7 +339,7 @@ export default function Login() {
                   <button
                     type="button"
                     onClick={() => setShowPass(v => !v)}
-                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                   >
                     {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
@@ -392,7 +390,7 @@ export default function Login() {
                     style={{ paddingLeft: '2.75rem' }}
                   />
                   <button type="button" onClick={() => setShowNewPass(v => !v)}
-                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
+                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
                     {showNewPass ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
@@ -415,7 +413,7 @@ export default function Login() {
                     style={{ paddingLeft: '2.75rem' }}
                   />
                   <button type="button" onClick={() => setShowConfirmPass(v => !v)}
-                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
+                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
                     {showConfirmPass ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
@@ -485,7 +483,7 @@ export default function Login() {
           )}
 
           {/* Footer */}
-          <p className="text-center text-xs text-slate-400 dark:text-slate-500 mt-8 pt-6 border-t border-slate-100 dark:border-white/8">
+          <p className="text-center text-xs text-slate-400 dark:text-slate-500 dark:text-slate-400 mt-8 pt-6 border-t border-slate-100 dark:border-white/8">
             پەرەپێدراوە لەلایەن بەشی تەکنەلۆجیای زانیاری · AL-Shahd Field Service
           </p>
         </div>

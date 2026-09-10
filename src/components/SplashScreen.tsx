@@ -7,7 +7,7 @@ export default function SplashScreen() {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.4 }}
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-white"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-white dark:bg-gray-800"
       style={{ animation: 'fadeIn 0.6s ease-out forwards' }}
     >
       <motion.img 

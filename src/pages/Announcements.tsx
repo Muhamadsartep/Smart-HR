@@ -786,7 +786,7 @@ export default function Announcements() {
               />
               <Box
                 onClick={() => imageInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer overflow-hidden transition-colors ${imagePreview ? 'border-emerald-500' : 'border-gray-200 hover:border-emerald-500'}`}
+                className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer overflow-hidden transition-colors ${imagePreview ? 'border-emerald-500' : 'border-gray-200 dark:border-gray-700 hover:border-emerald-500'}`}
               >
                 {imagePreview ? (
                   <Box sx={{ position: 'relative' }}>

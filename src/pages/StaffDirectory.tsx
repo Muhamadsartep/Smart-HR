@@ -30,7 +30,7 @@ const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string; d
   PART_TIME: { label: 'نیوەکاتژمێر', bg: 'bg-purple-100', text: 'text-purple-700', dot: 'bg-purple-500' },
 };
 function StatusBadge({ rawStatus }: { rawStatus: string }) {
-  const cfg = STATUS_CONFIG[rawStatus] ?? { label: rawStatus, bg: 'bg-gray-100', text: 'text-gray-600', dot: 'bg-gray-400' };
+  const cfg = STATUS_CONFIG[rawStatus] ?? { label: rawStatus, bg: 'bg-gray-100 dark:bg-gray-800', text: 'text-gray-600 dark:text-gray-400', dot: 'bg-gray-400' };
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${cfg.bg} ${cfg.text}`}>
       <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${cfg.dot}`} />
@@ -66,30 +66,30 @@ function PaginationBar({ total, page, pageSize, onPageChange, onPageSizeChange, 
 
   const btnBase = 'inline-flex items-center justify-center w-8 h-8 rounded-lg text-sm font-medium transition-colors';
   const btnActive = 'bg-indigo-600 text-white';
-  const btnIdle   = 'text-gray-600 hover:bg-gray-100';
+  const btnIdle   = 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800';
   const btnDisabled = 'text-gray-300 cursor-not-allowed';
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-5 pt-4 border-t border-gray-100" dir="rtl">
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-5 pt-4 border-t border-gray-100 dark:border-gray-800" dir="rtl">
       {/* Right: rows-per-page selector */}
-      <div className="flex items-center gap-2 text-sm text-gray-500">
+      <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
         <span className="font-medium">ڕیزەکان لە پەڕەیەکدا:</span>
         <select
           value={pageSize}
           onChange={e => { onPageSizeChange(Number(e.target.value)); onPageChange(1); }}
-          className="border border-gray-200 rounded-lg px-2 py-1 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          className="border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 text-sm text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-300"
         >
           {pageSizeOptions.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
       </div>
 
       {/* Center: summary */}
-      <span className="text-sm text-gray-500">
-        <span className="font-semibold text-gray-800">{start}</span>
+      <span className="text-sm text-gray-500 dark:text-gray-400">
+        <span className="font-semibold text-gray-800 dark:text-gray-200">{start}</span>
         {' '}بۆ{' '}
-        <span className="font-semibold text-gray-800">{end}</span>
+        <span className="font-semibold text-gray-800 dark:text-gray-200">{end}</span>
         {' '}لە کۆی{' '}
-        <span className="font-semibold text-gray-800">{total}</span>
+        <span className="font-semibold text-gray-800 dark:text-gray-200">{total}</span>
       </span>
 
       {/* Left: page buttons */}
@@ -132,7 +132,7 @@ function ActionBtn({ title, onClick, danger = false, children }: { title: string
     <Tooltip title={title} arrow>
       <button
         onClick={onClick}
-        className={`p-2 rounded-full transition-colors ${danger ? 'text-red-400 hover:bg-red-50 hover:text-red-600' : 'text-gray-400 hover:bg-gray-100 hover:text-gray-700'}`}
+        className={`p-2 rounded-full transition-colors ${danger ? 'text-red-400 hover:bg-red-50 hover:text-red-600' : 'text-gray-400 hover:bg-gray-100 dark:bg-gray-800 hover:text-gray-700 dark:text-gray-300'}`}
       >
         {children}
       </button>
@@ -144,10 +144,10 @@ function ActionBtn({ title, onClick, danger = false, children }: { title: string
 function EmptyState({ archived }: { archived: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center py-20 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
+      <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-4">
         {archived ? <UserX size={28} className="text-gray-400" /> : <UserCircle2 size={28} className="text-gray-400" />}
       </div>
-      <p className="text-base font-semibold text-gray-700 mb-1">هیچ کارمەندێک نەدۆزرایەوە</p>
+      <p className="text-base font-semibold text-gray-700 dark:text-gray-300 mb-1">هیچ کارمەندێک نەدۆزرایەوە</p>
       <p className="text-sm text-gray-400 max-w-xs">
         {archived ? 'کارمەندانی هاوەڵداخراو لێرە دەردەکەون.' : 'یەکەم کارمەند زیاد بکە بۆ دەستپێکردن.'}
       </p>
@@ -330,7 +330,7 @@ export default function StaffDirectory() {
         transition={{ duration: 0.22, delay: index * 0.03 }}
         className="h-full"
       >
-        <div className={`relative bg-white rounded-xl border border-gray-100 h-full flex flex-col p-4 shadow-sm hover:shadow-md transition-shadow ${isArchived ? 'opacity-80' : ''}`}>
+        <div className={`relative bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-800 h-full flex flex-col p-4 shadow-sm hover:shadow-md transition-shadow ${isArchived ? 'opacity-80' : ''}`}>
           {isArchived && (
             <div className="absolute top-0 inset-x-0 bg-red-500 py-0.5 text-center rounded-t-xl">
               <span className="text-white text-[9px] font-bold tracking-widest uppercase">● {t('archived')}</span>
@@ -340,16 +340,16 @@ export default function StaffDirectory() {
           <div className="flex justify-between items-start mb-3">
             <StatusBadge rawStatus={person.rawStatus} />
             <div className="relative">
-              <button onClick={handleClick} className="text-gray-400 hover:text-gray-700 p-1 rounded-full hover:bg-gray-100 transition-colors">
+              <button onClick={handleClick} className="text-gray-400 hover:text-gray-700 dark:text-gray-300 p-1 rounded-full hover:bg-gray-100 dark:bg-gray-800 transition-colors">
                 <MoreVertical size={18} />
               </button>
               <Menu anchorEl={anchorEl} open={open} onClose={handleClose} PaperProps={{ sx: { minWidth: 150, borderRadius: 2, boxShadow: '0 4px 20px rgba(0,0,0,0.08)' } }}>
                 <MenuItem onClick={() => { handleClose(); navigate('/profile', { state: { staffMember: person } }); }} sx={{ fontSize: 13, gap: 1.5 }}>
-                  <Eye size={15} className="text-gray-500" /> بینینی پڕۆفایل
+                  <Eye size={15} className="text-gray-500 dark:text-gray-400" /> بینینی پڕۆفایل
                 </MenuItem>
                 {canManageArchive && !isArchived && (
                   <MenuItem onClick={() => { handleClose(); openEdit(person); }} sx={{ fontSize: 13, gap: 1.5 }}>
-                    <Edit2 size={15} className="text-gray-500" /> دەستکاریکردن
+                    <Edit2 size={15} className="text-gray-500 dark:text-gray-400" /> دەستکاریکردن
                   </MenuItem>
                 )}
                 {canManageArchive && !isArchived && (
@@ -367,7 +367,7 @@ export default function StaffDirectory() {
           </div>
 
           <div 
-            className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 p-2 -mx-2 rounded-lg transition-colors"
+            className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 dark:bg-gray-900 p-2 -mx-2 rounded-lg transition-colors"
             onClick={() => navigate('/profile', { state: { staffMember: person } })}
           >
             <Avatar
@@ -389,8 +389,8 @@ export default function StaffDirectory() {
               {!person.avatar && person.firstName ? person.firstName.charAt(0).toUpperCase() : ''}
             </Avatar>
             <div className="flex-1 overflow-hidden">
-              <p className="font-bold text-gray-900 text-sm truncate">{person.name}</p>
-              <p className="text-xs text-gray-500 truncate">{person.role}</p>
+              <p className="font-bold text-gray-900 dark:text-gray-100 text-sm truncate">{person.name}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{person.role}</p>
             </div>
           </div>
           
@@ -399,7 +399,7 @@ export default function StaffDirectory() {
               <Briefcase size={12} /> {person.dept}
             </span>
             {person.exp !== '—' && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-50 text-gray-700 text-xs font-medium">
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 text-xs font-medium">
                 <Clock size={12} /> {person.exp}
               </span>
             )}
@@ -413,7 +413,7 @@ export default function StaffDirectory() {
   const LoadingSkeleton = () => (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
       {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="bg-white rounded-2xl border border-gray-200 p-5">
+        <div key={i} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5">
           <div className="flex flex-col items-center gap-3">
             <Skeleton variant="circular" width={64} height={64} />
             <Skeleton variant="text" width="60%" height={20} />
@@ -432,7 +432,7 @@ export default function StaffDirectory() {
       {/* ── Page header ───────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-gray-900">{t('staffDirectory')}</h1>
+          <h1 className="text-2xl font-extrabold text-gray-900 dark:text-gray-100">{t('staffDirectory')}</h1>
         </div>
         {!isArchived && hasPermission('action:staff:create') && (
           <button
@@ -446,7 +446,7 @@ export default function StaffDirectory() {
       </div>
 
       {/* ── Tabs + search + view toggle ───────────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-gray-200 mb-5 overflow-hidden">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 mb-5 overflow-hidden">
         {/* Tabs */}
         <div className="px-4 pt-1">
           <Tabs
@@ -500,7 +500,7 @@ export default function StaffDirectory() {
                 value={search}
                 onChange={e => { setSearch(e.target.value); setGridPage(1); setListPage(1); }}
                 placeholder={`گەڕان لە ${isArchived ? t('archivedEmployees') : t('activeEmployees')}…`}
-                className="w-full pr-9 pl-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 text-right"
+                className="w-full pr-9 pl-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 dark:bg-gray-900 text-right"
                 dir="rtl"
               />
             </div>
@@ -508,7 +508,7 @@ export default function StaffDirectory() {
               <select
                 value={selectedDepartment}
                 onChange={(e) => { setSelectedDepartment(e.target.value); setGridPage(1); setListPage(1); }}
-                className="w-full sm:w-48 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white"
+                className="w-full sm:w-48 px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white dark:bg-gray-800"
                 dir="rtl"
               >
                 <option value="">هەموو بەشەکان</option>
@@ -518,13 +518,13 @@ export default function StaffDirectory() {
               </select>
             )}
           </div>
-          <div className="hidden sm:flex gap-1 bg-gray-100 p-1 rounded-lg">
+          <div className="hidden sm:flex gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
             {(['grid', 'list'] as const).map(m => (
               <button
                 key={m}
                 onClick={() => setViewMode(m)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  viewMode === m ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                  viewMode === m ? 'bg-white dark:bg-gray-800 text-indigo-600 shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300'
                 }`}
               >
                 {m === 'grid' ? <LayoutGrid size={16} /> : <ListIcon size={16} />}
@@ -556,11 +556,11 @@ export default function StaffDirectory() {
                 LIST VIEW — custom RTL table
             ══════════════════════════════════════════════════ */}
             {viewMode === 'list' && !isMobile && (
-              <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-                <div className="overflow-x-auto">
+              <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden w-full max-w-full">
+                <div className="overflow-x-auto w-full">
                   <table className="w-full text-sm" dir="rtl">
                     <thead>
-                      <tr className="bg-gray-50 border-b border-gray-200 text-right">
+                      <tr className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 text-right">
                         {[
                           { label: '#',               w: 'w-10'  },
                           { label: 'ناو و ئیمەیڵ',    w: 'min-w-[200px]' },
@@ -573,7 +573,7 @@ export default function StaffDirectory() {
                         ].map(col => (
                           <th
                             key={col.label}
-                            className={`${col.w} px-4 py-3 text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap`}
+                            className={`${col.w} px-4 py-3 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap`}
                           >
                             {col.label}
                           </th>
@@ -591,7 +591,7 @@ export default function StaffDirectory() {
                         paginatedListRows.map((person, i) => (
                           <tr
                             key={person.id}
-                            className="hover:bg-gray-50 transition-colors"
+                            className="hover:bg-gray-50 dark:bg-gray-900 transition-colors"
                           >
                             {/* # */}
                             <td className="px-4 py-3 text-xs text-gray-400 font-medium">
@@ -620,22 +620,22 @@ export default function StaffDirectory() {
                                   {!person.avatar && person.firstName ? person.firstName.charAt(0).toUpperCase() : ''}
                                 </Avatar>
                                 <div>
-                                  <p className="font-semibold text-gray-900 whitespace-nowrap">{person.name}</p>
+                                  <p className="font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap">{person.name}</p>
                                   <p className="text-xs text-gray-400 mt-0.5">{person.email || person.employeeId}</p>
                                 </div>
                               </div>
                             </td>
 
                             {/* ڕۆڵ */}
-                            <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{person.role}</td>
+                            <td className="px-4 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">{person.role}</td>
 
                             {/* بەش */}
-                            <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{person.dept}</td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">{person.dept}</td>
 
                             {/* ژمارەی مۆبایل */}
                             <td className="px-4 py-3">
                               {person.phone && person.phone !== '—' ? (
-                                <span className="flex items-center gap-1.5 text-gray-600 whitespace-nowrap">
+                                <span className="flex items-center gap-1.5 text-gray-600 dark:text-gray-400 whitespace-nowrap">
                                   <Phone size={12} className="text-gray-400" />
                                   {person.phone}
                                 </span>
@@ -645,7 +645,7 @@ export default function StaffDirectory() {
                             </td>
 
                             {/* ئەزموون */}
-                            <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{person.exp}</td>
+                            <td className="px-4 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">{person.exp}</td>
 
                             {/* بارودۆخ */}
                             <td className="px-4 py-3">
@@ -707,7 +707,7 @@ export default function StaffDirectory() {
             {(viewMode === 'grid' || isMobile) && (
               <>
                 {staffRows.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-gray-200">
+                  <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700">
                     <EmptyState archived={isArchived} />
                   </div>
                 ) : (
@@ -740,7 +740,7 @@ export default function StaffDirectory() {
         open={Boolean(editTarget)}
         onClose={() => !editLoading && setEditTarget(null)}
         maxWidth="sm" fullWidth
-        PaperProps={{ sx: { borderRadius: 4 } }}
+        PaperProps={{ sx: { borderRadius: 4 }, className: "w-[95%] sm:w-full max-h-[90vh] overflow-y-auto" }}
       >
         <DialogTitle sx={{ fontWeight: 700, pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
           <Box sx={{ p: 1, bgcolor: 'primary.light', borderRadius: 2, color: 'primary.main', display: 'flex' }}>
@@ -801,7 +801,7 @@ export default function StaffDirectory() {
         open={Boolean(archiveTarget)}
         onClose={() => !archiveLoading && setArchiveTarget(null)}
         maxWidth="xs" fullWidth
-        PaperProps={{ sx: { borderRadius: 4 } }}
+        PaperProps={{ sx: { borderRadius: 4 }, className: "w-[95%] sm:w-full max-h-[90vh] overflow-y-auto" }}
       >
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5, fontWeight: 700, pb: 1 }}>
           <Box sx={{ p: 1, bgcolor: 'error.light', borderRadius: 2, color: 'error.main', display: 'flex' }}>

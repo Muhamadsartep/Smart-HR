@@ -126,17 +126,17 @@ export const PayslipModal = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
               transition={{ type: 'spring', damping: 22, stiffness: 240 }}
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto border border-slate-200"
+              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto border border-slate-200 dark:border-slate-700"
             >
               {/* Header (hidden on print) */}
-              <div className="no-print flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50/70 sticky top-0">
+              <div className="no-print flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 sticky top-0">
                 <div className="flex flex-col">
-                  <h2 className="text-base font-bold text-slate-900">{t('payslip')}</h2>
-                  <span className="text-xs text-slate-500" style={numStyle}>{period}</span>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{t('payslip')}</h2>
+                  <span className="text-xs text-slate-500 dark:text-slate-400" style={numStyle}>{period}</span>
                 </div>
                 <button
                   onClick={onClose}
-                  className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 rounded-full transition"
+                  className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 hover:bg-slate-200/70 rounded-full transition"
                   aria-label="close"
                 >
                   <X className="w-5 h-5" />
@@ -145,11 +145,11 @@ export const PayslipModal = ({
 
               {/* Printable area */}
               <div id="payslip-print-area" className="p-6">
-                <h3 className="text-lg font-bold text-center text-slate-900 mb-1">
+                <h3 className="text-lg font-bold text-center text-slate-900 dark:text-slate-100 mb-1">
                   {t('payrollSlip')}
                 </h3>
-                <p className="text-xs text-center text-slate-500 mb-4" style={numStyle}>{period}</p>
-                <div className="border-t border-slate-200 border-dashed mb-3" />
+                <p className="text-xs text-center text-slate-500 dark:text-slate-400 mb-4" style={numStyle}>{period}</p>
+                <div className="border-t border-slate-200 dark:border-slate-700 border-dashed mb-3" />
 
                 {/* Employee meta */}
                 <div className="space-y-2 mb-4">
@@ -160,9 +160,9 @@ export const PayslipModal = ({
                     [t('department'),  emp.department?.name ?? '-', false],
                     [t('period'),      period, true],
                   ].map(([label, value, ltr]) => (
-                    <div key={String(label)} className="flex justify-between items-baseline gap-3 py-1.5 border-b border-dashed border-slate-200">
-                      <span className="text-sm font-semibold text-slate-600">{String(label)}</span>
-                      <span className="text-sm font-medium text-slate-900" style={ltr ? numStyle : undefined}>{String(value)}</span>
+                    <div key={String(label)} className="flex justify-between items-baseline gap-3 py-1.5 border-b border-dashed border-slate-200 dark:border-slate-700">
+                      <span className="text-sm font-semibold text-slate-600 dark:text-slate-400">{String(label)}</span>
+                      <span className="text-sm font-medium text-slate-900 dark:text-slate-100" style={ltr ? numStyle : undefined}>{String(value)}</span>
                     </div>
                   ))}
                 </div>
@@ -171,9 +171,9 @@ export const PayslipModal = ({
                 <h4 className="text-sm font-bold text-emerald-700 mb-2">{t('earnings')}</h4>
                 <div className="space-y-1.5 mb-4">
                   {earningsRows.map(([label, val]) => (
-                    <div key={label} className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
-                      <span className="text-sm text-slate-700">{label}</span>
-                      <span className="text-sm font-semibold text-slate-900" style={numStyle}>IQD {fmt(val)}</span>
+                    <div key={label} className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200 dark:border-slate-700">
+                      <span className="text-sm text-slate-700 dark:text-slate-300">{label}</span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100" style={numStyle}>IQD {fmt(val)}</span>
                     </div>
                   ))}
                 </div>
@@ -182,20 +182,20 @@ export const PayslipModal = ({
                 <h4 className="text-sm font-bold text-red-700 mb-2">{t('deductions')}</h4>
                 <div className="space-y-1.5 mb-4">
                   {otherDeductions > 0 && (
-                    <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
-                      <span className="text-sm text-slate-700">{language === 'ku' ? 'لێبڕینە مانگانەکان' : 'Monthly Deductions'}</span>
+                    <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200 dark:border-slate-700">
+                      <span className="text-sm text-slate-700 dark:text-slate-300">{language === 'ku' ? 'لێبڕینە مانگانەکان' : 'Monthly Deductions'}</span>
                       <span className="text-sm font-semibold text-red-600" style={numStyle}>-IQD {fmt(otherDeductions)}</span>
                     </div>
                   )}
                   {absencePenalty > 0 && (
-                    <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
-                      <span className="text-sm text-slate-700">{language === 'ku' ? 'سزای نەهاتن' : 'Absence Penalty'}</span>
+                    <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200 dark:border-slate-700">
+                      <span className="text-sm text-slate-700 dark:text-slate-300">{language === 'ku' ? 'سزای نەهاتن' : 'Absence Penalty'}</span>
                       <span className="text-sm font-semibold text-red-600" style={numStyle}>-IQD {fmt(absencePenalty)}</span>
                     </div>
                   )}
                   {/* Late-arrival penalty — سزای دواکەوتن */}
-                  <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200">
-                    <span className="text-sm text-slate-700 flex items-center gap-1.5">
+                  <div className="flex justify-between items-baseline gap-3 py-1 border-b border-dashed border-slate-200 dark:border-slate-700">
+                    <span className="text-sm text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                       سزای دواکەوتن
                       {totalLateMinutes > 0 && (
                         <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 tabular-nums">
@@ -217,10 +217,10 @@ export const PayslipModal = ({
               </div>
 
               {/* Footer (hidden on print) */}
-              <div className="no-print px-6 py-4 border-t border-slate-200 bg-white sticky bottom-0 flex items-center justify-end gap-2">
+              <div className="no-print px-6 py-4 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 sticky bottom-0 flex items-center justify-end gap-2">
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                  className="px-4 py-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800 rounded-lg transition"
                 >
                   {t('close')}
                 </button>

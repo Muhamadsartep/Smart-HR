@@ -248,10 +248,10 @@ export default function Header() {
   };
 
   // ── Tailwind classes (theme-aware) ───────────────────────────────────────────
-  const headerBg  = isDark ? 'bg-[#111318] border-white/[0.08]' : 'bg-white border-gray-200';
-  const dropBg    = isDark ? 'bg-[#1A1D24] border-white/[0.08]' : 'bg-white border-gray-100';
-  const itemHover = isDark ? 'hover:bg-white/[0.05] hover:text-white' : 'hover:bg-gray-50 hover:text-gray-900';
-  const textMuted = isDark ? 'text-gray-400' : 'text-gray-600';
+  const headerBg  = isDark ? 'bg-[#111318] border-white/[0.08]' : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700';
+  const dropBg    = isDark ? 'bg-[#1A1D24] border-white/[0.08]' : 'bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-800';
+  const itemHover = isDark ? 'hover:bg-white/[0.05] hover:text-white' : 'hover:bg-gray-50 dark:bg-gray-900 hover:text-gray-900 dark:text-gray-100';
+  const textMuted = isDark ? 'text-gray-400' : 'text-gray-600 dark:text-gray-400';
   const textActive= 'text-indigo-600';
   const pillActive= isDark ? 'bg-white/10 text-white' : 'bg-indigo-50 text-indigo-600';
 
@@ -270,7 +270,7 @@ export default function Header() {
         }`}
         style={{ direction: 'rtl' }}
       >
-        <span className={active ? (isDark ? 'text-indigo-400' : 'text-indigo-500') : (isDark ? 'text-gray-500' : 'text-gray-400')}>
+        <span className={active ? (isDark ? 'text-indigo-400' : 'text-indigo-500') : (isDark ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400')}>
           {item.icon}
         </span>
         {item.label}
@@ -292,7 +292,7 @@ export default function Header() {
         <button
           onClick={() => go(cat.path!)}
           className={`relative flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
-            active ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 hover:bg-gray-100'}`
+            active ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:bg-gray-800'}`
           }`}
         >
           <LayoutDashboard size={14} />
@@ -310,7 +310,7 @@ export default function Header() {
         <button
           onClick={() => setOpenMenu(isOpen ? null : cat.id)}
           className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
-            active || isOpen ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 hover:bg-gray-100'}`
+            active || isOpen ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:bg-gray-800'}`
           }`}
         >
           {cat.label}
@@ -357,11 +357,11 @@ export default function Header() {
       <header
         ref={navRef}
         dir="rtl"
-        className={`sticky top-0 z-[1100] h-16 border-b flex-shrink-0 ${headerBg}`}
+        className={`flex items-center justify-between w-full h-16 px-4 border-b sticky top-0 z-30 ${headerBg}`}
         style={{ boxShadow: 'none', overflow: 'visible' }}
       >
         {/* 3-column grid: [Logo] [Nav] [Actions] */}
-        <div className="flex items-center h-full px-4 md:px-6 gap-2">
+        <div className="flex items-center w-full justify-between gap-2">
 
           {/* ── Col 1 — Logo (right in RTL) ── */}
           <div className="flex items-center gap-2 flex-shrink-0 min-w-[140px]">
@@ -376,7 +376,7 @@ export default function Header() {
                 onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
               />
               <span
-                className={`font-black text-[0.9rem] tracking-tight hidden sm:block ${isDark ? 'text-gray-100' : 'text-gray-900'}`}
+                className={`font-black text-[0.9rem] tracking-tight hidden sm:block ${isDark ? 'text-gray-100' : 'text-gray-900 dark:text-gray-100'}`}
               >
                 AL-SHAHD
               </span>
@@ -394,7 +394,7 @@ export default function Header() {
                       key={link.path}
                       onClick={() => go(link.path)}
                       className={`relative px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
-                        active ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 hover:bg-gray-100'}`
+                        active ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:bg-gray-800'}`
                       }`}
                     >
                       {link.label}
@@ -425,7 +425,7 @@ export default function Header() {
               className={`p-2 rounded-full transition-colors ${
                 isDark
                   ? 'text-gray-400 hover:bg-white/10 hover:text-gray-200'
-                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800 hover:text-gray-700 dark:text-gray-300'
               }`}
             >
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
@@ -438,7 +438,7 @@ export default function Header() {
               className={`relative p-2 rounded-full transition-colors ${
                 isDark
                   ? 'text-gray-400 hover:bg-white/10 hover:text-gray-200'
-                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800 hover:text-gray-700 dark:text-gray-300'
               }`}
             >
               <Bell size={18} />
@@ -458,8 +458,8 @@ export default function Header() {
                 onClick={() => setOpenMenu(openMenu === 'profile' ? null : 'profile')}
                 className={`flex items-center gap-2 pl-1 pr-2 py-1 rounded-xl transition-colors ${
                   openMenu === 'profile'
-                    ? isDark ? 'bg-white/10' : 'bg-gray-100'
-                    : isDark ? 'hover:bg-white/[0.07]' : 'hover:bg-gray-100'
+                    ? isDark ? 'bg-white/10' : 'bg-gray-100 dark:bg-gray-800'
+                    : isDark ? 'hover:bg-white/[0.07]' : 'hover:bg-gray-100 dark:bg-gray-800'
                 }`}
               >
                 {/* Avatar circle */}
@@ -470,12 +470,12 @@ export default function Header() {
                   {initials || 'SA'}
                 </span>
                 {/* Name */}
-                <span className={`hidden sm:block text-sm font-semibold whitespace-nowrap ${isDark ? 'text-gray-200' : 'text-gray-800'}`}>
+                <span className={`hidden sm:block text-sm font-semibold whitespace-nowrap ${isDark ? 'text-gray-200' : 'text-gray-800 dark:text-gray-200'}`}>
                   {user?.name?.split(' ')[0] ?? 'System Admin'}
                 </span>
                 <ChevronDown
                   size={14}
-                  className={`flex-shrink-0 transition-transform duration-200 ${isDark ? 'text-gray-500' : 'text-gray-400'} ${openMenu === 'profile' ? 'rotate-180' : ''}`}
+                  className={`flex-shrink-0 transition-transform duration-200 ${isDark ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400'} ${openMenu === 'profile' ? 'rotate-180' : ''}`}
                 />
               </button>
 
@@ -490,7 +490,7 @@ export default function Header() {
                     onClick={() => { go('/profile'); }}
                     className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-right ${textMuted} ${itemHover}`}
                   >
-                    <User size={15} className={isDark ? 'text-gray-500' : 'text-gray-400'} />
+                    <User size={15} className={isDark ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400'} />
                     پڕۆفایلی من
                   </button>
 
@@ -499,12 +499,12 @@ export default function Header() {
                     onClick={() => { go('/settings'); }}
                     className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-right ${textMuted} ${itemHover}`}
                   >
-                    <Settings size={15} className={isDark ? 'text-gray-500' : 'text-gray-400'} />
+                    <Settings size={15} className={isDark ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400'} />
                     ڕێکخستنەکان
                   </button>
 
                   {/* Divider */}
-                  <div className={`my-1.5 border-t ${isDark ? 'border-white/[0.08]' : 'border-gray-100'}`} />
+                  <div className={`my-1.5 border-t ${isDark ? 'border-white/[0.08]' : 'border-gray-100 dark:border-gray-800'}`} />
 
                   {/* چوونەدەرەوە */}
                   <button
@@ -524,7 +524,7 @@ export default function Header() {
               className={`md:hidden p-2 rounded-full transition-colors ${
                 isDark
                   ? 'text-gray-400 hover:bg-white/10 hover:text-gray-200'
-                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800 hover:text-gray-700 dark:text-gray-300'
               }`}
             >
               <MenuIcon size={20} />
@@ -539,50 +539,55 @@ export default function Header() {
         <>
           <div
             onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 z-[1099] bg-black/30 md:hidden"
+            className="fixed inset-0 bg-black/50 z-40 md:hidden"
           />
           <div
             dir="rtl"
-            className={`fixed top-16 right-0 left-0 z-[1100] md:hidden border-b overflow-y-auto pb-4 ${headerBg}`}
-            style={{ maxHeight: 'calc(100vh - 64px)' }}
+            className={`fixed inset-y-0 right-0 z-50 w-64 shadow-2xl overflow-y-auto transform transition-transform md:hidden ${headerBg}`}
           >
-            <div className="px-4 pt-3 pb-1">
-              <p className={`text-[0.7rem] font-bold uppercase tracking-widest mb-2 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
-                ناڤیگەیشتن
-              </p>
-              <div className="flex flex-col gap-0.5">
-                {(isStaff
-                  ? visibleStaffLinks.map(l => ({ label: l.label, path: l.path }))
-                  : visibleCategories.flatMap(cat =>
-                      cat.path
-                        ? [{ label: cat.label, path: cat.path }]
-                        : (cat.items ?? []).map(item => ({ label: item.label, path: item.path }))
-                    )
-                ).map(link => {
-                  const active = isActive(link.path);
-                  return (
-                    <button
-                      key={link.path}
-                      onClick={() => go(link.path)}
-                      className={`w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                        active
-                          ? isDark ? 'bg-indigo-500/15 text-indigo-400' : 'bg-indigo-50 text-indigo-600'
-                          : `${textMuted} ${isDark ? 'hover:bg-white/[0.05] hover:text-gray-200' : 'hover:bg-gray-100 hover:text-gray-900'}`
-                      }`}
-                    >
-                      {link.label}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className={`flex justify-between items-center p-4 border-b ${isDark ? 'border-white/[0.08]' : 'border-gray-100 dark:border-gray-800'}`}>
+              <span className={`font-bold uppercase tracking-widest ${isDark ? 'text-gray-300' : 'text-gray-700 dark:text-gray-300'}`}>مێنۆ</span>
+              <button 
+                onClick={() => setMobileOpen(false)} 
+                className={`p-2 rounded-full transition-colors ${isDark ? 'bg-white/10 text-gray-300 hover:bg-white/20' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200'}`}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            
+            <div className="flex flex-col space-y-2 p-4">
+              {(isStaff
+                ? visibleStaffLinks.map(l => ({ label: l.label, path: l.path }))
+                : visibleCategories.flatMap(cat =>
+                    cat.path
+                      ? [{ label: cat.label, path: cat.path }]
+                      : (cat.items ?? []).map(item => ({ label: item.label, path: item.path }))
+                  )
+              ).map(link => {
+                const active = isActive(link.path);
+                return (
+                  <button
+                    key={link.path}
+                    onClick={() => go(link.path)}
+                    className={`w-full text-right px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                      active
+                        ? isDark ? 'bg-indigo-500/15 text-indigo-400' : 'bg-indigo-50 text-indigo-600'
+                        : `${textMuted} ${isDark ? 'hover:bg-white/[0.05] hover:text-gray-200' : 'hover:bg-gray-100 dark:bg-gray-800 hover:text-gray-900 dark:text-gray-100'}`
+                    }`}
+                  >
+                    {link.label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className={`mt-2 pt-2 px-4 border-t ${isDark ? 'border-white/[0.08]' : 'border-gray-100'}`}>
+            <div className={`mt-2 p-4 border-t ${isDark ? 'border-white/[0.08]' : 'border-gray-100 dark:border-gray-800'}`}>
               <button
                 onClick={handleLogout}
-                className="w-full text-right px-3.5 py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 transition-colors"
+                className="w-full text-right px-4 py-3 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 transition-colors flex items-center justify-between"
               >
                 {t('logout')}
+                <LogOut size={16} />
               </button>
             </div>
           </div>

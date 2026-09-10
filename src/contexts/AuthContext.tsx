@@ -80,7 +80,7 @@ interface AuthContextType {
    * or `{ ok: false, requires2Fa: true, tempToken }` if the account has
    * 2FA enabled — caller must then invoke `verify2Fa(tempToken, code)`.
    */
-  login: (email: string, password: string) => Promise<LoginStepResult>;
+  login: (identifier: string, password: string) => Promise<LoginStepResult>;
   /** Step 2 (only when login returned requires2Fa). */
   verify2Fa: (tempToken: string, code: string) => Promise<void>;
   /**
@@ -144,9 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // userRef.current is still null at that point.
   useEffect(() => {
     const unsub = sessionStore.subscribe(() => {
-      if (!userRef.current) return; // no active session — ignore (e.g. boot 401)
       setUser(null);
-      window.location.replace('/login');
+      if (window.location.pathname !== '/login') {
+        window.location.replace('/login');
+      }
     });
     return () => { unsub(); };
   }, []);
@@ -166,8 +167,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { unsub(); };
   }, []);
 
-  const login = async (email: string, password: string): Promise<LoginStepResult> => {
-    const res: any = await authApi.login({ email, password });
+  const login = async (identifier: string, password: string): Promise<LoginStepResult> => {
+    const res: any = await authApi.login({ identifier, password });
     // Order matters: password-change gate runs BEFORE 2FA on the server, so
     // a flagged user can never see a 2FA prompt until they have rotated
     // their password. Mirror that ordering here.

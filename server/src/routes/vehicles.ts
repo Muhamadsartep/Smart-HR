@@ -104,8 +104,16 @@ router.get('/locations', requirePermissionOrAdmin('page:fleet'), async (req: Req
 });
 
 // POST /api/vehicles/location - Update vehicle live location
-router.post('/location', requirePermissionOrAdmin('page:fleet'), async (req: Request, res: Response) => {
+router.post('/location', async (req: Request, res: Response) => {
   try {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    
+    const isFleetAdmin = user.isTenantAdmin || user.isPlatformAdmin || user.roleName === 'SUPER_ADMIN' || user.permissions?.includes('page:fleet');
+    if (!user.canDriveFleet && !isFleetAdmin) {
+      return res.status(403).json({ error: 'دەسەڵاتت نییە بۆ ئەم کارە (No Permission)' });
+    }
+
     const { vehicleId, latitude, longitude } = req.body;
     
     if (!vehicleId || latitude == null || longitude == null) {
@@ -165,9 +173,22 @@ router.post('/', requirePermissionOrAdmin('page:fleet'), async (req: Request, re
 });
 
 // POST /api/vehicles/assign - Assign a vehicle to an employee
-router.post('/assign', requirePermissionOrAdmin('page:fleet'), async (req: Request, res: Response) => {
+router.post('/assign', async (req: Request, res: Response) => {
   try {
-    const { vehicleId, employeeId, shiftType, startMileage, notes } = req.body;
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    
+    const isFleetAdmin = user.isTenantAdmin || user.isPlatformAdmin || user.roleName === 'SUPER_ADMIN' || user.permissions?.includes('page:fleet');
+    if (!user.canDriveFleet && !isFleetAdmin) {
+      return res.status(403).json({ error: 'دەسەڵاتت نییە بۆ ئەم کارە (No Permission)' });
+    }
+
+    let { vehicleId, employeeId, shiftType, startMileage, notes } = req.body;
+
+    // Force employee checkout to self unless admin
+    if (!isFleetAdmin) {
+      employeeId = user.id;
+    }
 
     if (!vehicleId || !employeeId || !shiftType || startMileage === undefined) {
       return res.status(400).json({ error: 'vehicleId, employeeId, shiftType, and startMileage are required' });
@@ -212,8 +233,16 @@ router.post('/assign', requirePermissionOrAdmin('page:fleet'), async (req: Reque
 });
 
 // POST /api/vehicles/return - Return a vehicle
-router.post('/return', requirePermissionOrAdmin('page:fleet'), async (req: Request, res: Response) => {
+router.post('/return', async (req: Request, res: Response) => {
   try {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Unauthorized' });
+    
+    const isFleetAdmin = user.isTenantAdmin || user.isPlatformAdmin || user.roleName === 'SUPER_ADMIN' || user.permissions?.includes('page:fleet');
+    if (!user.canDriveFleet && !isFleetAdmin) {
+      return res.status(403).json({ error: 'دەسەڵاتت نییە بۆ ئەم کارە (No Permission)' });
+    }
+
     const { assignmentId, endMileage, notes } = req.body;
 
     if (!assignmentId || endMileage === undefined) {
@@ -226,6 +255,11 @@ router.post('/return', requirePermissionOrAdmin('page:fleet'), async (req: Reque
 
     if (!assignment) {
       return res.status(404).json({ error: 'Assignment not found' });
+    }
+
+    // Ensure regular employees can only return their own assigned vehicles
+    if (!isFleetAdmin && assignment.employeeId !== user.id) {
+      return res.status(403).json({ error: 'دەسەڵاتت نییە بۆ ئەم کارە (Not your assignment)' });
     }
 
     if (assignment.checkInTime) {
@@ -354,3 +388,4 @@ router.get('/:id', requirePermissionOrAdmin('page:fleet'), async (req: Request, 
 });
 
 export default router;
+

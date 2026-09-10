@@ -114,16 +114,21 @@ function buildPayload(employee: any) {
 // Single-tenant: tenantSlug is ignored if provided; employee is located by email.
 router.post('/login', authLimiter, validate(loginSchema), async (req: Request, res: Response) => {
   try {
-    const email = (req.body.email || '').toString().trim().toLowerCase();
+    const identifier = (req.body.identifier || req.body.email || '').toString().trim().toLowerCase();
     const password = req.body.password || '';
 
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
+    if (!identifier || !password) {
+      return res.status(400).json({ error: 'Email/Phone and password are required' });
     }
 
-    // Single-tenant: find employee by email directly — no tenant routing needed.
+    // Single-tenant: find employee by email or phone directly — no tenant routing needed.
     const employee: any = await prisma.employee.findFirst({
-      where: { email },
+      where: {
+        OR: [
+          { email: identifier },
+          { phone: identifier }
+        ]
+      },
       select: {
         id: true,  email: true, firstName: true, lastName: true,
         passwordHash: true, isActive: true, mustChangePassword: true,

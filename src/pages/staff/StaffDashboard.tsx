@@ -111,7 +111,9 @@ export default function StaffDashboard() {
     const updateLoc = () => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude).catch(console.error);
+          vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude).catch(e => {
+            console.error('[Background GPS] API Error:', e.response?.data || e.message);
+          });
         },
         (err) => console.warn('Geolocation Error:', err),
         { enableHighAccuracy: true }

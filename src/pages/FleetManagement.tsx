@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   TextField, MenuItem, Autocomplete, CircularProgress
@@ -15,7 +16,7 @@ import VehicleDetailsModal from '../components/VehicleDetailsModal';
 import { toast } from 'sonner';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import QRCode from 'qrcode';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
@@ -28,6 +29,25 @@ L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
   shadowUrl: markerShadow,
 });
+
+const customCarIcon = L.divIcon({
+  html: renderToStaticMarkup(<Car size={24} color="black" />),
+  className: '',
+  iconSize: [24, 24],
+  iconAnchor: [12, 12]
+});
+
+function MapBoundsFit({ locations }: { locations: Vehicle[] }) {
+  const map = useMap();
+  useEffect(() => {
+    const validLocs = locations.filter(l => l.currentLatitude && l.currentLongitude);
+    if (validLocs.length > 0) {
+      const bounds = L.latLngBounds(validLocs.map(l => [l.currentLatitude!, l.currentLongitude!]));
+      map.fitBounds(bounds, { padding: [50, 50] });
+    }
+  }, [locations, map]);
+  return null;
+}
 
 export default function FleetManagement() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -367,7 +387,7 @@ export default function FleetManagement() {
   };
 
   return (
-    <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen px-4 sm:px-6 lg:px-8 py-8 text-slate-900" dir="rtl">
+    <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen px-4 sm:px-6 lg:px-8 py-8 text-slate-900 dark:text-slate-100" dir="rtl">
       
       {/* ── Top Header Bar ────────────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
@@ -377,10 +397,10 @@ export default function FleetManagement() {
               <Car className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+              <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                 بەڕێوەبردنی ئۆتۆمبێلەکان
               </h1>
-              <p className="text-xs font-medium text-slate-500">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Fleet Management &bull; چاودێری، تەسلیمکردن و خەرجی ئۆتۆمبێلەکان
               </p>
             </div>
@@ -392,14 +412,14 @@ export default function FleetManagement() {
             onClick={fetchData}
             title="نوێکردنەوە"
             disabled={loading}
-            className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 hover:text-slate-900 dark:text-slate-100 shadow-sm transition-all cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
           <button
             onClick={() => setShowLiveMap(true)}
-            className="inline-flex items-center gap-2 h-11 px-5 rounded-2xl text-sm font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
+            className="inline-flex items-center gap-2 h-11 px-5 rounded-2xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
           >
             <MapPin className="w-4 h-4 text-emerald-600" />
             <span>نەخشەی ڕاستەوخۆ</span>
@@ -407,7 +427,7 @@ export default function FleetManagement() {
 
           <button
             onClick={() => setScannerOpen(true)}
-            className="inline-flex items-center gap-2 h-11 px-5 rounded-2xl text-sm font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
+            className="inline-flex items-center gap-2 h-11 px-5 rounded-2xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
           >
             <ScanLine className="w-4 h-4" />
             <span>سکانکردنی QR</span>
@@ -461,7 +481,7 @@ export default function FleetManagement() {
               {totalCount > 0 ? `${Math.round((availableCount / totalCount) * 100)}%` : '0%'}
             </span>
           </div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">بەردەست بۆ کار</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">بەردەست بۆ کار</p>
           {loading ? (
             <div className="h-9 bg-emerald-100/40 rounded-lg animate-pulse w-24 my-1" />
           ) : (
@@ -482,7 +502,7 @@ export default function FleetManagement() {
               {inUseCount > 0 ? 'چالاک' : 'هیچ'}
             </span>
           </div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">لە کاردایە (In-Use)</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">لە کاردایە (In-Use)</p>
           {loading ? (
             <div className="h-9 bg-amber-100/40 rounded-lg animate-pulse w-24 my-1" />
           ) : (
@@ -503,7 +523,7 @@ export default function FleetManagement() {
               {maintenanceCount > 0 ? 'پێویست بە چاککردن' : 'تەواو'}
             </span>
           </div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">لە چاککردنەوەدایە</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">لە چاککردنەوەدایە</p>
           {loading ? (
             <div className="h-9 bg-rose-100/40 rounded-lg animate-pulse w-24 my-1" />
           ) : (
@@ -517,18 +537,18 @@ export default function FleetManagement() {
       </div>
 
       {/* ── Table Container Card ────────────────────────────────────────── */}
-      <div className="bg-white rounded-3xl shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_30px_rgba(2,6,23,0.06)] border border-slate-100 overflow-hidden">
+      <div className="bg-white dark:bg-gray-800 rounded-3xl shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_30px_rgba(2,6,23,0.06)] border border-slate-100 dark:border-slate-800 overflow-hidden w-full max-w-full">
         
         {/* Table Top Controls: Title, Count, Search & Filter */}
-        <div className="px-6 py-5 border-b border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">خشتەی ئۆتۆمبێلەکان</h2>
-              <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">خشتەی ئۆتۆمبێلەکان</h2>
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full">
                 {totalFiltered} لە کۆی {totalCount}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">زانیاری وردی تابلۆ، دۆخی تەسلیمکردن و کردارەکان</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">زانیاری وردی تابلۆ، دۆخی تەسلیمکردن و کردارەکان</p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
@@ -540,12 +560,12 @@ export default function FleetManagement() {
                 placeholder="گەڕان بەپێی تابلۆ، مۆدێل، کارمەند..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="w-full h-11 pr-10 pl-9 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-xs font-medium transition-all"
+                className="w-full h-11 pr-10 pl-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 focus:bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-xs font-medium transition-all"
               />
               {search && (
                 <button
                   onClick={() => setSearch('')}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-slate-400"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -556,7 +576,7 @@ export default function FleetManagement() {
             <select
               value={statusFilter}
               onChange={e => { setStatusFilter(e.target.value as any); setCurrentPage(1); }}
-              className="h-11 px-4 text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-slate-50/60 text-slate-700 shadow-xs cursor-pointer"
+              className="h-11 px-4 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-slate-50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300 shadow-xs cursor-pointer"
             >
               <option value="ALL">هەموو دۆخەکان</option>
               <option value="AVAILABLE">بەردەست (Available)</option>
@@ -571,7 +591,7 @@ export default function FleetManagement() {
               <select
                 value={monthFilter}
                 onChange={e => { setMonthFilter(e.target.value); setCurrentPage(1); }}
-                className="h-11 pr-9 pl-4 text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-slate-50/60 text-slate-700 shadow-xs cursor-pointer appearance-none"
+                className="h-11 pr-9 pl-4 text-xs font-semibold border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-slate-50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300 shadow-xs cursor-pointer appearance-none"
               >
                 <option value="">هەموو مانگەکان</option>
                 {monthOptions.map(m => (
@@ -583,17 +603,17 @@ export default function FleetManagement() {
         </div>
 
         {/* The Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-right border-collapse">
+        <div className="overflow-x-auto w-full">
+          <table className="w-full text-right border-collapse min-w-[800px]">
             <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-200/80">
-                <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-wider">ئۆتۆمبێل و تابلۆ</th>
-                <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-wider">مۆدێل و ساڵ</th>
-                <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-wider">دۆخ</th>
-                <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-wider">تەسلیمکراوە بە</th>
-                <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-wider">شەفت و کات</th>
-                <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-wider">کیلۆمەتر</th>
-                <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-wider text-center">کردارەکان</th>
+              <tr className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-700/80">
+                <th className="px-6 py-4 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">ئۆتۆمبێل و تابلۆ</th>
+                <th className="px-6 py-4 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">مۆدێل و ساڵ</th>
+                <th className="px-6 py-4 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">دۆخ</th>
+                <th className="px-6 py-4 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">تەسلیمکراوە بە</th>
+                <th className="px-6 py-4 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">شەفت و کات</th>
+                <th className="px-6 py-4 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">کیلۆمەتر</th>
+                <th className="px-6 py-4 text-xs font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider text-center">کردارەکان</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -601,18 +621,18 @@ export default function FleetManagement() {
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
                     <CircularProgress size={28} />
-                    <p className="text-xs font-bold text-slate-500 mt-2">بارکردنی زانیارییەکان...</p>
+                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">بارکردنی زانیارییەکان...</p>
                   </td>
                 </tr>
               ) : filteredVehicles.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-14 text-center">
                     <div className="max-w-xs mx-auto flex flex-col items-center">
-                      <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+                      <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
                         <AlertCircle className="w-7 h-7" />
                       </div>
-                      <h4 className="text-sm font-bold text-slate-800 mb-1">هیچ ئۆتۆمبێلێک نەدۆزرایەوە</h4>
-                      <p className="text-xs text-slate-500 mb-4">بەپێی ئەو فلتەر یان وشەی گەڕانەی دانراوە، هیچ تۆمارێک نییە.</p>
+                      <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-1">هیچ ئۆتۆمبێلێک نەدۆزرایەوە</h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">بەپێی ئەو فلتەر یان وشەی گەڕانەی دانراوە، هیچ تۆمارێک نییە.</p>
                       {(search || statusFilter !== 'ALL' || monthFilter) && (
                         <button
                           onClick={() => { setSearch(''); setStatusFilter('ALL'); setMonthFilter(''); setCurrentPage(1); }}
@@ -634,7 +654,7 @@ export default function FleetManagement() {
                     : null;
 
                   return (
-                    <tr key={v.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={v.id} className="hover:bg-slate-50 dark:bg-slate-900/70 transition-colors">
                       
                       {/* Plate Number (Clickable for History & Details) */}
                       <td className="px-6 py-4 whitespace-nowrap">
@@ -643,9 +663,9 @@ export default function FleetManagement() {
                             type="button"
                             onClick={() => { setDetailsVehicleId(v.id); setDetailsOpen(true); }}
                             title="کرتە بکە بۆ بینینی مێژووی خەرجی و وردەکارییەکان"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-300 text-slate-900 hover:text-blue-700 font-mono font-black text-sm shadow-2xs transition-all cursor-pointer group text-right"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 border border-slate-200 dark:border-slate-700/80 hover:border-blue-300 text-slate-900 dark:text-slate-100 hover:text-blue-700 font-mono font-black text-sm shadow-2xs transition-all cursor-pointer group text-right"
                           >
-                            <Car className="w-3.5 h-3.5 text-slate-500 group-hover:text-blue-600 transition-colors" />
+                            <Car className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 group-hover:text-blue-600 transition-colors" />
                             <span dir="ltr">{v.plateNumber}</span>
                           </button>
                         </div>
@@ -653,8 +673,8 @@ export default function FleetManagement() {
 
                       {/* Model & Year */}
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="font-bold text-slate-800 text-sm">{v.model}</div>
-                        <div className="text-xs font-medium text-slate-500">
+                        <div className="font-bold text-slate-800 dark:text-slate-200 text-sm">{v.model}</div>
+                        <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                           {v.year ? `ساڵی ${v.year}` : 'ساڵ دیاری نەکراوە'}
                         </div>
                       </td>
@@ -680,8 +700,8 @@ export default function FleetManagement() {
                           </span>
                         )}
                         {v.status === 'OUT_OF_SERVICE' && (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                            <ShieldAlert className="w-3.5 h-3.5 text-slate-500" />
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                            <ShieldAlert className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                             لەکارکەوتوو
                           </span>
                         )}
@@ -695,8 +715,8 @@ export default function FleetManagement() {
                               {emp?.firstName?.[0] || <User className="w-3.5 h-3.5" />}
                             </div>
                             <div>
-                              <div className="text-sm font-bold text-slate-900">{empName}</div>
-                              <div className="text-[11px] font-mono text-slate-500" dir="ltr">{emp?.employeeId || ''}</div>
+                              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">{empName}</div>
+                              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">{emp?.employeeId || ''}</div>
                             </div>
                           </div>
                         ) : (
@@ -708,7 +728,7 @@ export default function FleetManagement() {
                       <td className="px-6 py-4 whitespace-nowrap">
                         {currentAssign ? (
                           <div>
-                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
+                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                               {currentAssign.shiftType === 'NIGHT' ? (
                                 <>
                                   <Moon className="w-3 h-3 text-indigo-500" />
@@ -722,7 +742,7 @@ export default function FleetManagement() {
                               )}
                             </div>
                             {checkOutDate && (
-                              <div className="text-[11px] text-slate-500 mt-0.5">{checkOutDate}</div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{checkOutDate}</div>
                             )}
                           </div>
                         ) : (
@@ -733,7 +753,7 @@ export default function FleetManagement() {
                       {/* Mileage */}
                       <td className="px-6 py-4 whitespace-nowrap">
                         {currentAssign?.startMileage ? (
-                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 tabular-nums font-mono" dir="ltr">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 tabular-nums font-mono" dir="ltr">
                             <Gauge className="w-3.5 h-3.5 text-slate-400" />
                             <span>{currentAssign.startMileage.toLocaleString()} km</span>
                           </div>
@@ -773,9 +793,9 @@ export default function FleetManagement() {
                           <button
                             onClick={() => { setSelectedVehicle(v); setExpenseDialogOpen(true); }}
                             title="تۆمارکردنی خەرجی (بەنزین، چاککردنەوە)"
-                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 transition-all shadow-xs cursor-pointer"
+                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 border border-slate-200 dark:border-slate-700/80 transition-all shadow-xs cursor-pointer"
                           >
-                            <Receipt className="w-3.5 h-3.5 text-slate-500" />
+                            <Receipt className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                             <span>خەرجی</span>
                           </button>
 
@@ -783,7 +803,7 @@ export default function FleetManagement() {
                           <button
                             onClick={() => printQrCode(v)}
                             title="پرینتکردنی کۆدی QR"
-                            className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 bg-white hover:bg-slate-50 hover:text-slate-900 border border-slate-200/80 transition-all shadow-xs cursor-pointer"
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 bg-white dark:bg-gray-800 hover:bg-slate-50 dark:bg-slate-900 hover:text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 transition-all shadow-xs cursor-pointer"
                           >
                             <QrCode className="w-4 h-4" />
                           </button>
@@ -810,15 +830,15 @@ export default function FleetManagement() {
 
         {/* ── Pagination Bar ───────────────────────────────────────────── */}
         {totalFiltered > ITEMS_PER_PAGE && (
-          <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row items-center justify-between gap-3">
             {/* Info text */}
-            <p className="text-xs font-medium text-slate-500" dir="rtl">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400" dir="rtl">
               نیشاندانی{' '}
-              <span className="font-black text-slate-800" dir="ltr">{pageStart + 1}</span>
+              <span className="font-black text-slate-800 dark:text-slate-200" dir="ltr">{pageStart + 1}</span>
               {' '}بۆ{' '}
-              <span className="font-black text-slate-800" dir="ltr">{Math.min(pageStart + ITEMS_PER_PAGE, totalFiltered)}</span>
+              <span className="font-black text-slate-800 dark:text-slate-200" dir="ltr">{Math.min(pageStart + ITEMS_PER_PAGE, totalFiltered)}</span>
               {' '}لە{' '}
-              <span className="font-black text-slate-800" dir="ltr">{totalFiltered}</span>
+              <span className="font-black text-slate-800 dark:text-slate-200" dir="ltr">{totalFiltered}</span>
               {' '}تۆمار
             </p>
 
@@ -828,7 +848,7 @@ export default function FleetManagement() {
               <button
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={safePage === 1}
-                className="w-9 h-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-35 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 hover:text-slate-900 dark:text-slate-100 disabled:opacity-35 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -844,7 +864,7 @@ export default function FleetManagement() {
                     className={`w-9 h-9 flex items-center justify-center rounded-xl text-xs font-black transition-all cursor-pointer ${
                       safePage === p
                         ? 'bg-blue-600 text-white shadow-[0_4px_12px_rgba(59,130,246,0.3)]'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 shadow-sm'
+                        : 'bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 shadow-sm'
                     }`}
                   >
                     {p}
@@ -856,7 +876,7 @@ export default function FleetManagement() {
               <button
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={safePage === totalPages}
-                className="w-9 h-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-35 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
+                className="w-9 h-9 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 hover:text-slate-900 dark:text-slate-100 disabled:opacity-35 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -872,13 +892,13 @@ export default function FleetManagement() {
         onClose={() => setAddDialogOpen(false)}
         maxWidth="sm"
         fullWidth
-        PaperProps={{ sx: { borderRadius: '24px', p: 1 } }}
+        PaperProps={{ sx: { borderRadius: '24px', p: 1 }, className: "w-[95%] sm:w-full max-h-[90vh] overflow-y-auto" }}
       >
         <DialogTitle sx={{ fontWeight: 800, fontSize: '1.2rem', pb: 1 }} dir="rtl">
           زیادکردنی ئۆتۆمبێلی نوێ
         </DialogTitle>
         <DialogContent dir="rtl">
-          <p className="text-xs text-slate-500 mb-4 font-medium">زانیارییە سەرەکییەکانی ئۆتۆمبێلەکە تۆماربکە بۆ سیستەمی فلیت.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 font-medium">زانیارییە سەرەکییەکانی ئۆتۆمبێلەکە تۆماربکە بۆ سیستەمی فلیت.</p>
           <div className="flex flex-col gap-3.5 pt-1">
             <TextField
               label="ژمارەی تابلۆ (Plate Number)"
@@ -913,7 +933,7 @@ export default function FleetManagement() {
         <DialogActions sx={{ px: 3, pb: 2.5 }} dir="rtl">
           <button
             onClick={() => setAddDialogOpen(false)}
-            className="h-10 px-4 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+            className="h-10 px-4 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 transition-colors"
           >
             هەڵوەشاندنەوە
           </button>
@@ -932,13 +952,13 @@ export default function FleetManagement() {
         onClose={() => setAssignDialogOpen(false)}
         maxWidth="sm"
         fullWidth
-        PaperProps={{ sx: { borderRadius: '24px', p: 1 } }}
+        PaperProps={{ sx: { borderRadius: '24px', p: 1 }, className: "w-[95%] sm:w-full max-h-[90vh] overflow-y-auto" }}
       >
         <DialogTitle sx={{ fontWeight: 800, fontSize: '1.2rem', pb: 1 }} dir="rtl">
           تەسلیمکردنی ئۆتۆمبێل: <span className="text-blue-600 font-mono" dir="ltr">{selectedVehicle?.plateNumber}</span>
         </DialogTitle>
         <DialogContent dir="rtl">
-          <p className="text-xs text-slate-500 mb-4 font-medium">دیاریکردنی ئەو کارمەندەی ئۆتۆمبێلەکەی لەگەڵ ئەم شەفتەدا پێ دەدرێت.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 font-medium">دیاریکردنی ئەو کارمەندەی ئۆتۆمبێلەکەی لەگەڵ ئەم شەفتەدا پێ دەدرێت.</p>
           <div className="flex flex-col gap-3.5 pt-1">
             <Autocomplete
               options={employees}
@@ -974,7 +994,7 @@ export default function FleetManagement() {
         <DialogActions sx={{ px: 3, pb: 2.5 }} dir="rtl">
           <button
             onClick={() => setAssignDialogOpen(false)}
-            className="h-10 px-4 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+            className="h-10 px-4 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 transition-colors"
           >
             هەڵوەشاندنەوە
           </button>
@@ -993,13 +1013,13 @@ export default function FleetManagement() {
         onClose={() => setReturnDialogOpen(false)}
         maxWidth="sm"
         fullWidth
-        PaperProps={{ sx: { borderRadius: '24px', p: 1 } }}
+        PaperProps={{ sx: { borderRadius: '24px', p: 1 }, className: "w-[95%] sm:w-full max-h-[90vh] overflow-y-auto" }}
       >
         <DialogTitle sx={{ fontWeight: 800, fontSize: '1.2rem', pb: 1 }} dir="rtl">
           وەرگرتنەوەی ئۆتۆمبێل: <span className="text-amber-600 font-mono" dir="ltr">{selectedVehicle?.plateNumber}</span>
         </DialogTitle>
         <DialogContent dir="rtl">
-          <p className="text-xs text-slate-500 mb-4 font-medium">تۆمارکردنی کیلۆمەترژمێر لە کاتی هێنانەوە و تەسلیمکردنەوەی کلیل.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 font-medium">تۆمارکردنی کیلۆمەترژمێر لە کاتی هێنانەوە و تەسلیمکردنەوەی کلیل.</p>
           <div className="flex flex-col gap-3.5 pt-1">
             <TextField
               label="کیلۆمەترژمێری کۆتایی (End Mileage)"
@@ -1016,7 +1036,7 @@ export default function FleetManagement() {
         <DialogActions sx={{ px: 3, pb: 2.5 }} dir="rtl">
           <button
             onClick={() => setReturnDialogOpen(false)}
-            className="h-10 px-4 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+            className="h-10 px-4 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 transition-colors"
           >
             هەڵوەشاندنەوە
           </button>
@@ -1035,13 +1055,13 @@ export default function FleetManagement() {
         onClose={() => setExpenseDialogOpen(false)}
         maxWidth="sm"
         fullWidth
-        PaperProps={{ sx: { borderRadius: '24px', p: 1 } }}
+        PaperProps={{ sx: { borderRadius: '24px', p: 1 }, className: "w-[95%] sm:w-full max-h-[90vh] overflow-y-auto" }}
       >
         <DialogTitle sx={{ fontWeight: 800, fontSize: '1.2rem', pb: 1 }} dir="rtl">
-          تۆمارکردنی خەرجی: <span className="text-slate-800 font-mono" dir="ltr">{selectedVehicle?.plateNumber}</span>
+          تۆمارکردنی خەرجی: <span className="text-slate-800 dark:text-slate-200 font-mono" dir="ltr">{selectedVehicle?.plateNumber}</span>
         </DialogTitle>
         <DialogContent dir="rtl">
-          <p className="text-xs text-slate-500 mb-4 font-medium">تۆمارکردنی تێچووی سووتەمەنی، چاککردنەوە یان سزای هاتووچۆ.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 font-medium">تۆمارکردنی تێچووی سووتەمەنی، چاککردنەوە یان سزای هاتووچۆ.</p>
           <div className="flex flex-col gap-3.5 pt-1">
             <TextField
               select
@@ -1092,7 +1112,7 @@ export default function FleetManagement() {
         <DialogActions sx={{ px: 3, pb: 2.5 }} dir="rtl">
           <button
             onClick={() => setExpenseDialogOpen(false)}
-            className="h-10 px-4 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
+            className="h-10 px-4 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 transition-colors"
           >
             هەڵوەشاندنەوە
           </button>
@@ -1120,16 +1140,16 @@ export default function FleetManagement() {
         }}
       />
       {/* ── QR Scanner Modal ────────────────────────────────────────────── */}
-      <Dialog open={scannerOpen} onClose={() => setScannerOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle className="font-bold text-slate-800 text-right font-sans" dir="rtl">سکانکردنی کۆدی ئۆتۆمبێل</DialogTitle>
+      <Dialog open={scannerOpen} onClose={() => setScannerOpen(false)} maxWidth="sm" fullWidth PaperProps={{ className: "w-[95%] sm:w-full max-h-[90vh] overflow-y-auto rounded-3xl" }}>
+        <DialogTitle className="font-bold text-slate-800 dark:text-slate-200 text-right font-sans" dir="rtl">سکانکردنی کۆدی ئۆتۆمبێل</DialogTitle>
         <DialogContent dir="rtl">
-          <div id="qr-reader" className="w-full h-auto min-h-[300px] bg-slate-50 rounded-xl overflow-hidden border border-slate-200"></div>
-          <p className="text-center text-xs text-slate-500 mt-4">کامێرای مۆبایلەکەت ئاراستەی کۆدی QR بکە</p>
+          <div id="qr-reader" className="w-full h-auto min-h-[300px] bg-slate-50 dark:bg-slate-900 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700"></div>
+          <p className="text-center text-xs text-slate-500 dark:text-slate-400 mt-4">کامێرای مۆبایلەکەت ئاراستەی کۆدی QR بکە</p>
         </DialogContent>
         <DialogActions dir="rtl" className="px-6 pb-6">
           <button
             onClick={() => setScannerOpen(false)}
-            className="px-4 py-2 text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+            className="px-4 py-2 text-sm font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
           >
             داخستن
           </button>
@@ -1137,32 +1157,33 @@ export default function FleetManagement() {
       </Dialog>
 
       {/* ── Live Map Modal ────────────────────────────────────────────── */}
-      <Dialog open={showLiveMap} onClose={() => setShowLiveMap(false)} maxWidth="lg" fullWidth>
-        <DialogTitle className="font-bold text-slate-800 text-right font-sans flex items-center justify-between" dir="rtl">
+      <Dialog open={showLiveMap} onClose={() => setShowLiveMap(false)} maxWidth="lg" fullWidth PaperProps={{ className: "w-[95%] md:w-full max-h-[95vh] overflow-y-auto rounded-3xl" }}>
+        <DialogTitle className="font-bold text-slate-800 dark:text-slate-200 text-right font-sans flex items-center justify-between" dir="rtl">
           <span>نەخشەی ڕاستەوخۆی ئۆتۆمبێلەکان</span>
-          <button onClick={() => setShowLiveMap(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button onClick={() => setShowLiveMap(false)} className="text-slate-400 hover:text-slate-600 dark:text-slate-400 cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </DialogTitle>
         <DialogContent dir="rtl" className="p-0 overflow-hidden">
-          <div className="w-full h-[600px] bg-slate-100">
+          <div className="w-full h-[50vh] md:h-[75vh] min-h-[400px] max-h-[800px] bg-slate-100 dark:bg-slate-800">
             {showLiveMap && (
               <MapContainer center={[35.5558, 45.4351]} zoom={13} style={{ height: '100%', width: '100%', zIndex: 10 }}>
                 <TileLayer
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                   attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 />
+                <MapBoundsFit locations={liveLocations} />
                 {liveLocations.map(loc => {
                   if (loc.currentLatitude && loc.currentLongitude) {
                     const assign = loc.assignments?.[0];
                     const driverName = assign ? `${assign.employee?.firstName} ${assign.employee?.lastName}` : 'نەزانراو';
                     const lastUpdate = loc.lastLocationUpdate ? new Date(loc.lastLocationUpdate).toLocaleTimeString('ku-IQ') : 'نەزانراو';
                     return (
-                      <Marker key={loc.id} position={[loc.currentLatitude, loc.currentLongitude]}>
+                      <Marker key={loc.id} position={[loc.currentLatitude, loc.currentLongitude]} icon={customCarIcon}>
                         <Popup>
                           <div className="text-right font-sans" dir="rtl">
-                            <div className="font-bold text-sm text-slate-800 mb-1">{loc.plateNumber}</div>
-                            <div className="text-xs text-slate-600 mb-1">{loc.model}</div>
+                            <div className="font-bold text-sm text-slate-800 dark:text-slate-200 mb-1">{loc.plateNumber}</div>
+                            <div className="text-xs text-slate-600 dark:text-slate-400 mb-1">{loc.model}</div>
                             <div className="text-xs font-medium text-blue-600 mb-1">شۆفێر: {driverName}</div>
                             <div className="text-[10px] text-slate-400">دواین نوێبوونەوە: {lastUpdate}</div>
                           </div>

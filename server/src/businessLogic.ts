@@ -699,6 +699,7 @@ export type PeriodAttendanceRow = {
   checkOut?: Date | null;
   breakMinutes?: number | null;
   status?: string | null;
+  isEarlyLeaveApproved?: boolean;
 };
 
 export type PeriodShiftRow = { date: Date; type: string };
@@ -839,24 +840,28 @@ export function summarizeAttendanceForPayroll(params: {
     }
 
     if (billEarly) {
-      const storedEarly = a.earlyLeaveMinutes;
-      if (storedEarly != null && storedEarly > 0) {
-        totalEarlyLeaveMinutes += storedEarly;
-      } else if (a.checkIn && a.checkOut && window.kind === 'window' && window.endMins != null) {
-        // Rows written before earlyLeaveMinutes existed: derive from the punches.
-        const { startMins, endMins } = window;
-        const calc = calculateAttendance(
-          a.checkIn,
-          a.checkOut,
-          (a.shiftType === 'NIGHT' ? 'NIGHT' : 'DAY'),
-          Math.floor(startMins / 60),
-          startMins % 60,
-          a.breakMinutes ?? 0,
-          Math.floor(endMins / 60),
-          endMins % 60,
-          grace,
-        );
-        totalEarlyLeaveMinutes += calc.earlyLeaveMinutes;
+      if (a.isEarlyLeaveApproved) {
+        // If HR approved the early leave, do not accumulate its penalty.
+      } else {
+        const storedEarly = a.earlyLeaveMinutes;
+        if (storedEarly != null && storedEarly > 0) {
+          totalEarlyLeaveMinutes += storedEarly;
+        } else if (a.checkIn && a.checkOut && window.kind === 'window' && window.endMins != null) {
+          // Rows written before earlyLeaveMinutes existed: derive from the punches.
+          const { startMins, endMins } = window;
+          const calc = calculateAttendance(
+            a.checkIn,
+            a.checkOut,
+            (a.shiftType === 'NIGHT' ? 'NIGHT' : 'DAY'),
+            Math.floor(startMins / 60),
+            startMins % 60,
+            a.breakMinutes ?? 0,
+            Math.floor(endMins / 60),
+            endMins % 60,
+            grace,
+          );
+          totalEarlyLeaveMinutes += calc.earlyLeaveMinutes;
+        }
       }
     }
   }

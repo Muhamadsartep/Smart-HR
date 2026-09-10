@@ -652,19 +652,19 @@ export default function ShiftManagement() {
           >
             {/* ── Left: Date Navigator ── */}
             <div className="flex items-center gap-2">
-              <div className="bg-white border border-gray-100 rounded-full shadow-sm p-1 inline-flex items-center">
+              <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-800 rounded-full shadow-sm p-1 inline-flex items-center">
                 <Tooltip title="هەفتەی پێشوو">
                   <button
                     onClick={() => setWeekStart(w => addDays(w, -7))}
-                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-50 transition-colors"
+                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-50 dark:bg-gray-900 transition-colors"
                   >
-                    <ChevronRight className="w-5 h-5 text-gray-600" />
+                    <ChevronRight className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                   </button>
                 </Tooltip>
 
                 <div className="flex items-center gap-2 px-3 border-x border-gray-50">
                   <Calendar size={16} className="text-blue-500" />
-                  <span className="font-extrabold text-gray-800 tracking-tight whitespace-nowrap text-sm">
+                  <span className="font-extrabold text-gray-800 dark:text-gray-200 tracking-tight whitespace-nowrap text-sm">
                     {weekLabel}
                   </span>
                 </div>
@@ -672,16 +672,16 @@ export default function ShiftManagement() {
                 <Tooltip title="هەفتەی داهاتوو">
                   <button
                     onClick={() => setWeekStart(w => addDays(w, 7))}
-                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-50 transition-colors"
+                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-50 dark:bg-gray-900 transition-colors"
                   >
-                    <ChevronLeft className="w-5 h-5 text-gray-600" />
+                    <ChevronLeft className="w-5 h-5 text-gray-600 dark:text-gray-400" />
                   </button>
                 </Tooltip>
               </div>
 
               <button
                 onClick={() => setWeekStart(getWeekStart(new Date()))}
-                className="bg-white border border-gray-200 text-gray-600 font-bold text-xs px-3 py-2 rounded-full shadow-sm hover:bg-gray-50 hover:text-gray-900 transition-colors"
+                className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 font-bold text-xs px-3 py-2 rounded-full shadow-sm hover:bg-gray-50 dark:bg-gray-900 hover:text-gray-900 dark:text-gray-100 transition-colors"
               >
                 ئەم هەفتەیە
               </button>
@@ -1418,7 +1418,7 @@ export default function ShiftManagement() {
       </Snackbar>
 
       {/* ── Bulk Assign Modal ─────────────────────────────────────────── */}
-      <Dialog open={bulkAssignModalOpen} onClose={() => setBulkAssignModalOpen(false)} maxWidth="sm" fullWidth PaperProps={{ className: 'bg-white rounded-2xl shadow-xl', sx: { borderRadius: 4 } }}>
+      <Dialog open={bulkAssignModalOpen} onClose={() => setBulkAssignModalOpen(false)} maxWidth="sm" fullWidth PaperProps={{ className: 'bg-white dark:bg-gray-800 rounded-2xl shadow-xl', sx: { borderRadius: 4 } }}>
         <DialogTitle sx={{ fontWeight: 800, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Users size={22} className="text-blue-600" />

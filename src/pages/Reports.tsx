@@ -162,7 +162,7 @@ export default function Reports() {
         { label: 'بەش', key: 'department' },
         { label: 'مووچەی بنەڕەتی', key: 'baseSalary', render: (v: any) => fmtIQD(v) },
         { label: 'پاداشتەکان', key: 'bonuses', render: (v: any) => <span className="text-emerald-600 font-bold">{fmtIQD(v)}</span> },
-        { label: 'پوختەی مووچە', key: 'netPay', render: (v: any) => <span className="font-medium text-slate-700">{fmtIQD(v)}</span> }
+        { label: 'پوختەی مووچە', key: 'netPay', render: (v: any) => <span className="font-medium text-slate-700 dark:text-slate-300">{fmtIQD(v)}</span> }
       ];
       case 4: return [
         { label: 'ناوی تەواو', key: 'employeeName' },
@@ -349,7 +349,7 @@ export default function Reports() {
               <thead>
                 <tr>
                   {columns.map(col => (
-                    <th key={col.key} className={`py-3 px-4 uppercase tracking-wider text-xs font-bold text-slate-500 bg-slate-50/50 dark:bg-slate-800/50 ${isRTL ? 'text-right' : 'text-left'}`}>
+                    <th key={col.key} className={`py-3 px-4 uppercase tracking-wider text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 dark:bg-slate-800/50 ${isRTL ? 'text-right' : 'text-left'}`}>
                       {col.label}
                     </th>
                   ))}
@@ -357,7 +357,7 @@ export default function Reports() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
                 {data.map((row, i) => (
-                  <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                  <tr key={i} className="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors">
                     {columns.map(col => (
                       <td key={col.key} className="py-3 px-4 text-slate-700 dark:text-slate-300">
                         {col.render ? col.render(row[col.key]) : row[col.key]}

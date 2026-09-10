@@ -129,17 +129,17 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-slate-500 animate-pulse">Loading History...</div>;
+    return <div className="p-8 text-center text-slate-500 dark:text-slate-400 animate-pulse">Loading History...</div>;
   }
 
   if (historyRuns.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200/60 p-12 text-center shadow-sm mt-6">
-        <div className="w-16 h-16 bg-slate-50 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-slate-200 dark:border-slate-700/60 p-12 text-center shadow-sm mt-6">
+        <div className="w-16 h-16 bg-slate-50 dark:bg-slate-900 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4">
           <Calendar className="w-8 h-8" />
         </div>
-        <h3 className="text-lg font-bold text-slate-800 mb-1">هیچ مێژوویەک نییە</h3>
-        <p className="text-slate-500">
+        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200 mb-1">هیچ مێژوویەک نییە</h3>
+        <p className="text-slate-500 dark:text-slate-400">
           بۆ ئەم مانگە هیچ لیستێکی مووچە تۆمار نەکراوە یان پەسەند نەکراوە.
         </p>
       </div>
@@ -151,9 +151,9 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
       {historyRuns.map((run) => {
         const isExpanded = expandedId === run.id;
         return (
-          <div key={run.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition-all duration-300">
+          <div key={run.id} className="bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden transition-all duration-300">
             <div 
-              className="p-5 flex flex-wrap items-center justify-between cursor-pointer hover:bg-slate-50/50"
+              className="p-5 flex flex-wrap items-center justify-between cursor-pointer hover:bg-slate-50 dark:bg-slate-900/50"
               onClick={() => toggleExpand(run.id)}
             >
               <div className="flex items-center gap-6">
@@ -161,10 +161,10 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                   <Calendar className="w-6 h-6" />
                 </div>
                 <div>
-                  <h4 className="text-base font-bold text-slate-800">
+                  <h4 className="text-base font-bold text-slate-800 dark:text-slate-200">
                     مانگی {run.periodMonth} ساڵی {run.periodYear}
                   </h4>
-                  <p className="text-sm text-slate-500 flex items-center gap-2 mt-1">
+                  <p className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-1">
                     <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5"/> {run.employeeCount} کارمەند</span>
                     <span>•</span>
                     <span className="flex items-center gap-1">بەروار: {new Date(run.createdAt).toLocaleDateString()}</span>
@@ -174,17 +174,17 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
 
               <div className="flex items-center gap-8">
                 <div className="text-right">
-                  <p className="text-xs text-slate-500 uppercase font-semibold">کۆی گشتی مووچە</p>
-                  <p className="text-lg font-bold text-slate-900">{formatIQD(run.totalNet)}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 uppercase font-semibold">کۆی گشتی مووچە</p>
+                  <p className="text-lg font-bold text-slate-900 dark:text-slate-100">{formatIQD(run.totalNet)}</p>
                 </div>
-                <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition-colors">
+                <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-200 transition-colors">
                   {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                 </div>
               </div>
             </div>
 
             {isExpanded && (
-              <div className="border-t border-slate-100 bg-slate-50/30 p-5">
+              <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/30 p-5">
                 {loadingDetail ? (
                   <div className="text-center py-8 text-slate-400 animate-pulse">Loading slip details...</div>
                 ) : expandedData?.items ? (
@@ -192,7 +192,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                     {/* Department filter */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                       <div className="flex items-center gap-2">
-                        <label htmlFor="dept-filter" className="text-xs font-bold text-slate-600">
+                        <label htmlFor="dept-filter" className="text-xs font-bold text-slate-600 dark:text-slate-400">
                           {t('department') || 'بەش'}:
                         </label>
                         <select
@@ -202,7 +202,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                             setSelectedDepartment(e.target.value);
                             setCurrentPage(1);
                           }}
-                          className="bg-white border border-slate-300 text-slate-700 text-xs rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium shadow-sm cursor-pointer"
+                          className="bg-white dark:bg-gray-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium shadow-sm cursor-pointer"
                         >
                           <option value="ALL">{t('allDepartments') || 'هەموو بەشەکان'}</option>
                           {uniqueDepartments.map((dept) => (
@@ -213,7 +213,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                         </select>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                           {isRTL
                             ? `لاپەڕە ${currentPage} لە ${totalPages} · (${filteredItems.length} کارمەند)`
                             : `Page ${currentPage} of ${totalPages} · (${filteredItems.length} staff)`}
@@ -223,7 +223,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                             onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                             disabled={currentPage === 1}
                             title="پێشوو (Previous)"
-                            className="p-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                           >
                             {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
                           </button>
@@ -231,7 +231,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                             onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                             disabled={currentPage === totalPages}
                             title="دواتر (Next)"
-                            className="p-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                           >
                             {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                           </button>
@@ -241,31 +241,31 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
 
                     {/* Table */}
                     {filteredItems.length === 0 ? (
-                      <div className="p-8 text-center text-sm text-slate-500 bg-white rounded-xl border border-slate-200">
+                      <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400 bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-slate-700">
                         {t('noRecords' as any) || 'هیچ تۆمارێک نەدۆزرایەوە بۆ ئەم بەشە.'}
                       </div>
                     ) : (
                       <>
-                        <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-sm bg-white">
+                        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm bg-white dark:bg-gray-800">
                           <table className="w-full border-collapse" dir={isRTL ? 'rtl' : 'ltr'}>
-                            <thead className="bg-slate-50/80 border-y border-slate-200">
+                            <thead className="bg-slate-50 dark:bg-slate-900/80 border-y border-slate-200 dark:border-slate-700">
                               <tr>
-                                <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-center w-14">#</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[200px]`}>{t('employee')}</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[130px]`}>{t('department')}</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('baseSalary')}</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>پاداشت یان زیادبوون</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('otherDeductions') || 'Deductions'}</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>نەهاتن (Absences)</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
+                                <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center w-14">#</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[200px]`}>{t('employee')}</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[130px]`}>{t('department')}</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('baseSalary')}</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>پاداشت یان زیادبوون</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('otherDeductions') || 'Deductions'}</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>نەهاتن (Absences)</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
                                   <div className="flex items-center gap-1.5 justify-end">
                                     پاشەکەوتی دواکەوتن
                                     <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
                                   </div>
                                 </th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[120px]`}>{t('annualIncrease')}</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>{t('netPay')}</th>
-                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} w-24 min-w-[96px]`}>{t('action')}</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[120px]`}>{t('annualIncrease')}</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>{t('netPay')}</th>
+                                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} w-24 min-w-[96px]`}>{t('action')}</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
@@ -278,19 +278,19 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                                 const absentDays = Number(item.absentDays || 0);
                                 const absencePenalty = Number(item.absencePenalty || 0);
                                 return (
-                                  <tr key={item.id} className="group hover:bg-slate-50/60 transition-colors">
+                                  <tr key={item.id} className="group hover:bg-slate-50 dark:bg-slate-900/60 transition-colors">
                                     <td className="px-6 py-4 text-sm font-medium text-slate-400 text-center w-14">{globalIndex}</td>
                                     <td className={`px-6 py-4 ${isRTL ? 'text-right' : 'text-left'} min-w-[200px]`}>
                                       <div className="flex flex-col">
-                                        <span className="text-[14px] font-semibold text-slate-900">{item.firstName} {item.lastName}</span>
+                                        <span className="text-[14px] font-semibold text-slate-900 dark:text-slate-100">{item.firstName} {item.lastName}</span>
                                         <span className="text-[11px] font-medium text-slate-400 mt-0.5 tabular-nums">{item.employeeId} · {item.jobTitle}</span>
                                       </div>
                                     </td>
                                     <td className={`px-6 py-4 ${isRTL ? 'text-right' : 'text-left'} min-w-[130px]`}>
-                                      <span className="text-sm font-medium text-slate-700">{item.departmentName || '—'}</span>
+                                      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{item.departmentName || '—'}</span>
                                     </td>
                                     <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>
-                                      <span className="text-sm font-medium text-slate-700 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(item.baseSalary).toLocaleString()}</span>
+                                      <span className="text-sm font-medium text-slate-700 dark:text-slate-300 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(item.baseSalary).toLocaleString()}</span>
                                     </td>
                                     <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
                                       <span className={`text-sm font-medium tabular-nums ${bonusVal > 0 ? 'text-emerald-700' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
@@ -376,7 +376,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
 
                         {/* Pagination controls */}
                         <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 px-1">
-                          <div className="text-xs text-slate-500 font-medium">
+                          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                             {isRTL
                               ? `پیشاندانی ${(currentPage - 1) * itemsPerPage + 1} تا ${Math.min(currentPage * itemsPerPage, filteredItems.length)} لە ${filteredItems.length} کارمەند · لاپەڕە ${currentPage} لە ${totalPages}`
                               : `Showing ${(currentPage - 1) * itemsPerPage + 1} to ${Math.min(currentPage * itemsPerPage, filteredItems.length)} of ${filteredItems.length} employees · Page ${currentPage} of ${totalPages}`}
@@ -386,7 +386,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                             <button
                               onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
                               disabled={currentPage === 1}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
                             >
                               {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
                               <span>{t('previous') || 'پێشوو'}</span>
@@ -401,7 +401,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                                     className={`min-w-[32px] h-8 px-2 text-xs font-bold rounded-lg transition-colors shadow-sm ${
                                       currentPage === page
                                         ? 'bg-indigo-600 text-white shadow-indigo-200'
-                                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                        : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900'
                                     }`}
                                   >
                                     {page}
@@ -415,7 +415,7 @@ export function PayrollHistoryTab({ periodMonth, periodYear }: { periodMonth: nu
                             <button
                               onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
                               disabled={currentPage === totalPages}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
                             >
                               <span>{t('next') || 'دواتر'}</span>
                               {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}

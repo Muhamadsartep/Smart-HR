@@ -581,7 +581,7 @@ export default function Leaves() {
         onClose={() => !submitMutation.isPending && setFormOpen(false)}
         maxWidth="sm"
         fullWidth
-        PaperProps={{ sx: { borderRadius: 3 } }}
+        PaperProps={{ sx: { borderRadius: 3 }, className: "w-[95%] sm:w-full max-h-[90vh] overflow-y-auto" }}
       >
         <DialogTitle sx={{ fontWeight: 800, pb: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           داوا کردنی مۆڵەتی نوێ

@@ -104,7 +104,7 @@ const PulsingChip = ({ label, status, mode, lateMinutes = 0 }: any) => {
       <Chip
         label={displayLabel}
         size="small"
-        className="print:!border-none print:!bg-transparent print:!text-slate-800 print:!p-0 print:!h-auto print:!text-xs"
+        className="print:!border-none print:!bg-transparent print:!text-slate-800 dark:text-slate-200 print:!p-0 print:!h-auto print:!text-xs"
         sx={{
           fontSize: '0.75rem', fontWeight: 600, bgcolor: bgColor,
           color: hexColor, border: '1px solid', borderColor: `${hexColor}40`,
@@ -119,6 +119,7 @@ export default function Attendance() {
   const { t } = useLanguage();
   const { user } = useAuth();
   const isDeptHead = user?.role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
+  const isHrManager = user?.isTenantAdmin || user?.isPlatformAdmin || (user?.roleName || '').toUpperCase() === 'HR_MANAGER';
   const navigate = useNavigate();
   const location = useLocation();
   const tableRef = useRef<HTMLDivElement>(null);
@@ -297,6 +298,16 @@ export default function Attendance() {
       setSnackbar({ open: true, message: err.message || 'Clock-in failed', severity: 'error' });
     } finally {
       setClockingIn(false);
+    }
+  };
+
+  const handleApproveEarlyLeave = async (id: string) => {
+    try {
+      await attendanceApi.approveEarlyLeave(id);
+      setSnackbar({ open: true, message: 'Early leave approved successfully', severity: 'success' });
+      loadData();
+    } catch (err: any) {
+      setSnackbar({ open: true, message: err.message || 'Failed to approve early leave', severity: 'error' });
     }
   };
 
@@ -533,7 +544,7 @@ export default function Attendance() {
             <button
               type="button"
               onClick={handlePrintIframe}
-              className="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm font-medium transition-all"
+              className="bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm font-medium transition-all"
             >
               <Printer size={16} />
               چاپکردن
@@ -695,7 +706,7 @@ export default function Attendance() {
           {statCards.map((stat) => (
             <div
               key={stat.label}
-              className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
+              className="bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 flex items-center gap-3 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
             >
               <div
                 className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -704,8 +715,8 @@ export default function Attendance() {
                 <stat.icon size={20} />
               </div>
               <div className="min-w-0">
-                <p className="text-xl font-bold text-slate-800 leading-none">{stat.value}</p>
-                <p className="text-xs text-slate-500 mt-0.5 truncate">{stat.label}</p>
+                <p className="text-xl font-bold text-slate-800 dark:text-slate-200 leading-none">{stat.value}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{stat.label}</p>
               </div>
             </div>
           ))}
@@ -716,7 +727,7 @@ export default function Attendance() {
       <div className="w-full">
 
         {/* ── Table Container ──────────────────────────────── */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full">
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden w-full">
           <div className="p-4 md:p-6">
 
           {/* Table title row */}
@@ -931,23 +942,23 @@ export default function Attendance() {
             />
           ) : (
             <>
-              <div ref={tableRef} id="printable-area" className="w-full border border-slate-300 rounded-lg overflow-hidden">
-                <div className="hidden print:block text-center pt-8 pb-4 border-b border-slate-300 bg-white">
-                  <h2 className="text-2xl font-bold text-slate-800">ڕاپۆرتی ئامادەبوونی کارمەندان</h2>
-                  <p className="text-slate-500 mt-2">بەرواری دەرکردن: {new Date().toLocaleDateString('en-GB')}</p>
+              <div ref={tableRef} id="printable-area" className="w-full border border-slate-300 dark:border-slate-600 rounded-lg overflow-hidden">
+                <div className="hidden print:block text-center pt-8 pb-4 border-b border-slate-300 dark:border-slate-600 bg-white dark:bg-gray-800">
+                  <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-200">ڕاپۆرتی ئامادەبوونی کارمەندان</h2>
+                  <p className="text-slate-500 dark:text-slate-400 mt-2">بەرواری دەرکردن: {new Date().toLocaleDateString('en-GB')}</p>
                 </div>
                 <div className="overflow-x-auto print:overflow-visible">
                   <table className="w-full text-left border-collapse min-w-[800px] print:w-full print:min-w-0 print:border-collapse print:border print:border-black">
                       <thead>
-                        <tr className="bg-slate-50">
-                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 w-12 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">#</th>
+                        <tr className="bg-slate-50 dark:bg-slate-900">
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 w-12 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">#</th>
                           <th
-                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
                             onClick={() => handleSort('employee')}
                           >
                             <span className="flex items-center gap-1">کارمەند <SortIcon col="employee" /></span>
                           </th>
-                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100">
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800">
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                               <span>شوێنی پرۆژە</span>
                               <IconButton className="print:hidden" size="small" onClick={(e) => setLocationAnchorEl(e.currentTarget)}>
@@ -960,8 +971,8 @@ export default function Attendance() {
                                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                                 PaperProps={{ sx: { borderRadius: '1rem', p: 0, boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)', border: '1px solid #f1f5f9' } }}
                               >
-                                <div className="p-5 bg-white flex flex-col gap-3 min-w-[240px]">
-                                  <Typography variant="caption" fontWeight={600} className="text-slate-500">شوێنی پرۆژە</Typography>
+                                <div className="p-5 bg-white dark:bg-gray-800 flex flex-col gap-3 min-w-[240px]">
+                                  <Typography variant="caption" fontWeight={600} className="text-slate-500 dark:text-slate-400">شوێنی پرۆژە</Typography>
                                   <div className="flex flex-wrap gap-2">
                                     {['هەمووی', ...uniqueLocations].map(loc => {
                                       const isActive = loc === 'هەمووی' ? locationFilter === null : locationFilter === loc;
@@ -969,7 +980,7 @@ export default function Attendance() {
                                         <div
                                           key={loc}
                                           onClick={() => { setLocationFilter(loc === 'هەمووی' ? null : loc as string); setLocationAnchorEl(null); }}
-                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}
+                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white dark:bg-gray-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300'}`}
                                         >
                                           {loc}
                                         </div>
@@ -981,30 +992,30 @@ export default function Attendance() {
                             </Box>
                           </th>
                           <th
-                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
                             onClick={() => handleSort('date')}
                           >
                             <span className="flex items-center gap-1">بەروار <SortIcon col="date" /></span>
                           </th>
                           <th
-                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
                             onClick={() => handleSort('checkIn')}
                           >
                             <span className="flex items-center gap-1">دەستپێکردن <SortIcon col="checkIn" /></span>
                           </th>
                           <th
-                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
                             onClick={() => handleSort('checkOut')}
                           >
                             <span className="flex items-center gap-1">کۆتایی <SortIcon col="checkOut" /></span>
                           </th>
-                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
                             کۆی گشتی
                           </th>
-                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
                             پشووەکان
                           </th>
-                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                               <span>کاتی پوخت</span>
                               <IconButton className="print:hidden" size="small" onClick={(e) => setHoursAnchorEl(e.currentTarget)}>
@@ -1017,8 +1028,8 @@ export default function Attendance() {
                                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                                 PaperProps={{ sx: { borderRadius: '1rem', p: 0, boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)', border: '1px solid #f1f5f9' } }}
                               >
-                                <div className="p-5 bg-white flex flex-col gap-3 min-w-[240px]">
-                                  <Typography variant="caption" fontWeight={600} className="text-slate-500">مەودای کاتژمێرەکان</Typography>
+                                <div className="p-5 bg-white dark:bg-gray-800 flex flex-col gap-3 min-w-[240px]">
+                                  <Typography variant="caption" fontWeight={600} className="text-slate-500 dark:text-slate-400">مەودای کاتژمێرەکان</Typography>
                                   <div className="flex flex-wrap gap-2">
                                     {(['< 8', '8-10', '> 10'] as const).map(preset => {
                                       const label = preset === '< 8' ? 'کەمتر لە ٨ کاتژمێر' : preset === '8-10' ? '٨ بۆ ١٠ کاتژمێر' : 'زیاتر لە ١٠ کاتژمێر';
@@ -1027,7 +1038,7 @@ export default function Attendance() {
                                         <div
                                           key={preset}
                                           onClick={() => { setHoursFilter(isActive ? null : preset); setHoursAnchorEl(null); }}
-                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}
+                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white dark:bg-gray-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300'}`}
                                         >
                                           {label}
                                         </div>
@@ -1038,7 +1049,7 @@ export default function Attendance() {
                               </Popover>
                             </Box>
                           </th>
-                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200">
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                               <Timer size={13} className="print:hidden" />
                               <span>دواکەوتن</span>
@@ -1052,8 +1063,8 @@ export default function Attendance() {
                                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                                 PaperProps={{ sx: { borderRadius: '1rem', p: 0, boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)', border: '1px solid #f1f5f9' } }}
                               >
-                                <div className="p-5 bg-white flex flex-col gap-3 min-w-[240px]">
-                                  <Typography variant="caption" fontWeight={600} className="text-slate-500">مەودای دواکەوتن</Typography>
+                                <div className="p-5 bg-white dark:bg-gray-800 flex flex-col gap-3 min-w-[240px]">
+                                  <Typography variant="caption" fontWeight={600} className="text-slate-500 dark:text-slate-400">مەودای دواکەوتن</Typography>
                                   <div className="flex flex-wrap gap-2">
                                     {(['none', '1-15', '15+'] as const).map(preset => {
                                       const label = preset === 'none' ? 'بێ دواکەوتن' : preset === '1-15' ? '١ بۆ ١٥ خولەک' : 'زیاتر لە ١٥ خولەک';
@@ -1062,7 +1073,7 @@ export default function Attendance() {
                                         <div
                                           key={preset}
                                           onClick={() => { setDelayFilter(isActive ? null : preset); setDelayAnchorEl(null); }}
-                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'}`}
+                                          className={`rounded-full px-4 py-2 text-sm transition-all cursor-pointer border ${isActive ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white dark:bg-gray-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300'}`}
                                         >
                                           {label}
                                         </div>
@@ -1074,7 +1085,7 @@ export default function Attendance() {
                             </Box>
                           </th>
                           <th
-                            className="px-6 py-4 text-xs font-semibold text-slate-700 uppercase tracking-wider text-start border-b border-slate-300 bg-slate-100 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
+                            className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
                             onClick={() => handleSort('status')}
                           >
                             <span className="flex items-center gap-1">بارودۆخ <SortIcon col="status" /></span>
@@ -1088,13 +1099,13 @@ export default function Attendance() {
                         className={
                           row.isOfflineRecord
                             ? 'bg-amber-50/70 hover:bg-amber-100/70 transition-colors'
-                            : 'hover:bg-slate-50/50 transition-colors'
+                            : 'hover:bg-slate-50 dark:bg-slate-900/50 transition-colors'
                         }
                       >
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start font-medium print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start font-medium print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           {index + 1}
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <div className="flex flex-col text-start w-full print:whitespace-normal print:break-words">
                             <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
                               {row.employee?.firstName} {row.employee?.lastName}
@@ -1104,7 +1115,7 @@ export default function Attendance() {
                             </Typography>
                           </div>
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             {row.projectSite?.name
                               ? <MapPin size={13} color="#6366f1" style={{ flexShrink: 0 }} />
@@ -1114,10 +1125,10 @@ export default function Attendance() {
                             </Typography>
                           </Box>
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2">{fmtBaghdadDate(row.date)}</Typography>
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                               {row.checkIn ? fmtBaghdadTime(row.checkIn) : '—'}
@@ -1139,12 +1150,12 @@ export default function Attendance() {
                             )}
                           </Box>
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2">
                             {row.checkOut ? fmtBaghdadTime(row.checkOut) : '—'}
                           </Typography>
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {(() => {
                               if (row.checkIn && row.checkOut) {
@@ -1155,12 +1166,12 @@ export default function Attendance() {
                             })()}
                           </Typography>
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           {row.breakMinutes > 0 ? (
                             <Tooltip title={
                               row.breaks?.length > 0
                                 ? row.breaks.map((b: any) => 
-                                    `${fmtBaghdadTime(b.startTime)} - ${b.endTime ? fmtBaghdadTime(b.endTime) : 'ئێستا'}`
+                                    `${b?.startTime ? fmtBaghdadTime(b.startTime) : '—'} - ${b?.endTime ? fmtBaghdadTime(b.endTime) : 'ئێستا'}`
                                   ).join(' | ')
                                 : 'Break duration'
                             }>
@@ -1172,17 +1183,17 @@ export default function Attendance() {
                             <Typography variant="body2" color="text.disabled">—</Typography>
                           )}
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2" sx={{ fontWeight: 600, color: '#10b981' }}>
                             {formatHours(row.hoursWorked)}
                           </Typography>
                         </td>
                         {/* ── Penalty minutes column ──────────────────────── */}
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           {(() => {
                             const late = Number(row.lateMinutes ?? 0);
                             const early = Number(row.earlyLeaveMinutes ?? 0);
-                            const penalty = penaltyMinutes(late, early);
+                            const penalty = penaltyMinutes(late, early, row.isEarlyLeaveApproved);
                             if (penalty <= 0) {
                               return <Typography variant="body2" color="text.disabled">—</Typography>;
                             }
@@ -1207,8 +1218,22 @@ export default function Attendance() {
                             );
                           })()}
                         </td>
-                        <td className="px-6 py-4 align-middle border-b border-slate-200 text-slate-800 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
-                          <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} />
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                            <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} />
+                            {isHrManager && (row.status === 'EARLY_LEAVE' || row.status === 'LATE_AND_EARLY_LEAVE') && !row.isEarlyLeaveApproved && row.checkOut && (
+                              <Button 
+                                size="small" 
+                                variant="outlined" 
+                                color="primary"
+                                onClick={() => handleApproveEarlyLeave(row.id)}
+                                sx={{ fontSize: '0.7rem', padding: '2px 8px', minWidth: 0, textTransform: 'none' }}
+                                className="print:hidden"
+                              >
+                                پەسەندکردن و گۆڕین بۆ مۆڵەت
+                              </Button>
+                            )}
+                          </Box>
                         </td>
                       </tr>
                     ))}
@@ -1221,7 +1246,7 @@ export default function Attendance() {
               {filteredData.length > attPageSize && (() => {
                 const totalPages = Math.ceil(filteredData.length / attPageSize);
                 return (
-                  <div className="print:hidden flex flex-wrap gap-4 items-center justify-between px-6 py-4 border-t border-slate-200">
+                  <div className="print:hidden flex flex-wrap gap-4 items-center justify-between px-6 py-4 border-t border-slate-200 dark:border-slate-700">
                     <Typography variant="caption" color="text.secondary">
                       {(attPage - 1) * attPageSize + 1}–{Math.min(attPage * attPageSize, filteredData.length)} لە کۆی {filteredData.length}
                     </Typography>
@@ -1230,7 +1255,7 @@ export default function Attendance() {
                         type="button"
                         disabled={attPage === 1}
                         onClick={() => setAttPage(p => p - 1)}
-                        className="w-8 h-8 flex items-center justify-center text-slate-500 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         ›
                       </button>
@@ -1243,7 +1268,7 @@ export default function Attendance() {
                           className={
                             page === attPage
                               ? "bg-blue-600 text-white shadow-sm rounded-md w-8 h-8 flex items-center justify-center text-sm font-medium"
-                              : "text-slate-600 hover:bg-slate-100 rounded-md w-8 h-8 flex items-center justify-center text-sm font-medium transition-colors"
+                              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 rounded-md w-8 h-8 flex items-center justify-center text-sm font-medium transition-colors"
                           }
                         >
                           {page}
@@ -1254,7 +1279,7 @@ export default function Attendance() {
                         type="button"
                         disabled={attPage >= totalPages}
                         onClick={() => setAttPage(p => p + 1)}
-                        className="w-8 h-8 flex items-center justify-center text-slate-500 hover:bg-slate-100 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         ‹
                       </button>

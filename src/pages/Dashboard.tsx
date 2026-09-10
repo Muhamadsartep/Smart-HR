@@ -100,7 +100,7 @@ const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   EARLY_LEAVE: { label: "زوو ڕۆیشتووە",   cls: "bg-orange-50 text-orange-700 border border-orange-200" },
   LATE_AND_EARLY_LEAVE: { label: "درەنگ هاتووە - زوو ڕۆیشتووە", cls: "bg-amber-50 text-amber-700 border border-amber-200" },
   OVERTIME:    { label: "کاری زیادە",      cls: "bg-violet-50 text-violet-700 border border-violet-200" },
-  SCHEDULED:   { label: "چاوەڕێکراو",     cls: "bg-gray-100 text-gray-600 border border-gray-200" },
+  SCHEDULED:   { label: "چاوەڕێکراو",     cls: "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700" },
 };
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
@@ -117,10 +117,10 @@ const KpiCard = React.memo(({
   return (
     <div
       onClick={onClick}
-      className={`bg-white rounded-xl border border-gray-200 p-5 flex flex-col gap-3 shadow-sm hover:shadow-md transition-shadow duration-200 ${onClick ? "cursor-pointer" : ""}`}
+      className={`bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5 flex flex-col gap-3 shadow-sm hover:shadow-md transition-shadow duration-200 ${onClick ? "cursor-pointer" : ""}`}
     >
       <div className="flex items-start justify-between">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{title}</p>
+        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{title}</p>
         {trend === "up" ? (
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
             <TrendingUp size={11} /> {change}
@@ -130,13 +130,13 @@ const KpiCard = React.memo(({
             <TrendingDown size={11} /> {change}
           </span>
         ) : (
-          <span className="text-xs font-semibold text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{change}</span>
+          <span className="text-xs font-semibold text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">{change}</span>
         )}
       </div>
       {loading ? (
-        <div className="h-8 bg-gray-100 rounded animate-pulse w-16" />
+        <div className="h-8 bg-gray-100 dark:bg-gray-800 rounded animate-pulse w-16" />
       ) : (
-        <p className="text-3xl font-bold text-gray-900 tracking-tight tabular-nums">{value}</p>
+        <p className="text-3xl font-bold text-gray-900 dark:text-gray-100 tracking-tight tabular-nums">{value}</p>
       )}
       {/* Mini sparkline */}
       <div className="h-10 -mx-1">
@@ -164,13 +164,13 @@ const KpiCard = React.memo(({
 const AttendanceTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-white border border-gray-200 rounded-lg shadow-md px-3 py-2 text-sm">
-      <p className="font-semibold text-gray-700 mb-1">{label}</p>
+    <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-md px-3 py-2 text-sm">
+      <p className="font-semibold text-gray-700 dark:text-gray-300 mb-1">{label}</p>
       {payload.map((p: any) => (
         <div key={p.dataKey} className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full" style={{ background: p.color }} />
-          <span className="text-gray-500 capitalize">{p.name}:</span>
-          <span className="font-semibold text-gray-800">{p.value}</span>
+          <span className="text-gray-500 dark:text-gray-400 capitalize">{p.name}:</span>
+          <span className="font-semibold text-gray-800 dark:text-gray-200">{p.value}</span>
         </div>
       ))}
     </div>
@@ -180,20 +180,20 @@ const AttendanceTooltip = ({ active, payload, label }: any) => {
 /** Horizontal progress bar row */
 const ProgressRow = ({ name, rate, color }: { name: string; rate: number; color: string }) => (
   <div className="flex items-center gap-3">
-    <p className="text-sm text-gray-600 w-28 shrink-0 truncate">{name}</p>
-    <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+    <p className="text-sm text-gray-600 dark:text-gray-400 w-28 shrink-0 truncate">{name}</p>
+    <div className="flex-1 h-2 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
       <div
         className="h-full rounded-full transition-all duration-700"
         style={{ width: `${rate}%`, background: color }}
       />
     </div>
-    <p className="text-sm font-semibold text-gray-700 w-10 text-right">{rate}%</p>
+    <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 w-10 text-right">{rate}%</p>
   </div>
 );
 
 // ─── Status badge helper ──────────────────────────────────────────────────────
 const StatusBadge = ({ status }: { status: string }) => {
-  const cfg = STATUS_CONFIG[status] ?? { label: status, cls: "bg-gray-100 text-gray-600 border border-gray-200" };
+  const cfg = STATUS_CONFIG[status] ?? { label: status, cls: "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700" };
   return (
     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${cfg.cls}`}>
       {cfg.label}
@@ -368,7 +368,7 @@ export default function Dashboard() {
           <h1 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">
             {t("dashboard")}
           </h1>
-          <p className="text-sm text-gray-500 mt-0.5">
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
             {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
           </p>
         </div>
@@ -381,7 +381,7 @@ export default function Dashboard() {
               setDashboard({ activeStaffCount: s.totalActiveEmployees ?? 0, openShiftsCount: s.todayShiftsCount ?? 0, expiringLicensesCount: s.expiringLicensesCount ?? 0, pendingLeavesCount: s.pendingLeavesCount ?? 0, roster: s.roster || [], alerts: s.alerts || [] });
               if (tr) setTrends(tr);
             }).finally(() => setLoading(false)); }}
-            className="flex items-center gap-2 text-sm font-medium text-gray-600 border border-gray-200 bg-white px-3 py-1.5 rounded-lg hover:bg-gray-50 transition-colors shadow-sm"
+            className="flex items-center gap-2 text-sm font-medium text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:bg-gray-900 transition-colors shadow-sm"
           >
             <RefreshCw size={14} /> Refresh
           </button>
@@ -429,7 +429,7 @@ export default function Dashboard() {
                 <h2 className="text-sm font-bold text-gray-800 dark:text-white">ڕەوتی ئامادەبوون</h2>
                 <p className="text-xs text-gray-400 mt-0.5">ئامادەبوو و نەهاتوو — ٨ هەفتەی ڕابردوو</p>
               </div>
-              <div className="flex items-center gap-4 text-xs text-gray-500">
+              <div className="flex items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
                 <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-indigo-500 rounded inline-block" /> ئامادەبوو</span>
                 <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-red-400 rounded inline-block" /> نەهاتوو</span>
                 <span className="flex items-center gap-1.5"><span className="w-3 h-0.5 bg-amber-400 rounded inline-block" /> درەنگ</span>
@@ -526,12 +526,12 @@ export default function Dashboard() {
                 className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
                   activeTab === tab
                     ? "border-indigo-500 text-indigo-600 dark:text-indigo-400"
-                    : "border-transparent text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                    : "border-transparent text-gray-400 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"
                 }`}
               >
                 {TAB_LABELS[tab]}
                 <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                  activeTab === tab ? "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400" : "bg-gray-100 text-gray-400 dark:bg-white/[0.06]"
+                  activeTab === tab ? "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400" : "bg-gray-100 dark:bg-gray-800 text-gray-400 dark:bg-white/[0.06]"
                 }`}>
                   {tabCounts[tab]}
                 </span>
@@ -545,12 +545,12 @@ export default function Dashboard() {
             {loading ? (
               Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 px-4 py-3">
-                  <div className="w-8 h-8 rounded-full bg-gray-100 animate-pulse flex-shrink-0" />
+                  <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 animate-pulse flex-shrink-0" />
                   <div className="flex-1">
-                    <div className="h-3 bg-gray-100 rounded w-24 animate-pulse mb-1" />
-                    <div className="h-2.5 bg-gray-100 rounded w-16 animate-pulse" />
+                    <div className="h-3 bg-gray-100 dark:bg-gray-800 rounded w-24 animate-pulse mb-1" />
+                    <div className="h-2.5 bg-gray-100 dark:bg-gray-800 rounded w-16 animate-pulse" />
                   </div>
-                  <div className="h-5 bg-gray-100 rounded-full w-16 animate-pulse" />
+                  <div className="h-5 bg-gray-100 dark:bg-gray-800 rounded-full w-16 animate-pulse" />
                 </div>
               ))
             ) : pagedRoster.length === 0 ? (
@@ -560,7 +560,7 @@ export default function Dashboard() {
             ) : pagedRoster.map((row: any, idx: number) => (
               <div
                 key={row.id ?? idx}
-                className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-white/[0.02] transition-colors"
+                className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 dark:bg-gray-900 dark:hover:bg-white/[0.02] transition-colors"
               >
                 <Avatar
                   src={row.employee?.avatar}
@@ -597,15 +597,15 @@ export default function Dashboard() {
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               >
                 <ChevronLeft size={16} />
               </button>
-              <span className="text-xs font-semibold text-gray-600 px-1">{page}/{totalPages}</span>
+              <span className="text-xs font-semibold text-gray-600 dark:text-gray-400 px-1">{page}/{totalPages}</span>
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               >
                 <ChevronRight size={16} />
               </button>

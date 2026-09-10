@@ -228,7 +228,7 @@ export default function AttendanceAutomation() {
 
           <Grid size={{ xs: 12 }}>
             <motion.div variants={itemVariants}>
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6">
+              <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6 mb-6">
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 4 }}>
                   <Box sx={{ p: 1, bgcolor: '#f0fdf4', borderRadius: 2, color: '#16a34a' }}>
                     <Settings size={20} />
@@ -362,7 +362,7 @@ export default function AttendanceAutomation() {
                 </Grid>
               </div>
 
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+              <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 4 }}>
                   <Box sx={{ p: 1, bgcolor: '#fef3c7', borderRadius: 2, color: '#d97706' }}>
                     <Bell size={20} />

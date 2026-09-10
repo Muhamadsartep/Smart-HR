@@ -93,25 +93,25 @@ const BORDER_COLORS = [
 // ── Card skeleton (pure Tailwind + animate-pulse) ─────────────────────────
 function DeptCardSkeleton() {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-5 flex flex-col gap-4 animate-pulse">
+    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 shadow-sm p-5 flex flex-col gap-4 animate-pulse">
       <div className="flex items-start justify-between">
-        <div className="w-10 h-10 rounded-lg bg-slate-100" />
-        <div className="w-7 h-7 rounded-md bg-slate-100" />
+        <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800" />
+        <div className="w-7 h-7 rounded-md bg-slate-100 dark:bg-slate-800" />
       </div>
       <div className="space-y-2">
-        <div className="h-5 w-3/5 rounded bg-slate-100" />
-        <div className="h-4 w-2/5 rounded-full bg-slate-100" />
+        <div className="h-5 w-3/5 rounded bg-slate-100 dark:bg-slate-800" />
+        <div className="h-4 w-2/5 rounded-full bg-slate-100 dark:bg-slate-800" />
       </div>
       <div className="space-y-2">
         <div className="flex justify-between">
-          <div className="h-3 w-24 rounded bg-slate-100" />
-          <div className="h-3 w-12 rounded bg-slate-100" />
+          <div className="h-3 w-24 rounded bg-slate-100 dark:bg-slate-800" />
+          <div className="h-3 w-12 rounded bg-slate-100 dark:bg-slate-800" />
         </div>
-        <div className="h-1.5 w-full rounded-full bg-slate-100" />
+        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800" />
       </div>
-      <div className="border-t border-slate-100 pt-3 flex justify-between">
-        <div className="h-3 w-20 rounded bg-slate-100" />
-        <div className="h-3 w-16 rounded bg-slate-100" />
+      <div className="border-t border-slate-100 dark:border-slate-800 pt-3 flex justify-between">
+        <div className="h-3 w-20 rounded bg-slate-100 dark:bg-slate-800" />
+        <div className="h-3 w-16 rounded bg-slate-100 dark:bg-slate-800" />
       </div>
     </div>
   );
@@ -145,7 +145,7 @@ function DeptCard({ dept, index, isDeleting, onDelete, onViewDetails, t }: DeptC
     >
       <div
         onClick={() => onViewDetails(dept)}
-        className={`group relative flex flex-col h-full rounded-xl bg-white border border-slate-200 border-t-4 ${BORDER_COLORS[index % BORDER_COLORS.length]} shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer ${
+        className={`group relative flex flex-col h-full rounded-xl bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 border-t-4 ${BORDER_COLORS[index % BORDER_COLORS.length]} shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer ${
           isDeleting ? 'opacity-50 pointer-events-none' : ''
         }`}
       >
@@ -174,8 +174,8 @@ function DeptCard({ dept, index, isDeleting, onDelete, onViewDetails, t }: DeptC
 
           {/* Name + code badge */}
           <div className="space-y-1.5">
-            <h3 className="text-base font-semibold text-slate-800 leading-snug">{dept.name}</h3>
-            <span className="inline-flex items-center bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full text-xs font-medium tracking-wide">
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200 leading-snug">{dept.name}</h3>
+            <span className="inline-flex items-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2.5 py-0.5 rounded-full text-xs font-medium tracking-wide">
               {dept.code}
             </span>
           </div>
@@ -183,12 +183,12 @@ function DeptCard({ dept, index, isDeleting, onDelete, onViewDetails, t }: DeptC
           {/* Capacity bar */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">{t('staffCapacity')}</span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('staffCapacity')}</span>
               <span className={`text-xs font-semibold ${isOverCapacity ? 'text-red-600' : 'text-blue-600'}`}>
                 {staffCount} {t('staff')}
               </span>
             </div>
-            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${isOverCapacity ? 'bg-red-500' : 'bg-blue-600'}`}
                 style={{ width: `${capacityPct}%` }}
@@ -198,7 +198,7 @@ function DeptCard({ dept, index, isDeleting, onDelete, onViewDetails, t }: DeptC
         </div>
 
         {/* Footer — RTL: date on right, link on left */}
-        <div className="border-t border-slate-100 px-5 pt-3 pb-4 flex items-center justify-between" dir="rtl">
+        <div className="border-t border-slate-100 dark:border-slate-800 px-5 pt-3 pb-4 flex items-center justify-between" dir="rtl">
           <span className="text-xs text-slate-400">{formattedDate}</span>
           <button
             type="button"
@@ -219,22 +219,22 @@ function GhostCard({ name, code, count, t }: { name: string; code: string; count
   const { color, icon } = getDeptStyle(name, code);
   const capacityPct = (count / 60) * 100;
   return (
-    <div className="flex flex-col h-full rounded-xl bg-white border-2 border-dashed border-slate-200 shadow-sm p-5 gap-4 opacity-50 pointer-events-none">
+    <div className="flex flex-col h-full rounded-xl bg-white dark:bg-gray-800 border-2 border-dashed border-slate-200 dark:border-slate-700 shadow-sm p-5 gap-4 opacity-50 pointer-events-none">
       <div className="flex items-start">
         <div className="flex items-center justify-center w-10 h-10 rounded-lg" style={{ backgroundColor: `${color}18`, color }}>
           {icon}
         </div>
       </div>
       <div className="space-y-1.5">
-        <h3 className="text-base font-semibold text-slate-800">{name}</h3>
-        <span className="inline-flex items-center bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full text-xs font-medium">{code}</span>
+        <h3 className="text-base font-semibold text-slate-800 dark:text-slate-200">{name}</h3>
+        <span className="inline-flex items-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2.5 py-0.5 rounded-full text-xs font-medium">{code}</span>
       </div>
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-500">{t('staffCapacity')}</span>
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('staffCapacity')}</span>
           <span className="text-xs font-semibold text-blue-600">{count} {t('staff')}</span>
         </div>
-        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+        <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
           <div className="h-full rounded-full" style={{ width: `${capacityPct}%`, backgroundColor: color }} />
         </div>
       </div>
@@ -378,8 +378,8 @@ export default function Departments() {
       {/* â”€â”€ Page header â”€â”€ */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-7">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">{t('departments')}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200">{t('departments')}</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             {loading ? '...' : `${departments.length} ${t('departmentSingle') || 'بەش'}`}
           </p>
         </div>
@@ -388,19 +388,19 @@ export default function Departments() {
             <button
               type="button"
               onClick={() => setFilterOpen(!filterOpen)}
-              className="p-2 text-slate-500 hover:bg-slate-100 rounded-md transition-colors"
+              className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 rounded-md transition-colors"
             >
               <Filter size={20} />
             </button>
             {filterOpen && (
-              <div className="absolute top-full left-0 rtl:right-auto rtl:left-0 z-50 bg-white border border-slate-200 shadow-xl rounded-lg p-4 w-64 mt-2">
-                <h4 className="text-sm font-semibold text-slate-700 mb-3">پۆلێنکردن (Sort)</h4>
+              <div className="absolute top-full left-0 rtl:right-auto rtl:left-0 z-50 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 shadow-xl rounded-lg p-4 w-64 mt-2">
+                <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">پۆلێنکردن (Sort)</h4>
                 <div className="space-y-3">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-600">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-600 dark:text-slate-400">
                     <input type="radio" name="sort" className="w-4 h-4 text-blue-600" checked={sortBy === 'name'} onChange={() => setSortBy('name')} />
                     <span>بەپێی ناو (Name)</span>
                   </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-600">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-600 dark:text-slate-400">
                     <input type="radio" name="sort" className="w-4 h-4 text-blue-600" checked={sortBy === 'capacity'} onChange={() => setSortBy('capacity')} />
                     <span>بەپێی توانای ستاف (Capacity)</span>
                   </label>
@@ -413,7 +413,7 @@ export default function Departments() {
             onClick={fetchDepartments}
             disabled={loading}
             title={t('refresh')}
-            className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-colors disabled:opacity-50 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 hover:text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -459,7 +459,7 @@ export default function Departments() {
                 ))}
                 <div className="col-span-full flex flex-col items-center justify-center py-10 text-center">
                   <Building2 size={40} className="text-slate-300 mb-3" />
-                  <h3 className="text-base font-semibold text-slate-500 mb-1">{t('noDataAvailable')}</h3>
+                  <h3 className="text-base font-semibold text-slate-500 dark:text-slate-400 mb-1">{t('noDataAvailable')}</h3>
                   <p className="text-sm text-slate-400 mb-4">{t('addDepartmentPrompt')}</p>
                   <button
                     type="button"
@@ -483,7 +483,7 @@ export default function Departments() {
             type="button"
             onClick={handleClose}
             disabled={submitting}
-            className="p-1.5 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+            className="p-1.5 rounded-md text-slate-400 hover:bg-slate-100 dark:bg-slate-800 hover:text-slate-600 dark:text-slate-400 transition-colors"
           >
             <X size={18} />
           </button>
@@ -507,12 +507,12 @@ export default function Departments() {
               inputProps={{ maxLength: 10 }}
             />
             <div className="relative" ref={headDropdownRef}>
-              <label className="block text-[0.8rem] font-bold text-slate-500 mb-1.5 uppercase tracking-wider">{t('departmentHead')}</label>
+              <label className="block text-[0.8rem] font-bold text-slate-500 dark:text-slate-400 mb-1.5 uppercase tracking-wider">{t('departmentHead')}</label>
               <div 
-                className={`flex items-center justify-between w-full px-3 py-3.5 border rounded-lg bg-white cursor-pointer transition-colors ${headDropdownOpen ? 'border-blue-500 ring-1 ring-blue-500' : 'border-slate-300 hover:border-slate-400'} ${submitting ? 'opacity-50 pointer-events-none' : ''}`}
+                className={`flex items-center justify-between w-full px-3 py-3.5 border rounded-lg bg-white dark:bg-gray-800 cursor-pointer transition-colors ${headDropdownOpen ? 'border-blue-500 ring-1 ring-blue-500' : 'border-slate-300 dark:border-slate-600 hover:border-slate-400'} ${submitting ? 'opacity-50 pointer-events-none' : ''}`}
                 onClick={() => setHeadDropdownOpen(!headDropdownOpen)}
               >
-                <span className={form.headId ? "text-slate-800 font-medium text-[0.95rem]" : "text-slate-400 text-[0.95rem]"}>
+                <span className={form.headId ? "text-slate-800 dark:text-slate-200 font-medium text-[0.95rem]" : "text-slate-400 text-[0.95rem]"}>
                   {form.headId ? (() => {
                     const emp = employees.find(e => e.id === form.headId);
                     return emp ? `${emp.firstName} ${emp.lastName}` : t('noDataAvailable');
@@ -522,18 +522,18 @@ export default function Departments() {
               </div>
               
               {headDropdownOpen && (
-                <div className="absolute z-50 w-full bg-white border border-slate-200 shadow-xl rounded-lg mt-1.5 overflow-hidden">
+                <div className="absolute z-50 w-full bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 shadow-xl rounded-lg mt-1.5 overflow-hidden">
                   <input 
                     type="text" 
                     placeholder="گەڕان بەدوای ناو..." 
-                    className="w-full p-2 border-b border-slate-200 focus:outline-none text-sm text-slate-700" 
+                    className="w-full p-2 border-b border-slate-200 dark:border-slate-700 focus:outline-none text-sm text-slate-700 dark:text-slate-300" 
                     value={headSearchQuery}
                     onChange={(e) => setHeadSearchQuery(e.target.value)}
                     autoFocus
                   />
                   <ul className="max-h-56 overflow-y-auto p-1.5 scrollbar-thin scrollbar-thumb-slate-200">
                     <li 
-                      className="px-3 py-2 text-sm font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-700 cursor-pointer rounded-md transition-colors"
+                      className="px-3 py-2 text-sm font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 hover:text-slate-700 dark:text-slate-300 cursor-pointer rounded-md transition-colors"
                       onClick={() => {
                         setForm({ ...form, headId: '' });
                         setHeadDropdownOpen(false);
@@ -544,15 +544,15 @@ export default function Departments() {
                     {filteredEmployees.map(emp => (
                       <li
                         key={emp.id}
-                        className="flex justify-between items-center px-3 py-2 hover:bg-slate-50 cursor-pointer rounded-md transition-colors"
+                        className="flex justify-between items-center px-3 py-2 hover:bg-slate-50 dark:bg-slate-900 cursor-pointer rounded-md transition-colors"
                         onClick={() => {
                           setForm({ ...form, headId: emp.id });
                           setHeadDropdownOpen(false);
                           setHeadSearchQuery('');
                         }}
                       >
-                        <span className="font-medium text-sm text-slate-800">{emp.firstName} {emp.lastName}</span>
-                        <span className="text-[0.65rem] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded rtl:ml-0 rtl:mr-3 ml-3 tracking-wide">{emp.jobTitle}</span>
+                        <span className="font-medium text-sm text-slate-800 dark:text-slate-200">{emp.firstName} {emp.lastName}</span>
+                        <span className="text-[0.65rem] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded rtl:ml-0 rtl:mr-3 ml-3 tracking-wide">{emp.jobTitle}</span>
                       </li>
                     ))}
                     {filteredEmployees.length === 0 && (
@@ -572,7 +572,7 @@ export default function Departments() {
             type="button"
             onClick={handleClose}
             disabled={submitting}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50"
+            className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 transition-colors disabled:opacity-50"
           >
             {t('cancel')}
           </button>
@@ -602,7 +602,7 @@ export default function Departments() {
             <>
               <DialogTitle sx={{ p: 0 }}>
                 <div
-                  className="p-5 border-b border-slate-100"
+                  className="p-5 border-b border-slate-100 dark:border-slate-800"
                   style={{ background: `linear-gradient(135deg, ${color}08 0%, ${color}04 100%)` }}
                 >
                   <div className="flex items-start justify-between mb-3">
@@ -614,8 +614,8 @@ export default function Departments() {
                         {icon}
                       </div>
                       <div>
-                        <h2 className="text-lg font-bold text-slate-800 leading-tight">{detailDept.name}</h2>
-                        <span className="inline-flex mt-1 items-center bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full text-xs font-medium">
+                        <h2 className="text-lg font-bold text-slate-800 dark:text-slate-200 leading-tight">{detailDept.name}</h2>
+                        <span className="inline-flex mt-1 items-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2.5 py-0.5 rounded-full text-xs font-medium">
                           {detailDept.code}
                         </span>
                       </div>
@@ -623,12 +623,12 @@ export default function Departments() {
                     <button
                       type="button"
                       onClick={() => setDetailDept(null)}
-                      className="absolute top-4 left-4 rtl:right-4 rtl:left-auto p-1.5 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                      className="absolute top-4 left-4 rtl:right-4 rtl:left-auto p-1.5 rounded-md text-slate-400 hover:bg-slate-100 dark:bg-slate-800 hover:text-slate-600 dark:text-slate-400 transition-colors"
                     >
                       <X size={18} />
                     </button>
                   </div>
-                  <div className="flex gap-5 text-sm text-slate-500 font-medium">
+                  <div className="flex gap-5 text-sm text-slate-500 dark:text-slate-400 font-medium">
                     <span className="flex items-center gap-1.5"><Users size={13} />{staffCount} {t('staff')}</span>
                     <span>{t('joiningDate')}: {new Date(detailDept.createdAt).toLocaleDateString('ku', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
                   </div>
@@ -646,8 +646,8 @@ export default function Departments() {
                         {getInitials(headEmployee.firstName, headEmployee.lastName)}
                       </Avatar>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-slate-800">{headEmployee.firstName} {headEmployee.lastName}</p>
-                        <p className="text-xs text-slate-500 font-medium">{headEmployee.jobTitle}</p>
+                        <p className="text-sm font-bold text-slate-800 dark:text-slate-200">{headEmployee.firstName} {headEmployee.lastName}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">{headEmployee.jobTitle}</p>
                       </div>
                       <Chip label={t('departmentHead')} size="small" sx={{ fontSize: '0.62rem', fontWeight: 700, bgcolor: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }} />
                     </div>
@@ -660,7 +660,7 @@ export default function Departments() {
                   </p>
 
                   {staffMembers.length === 0 && !headEmployee && (
-                    <div className="flex flex-col items-center justify-center py-8 px-4 text-center bg-slate-50 border border-dashed border-slate-200 rounded-xl mt-2">
+                    <div className="flex flex-col items-center justify-center py-8 px-4 text-center bg-slate-50 dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl mt-2">
                       <Users size={30} className="text-slate-300 mb-2" />
                       <p className="text-sm text-slate-400 font-medium">{t('noDataAvailable')}</p>
                     </div>
@@ -669,12 +669,12 @@ export default function Departments() {
                   <div className="max-h-72 overflow-y-auto">
                     {staffMembers.map((emp, idx) => (
                       <div key={emp.id}>
-                        <div className="flex items-center gap-3 py-2.5 px-1.5 rounded-lg hover:bg-slate-50 transition-colors">
+                        <div className="flex items-center gap-3 py-2.5 px-1.5 rounded-lg hover:bg-slate-50 dark:bg-slate-900 transition-colors">
                           <Avatar src={emp.avatar || undefined} sx={{ width: 38, height: 38, bgcolor: '#f1f5f9', color: '#64748b', fontWeight: 700, fontSize: '0.8rem' }}>
                             {getInitials(emp.firstName, emp.lastName)}
                           </Avatar>
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-slate-700">{emp.firstName} {emp.lastName}</p>
+                            <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{emp.firstName} {emp.lastName}</p>
                             <p className="text-xs text-slate-400 font-medium">{emp.jobTitle}</p>
                           </div>
                           <Chip

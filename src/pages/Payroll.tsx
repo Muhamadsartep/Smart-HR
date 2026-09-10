@@ -44,24 +44,24 @@ const MonthYearPicker = ({
 
   return (
     <div className="relative">
-      <div className="inline-flex items-center bg-white/70 backdrop-blur border border-slate-200/80 rounded-full shadow-[0_4px_14px_rgb(2,6,23,0.04)] overflow-hidden">
+      <div className="inline-flex items-center bg-white/70 backdrop-blur border border-slate-200 dark:border-slate-700/80 rounded-full shadow-[0_4px_14px_rgb(2,6,23,0.04)] overflow-hidden">
         <button
           onClick={isRTL ? goNext : goPrev}
-          className="p-2 hover:bg-slate-100/80 text-slate-500 hover:text-slate-900 transition-colors"
+          className="p-2 hover:bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 transition-colors"
           aria-label="prev month"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
         <button
           onClick={() => setOpen(o => !o)}
-          className="px-3 py-2 text-sm font-semibold text-slate-800 hover:text-slate-950 hover:bg-slate-50/80 flex items-center gap-2 min-w-[160px] justify-center"
+          className="px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-slate-950 hover:bg-slate-50 dark:bg-slate-900/80 flex items-center gap-2 min-w-[160px] justify-center"
         >
-          <Calendar className="w-4 h-4 text-slate-500" />
+          <Calendar className="w-4 h-4 text-slate-500 dark:text-slate-400" />
           <span className="tabular-nums">{label}</span>
         </button>
         <button
           onClick={isRTL ? goPrev : goNext}
-          className="p-2 hover:bg-slate-100/80 text-slate-500 hover:text-slate-900 transition-colors"
+          className="p-2 hover:bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 transition-colors"
           aria-label="next month"
         >
           <ChevronRight className="w-4 h-4" />
@@ -72,7 +72,7 @@ const MonthYearPicker = ({
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div
-            className="absolute z-40 mt-2 left-1/2 -translate-x-1/2 bg-white rounded-2xl shadow-[0_20px_50px_rgb(2,6,23,0.10)] border border-slate-100 p-4 w-[300px]"
+            className="absolute z-40 mt-2 left-1/2 -translate-x-1/2 bg-white dark:bg-gray-800 rounded-2xl shadow-[0_20px_50px_rgb(2,6,23,0.10)] border border-slate-100 dark:border-slate-800 p-4 w-[300px]"
             dir={isRTL ? 'rtl' : 'ltr'}
           >
             <div className="flex items-center justify-between mb-3">
@@ -80,7 +80,7 @@ const MonthYearPicker = ({
               <select
                 value={year}
                 onChange={(e) => onChange(month, parseInt(e.target.value))}
-                className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               >
                 {years.map(y => <option key={y} value={y}>{y}</option>)}
               </select>
@@ -96,7 +96,7 @@ const MonthYearPicker = ({
                     className={`text-sm py-2 rounded-lg font-medium transition-all ${
                       active
                         ? 'bg-slate-900 text-white shadow-sm'
-                        : 'text-slate-600 hover:bg-slate-100'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800'
                     }`}
                   >
                     {m}
@@ -117,12 +117,12 @@ const IconAction = ({
 }: { onClick?: () => void; title: string; children: React.ReactNode; primary?: boolean; disabled?: boolean }) => {
   const baseClass = primary
     ? 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full text-sm font-semibold text-white shadow-[0_8px_20px_rgba(2,6,23,0.18)] transition-all'
-    : 'inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-500 hover:text-slate-900 bg-white/70 backdrop-blur border border-slate-200/80 shadow-[0_4px_14px_rgb(2,6,23,0.04)] transition-all';
+    : 'inline-flex items-center justify-center w-10 h-10 rounded-full text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 bg-white/70 backdrop-blur border border-slate-200 dark:border-slate-700/80 shadow-[0_4px_14px_rgb(2,6,23,0.04)] transition-all';
   const stateClass = disabled
     ? 'opacity-50 cursor-not-allowed bg-slate-300 shadow-none'
     : primary
       ? 'bg-gradient-to-br from-slate-900 to-slate-700 hover:from-slate-800 hover:to-slate-600'
-      : 'hover:bg-white';
+      : 'hover:bg-white dark:bg-gray-800';
 
   return (
     <button
@@ -172,26 +172,26 @@ const RowAdjustmentModal = ({
         <>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40" onClick={onClose} />
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div dir={isRTL ? 'rtl' : 'ltr'} initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }} className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200">
+            <motion.div dir={isRTL ? 'rtl' : 'ltr'} initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }} className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 dark:border-slate-700">
               <div className="flex justify-between items-center mb-6">
-                <h2 className="text-lg font-bold text-slate-900">{t('adjustments')} - {row.employee?.firstName}</h2>
-                <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"><X className="w-5 h-5" /></button>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('adjustments')} - {row.employee?.firstName}</h2>
+                <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800 rounded-full transition-colors"><X className="w-5 h-5" /></button>
               </div>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">{t('type' as any)}</label>
-                  <select value={type} onChange={e => setType(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{t('type' as any)}</label>
+                  <select value={type} onChange={e => setType(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
                     <option value="bonus">{t('bonuses') || 'Allowances'} (پاداشت)</option>
                     <option value="deduction">{t('deductions') || 'Deductions'} (غەرامە)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">{t('amount')} (IQD)</label>
-                  <input type="number" required value={amount} onChange={e => setAmount(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. 50000" />
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{t('amount')} (IQD)</label>
+                  <input type="number" required value={amount} onChange={e => setAmount(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" placeholder="e.g. 50000" />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">{t('reason')}</label>
-                  <input type="text" required value={reason} onChange={e => setReason(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Reason for adjustment..." />
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">{t('reason')}</label>
+                  <input type="text" required value={reason} onChange={e => setReason(e.target.value)} className="w-full p-2.5 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Reason for adjustment..." />
                 </div>
                 <div className="pt-2">
                   <button disabled={loading} type="submit" className="w-full py-2.5 bg-blue-600 text-white rounded-xl font-bold shadow-sm hover:bg-blue-700 disabled:opacity-50 transition-colors">
@@ -363,23 +363,23 @@ const CashierBatchReceiptModal = ({
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] border border-slate-300 pointer-events-auto flex flex-col overflow-hidden"
+              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] border border-slate-300 dark:border-slate-600 pointer-events-auto flex flex-col overflow-hidden"
             >
               {/* Header Bar */}
-              <div className="no-print p-4 sm:p-5 border-b border-slate-200 bg-white sticky top-0 z-20 shadow-xs space-y-3">
+              <div className="no-print p-4 sm:p-5 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 sticky top-0 z-20 shadow-xs space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
                       <Receipt className="w-5 h-5" />
                     </div>
                     <div>
-                      <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                      <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                         <span>وەسڵی کاشێر (Cashier POS)</span>
                         <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-extrabold">
                           {printItems.length} وەسڵ
                         </span>
                       </h2>
-                      <p className="text-xs text-slate-600 font-semibold">{periodLabel} · کۆی گشتی: {totalNet.toLocaleString()} IQD</p>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">{periodLabel} · کۆی گشتی: {totalNet.toLocaleString()} IQD</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -392,7 +392,7 @@ const CashierBatchReceiptModal = ({
                     </button>
                     <button
                       onClick={onClose}
-                      className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition cursor-pointer"
+                      className="p-2 text-slate-400 hover:text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800 rounded-full transition cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -401,14 +401,14 @@ const CashierBatchReceiptModal = ({
 
                 {/* Scope selector & Search Controls */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1">
-                  <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-semibold flex-shrink-0">
+                  <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex-shrink-0">
                     <button
                       type="button"
                       onClick={() => setScope('all')}
                       className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                         scope === 'all'
-                          ? 'bg-white text-emerald-800 shadow-xs font-extrabold'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-gray-800 text-emerald-800 shadow-xs font-extrabold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100'
                       }`}
                     >
                       وەسڵی بە کۆمەڵ ({data.length})
@@ -418,8 +418,8 @@ const CashierBatchReceiptModal = ({
                       onClick={() => setScope('single')}
                       className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                         scope === 'single'
-                          ? 'bg-white text-emerald-800 shadow-xs font-extrabold'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-white dark:bg-gray-800 text-emerald-800 shadow-xs font-extrabold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100'
                       }`}
                     >
                       وەسڵی تاک (Searchable)
@@ -439,7 +439,7 @@ const CashierBatchReceiptModal = ({
                         }}
                         onFocus={() => setIsDropdownOpen(true)}
                         placeholder="گەڕان بەپێی ناو، کۆد، یان بەش..."
-                        className="w-full h-9 ps-8 pe-7 text-xs font-bold text-slate-900 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all placeholder:text-slate-400 placeholder:font-medium"
+                        className="w-full h-9 ps-8 pe-7 text-xs font-bold text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all placeholder:text-slate-400 placeholder:font-medium"
                       />
                       {searchTerm && (
                         <button
@@ -447,7 +447,7 @@ const CashierBatchReceiptModal = ({
                           onClick={() => {
                             setSearchTerm('');
                           }}
-                          className="absolute end-2 p-0.5 text-slate-400 hover:text-slate-600 rounded-full cursor-pointer"
+                          className="absolute end-2 p-0.5 text-slate-400 hover:text-slate-600 dark:text-slate-400 rounded-full cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -456,13 +456,13 @@ const CashierBatchReceiptModal = ({
 
                     {/* Search Results Dropdown */}
                     {isDropdownOpen && (
-                      <div className="absolute z-50 mt-1.5 w-full max-h-64 overflow-y-auto bg-white border border-slate-300 rounded-xl shadow-xl p-1 divide-y divide-slate-100">
+                      <div className="absolute z-50 mt-1.5 w-full max-h-64 overflow-y-auto bg-white dark:bg-gray-800 border border-slate-300 dark:border-slate-600 rounded-xl shadow-xl p-1 divide-y divide-slate-100">
                         <div className="px-2.5 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex justify-between">
                           <span>لیستی کارمەندان</span>
                           <span>{searchedEmployees.length} کارمەند</span>
                         </div>
                         {searchedEmployees.length === 0 ? (
-                          <div className="px-3 py-4 text-center text-xs text-slate-500 font-semibold">
+                          <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400 font-semibold">
                             هیچ کارمەندێک نەدۆزرایەوە بە &quot;{searchTerm}&quot;
                           </div>
                         ) : (
@@ -480,14 +480,14 @@ const CashierBatchReceiptModal = ({
                                 className={`w-full text-start px-2.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-between gap-2 cursor-pointer ${
                                   isSelected
                                     ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-300'
-                                    : 'text-slate-700 hover:bg-slate-100'
+                                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800'
                                 }`}
                               >
                                 <div className="flex flex-col">
-                                  <span className="font-extrabold text-slate-900">
+                                  <span className="font-extrabold text-slate-900 dark:text-slate-100">
                                     {r.employee?.firstName} {r.employee?.lastName}
                                   </span>
-                                  <span className="text-[10px] text-slate-500 font-semibold">
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
                                     {r.employee?.employeeId} · {r.employee?.department?.name || '—'}
                                   </span>
                                 </div>
@@ -512,7 +512,7 @@ const CashierBatchReceiptModal = ({
                         type="button"
                         onClick={goToPrevEmployee}
                         title="کارمەندی پێشوو (Previous Slip)"
-                        className="h-9 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                        className="h-9 px-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-gray-800 hover:bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
                       >
                         {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
                         <span className="hidden sm:inline">پێشوو</span>
@@ -521,7 +521,7 @@ const CashierBatchReceiptModal = ({
                         type="button"
                         onClick={goToNextEmployee}
                         title="کارمەندی دواتر (Next Slip)"
-                        className="h-9 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                        className="h-9 px-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-gray-800 hover:bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 text-xs font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
                       >
                         <span className="hidden sm:inline">دواتر</span>
                         {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -560,7 +560,7 @@ const CashierBatchReceiptModal = ({
                     return (
                       <div
                         key={row.id || idx}
-                        className="cashier-receipt-card bg-white p-4 w-[76mm] max-w-[76mm] min-w-[76mm] border-2 border-black text-black font-mono text-[12px] select-text shadow-sm mx-auto"
+                        className="cashier-receipt-card bg-white dark:bg-gray-800 p-4 w-[76mm] max-w-[76mm] min-w-[76mm] border-2 border-black text-black font-mono text-[12px] select-text shadow-sm mx-auto"
                         style={{ direction: 'rtl' }}
                       >
                         {/* Header */}
@@ -673,7 +673,7 @@ const CashierBatchReceiptModal = ({
                         )}
 
                         {/* Net Pay Box */}
-                        <div className="border-2 border-black p-3 my-2 text-center bg-white">
+                        <div className="border-2 border-black p-3 my-2 text-center bg-white dark:bg-gray-800">
                           <div className="text-[11px] font-black text-black uppercase tracking-wider mb-0.5">
                             تەواوی مووچەی وەرگیراو (NET PAY)
                           </div>
@@ -764,26 +764,26 @@ const DepartmentPayrollPrintModal = ({
             <motion.div
               dir={isRTL ? 'rtl' : 'ltr'}
               initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              className="bg-slate-100 rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] overflow-y-auto border border-slate-300 pointer-events-auto flex flex-col"
+              className="bg-slate-100 dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] overflow-y-auto border border-slate-300 dark:border-slate-600 pointer-events-auto flex flex-col"
             >
-              <div className="no-print flex items-center justify-between px-6 py-4 border-b border-slate-300 bg-white sticky top-0 z-[80] shadow-sm flex-wrap gap-3">
+              <div className="no-print flex items-center justify-between px-6 py-4 border-b border-slate-300 dark:border-slate-600 bg-white dark:bg-gray-800 sticky top-0 z-[80] shadow-sm flex-wrap gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600">
                     <Printer className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-lg font-bold text-slate-900">چاپکردنی لیستی بەش (Department Payroll)</h2>
-                    <span className="text-xs text-slate-500 font-medium">{periodLabel}</span>
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">چاپکردنی لیستی بەش (Department Payroll)</h2>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{periodLabel}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <label className="text-xs font-bold text-slate-600">بەش:</label>
+                    <label className="text-xs font-bold text-slate-600 dark:text-slate-400">بەش:</label>
                     <select
                       value={selectedDeptId}
                       onChange={(e) => setSelectedDeptId(e.target.value)}
-                      className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white shadow-sm text-slate-800"
+                      className="px-3 py-1.5 text-xs font-semibold border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-gray-800 shadow-sm text-slate-800 dark:text-slate-200"
                     >
                       <option value="All">گشت بەشەکان (All Departments)</option>
                       {departments.map((dept) => (
@@ -795,15 +795,15 @@ const DepartmentPayrollPrintModal = ({
                   <button onClick={handlePrint} className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-sm transition flex items-center gap-2">
                     <Printer className="w-4 h-4" /> چاپکردنی بەڵگەنامە
                   </button>
-                  <button onClick={onClose} className="p-2 bg-slate-100 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded-full transition"><X className="w-5 h-5" /></button>
+                  <button onClick={onClose} className="p-2 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 hover:bg-slate-200 rounded-full transition"><X className="w-5 h-5" /></button>
                 </div>
               </div>
 
-              <div id="dept-payroll-print-area" className="p-8 bg-white" dir="rtl">
+              <div id="dept-payroll-print-area" className="p-8 bg-white dark:bg-gray-800" dir="rtl">
                 <div className="text-center mb-8 pb-4 border-b-2 border-slate-800">
-                  <h1 className="text-2xl font-bold text-slate-900 mb-1">لیستی مووچەی کارمەندانی بەش</h1>
+                  <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-1">لیستی مووچەی کارمەندانی بەش</h1>
                   <h2 className="text-xl font-bold text-indigo-700 mb-2">بەشی: {selectedDeptName}</h2>
-                  <div className="flex justify-center items-center gap-6 text-sm text-slate-600 font-bold" style={{ direction: 'ltr' }}>
+                  <div className="flex justify-center items-center gap-6 text-sm text-slate-600 dark:text-slate-400 font-bold" style={{ direction: 'ltr' }}>
                     <span>Period: {periodLabel}</span>
                     <span>•</span>
                     <span>Total Employees: {deptData.length}</span>
@@ -812,7 +812,7 @@ const DepartmentPayrollPrintModal = ({
 
                 <table className="w-full text-[13px] border-collapse border border-slate-800">
                   <thead>
-                    <tr className="bg-slate-100 font-bold text-slate-900">
+                    <tr className="bg-slate-100 dark:bg-slate-800 font-bold text-slate-900 dark:text-slate-100">
                       <th className="border border-slate-800 p-2 text-right">#</th>
                       <th className="border border-slate-800 p-2 text-right">ناو (Name)</th>
                       <th className="border border-slate-800 p-2 text-right">بەش (Department)</th>
@@ -835,10 +835,10 @@ const DepartmentPayrollPrintModal = ({
                       const net = Number(row.netPay || 0);
 
                       return (
-                        <tr key={row.id || idx} className="text-slate-900 text-right">
-                          <td className="border border-slate-800 p-2 text-slate-500">{idx + 1}</td>
+                        <tr key={row.id || idx} className="text-slate-900 dark:text-slate-100 text-right">
+                          <td className="border border-slate-800 p-2 text-slate-500 dark:text-slate-400">{idx + 1}</td>
                           <td className="border border-slate-800 p-2 font-bold">{row.employee?.firstName} {row.employee?.lastName}</td>
-                          <td className="border border-slate-800 p-2 text-slate-700">{row.employee?.department?.name || '—'}</td>
+                          <td className="border border-slate-800 p-2 text-slate-700 dark:text-slate-300">{row.employee?.department?.name || '—'}</td>
                           <td className="border border-slate-800 p-2 font-mono" dir="ltr">{base.toLocaleString()}</td>
                           <td className="border border-slate-800 p-2 font-mono text-emerald-800" dir="ltr">{allowances > 0 ? allowances.toLocaleString() : '—'}</td>
                           <td className="border border-slate-800 p-2 font-mono text-red-800" dir="ltr">{deductions > 0 ? deductions.toLocaleString() : '—'}</td>
@@ -861,7 +861,7 @@ const DepartmentPayrollPrintModal = ({
                   </tfoot>
                 </table>
 
-                <div className="mt-20 flex justify-between px-16 text-sm font-bold text-slate-800">
+                <div className="mt-20 flex justify-between px-16 text-sm font-bold text-slate-800 dark:text-slate-200">
                   <div className="text-center">
                     <p>سەرۆکی بەش (Head of Department)</p>
                     <p className="mt-12 border-t border-slate-800 w-48"></p>
@@ -937,23 +937,23 @@ const PayslipSlideOver = ({
           <motion.div
             initial={{ x: isRTL ? '-100%' : '100%' }} animate={{ x: 0 }} exit={{ x: isRTL ? '-100%' : '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className={`fixed top-0 ${isRTL ? 'left-0 border-r' : 'right-0 border-l'} h-full w-full max-w-[360px] bg-white shadow-2xl z-50 overflow-y-auto border-slate-200 flex flex-col`}
+            className={`fixed top-0 ${isRTL ? 'left-0 border-r' : 'right-0 border-l'} h-full w-full max-w-[360px] bg-white dark:bg-gray-800 shadow-2xl z-50 overflow-y-auto border-slate-200 dark:border-slate-700 flex flex-col`}
           >
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 sticky top-0 z-10">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50 sticky top-0 z-10">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">{t('payrollRunPreview')}</h2>
-                <p className="text-xs text-slate-500 font-medium mt-1">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('payrollRunPreview')}</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">
                   {new Date().toLocaleString('default', { month: 'long', year: 'numeric' })} • {summary?.count || 0} {t('employee')}
                 </p>
               </div>
-              <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-500">
+              <button onClick={onClose} className="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-500 dark:text-slate-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="p-4 flex-1">
-              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm mb-5">
-                <h3 className="text-sm font-semibold text-slate-800 mb-4">{t('earningsVsDeductions')}</h3>
+              <div className="bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 shadow-sm mb-5">
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-4">{t('earningsVsDeductions')}</h3>
                 <div className="h-[200px] w-full relative">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
@@ -964,53 +964,53 @@ const PayslipSlideOver = ({
                     </PieChart>
                   </ResponsiveContainer>
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                    <span className="text-xs text-slate-500 font-medium">{t('netPay')}</span>
-                    <span className="text-lg font-bold text-slate-900">IQD {((summary?.totalNet || 0) / 1000).toFixed(0)}K</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{t('netPay')}</span>
+                    <span className="text-lg font-bold text-slate-900 dark:text-slate-100">IQD {((summary?.totalNet || 0) / 1000).toFixed(0)}K</span>
                   </div>
                 </div>
                 <div className="flex justify-center gap-6 mt-2">
                   {chartData.map(item => (
                     <div key={item.name} className="flex items-center gap-2">
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="text-xs font-medium text-slate-600">{item.name === 'Net Payout' ? 'پوختەی مووچە' : 'کۆی لێبڕینەکان'}</span>
+                      <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{item.name === 'Net Payout' ? 'پوختەی مووچە' : 'کۆی لێبڕینەکان'}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
               <div className="space-y-4">
-                <h3 className="text-sm font-semibold text-slate-800">{t('runBreakdown')}</h3>
-                <div className="bg-slate-50 rounded-lg p-4 border border-slate-100">
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">{t('runBreakdown')}</h3>
+                <div className="bg-slate-50 dark:bg-slate-900 rounded-lg p-4 border border-slate-100 dark:border-slate-800">
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm text-slate-600">{t('baseSalaries')}</span>
-                    <span className="text-sm font-semibold text-slate-900">IQD {(summary?.totalBase || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="text-sm text-slate-600 dark:text-slate-400">{t('baseSalaries')}</span>
+                    <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">IQD {(summary?.totalBase || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-sm text-slate-600">کۆی زیادبوونی ساڵانە</span>
+                    <span className="text-sm text-slate-600 dark:text-slate-400">کۆی زیادبوونی ساڵانە</span>
                     <span className="text-sm font-semibold text-emerald-600">+IQD {(summary?.totalAnnualIncreases || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
-                  <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200">
-                    <span className="text-sm text-slate-600">کۆی پاداشتەکان</span>
+                  <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+                    <span className="text-sm text-slate-600 dark:text-slate-400">کۆی پاداشتەکان</span>
                     <span className="text-sm font-semibold text-emerald-600">+IQD {(summary?.totalBonuses || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
-                  <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200">
-                    <span className="text-sm text-slate-600">کۆی لێبڕینەکان / سزادانەکان</span>
+                  <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-200 dark:border-slate-700">
+                    <span className="text-sm text-slate-600 dark:text-slate-400">کۆی لێبڕینەکان / سزادانەکان</span>
                     <span className="text-sm font-semibold text-red-600">-IQD {(summary?.totalDeductions || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-base font-bold text-slate-900">{t('totalNetPayout')}</span>
+                    <span className="text-base font-bold text-slate-900 dark:text-slate-100">{t('totalNetPayout')}</span>
                     <span className="text-lg font-bold text-emerald-600">IQD {(summary?.totalNet || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="p-4 border-t border-slate-200 bg-white sticky bottom-0 space-y-3">
+            <div className="p-4 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 sticky bottom-0 space-y-3">
               <button
                 onClick={handleSubmit}
                 disabled={isSubmitting}
                 title={t('savePayroll')}
-                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 text-sm"
+                className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:text-slate-500 dark:text-slate-400 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-4 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 text-sm"
               >
                 <CheckCircle2 className="w-5 h-5" />
                 {isSubmitting ? 'خەریکی ناردنە...' : t('savePayroll')}
@@ -1362,16 +1362,16 @@ export default function Payroll() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3 flex-wrap">
           {/* TABS */}
-          <div className="flex bg-slate-100 p-1 rounded-xl shadow-inner">
+          <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shadow-inner">
             <button 
               onClick={() => setActiveTab('current')} 
-              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'current' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'current' ? 'bg-white dark:bg-gray-800 text-indigo-600 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300'}`}
             >
               مانگی ئێستا
             </button>
             <button 
               onClick={() => setActiveTab('history')} 
-              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'history' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'history' ? 'bg-white dark:bg-gray-800 text-indigo-600 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300'}`}
             >
               مێژووی مووچەکان
             </button>
@@ -1381,9 +1381,9 @@ export default function Payroll() {
           {activeTab === 'current' && (
             <label
               title={t('countFridayAsRestHint')}
-              className="inline-flex items-center gap-2.5 h-10 px-3.5 rounded-xl bg-white border border-slate-200 shadow-sm cursor-pointer select-none hover:bg-slate-50/80 transition-colors"
+              className="inline-flex items-center gap-2.5 h-10 px-3.5 rounded-xl bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 shadow-sm cursor-pointer select-none hover:bg-slate-50 dark:bg-slate-900/80 transition-colors"
             >
-              <span className="text-xs font-semibold text-slate-700">{t('countFridayAsRest')}</span>
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('countFridayAsRest')}</span>
               <div className="relative inline-flex items-center cursor-pointer">
                 <input
                   type="checkbox"
@@ -1391,7 +1391,7 @@ export default function Payroll() {
                   onChange={(e) => setFridayAsRest(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-8 h-4.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-3.5 rtl:peer-checked:after:-translate-x-3.5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-indigo-600" />
+                <div className="w-8 h-4.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-3.5 rtl:peer-checked:after:-translate-x-3.5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white dark:bg-gray-800 after:border-slate-300 dark:border-slate-600 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-indigo-600" />
               </div>
             </label>
           )}
@@ -1407,7 +1407,7 @@ export default function Payroll() {
               onClick={handleRecalculate}
               disabled={recalculating || isLoading}
               title={t('recalculatePayroll')}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full text-sm font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:text-slate-900 transition-all shadow-[0_4px_14px_rgb(2,6,23,0.04)] disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 hover:text-slate-900 dark:text-slate-100 transition-all shadow-[0_4px_14px_rgb(2,6,23,0.04)] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RefreshCw className={`w-4 h-4 ${recalculating ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">{t('recalculatePayroll')}</span>
@@ -1428,7 +1428,7 @@ export default function Payroll() {
           </button>
 
           {isLocked ? (
-            <div className="inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-bold bg-slate-100 text-slate-500 border border-slate-200 shadow-sm cursor-not-allowed">
+            <div className="inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shadow-sm cursor-not-allowed">
               <Lock className="w-4 h-4" />
               <span className="hidden sm:inline">قفڵ کراوە</span>
             </div>
@@ -1489,7 +1489,7 @@ export default function Payroll() {
               {filteredData.length} {language === 'ku' ? 'کارمەند' : 'Staff'}
             </span>
           </div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">تەواوی مووچە (Total Net Salary)</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">تەواوی مووچە (Total Net Salary)</p>
           {isLoading
             ? <div className="h-9 bg-emerald-100/40 rounded-lg animate-pulse w-36" />
             : <h3 className="text-3xl font-bold text-emerald-800 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
@@ -1504,27 +1504,27 @@ export default function Payroll() {
               <AlertTriangle className="w-5 h-5 text-red-600" />
             </div>
           </div>
-          <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-2">کۆی گشتیی لێبڕینەکان</p>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">کۆی گشتیی لێبڕینەکان</p>
           {isLoading
             ? <div className="h-9 bg-red-100/40 rounded-lg animate-pulse w-32" />
-            : <h3 className="text-3xl font-bold text-slate-900 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+            : <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
                 IQD {totalDeductionsSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </h3>}
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_30px_rgba(2,6,23,0.06)] overflow-hidden">
-        <div className="px-6 py-5 border-b border-slate-100 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-gray-800 rounded-3xl shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_30px_rgba(2,6,23,0.06)] overflow-hidden">
+        <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
           <div>
-            <h3 className="text-lg font-bold text-slate-900 tracking-tight">خشتەی مووچەی کارمەندان</h3>
-            <p className="text-sm text-slate-500 mt-1">{periodLongLabel}</p>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">خشتەی مووچەی کارمەندان</h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{periodLongLabel}</p>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:w-auto">
             <select
               aria-label={t('month')}
               value={periodMonth}
               onChange={(e) => { setPeriodMonth(Number(e.target.value)); setPayPage(1); }}
-              className="px-4 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700"
+              className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-gray-800 w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
             >
               {monthOpts.map((label, i) => (
                 <option key={label} value={i + 1}>{label}</option>
@@ -1534,13 +1534,13 @@ export default function Payroll() {
               aria-label={t('year')}
               value={periodYear}
               onChange={(e) => { setPeriodYear(Number(e.target.value)); setPayPage(1); }}
-              className="px-4 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white w-full sm:w-28 shadow-sm h-11 font-medium text-slate-700"
+              className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-gray-800 w-full sm:w-28 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
             >
               {yearOpts.map(y => (
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 select-none cursor-pointer px-4 py-2 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 transition shadow-sm h-11">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 select-none cursor-pointer px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-gray-800 hover:bg-slate-50 dark:bg-slate-900 transition shadow-sm h-11">
               <input
                 type="checkbox"
                 checked={changesOnly}
@@ -1553,7 +1553,7 @@ export default function Payroll() {
               <select
                 value={selectedDepartment}
                 onChange={(e) => { setSelectedDepartment(e.target.value); setPayPage(1); }}
-                className="px-4 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700"
+                className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-gray-800 w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
               >
                 <option value="All">{t('allDepartments')}</option>
                 {departments.map(dept => (
@@ -1567,7 +1567,7 @@ export default function Payroll() {
                   setIsPrintDeptOpen(true);
                 }}
                 title="چاپکردنی لیستی ئەم بەشە (Print Department Payroll)"
-                className="h-11 w-11 flex-shrink-0 flex items-center justify-center border border-slate-300 rounded-xl bg-white hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 text-slate-600 shadow-sm transition-colors cursor-pointer"
+                className="h-11 w-11 flex-shrink-0 flex items-center justify-center border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-gray-800 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 text-slate-600 dark:text-slate-400 shadow-sm transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
               </button>
@@ -1579,7 +1579,7 @@ export default function Payroll() {
                 }}
                 disabled={isLoading || filteredData.length === 0}
                 title="وەسڵی کاشێر - بە کۆمەڵ بۆ ئەم لیستە (Batch Cashier POS Receipts)"
-                className="h-11 px-3 flex-shrink-0 flex items-center gap-1.5 border border-slate-300 rounded-xl bg-white hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 text-slate-700 shadow-sm font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="h-11 px-3 flex-shrink-0 flex items-center gap-1.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-gray-800 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 text-slate-700 dark:text-slate-300 shadow-sm font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Receipt className="w-4 h-4 text-emerald-600" />
                 <span className="hidden md:inline">وەسڵی کاشێر (POS)</span>
@@ -1589,14 +1589,14 @@ export default function Payroll() {
               type="text" value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('searchEmployees')}
-              className="px-4 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-full sm:w-64 shadow-sm h-11 font-medium placeholder-slate-400"
+              className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-full sm:w-64 shadow-sm h-11 font-medium placeholder-slate-400"
             />
           </div>
         </div>
 
         {/* Top Pagination and Indicator Bar */}
-        <div className="px-6 py-3 bg-slate-50/70 border-b border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+        <div className="px-6 py-3 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
             <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
             <span>
               {isRTL
@@ -1606,7 +1606,7 @@ export default function Payroll() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-white text-indigo-700 border border-slate-200 shadow-xs">
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-white dark:bg-gray-800 text-indigo-700 border border-slate-200 dark:border-slate-700 shadow-xs">
               {isRTL ? `لاپەڕە ${payPage} لە ${totalPayPages}` : `Page ${payPage} of ${totalPayPages}`}
             </span>
             <div className="flex items-center gap-1">
@@ -1614,7 +1614,7 @@ export default function Payroll() {
                 onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
                 disabled={payPage === 1}
                 title="پێشوو (Previous)"
-                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
               >
                 {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
               </button>
@@ -1622,7 +1622,7 @@ export default function Payroll() {
                 onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
                 disabled={payPage >= totalPayPages}
                 title="دواتر (Next)"
-                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
               >
                 {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
               </button>
@@ -1631,24 +1631,25 @@ export default function Payroll() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse" dir={isRTL ? 'rtl' : 'ltr'}>
-            <thead className="bg-slate-50/80 border-y border-slate-200">
+            <thead className="bg-slate-50 dark:bg-slate-900/80 border-y border-slate-200 dark:border-slate-700">
               <tr>
-                <th className="px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-center w-14">#</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[200px]`}>{t('employee')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[130px]`}>{t('department')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('baseSalary')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>پاداشت یان زیادبوون</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('otherDeductions') || 'Deductions'}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>نەهاتن (Absences)</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
+                <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center w-14">#</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[200px]`}>{t('employee')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[130px]`}>{t('department')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('baseSalary')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>پاداشت یان زیادبوون</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('otherDeductions') || 'Deductions'}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>نەهاتن (Absences)</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>مۆڵەتی کاتی (Hourly Leave)</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
                   <div className="flex items-center gap-1.5 justify-end">
                     پاشەکەوتی دواکەوتن
                     <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
                   </div>
                 </th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[120px]`}>{t('annualIncrease')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>{t('netPay')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} w-24 min-w-[96px]`}>{t('action')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[120px]`}>{t('annualIncrease')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>{t('netPay')}</th>
+                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} w-24 min-w-[96px]`}>{t('action')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1656,11 +1657,12 @@ export default function Payroll() {
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i}>
                     <td className="px-6 py-4 text-center w-14"><div className="h-4 bg-slate-200 rounded animate-pulse w-4 mx-auto" /></td>
-                    <td className="px-6 py-4 min-w-[200px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-36" /><div className="h-3 bg-slate-100 rounded animate-pulse w-24 mt-1" /></td>
+                    <td className="px-6 py-4 min-w-[200px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-36" /><div className="h-3 bg-slate-100 dark:bg-slate-800 rounded animate-pulse w-24 mt-1" /></td>
                     <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-24" /></td>
                     <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
                     <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                    <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
                     <td className="px-6 py-4 min-w-[120px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
@@ -1672,11 +1674,11 @@ export default function Payroll() {
                 <tr>
                   <td colSpan={11} className="px-6 py-20 text-center">
                     <div className="flex flex-col items-center gap-4">
-                      <div className="w-16 h-16 rounded-2xl bg-slate-50 flex items-center justify-center ring-1 ring-slate-100">
+                      <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-slate-900 flex items-center justify-center ring-1 ring-slate-100">
                         <Inbox className="w-7 h-7 text-slate-300" strokeWidth={1.5} />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-sm font-semibold text-slate-600">{t('noDataAvailable')}</p>
+                        <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">{t('noDataAvailable')}</p>
                         <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
                           {changesOnly
                             ? t('noDataAvailable')
@@ -1700,19 +1702,19 @@ export default function Payroll() {
                 const totalLateMinutes = Number(emp.totalLateMinutes || 0);
                 const deductionTotal = manualDeductions;
                 return (
-                <tr key={emp.id} className="group hover:bg-slate-50/60 transition-colors">
+                <tr key={emp.id} className="group hover:bg-slate-50 dark:bg-slate-900/60 transition-colors">
                   <td className="px-6 py-4 text-sm font-medium text-slate-400 text-center w-14">{globalIndex}</td>
                   <td className={`px-6 py-4 ${isRTL ? 'text-right' : 'text-left'} min-w-[200px]`}>
                     <div className="flex flex-col">
-                      <span className="text-[14px] font-semibold text-slate-900">{emp.employee?.firstName} {emp.employee?.lastName}</span>
+                      <span className="text-[14px] font-semibold text-slate-900 dark:text-slate-100">{emp.employee?.firstName} {emp.employee?.lastName}</span>
                       <span className="text-[11px] font-medium text-slate-400 mt-0.5 tabular-nums">{emp.employee?.employeeId} · {emp.employee?.jobTitle}</span>
                     </div>
                   </td>
                   <td className={`px-6 py-4 ${isRTL ? 'text-right' : 'text-left'} min-w-[130px]`}>
-                    <span className="text-sm font-medium text-slate-700">{emp.employee?.department?.name || '—'}</span>
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{emp.employee?.department?.name || '—'}</span>
                   </td>
                   <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>
-                    <span className="text-sm font-medium text-slate-700 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span>
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span>
                   </td>
                   <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
                     <span className={`text-sm font-medium tabular-nums ${bonusVal > 0 ? 'text-emerald-700' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
@@ -1738,6 +1740,12 @@ export default function Payroll() {
                     ) : (
                       <span className="text-sm font-medium text-slate-300">—</span>
                     )}
+                  </td>
+                  {/* Hourly Leave */}
+                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
+                    <span className={`text-sm font-bold ${emp.totalHourlyLeaveHours > 0 ? 'text-indigo-600' : 'text-slate-300'}`}>
+                      {emp.totalHourlyLeaveHours > 0 ? `${emp.totalHourlyLeaveHours} کاتژمێر` : '—'}
+                    </span>
                   </td>
                   {/* ── پاشەکەوتی دواکەوتن ── */}
                   <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
@@ -1802,8 +1810,8 @@ export default function Payroll() {
           </table>
         </div>
         {filteredData.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 border-t border-slate-200 bg-slate-50/50">
-            <div className="text-xs text-slate-500 font-medium">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
               {isRTL
                 ? `پیشاندانی ${(payPage - 1) * payPageSize + 1} تا ${Math.min(payPage * payPageSize, filteredData.length)} لە ${filteredData.length} کارمەند · لاپەڕە ${payPage} لە ${totalPayPages}`
                 : `Showing ${(payPage - 1) * payPageSize + 1} to ${Math.min(payPage * payPageSize, filteredData.length)} of ${filteredData.length} employees · Page ${payPage} of ${totalPayPages}`}
@@ -1812,7 +1820,7 @@ export default function Payroll() {
               <button
                 onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
                 disabled={payPage === 1}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
               >
                 {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
                 <span>{t('previous') || 'پێشوو'}</span>
@@ -1827,7 +1835,7 @@ export default function Payroll() {
                       className={`min-w-[32px] h-8 px-2 text-xs font-bold rounded-lg transition-colors shadow-sm ${
                         payPage === page
                           ? 'bg-blue-600 text-white shadow-blue-200'
-                          : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900'
                       }`}
                     >
                       {page}
@@ -1841,7 +1849,7 @@ export default function Payroll() {
               <button
                 onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
                 disabled={payPage >= totalPayPages}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
               >
                 <span>{t('next') || 'دواتر'}</span>
                 {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}

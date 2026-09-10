@@ -53,7 +53,7 @@ export const PageHeader = ({
     <div className={cx('flex flex-col md:flex-row md:items-center justify-between gap-5 mb-8', className)}>
       <div>
         {eyebrow && (
-          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1.5">
+          <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 dark:text-slate-400 mb-1.5">
             {eyebrow}
           </div>
         )}
@@ -142,7 +142,7 @@ export const StatCard = ({
   className?: string;
 }) => {
   const tints: Record<string, string> = {
-    slate: 'bg-slate-50 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300',
+    slate: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400 dark:bg-slate-800/60 dark:text-slate-300',
     indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
     emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
     amber: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',

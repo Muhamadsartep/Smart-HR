@@ -274,17 +274,17 @@ export default function ShiftRoster() {
             {monthLabel}
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <div className={`flex items-center border rounded-full shadow-sm p-1 ${isDark ? 'bg-white/5 border-white/10' : 'bg-white border-gray-200'}`}>
+            <div className={`flex items-center border rounded-full shadow-sm p-1 ${isDark ? 'bg-white/5 border-white/10' : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700'}`}>
               <button 
                 onClick={() => setCursor(c => subMonths(c, 1))} 
-                className={`p-2 rounded-full transition-colors ${isDark ? 'text-gray-400 hover:bg-white/10 hover:text-white' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}
+                className={`p-2 rounded-full transition-colors ${isDark ? 'text-gray-400 hover:bg-white/10 hover:text-white' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800 hover:text-gray-900 dark:text-gray-100'}`}
                 aria-label="Previous month"
               >
                 <ChevronRight size={18} />
               </button>
               <button 
                 onClick={() => setCursor(c => addMonths(c, 1))} 
-                className={`p-2 rounded-full transition-colors ${isDark ? 'text-gray-400 hover:bg-white/10 hover:text-white' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}
+                className={`p-2 rounded-full transition-colors ${isDark ? 'text-gray-400 hover:bg-white/10 hover:text-white' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800 hover:text-gray-900 dark:text-gray-100'}`}
                 aria-label="Next month"
               >
                 <ChevronLeft size={18} />
@@ -307,7 +307,7 @@ export default function ShiftRoster() {
             </span>
             <button
               onClick={() => setBulkModalOpen(true)}
-              className={`px-4 py-2 rounded-xl font-medium shadow-sm border transition-colors ${isDark ? 'bg-white/5 border-white/10 text-white hover:bg-white/10' : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'}`}
+              className={`px-4 py-2 rounded-xl font-medium shadow-sm border transition-colors ${isDark ? 'bg-white/5 border-white/10 text-white hover:bg-white/10' : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:bg-gray-900'}`}
             >
               دانانی بەکۆمەڵ
             </button>
@@ -409,8 +409,8 @@ export default function ShiftRoster() {
       <Card sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: { xs: 400, md: 'auto' } }}>
         {!departmentId ? (
           <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center' }}>
-            <div className={`w-24 h-24 mb-6 rounded-full flex items-center justify-center ${isDark ? 'bg-white/5' : 'bg-gray-50'}`}>
-              <Building2 size={48} className={isDark ? 'text-gray-600' : 'text-gray-300'} />
+            <div className={`w-24 h-24 mb-6 rounded-full flex items-center justify-center ${isDark ? 'bg-white/5' : 'bg-gray-50 dark:bg-gray-900'}`}>
+              <Building2 size={48} className={isDark ? 'text-gray-600 dark:text-gray-400' : 'text-gray-300'} />
             </div>
             <Typography variant="h5" sx={{ fontWeight: 700, mb: 1, color: isDark ? 'text.primary' : 'text.secondary' }}>
               تکایە بەشێک دیاری بکە بۆ بینینی خشتەی شەفتەکان
@@ -442,7 +442,7 @@ export default function ShiftRoster() {
           }}>
             {DAY_LABELS.map(day => (
               <Grid size={12 / 7} key={day} sx={{ py: 1.5, textAlign: 'center' }}>
-                <span className={`font-medium text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                <span className={`font-medium text-sm ${isDark ? 'text-gray-400' : 'text-gray-500 dark:text-gray-400'}`}>
                   {day}
                 </span>
               </Grid>
@@ -645,7 +645,7 @@ export default function ShiftRoster() {
       </Card>
 
       {/* ── Bulk Assign Modal ─────────────────────────────────────────── */}
-      <Dialog open={bulkModalOpen} onClose={() => setBulkModalOpen(false)} maxWidth="sm" fullWidth PaperProps={{ className: 'bg-white rounded-2xl shadow-xl', sx: { borderRadius: 4 } }}>
+      <Dialog open={bulkModalOpen} onClose={() => setBulkModalOpen(false)} maxWidth="sm" fullWidth PaperProps={{ className: 'bg-white dark:bg-gray-800 rounded-2xl shadow-xl', sx: { borderRadius: 4 } }}>
         <DialogTitle sx={{ fontWeight: 800, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Users size={22} className="text-blue-600" />

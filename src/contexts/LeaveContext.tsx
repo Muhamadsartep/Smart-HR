@@ -3,7 +3,7 @@ import { leavesApi } from '../services/api';
 import { useAuth } from './AuthContext';
 
 export type LeaveStatus = 'PENDING_HEAD' | 'PENDING_HR' | 'APPROVED' | 'REJECTED';
-export type LeaveType = 'ANNUAL' | 'SICK' | 'MATERNITY' | 'EMERGENCY' | 'UNPAID';
+export type LeaveType = 'ANNUAL' | 'SICK' | 'MATERNITY' | 'EMERGENCY' | 'UNPAID' | 'HOURLY';
 
 export interface DbLeave {
   id: string;
@@ -25,6 +25,8 @@ export interface DbLeave {
   comments: string | null;
   approvedById: string | null;
   createdAt: string;
+  isHourly?: boolean;
+  durationHours?: number;
 }
 
 interface LeaveContextType {

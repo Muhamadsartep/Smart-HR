@@ -39,7 +39,7 @@ function OrgCard({ emp, color }: { emp: any; color: string }) {
       transition={{ duration: 0.2 }}
     >
       <Tooltip title={`${emp.jobTitle} · ${emp.email ?? ''}`} placement="top">
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-shadow relative overflow-hidden text-center cursor-default min-w-[140px] max-w-[160px] p-3">
+        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 hover:shadow-md transition-shadow relative overflow-hidden text-center cursor-default min-w-[140px] max-w-[160px] p-3">
           {/* subtle top color bar */}
           <div style={{ backgroundColor: color }} className="absolute top-0 left-0 right-0 h-1" />
           <Avatar
@@ -75,7 +75,7 @@ function DeptSection({ dept, employees, color, idx }: { dept: any; employees: an
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: idx * 0.06, duration: 0.3 }}
     >
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden min-w-[240px]">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden min-w-[240px]">
         {/* Department header */}
         <Box
           sx={{

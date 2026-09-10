@@ -165,7 +165,7 @@ export default function Performance() {
         ].map(c => (
           <Grid size={{ xs: 12, sm: 4 }} key={c.label}>
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="h-full">
-              <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex items-center gap-4 h-full transition-transform hover:-translate-y-1">
+              <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-5 flex items-center gap-4 h-full transition-transform hover:-translate-y-1">
                 <Box sx={{ p: 1.5, bgcolor: c.color + '18', borderRadius: 2, color: c.color }}>{c.icon}</Box>
                 <Box>
                   <Typography variant="h5" fontWeight={800} sx={{ color: c.color }}>{c.value}</Typography>
@@ -178,7 +178,7 @@ export default function Performance() {
       </Grid>
 
       {/* ── Reviews Table with Column Filters ────────────── */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden">
         <Box sx={{ p: { xs: 2, sm: 3 } }}>
           <Typography variant="h6" fontWeight={700} sx={{ mb: 2.5 }}>{t('reviewHistory')}</Typography>
 
@@ -261,7 +261,7 @@ export default function Performance() {
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: i * 0.03 }}
-                      className="hover:bg-gray-50 transition-colors"
+                      className="hover:bg-gray-50 dark:bg-gray-900 transition-colors"
                     >
                       <TableCell sx={{ borderBottom: '1px solid #f3f4f6', py: 1.5 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -349,7 +349,7 @@ export default function Performance() {
                     className={`w-9 h-9 rounded-full flex items-center justify-center font-medium transition-all duration-200 ${
                       isActive
                         ? 'bg-blue-600 text-white shadow-md'
-                        : 'border border-gray-200 text-gray-600 hover:bg-gray-100'
+                        : 'border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800'
                     }`}
                   >
                     {pageNum}
@@ -390,7 +390,7 @@ export default function Performance() {
                   }}
                 />
                 {isEmployeeDropdownOpen && (
-                  <ul className="absolute z-50 max-h-48 overflow-y-auto bg-white border border-gray-100 rounded-xl shadow-lg w-full mt-1 p-1 list-none m-0">
+                  <ul className="absolute z-50 max-h-48 overflow-y-auto bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-800 rounded-xl shadow-lg w-full mt-1 p-1 list-none m-0">
                     {employees
                       .filter(e => {
                         const q = employeeSearch.toLowerCase();
@@ -399,7 +399,7 @@ export default function Performance() {
                       .map(e => (
                         <li
                           key={e.id}
-                          className="px-4 py-2 hover:bg-blue-50 cursor-pointer rounded-lg text-sm text-gray-700 transition-colors"
+                          className="px-4 py-2 hover:bg-blue-50 cursor-pointer rounded-lg text-sm text-gray-700 dark:text-gray-300 transition-colors"
                           onMouseDown={(ev) => {
                             // use onMouseDown to fire before input onBlur
                             ev.preventDefault();
@@ -409,14 +409,14 @@ export default function Performance() {
                           }}
                         >
                           <div className="font-semibold">{e.firstName} {e.lastName}</div>
-                          <div className="text-xs text-gray-500">{e.jobTitle}</div>
+                          <div className="text-xs text-gray-500 dark:text-gray-400">{e.jobTitle}</div>
                         </li>
                       ))}
                     {employees.filter(e => {
                         const q = employeeSearch.toLowerCase();
                         return (e.firstName?.toLowerCase().includes(q) || e.lastName?.toLowerCase().includes(q) || e.jobTitle?.toLowerCase().includes(q));
                       }).length === 0 && (
-                        <li className="px-4 py-3 text-sm text-gray-500 text-center">هیچ کارمەندێک نەدۆزرایەوە</li>
+                        <li className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 text-center">هیچ کارمەندێک نەدۆزرایەوە</li>
                     )}
                   </ul>
                 )}

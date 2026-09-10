@@ -37,6 +37,7 @@ const TYPE_LABEL: Record<string, string> = {
   MATERNITY: 'مۆڵەتی ئەنجوومان',
   EMERGENCY: 'مۆڵەتی فریاکەوتن',
   UNPAID:    'مۆڵەتی بێ مووچە',
+  HOURLY:    'کاتی',
 };
 
 function statusColor(status: string) {
@@ -53,7 +54,7 @@ const StatCard = ({
   title: string; value: number; icon: any; color: string; bg: string;
   badge?: string; loading?: boolean;
 }) => (
-  <div className={`relative overflow-hidden rounded-[22px] p-5 bg-white border shadow-[0_2px_8px_rgba(15,23,42,0.05),_0_8px_24px_rgba(15,23,42,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(15,23,42,0.1)]`} style={{ borderColor: color + '22' }}>
+  <div className={`relative overflow-hidden rounded-[22px] p-5 bg-white dark:bg-gray-800 border shadow-[0_2px_8px_rgba(15,23,42,0.05),_0_8px_24px_rgba(15,23,42,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(15,23,42,0.1)]`} style={{ borderColor: color + '22' }}>
     <div className="absolute -top-6 -right-6 w-20 h-20 rounded-full blur-xl pointer-events-none" style={{ backgroundColor: color + '18' }} />
     <div className="relative">
       <div className="flex items-center justify-between mb-3">
@@ -71,7 +72,7 @@ const StatCard = ({
       ) : (
         <p className="text-3xl font-black tracking-tight tabular-nums" style={{ color }} dir="ltr">{value}</p>
       )}
-      <p className="text-xs font-semibold text-slate-500 mt-1">{title}</p>
+      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">{title}</p>
     </div>
   </div>
 );
@@ -289,14 +290,16 @@ export default function LeaveDashboard() {
           </thead>
           <tbody>
             {reportData.map(leave => {
+              const isHourly = leave.isHourly || leave.type === 'HOURLY';
               const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
+              const durationText = isHourly ? `${leave.durationHours || 0} کاتژمێر` : `${days} ڕۆژ`;
               return (
                 <tr key={leave.id}>
                   <td>{leave?.employee?.firstName || '-'} {leave?.employee?.lastName || ''}</td>
                   <td>{TYPE_LABEL[leave.type] || leave.type}</td>
                   <td>{leave?.startDate?.slice(0, 10) || '-'}</td>
                   <td>{leave?.endDate?.slice(0, 10) || '-'}</td>
-                  <td>{days}</td>
+                  <td>{durationText}</td>
                   <td>{STATUS_LABEL[leave.status] || leave.status}</td>
                 </tr>
               );
@@ -321,21 +324,21 @@ export default function LeaveDashboard() {
             <Calendar size={22} />
           </div>
           <div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">مۆڵەت</h1>
-            <p className="text-xs font-medium text-slate-500">داواکارییەکانی مۆڵەت &bull; {t('leaveOverview')}</p>
+            <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">مۆڵەت</h1>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">داواکارییەکانی مۆڵەت &bull; {t('leaveOverview')}</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-sm transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 hover:bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm transition-all cursor-pointer"
           >
             <Printer size={15} />
             چاپکردن
           </button>
           <button
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-sm transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 hover:bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm transition-all cursor-pointer"
           >
             <Download size={15} />
             {t('exportReport')}
@@ -352,10 +355,10 @@ export default function LeaveDashboard() {
 
       {/* ── Filter Bar (managers only) ──────────────────────────────────── */}
       {canSeeTeam && (
-        <div className="mb-6 bg-white rounded-2xl border border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,0.04),_0_4px_12px_rgba(15,23,42,0.04)] overflow-hidden">
+        <div className="mb-6 bg-white dark:bg-gray-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-[0_1px_3px_rgba(15,23,42,0.04),_0_4px_12px_rgba(15,23,42,0.04)] overflow-hidden">
           <div className="px-5 py-4 flex flex-wrap items-center gap-3">
             {/* Label */}
-            <div className="flex items-center gap-1.5 text-slate-500 flex-shrink-0">
+            <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 flex-shrink-0">
               <Filter size={15} />
               <span className="text-[11px] font-black uppercase tracking-wider">فلتەرەکان</span>
             </div>
@@ -370,7 +373,7 @@ export default function LeaveDashboard() {
                 value={filterStartDate}
                 onChange={e => setFilterStartDate(e.target.value)}
                 max={filterEndDate || undefined}
-                className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all"
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all"
               />
             </div>
 
@@ -382,7 +385,7 @@ export default function LeaveDashboard() {
                 value={filterEndDate}
                 onChange={e => setFilterEndDate(e.target.value)}
                 min={filterStartDate || undefined}
-                className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all"
+                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all"
               />
             </div>
 
@@ -393,7 +396,7 @@ export default function LeaveDashboard() {
                 <select
                   value={filterDeptId}
                   onChange={e => setFilterDeptId(e.target.value)}
-                  className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all cursor-pointer"
+                  className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all cursor-pointer"
                 >
                   <option value="">هەموو بەشەکان</option>
                   {departments?.map(d => (
@@ -407,7 +410,7 @@ export default function LeaveDashboard() {
             <select
               value={filterStatus}
               onChange={e => setFilterStatus(e.target.value)}
-              className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all cursor-pointer"
+              className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all cursor-pointer"
             >
               <option value="">هەموو دۆخەکان</option>
               <option value="PENDING">چاوەڕوانکراو</option>
@@ -433,7 +436,7 @@ export default function LeaveDashboard() {
                   <RotateCcw size={11} /> پاككردنەوە
                 </button>
               )}
-              <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-lg">
+              <span className="text-[11px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
                 {teamFiltered.length} داواکاری
               </span>
             </div>
@@ -503,36 +506,38 @@ export default function LeaveDashboard() {
       {/* ── Tabs ─────────────────────────────────────────────────────────── */}
       {/* ── Pending List (Always visible for managers) ──────────────────── */}
       {canSeeTeam && (
-        <div className="mb-8 bg-white rounded-[22px] border border-slate-200 shadow-[0_2px_8px_rgba(15,23,42,0.05),_0_8px_24px_rgba(15,23,42,0.04)] overflow-hidden">
-          <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-base font-black text-slate-900">داواکارییەکانی چاوەڕوان</h3>
+        <div className="mb-8 bg-white dark:bg-gray-800 rounded-[22px] border border-slate-200 dark:border-slate-700 shadow-[0_2px_8px_rgba(15,23,42,0.05),_0_8px_24px_rgba(15,23,42,0.04)] overflow-hidden">
+          <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <h3 className="text-base font-black text-slate-900 dark:text-slate-100">داواکارییەکانی چاوەڕوان</h3>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
               {pendingLeaves?.length || 0} چاوەڕوان
             </span>
           </div>
           <div className="px-6 py-4">
             {leavesLoading ? (
-              [1,2,3].map(i => <div key={i} className="h-14 bg-slate-100 rounded-xl animate-pulse mb-2" />)
+              [1,2,3].map(i => <div key={i} className="h-14 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse mb-2" />)
             ) : pendingLeaves?.length === 0 ? (
               <AnimatedState imageSrc={emptyImg} animationType="float" imageSize={120} title="هیچ داواکارییەکی چاوەڕوان نییە" py={4} />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {pendingLeaves?.map(leave => {
                   const initials = `${leave?.employee?.firstName?.[0] || ''}${leave?.employee?.lastName?.[0] || ''}`;
+                  const isHourly = leave.isHourly || leave.type === 'HOURLY';
                   const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
+                  const durationText = isHourly ? `${leave.durationHours || 0} کاتژمێر` : `${days} ڕۆژ`;
                   const sc = statusColor(leave.status);
                   return (
-                    <div key={leave.id} className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50/60 transition-all group">
+                    <div key={leave.id} className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-all group">
                       <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 text-white font-bold text-xs flex items-center justify-center shadow-sm">
                           {initials}
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-slate-900 leading-tight">
+                          <p className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">
                             {leave?.employee?.firstName} {leave?.employee?.lastName}
                           </p>
                           <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                            {TYPE_LABEL[leave.type] || leave.type} · {days} ڕۆژ · {leave?.employee?.department?.name}
+                            {TYPE_LABEL[leave.type] || leave.type} · {durationText} · {leave?.employee?.department?.name}
                           </p>
                         </div>
                       </div>
@@ -592,16 +597,18 @@ export default function LeaveDashboard() {
                   <TableBody>
                     {myRequests?.slice((myPage - 1) * MY_PAGE_SIZE, myPage * MY_PAGE_SIZE)?.map(leave => {
                       const sc = statusColor(leave.status);
+                      const isHourly = leave.isHourly || leave.type === 'HOURLY';
                       const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
+                      const durationText = isHourly ? `${leave.durationHours || 0} کاتژمێر` : `${days} ڕۆژ`;
                       return (
                         <TableRow key={leave.id} hover>
                           <TableCell sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{TYPE_LABEL[leave.type] || leave.type}</TableCell>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave?.startDate?.slice(0, 10)}</Typography>
-                            <Typography variant="caption" color="text.secondary">تا {leave?.endDate?.slice(0, 10)}</Typography>
+                            {isHourly ? null : <Typography variant="caption" color="text.secondary">تا {leave?.endDate?.slice(0, 10)}</Typography>}
                           </TableCell>
                           <TableCell>
-                            <Chip label={`${days} ڕۆژ`} size="small" variant="outlined" sx={{ fontSize: 11, fontWeight: 600 }} />
+                            <Chip label={durationText} size="small" variant="outlined" sx={{ fontSize: 11, fontWeight: 600 }} />
                           </TableCell>
                           <TableCell>
                             <Chip label={STATUS_LABEL[leave.status] || leave.status} size="small" sx={{ fontWeight: 700, fontSize: 10, bgcolor: sc.bg, color: sc.text }} />
@@ -704,11 +711,18 @@ export default function LeaveDashboard() {
                   <TableBody>
                     {teamFiltered?.slice((teamPage - 1) * TEAM_PAGE_SIZE, teamPage * TEAM_PAGE_SIZE)?.map(leave => {
                       const sc = statusColor(leave.status);
+                      const isHourly = leave.isHourly || leave.type === 'HOURLY';
                       const days = Math.max(1, Math.ceil((new Date(leave.endDate).getTime() - new Date(leave.startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1);
+                      const durationText = isHourly ? `${leave.durationHours || 0} کاتژمێر` : `${days} ڕۆژ`;
                       const canApprove =
                         (leave.status === 'PENDING_HEAD' && hasPermission('action:leave:approve_head')) ||
                         (leave.status === 'PENDING_HR'   && hasPermission('action:leave:approve_hr'));
                       const isActing = actionLoadingId === leave.id;
+                      
+                      const displayReason = leave.reason === 'Converted from Early Leave (Approved)' 
+                        ? 'گۆڕدراوە لە دەرچوونی پێشوەختە (پەسەندکراو)' 
+                        : leave.reason;
+
                       return (
                         <TableRow key={leave.id} hover>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
@@ -734,12 +748,18 @@ export default function LeaveDashboard() {
                           </TableCell>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Typography variant="body2" sx={{ fontWeight: 600 }}>{leave?.startDate?.slice(0,10)}</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              تا {leave?.endDate?.slice(0,10)} · {days} ڕۆژ
-                            </Typography>
+                            {isHourly ? (
+                               <Typography variant="caption" color="text.secondary">
+                                  {durationText}
+                               </Typography>
+                            ) : (
+                               <Typography variant="caption" color="text.secondary">
+                                 تا {leave?.endDate?.slice(0,10)} · {durationText}
+                               </Typography>
+                            )}
                           </TableCell>
                           <TableCell sx={{ maxWidth: 180 }}>
-                            <Typography variant="body2" noWrap title={leave.reason}>{leave.reason}</Typography>
+                            <Typography variant="body2" noWrap title={displayReason}>{displayReason}</Typography>
                           </TableCell>
                           <TableCell>
                             <Chip label={STATUS_LABEL[leave.status] || leave.status} size="small" sx={{ fontWeight: 700, fontSize: 10, bgcolor: sc.bg, color: sc.text }} />

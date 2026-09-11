@@ -581,7 +581,7 @@ export type LoginResponse =
   | { user?: undefined; requires2Fa?: false; requirePasswordChange: true; tempToken: string };
 
 export const authApi = {
-  login: (credentials: { identifier?: string; email?: string; password: string; tenantSlug?: string }) =>
+  login: (credentials: { identifier?: string; email?: string; phone?: string; password: string; tenantSlug?: string }) =>
     request<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: any }>('/auth/me'),

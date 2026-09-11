@@ -4,6 +4,7 @@ import { z } from 'zod';
 export const loginSchema = z.object({
   identifier: z.string().trim().toLowerCase().min(3, 'Invalid identifier').max(254).optional(),
   email: z.string().trim().toLowerCase().min(3, 'Invalid identifier').max(254).optional(),
+  phone: z.string().trim().toLowerCase().min(3, 'Invalid identifier').max(254).optional(),
   password: z.string().min(1, 'Password is required').max(200),
   tenantSlug: z.string().trim().max(100).optional().or(z.literal('')) });
 

@@ -114,7 +114,7 @@ function buildPayload(employee: any) {
 // Single-tenant: tenantSlug is ignored if provided; employee is located by email.
 router.post('/login', authLimiter, validate(loginSchema), async (req: Request, res: Response) => {
   try {
-    const identifier = (req.body.identifier || req.body.email || '').toString().trim().toLowerCase();
+    const identifier = (req.body.identifier || req.body.email || req.body.phone || '').toString().trim().toLowerCase();
     const password = req.body.password || '';
 
     if (!identifier || !password) {

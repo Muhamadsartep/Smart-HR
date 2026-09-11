@@ -168,7 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = async (identifier: string, password: string): Promise<LoginStepResult> => {
-    const res: any = await authApi.login({ identifier, password });
+    const res: any = await authApi.login({ identifier, email: identifier, phone: identifier, password });
     // Order matters: password-change gate runs BEFORE 2FA on the server, so
     // a flagged user can never see a 2FA prompt until they have rotated
     // their password. Mirror that ordering here.

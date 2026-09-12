@@ -10,6 +10,8 @@
     "seed": "tsx prisma/seed.ts",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
+    "db:migrate": "npx prisma migrate dev",
+    "db:deploy": "npx prisma migrate deploy",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "attendance:recalc-late": "tsx scripts/recalc-late-minutes.ts",
     "attendance:verify-overtime": "tsx scripts/verify-rest-day-overtime.ts",
@@ -17,6 +19,9 @@
     "payroll:clear-history": "tsx clear-history.ts"
   },
   "keywords": [],
+  "prisma": {
+    "seed": "ts-node src/seed.ts"
+  },
   "author": "",
   "license": "ISC",
   "dependencies": {

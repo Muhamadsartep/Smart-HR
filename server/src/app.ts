@@ -36,6 +36,7 @@ import projectSitesRoutes from './routes/projectSites.js';
 import permissionGroupsRoutes from './routes/permissionGroups.js';
 import settingsRoutes from './routes/settings.js';
 import vehiclesRoutes from './routes/vehicles.js';
+import inventoryRoutes from './routes/inventory.js';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
@@ -43,6 +44,8 @@ const __dirname = dirname(__filename);
 
 
 const app = express();
+// Trust the platform proxy so rate-limit sees the real client IP (must be before any middleware)
+app.set('trust proxy', 1);
 
 // ── Security headers (helmet) ────────────────────────────────────────────────
 app.use(helmet({
@@ -51,33 +54,14 @@ app.use(helmet({
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   hsts: { maxAge: 15552000, includeSubDomains: true, preload: false } }));
 
-// Trust the platform proxy so rate-limit sees the real client IP
-app.set('trust proxy', 1);
 
-app.use(cors({ 
-  origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-    
-    // Allow localhost, local LAN IPs (10.x, 192.168.x, 172.x), and production domains
-    if (/^https?:\/\/localhost(:\d+)?$/.test(origin) ||
-        /^https?:\/\/10\.\d+\.\d+\.\d+(:\d+)?$/.test(origin) ||
-        /^https?:\/\/192\.168\.\d+\.\d+(:\d+)?$/.test(origin) ||
-        /^https?:\/\/172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+(:\d+)?$/.test(origin) ||
-        origin.includes('gmc-kalar.com')) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
-  credentials: true,
-  maxAge: 86400 // Cache preflight requests for 24 hours
-}));
+app.use(cors({ origin: true, credentials: true }));
 app.use(compression());
 app.use(cookieParser()); // populates req.cookies — required by auth + CSRF
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
-app.use('/uploads', express.static(path.join(__dirname, '../../uploads')));
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -152,13 +136,14 @@ app.use('/api/audit-logs', auditLogsRoutes);
 app.use('/api/project-sites', projectSitesRoutes);
 app.use('/api/permission-groups', permissionGroupsRoutes);
 app.use('/api/vehicles', vehiclesRoutes);
+app.use('/api/inventory', inventoryRoutes);
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `API Route ${req.method} ${req.path} not found` });
 });
 
 // ── SPA Serving & Routing Fallback ─────────────────────────────────────────────
-const distPath = path.join(__dirname, '../../../dist');
+const distPath = path.join(__dirname, '../../dist');
 
 app.use(express.static(distPath, {
   setHeaders: (res, filePath) => {

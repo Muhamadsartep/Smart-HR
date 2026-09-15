@@ -11,7 +11,7 @@ import emptyImg   from '@assets/empty.png';
 import {
   Clock, Search, Printer, Calendar, CheckCircle2, XCircle,
   AlertCircle, AlertTriangle, X, Sun, Moon, Upload, RotateCcw, Users, Building2,
-  MapPin, ShieldX, Timer, ArrowUpDown, ArrowUp, ArrowDown, Filter, WifiOff,
+  MapPin, ShieldX, Timer, ArrowUpDown, ArrowUp, ArrowDown, Filter, WifiOff, LogIn, LogOut
 } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { format } from 'date-fns';
@@ -128,12 +128,15 @@ export default function Attendance() {
   const [clockInOpen, setClockInOpen] = useState(false);
   const [shiftType, setShiftType] = useState<'day' | 'night'>('day');
   const [clockingIn, setClockingIn] = useState(false);
+  const [isClockedIn, setIsClockedIn] = useState(false);
+  const [attendanceId, setAttendanceId] = useState<string | null>(null);
+  const [confirmClockOutOpen, setConfirmClockOutOpen] = useState(false);
 
   // Geolocation state — GPS must be confirmed before clock-in is enabled.
   type GeoState = 'idle' | 'fetching' | 'granted' | 'denied' | 'unavailable';
   const [geoState,  setGeoState]  = useState<GeoState>('idle');
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const { clockIn: offlineClockIn } = useOfflineClock();
+  const { clockIn: offlineClockIn, clockOut: offlineClockOut } = useOfflineClock();
 
   // Data
   const [attendanceData, setAttendanceData] = useState<any[]>([]);
@@ -156,6 +159,25 @@ export default function Attendance() {
       setDepartmentId(user.departmentId);
     }
   }, [isDeptHead, user?.departmentId]);
+
+  // Load manager's own today attendance record
+  useEffect(() => {
+    const loadTodayRecord = async () => {
+      if (!user?.id) return;
+      try {
+        const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+        const records = await attendanceApi.getAll({ employeeId: user.id, date: todayStr } as any);
+        if (records.length > 0) {
+          const rec = records[0];
+          setAttendanceId(rec.id);
+          if (rec.checkIn && !rec.checkOut) setIsClockedIn(true);
+        }
+      } catch (e) {
+        console.error('Failed to load today record', e);
+      }
+    };
+    loadTodayRecord();
+  }, [user?.id]);
 
   // Table
   const [attPage, setAttPage] = useState(1);
@@ -293,9 +315,32 @@ export default function Attendance() {
           : result.record?.status === 'ON_TIME' ? 'success' : 'info',
       });
       setClockInOpen(false);
+      setIsClockedIn(true);
+      if (result.record?.id) setAttendanceId(result.record.id);
       if (result.status === 'synced') loadData();
     } catch (err: any) {
       setSnackbar({ open: true, message: err.message || 'Clock-in failed', severity: 'error' });
+    } finally {
+      setClockingIn(false);
+    }
+  };
+
+  const handleClockAction = () => {
+    if (isClockedIn) setConfirmClockOutOpen(true);
+    else setClockInOpen(true);
+  };
+
+  const performClockOut = async () => {
+    if (!attendanceId) return;
+    setClockingIn(true);
+    try {
+      const result = await offlineClockOut(attendanceId);
+      setSnackbar({ open: true, message: result.message, severity: result.status === 'queued' ? 'info' : 'success' });
+      setIsClockedIn(false);
+      setConfirmClockOutOpen(false);
+      if (result.status === 'synced') loadData();
+    } catch (err: any) {
+      setSnackbar({ open: true, message: err.message || 'Clock-out failed', severity: 'error' });
     } finally {
       setClockingIn(false);
     }
@@ -540,7 +585,24 @@ export default function Attendance() {
             </Typography>
             
           </Box>
-<Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            <Button
+              variant="contained"
+              disabled={clockingIn}
+              onClick={handleClockAction}
+              startIcon={clockingIn ? undefined : isClockedIn ? <LogOut size={20} /> : <LogIn size={20} />}
+              sx={{
+                borderRadius: 2, fontWeight: 700, px: 3, py: 1, textTransform: 'none',
+                background: isClockedIn
+                  ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
+                  : 'linear-gradient(135deg, #10b981 0%, #0ea5e9 100%)',
+                boxShadow: 'none',
+                '&:hover': { transform: 'translateY(-1px)' },
+              }}
+            >
+              {clockingIn ? <CircularProgress size={20} sx={{ color: 'white' }} /> : isClockedIn ? t('clockOut') : 'GPS Check-In'}
+            </Button>
+            
             <button
               type="button"
               onClick={handlePrintIframe}
@@ -696,6 +758,36 @@ export default function Attendance() {
           </Alert>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button onClick={() => setClockInOpen(false)} sx={{ color: 'text.secondary' }}>{t('cancel')}</Button>
+          </Box>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Confirm Clock Out Dialog ──────────────────────────────────────── */}
+      <Dialog open={confirmClockOutOpen} onClose={() => setConfirmClockOutOpen(false)} maxWidth="xs" fullWidth>
+        <DialogContent sx={{ textAlign: 'center', pt: 4 }}>
+          <Box sx={{ mb: 2, display: 'flex', justifyContent: 'center' }}>
+            <Box sx={{ p: 2, bgcolor: 'rgba(239,68,68,0.1)', borderRadius: '50%' }}>
+              <LogOut size={32} color="#ef4444" />
+            </Box>
+          </Box>
+          <Typography variant="h6" sx={{ mb: 1, fontWeight: 700 }}>
+            {t('confirmClockOutTitle')}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>
+            {t('confirmClockOutMsg')}
+          </Typography>
+          <Box sx={{ display: 'flex', gap: 2 }}>
+            <Button fullWidth variant="outlined" color="inherit" onClick={() => setConfirmClockOutOpen(false)} sx={{ borderRadius: 3 }}>
+              {t('cancel')}
+            </Button>
+            <Button
+              fullWidth variant="contained"
+              onClick={performClockOut}
+              disabled={clockingIn}
+              sx={{ bgcolor: '#ef4444', color: 'white', borderRadius: 3, '&:hover': { bgcolor: '#dc2626' } }}
+            >
+              {clockingIn ? <CircularProgress size={20} color="inherit" /> : t('confirmClockOut')}
+            </Button>
           </Box>
         </DialogContent>
       </Dialog>

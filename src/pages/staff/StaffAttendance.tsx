@@ -15,6 +15,7 @@ import { attendanceApi } from '../../services/api';
 import { useOfflineClock } from '../../hooks/useOfflineClock';
 import { getAuthEpoch } from '../../services/syncService';
 import { Users } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 
 // ── Glass card style ───────────────────────────────────────────
 const glass = {
@@ -110,6 +111,18 @@ export default function StaffAttendance() {
   const location = useLocation();
 
   const isManagement = ['MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
+
+  // ── Access Check ──────────────────────────────────────────
+  const hasAccess = useMemo(() => {
+    const ua = navigator.userAgent || navigator.vendor || (window as any).opera;
+    if (/iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream) {
+      return true;
+    }
+    if (/android/i.test(ua)) {
+      return Capacitor.isNativePlatform();
+    }
+    return true; // Allow by default for desktop, etc.
+  }, []);
 
   // ── Attendance state ──────────────────────────────────────
   const [isClockedIn, setIsClockedIn]       = useState(false);
@@ -458,8 +471,25 @@ export default function StaffAttendance() {
         </Box>
       )}
 
-      {/* ── Hero Clock ──────────────────────────────────────── */}
-      <Box sx={{ textAlign: 'center', mb: 3, pt: 1, pb: 2 }}>
+      {!hasAccess ? (
+        <Box sx={{ ...glass, p: 4, mb: 3, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+          <Alert severity="warning" sx={{ width: '100%', borderRadius: 3, fontWeight: 700, fontSize: '1rem', justifyContent: 'center' }}>
+            بەڕێزت مۆبایلەکەت ئەندرۆیدە، ناتوانیت لە وێبسایتەوە حازری لێبدەیت، تکایە ئەپڵیکەیشنەکە دابەزێنە
+          </Alert>
+          <Button 
+            variant="contained" 
+            color="primary" 
+            size="large"
+            href="#" 
+            sx={{ borderRadius: 3, fontWeight: 700, px: 4, py: 1.5, mt: 1 }}
+          >
+            داگرتنی ئەپڵیکەیشن (APK)
+          </Button>
+        </Box>
+      ) : (
+        <>
+          {/* ── Hero Clock ──────────────────────────────────────── */}
+          <Box sx={{ textAlign: 'center', mb: 3, pt: 1, pb: 2 }}>
         <motion.div
           animate={isClockedIn ? { scale: [1, 1.04, 1] } : { scale: 1 }}
           transition={{ repeat: Infinity, duration: 2.5, ease: 'easeInOut' }}
@@ -582,6 +612,8 @@ export default function StaffAttendance() {
           </Typography>
         </Box>
       </Box>
+      </>
+      )}
 
       {/* ── Attendance History (Last 7 Days) ─────────────────── */}
       <Box sx={{ ...glass, overflow: 'hidden' }}>

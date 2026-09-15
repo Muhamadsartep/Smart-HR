@@ -24,7 +24,7 @@ const router = Router();
 // without altering existing handler logic.
 router.use(auditMiddleware('Employee'));
 // ── Avatar upload ─────────────────────────────────────────────────────────────
-const avatarsDir = path.join(__dirname, '../../../uploads/avatars');
+const avatarsDir = path.join(process.cwd(), 'uploads/avatars');
 if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true });
 
 const ALLOWED_AVATAR_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);

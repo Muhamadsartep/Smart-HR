@@ -85,7 +85,7 @@ router.get('/export', requirePermissionOrAdmin('page:system-backup'), async (req
       
       archive.append(JSON.stringify(payload, null, 2), { name: 'database.json' });
       
-      const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+      const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
       if (fs.existsSync(UPLOADS_DIR)) {
         archive.directory(UPLOADS_DIR, 'uploads');
       }
@@ -195,7 +195,7 @@ router.post(
         parsed = JSON.parse(dbEntry.getData().toString('utf8'));
         
         // Also extract uploads folder if present, replacing existing uploads
-        const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+        const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
         if (fs.existsSync(UPLOADS_DIR)) {
           zip.extractEntryTo('uploads/', path.dirname(UPLOADS_DIR), true, true);
         } else {

@@ -11,7 +11,7 @@ const PORT = process.env.PORT || 3001;
 
 const server = http.createServer({ maxHeaderSize: 65536 }, app);
 
-server.listen(Number(PORT), '0.0.0.0', () => {
-  console.log(`\u2705 HRIS API server running on http://0.0.0.0:${PORT}`);
+server.listen(5000, '0.0.0.0', () => {
+  console.log(`✅ HRIS API server running on http://0.0.0.0:5000`);
   startBackupScheduler();
 });

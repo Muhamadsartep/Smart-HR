@@ -9,6 +9,7 @@ export const loginLimiter = rateLimit({
   limit: 10,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  validate: { trustProxy: false, xForwardedForHeader: false, default: false },
   message: { error: 'Too many login attempts. Please try again in 15 minutes.' },
   skipSuccessfulRequests: true });
 
@@ -21,6 +22,7 @@ export const apiLimiter = rateLimit({
   limit: 300,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  validate: { trustProxy: false, xForwardedForHeader: false, default: false },
   message: { error: 'Too many requests. Please slow down and try again shortly.' } });
 
 /**
@@ -32,6 +34,7 @@ export const sensitiveAuthLimiter = rateLimit({
   limit: 5,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  validate: { trustProxy: false, xForwardedForHeader: false, default: false },
   message: { error: 'Too many sensitive auth attempts. Please try again later.' } });
 
 /**
@@ -46,4 +49,5 @@ export const recoveryLimiter = rateLimit({
   limit: 3,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  validate: { trustProxy: false, xForwardedForHeader: false, default: false },
   message: { error: 'Too many recovery attempts. Please try again later.' } });

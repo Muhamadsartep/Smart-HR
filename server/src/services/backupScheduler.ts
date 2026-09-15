@@ -57,7 +57,7 @@ async function runScheduledBackup() {
   const dir = await ensureBackupsDirExists();
 
   try {
-    const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+    const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 
     try {
       const payload = await generateBackupPayload('scheduled');

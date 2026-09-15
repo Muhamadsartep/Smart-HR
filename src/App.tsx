@@ -21,6 +21,7 @@ import { useAuth } from './contexts/AuthContext';
 import lazyWithRetry from './utils/lazyWithRetry';
 import SplashScreen from './components/SplashScreen';
 import { startSyncService } from './services/syncService';
+import GpsGuard from './components/GpsGuard';
 
 const Login               = lazyWithRetry(() => import('./pages/Login'));
 const SuperAdminLogin      = lazyWithRetry(() => import('./pages/super-admin/SuperAdminLogin'));
@@ -61,6 +62,8 @@ const AuditLogs           = lazyWithRetry(() => import('./pages/AuditLogs'));
 const SystemBackup        = lazyWithRetry(() => import('./pages/SystemBackup'));
 const ProjectSites        = lazyWithRetry(() => import('./pages/ProjectSites'));
 const FleetManagement     = lazyWithRetry(() => import('./pages/FleetManagement'));
+const YardInventory       = lazyWithRetry(() => import('./pages/YardInventory'));
+const AddMaterial         = lazyWithRetry(() => import('./pages/AddMaterial'));
 
 function PageLoader() {
   return (
@@ -145,7 +148,7 @@ function AppRoutes() {
               platform admins, otherwise bounce to the regular app. */}
           <Route path="/super-admin" element={<SuperAdminGuard />} />
 
-          <Route path="/" element={<MainLayout />}>
+          <Route path="/" element={<GpsGuard><MainLayout /></GpsGuard>}>
             <Route index element={<DashboardRouter />} />
             <Route path="not-subscribed" element={<NotSubscribed />} />
             
@@ -241,6 +244,12 @@ function AppRoutes() {
 
             <Route path="project-sites" element={
               <ProtectedRoute adminOnly><ProjectSites /></ProtectedRoute>
+            } />
+            <Route path="yard-inventory" element={
+              <ProtectedRoute pageKey="yard-inventory"><YardInventory /></ProtectedRoute>
+            } />
+            <Route path="add-material" element={
+              <ProtectedRoute adminOnly><AddMaterial /></ProtectedRoute>
             } />
             <Route path="audit-logs" element={
               <ProtectedRoute adminOnly><AuditLogs /></ProtectedRoute>

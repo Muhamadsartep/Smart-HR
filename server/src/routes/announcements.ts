@@ -13,7 +13,7 @@ const __dirname = dirname(__filename);
 const router = Router();
 
 // ── Multer config ──────────────────────────────────────────────────────────────
-const uploadsDir = path.join(__dirname, '../../../uploads/announcements');
+const uploadsDir = path.join(process.cwd(), 'uploads/announcements');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
 const upload = multer({
@@ -357,7 +357,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
     }
     const existing = await prisma.announcement.findFirst({ where: { id: String(req.params.id) } });
     if (existing?.imageUrl) {
-      const filePath = path.join(__dirname, '../../../', existing.imageUrl);
+      const filePath = path.join(process.cwd(), existing.imageUrl);
       fs.unlink(filePath, () => {});
     }
 

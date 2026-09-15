@@ -42,7 +42,12 @@ export const AUTH_COOKIE_NAME = 'auth_token';
 
 // ── Core auth middleware — verify JWT from cookie, attach req.user ───────────
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
-  const token = (req as any).cookies?.[AUTH_COOKIE_NAME] as string | undefined;
+  let token = (req as any).cookies?.[AUTH_COOKIE_NAME] as string | undefined;
+  
+  // Fallback for Capacitor / Native Mobile Apps where cookies are unreliable
+  if (!token && req.headers.authorization?.startsWith('Bearer ')) {
+    token = req.headers.authorization.split(' ')[1];
+  }
 
   if (!token) {
     return res.status(401).json({

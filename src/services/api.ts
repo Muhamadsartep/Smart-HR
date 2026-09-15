@@ -15,7 +15,8 @@ import { sessionStore } from './sessionStore';
 // Dynamically use the environment variable if provided, otherwise default to a relative path
 // A relative path ('/api') is the BEST practice for a unified server, as it avoids all CORS issues
 // and automatically sends requests to whatever domain the user is visiting (e.g. gmc-kalar.com).
-const API_BASE = import.meta.env?.VITE_API_URL || '/api';
+// Hardcoded for adb reverse (port forwarding from device to dev machine)
+const API_BASE = 'http://localhost:5000/api';
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -61,8 +62,13 @@ let csrfPrimePromise: Promise<void> | null = null;
 export async function primeCsrfToken(): Promise<void> {
   if (readCookie(CSRF_COOKIE_NAME)) return;
   if (csrfPrimePromise) return csrfPrimePromise;
+  const token = localStorage.getItem('auth_token');
+  const headers: Record<string, string> = { 'Bypass-Tunnel-Reminder': 'true' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
   csrfPrimePromise = fetch(`${API_BASE}/csrf-token`, {
     method: 'GET',
+    headers,
     credentials: 'include',
   })
     .then(() => undefined)
@@ -263,11 +269,14 @@ export async function request<T>(
   const url = `${API_BASE}${path}`;
   const method = (options.method || 'GET').toUpperCase();
 
+  const token = localStorage.getItem('auth_token');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Cache-Control': 'no-cache, no-store, must-revalidate',
     'Pragma': 'no-cache',
     'Expires': '0',
+    'Bypass-Tunnel-Reminder': 'true',
+    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     ...((options.headers as Record<string, string>) || {}),
   };
 
@@ -308,7 +317,12 @@ export async function requestFormData<T>(
   formData: FormData,
   method: 'POST' | 'PUT' | 'PATCH' = 'POST'
 ): Promise<T> {
-  const headers = await mutationHeaders();
+  const token = localStorage.getItem('auth_token');
+  const headers: Record<string, string> = {
+    'Bypass-Tunnel-Reminder': 'true',
+    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+    ...(await mutationHeaders())
+  };
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -957,3 +971,24 @@ export const projectSitesApi = {
   /** Soft-delete: sets isActive = false on the backend. */
   delete: (id: string) => request<any>(`/project-sites/${id}`, { method: 'DELETE' }),
 };
+
+export const inventoryApi = {
+  scanMaterial: async (barcode: string) => {
+    const res = await fetchWithInterceptor(`${API_BASE}/inventory/scan/${barcode}`);
+    if (!res.ok) throw new Error('Material not found');
+    return res.json();
+  },
+  addMaterial: async (data: any) => {
+    const res = await fetchWithInterceptor(`${API_BASE}/inventory`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      throw new Error(errorData.error || 'Failed to add material');
+    }
+    return res.json();
+  }
+};
+

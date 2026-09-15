@@ -129,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(userFromPayload(u));
       } catch {
         // 401 / no cookie → user is not logged in. Silent.
+        localStorage.removeItem('auth_token');
         setUser(null);
       } finally {
         setReady(true);
@@ -144,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // userRef.current is still null at that point.
   useEffect(() => {
     const unsub = sessionStore.subscribe(() => {
+      localStorage.removeItem('auth_token');
       setUser(null);
       if (window.location.pathname !== '/login') {
         window.location.replace('/login');
@@ -179,14 +181,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: false, requires2Fa: true, tempToken: res.tempToken };
     }
     sessionStore.reset(); // clear de-bounce so future 401s are caught after re-login
+    if (res?.token) localStorage.setItem('auth_token', res.token);
     setUser(userFromPayload(res.user));
     return { ok: true };
   };
 
   const verify2Fa = async (tempToken: string, code: string) => {
-    const { user: u } = await authApi.verify2Fa({ tempToken, code });
+    const res: any = await authApi.verify2Fa({ tempToken, code });
     sessionStore.reset();
-    setUser(userFromPayload(u));
+    if (res?.token) localStorage.setItem('auth_token', res.token);
+    setUser(userFromPayload(res.user));
   };
 
   const changeInitialPassword = async (
@@ -201,6 +205,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: false, requires2Fa: true, tempToken: res.tempToken };
     }
     sessionStore.reset();
+    if (res?.token) localStorage.setItem('auth_token', res.token);
     setUser(userFromPayload(res.user));
     return { ok: true };
   };
@@ -211,6 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* even if the server call fails, drop local state */
     }
+    localStorage.removeItem('auth_token');
     setUser(null);
     // Re-prime CSRF for the post-logout login screen
     try { await primeCsrfToken(); } catch {/* noop */}

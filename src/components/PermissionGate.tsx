@@ -7,13 +7,13 @@ interface PermissionGateProps {
   fallback?: React.ReactNode;
 }
 
-export function PermissionGate({ permission, children, fallback = null }: PermissionGateProps) {
+export function PermissionGate({ permission, children, fallback }: PermissionGateProps) {
   const { hasPermission } = useAuth();
 
   if (!hasPermission || !hasPermission(permission)) {
     return (
       <>
-        {fallback ? (
+        {fallback !== undefined ? (
           fallback
         ) : (
           <div className="flex flex-col items-center justify-center p-12 text-center h-full">

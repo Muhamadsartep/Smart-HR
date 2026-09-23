@@ -12,6 +12,44 @@
 import { maintenanceStore } from './maintenanceStore';
 import { sessionStore } from './sessionStore';
 
+// ─────────────────────────────────────────────────
+// Global Fetch Interceptor
+// ─────────────────────────────────────────────────
+const originalFetch = window.fetch;
+window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  let urlStr = '';
+  if (typeof input === 'string') urlStr = input;
+  else if (input instanceof URL) urlStr = input.toString();
+  else if (input instanceof Request) urlStr = input.url;
+
+  // Intercept requests to our API or relative paths
+  if (urlStr.startsWith('http') ? (urlStr.includes(window.location.hostname) || urlStr.includes('localhost')) : true) {
+    const token = localStorage.getItem('auth_token');
+    const newHeaders = new Headers(init?.headers || (input instanceof Request ? input.headers : {}));
+    
+    if (token && !newHeaders.has('Authorization')) {
+      newHeaders.set('Authorization', `Bearer ${token}`);
+    }
+
+    const modifiedInit: RequestInit = {
+      ...init,
+      headers: newHeaders,
+    };
+
+    const response = await originalFetch(input, modifiedInit);
+    
+    if (response.status === 401) {
+      sessionStore.signalExpired();
+    } else if (response.status === 403) {
+      sessionStore.signalForbidden();
+    }
+    
+    return response;
+  }
+
+  return originalFetch(input, init);
+};
+
 // Dynamically use the environment variable if provided, otherwise default to a relative path
 // A relative path ('/api') is the BEST practice for a unified server, as it avoids all CORS issues
 // and automatically sends requests to whatever domain the user is visiting (e.g. gmc-kalar.com).

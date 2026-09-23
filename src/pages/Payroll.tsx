@@ -2031,7 +2031,7 @@ export default function Payroll() {
                         </td>
                         <td className="px-6 py-4 w-24 min-w-[96px]">
                           <div className="flex items-center gap-1 justify-end">
-                            <PermissionGate permission="action:payroll:edit">
+                            <PermissionGate permission="action:payroll:edit" fallback={null}>
                               <button
                                 onClick={() => setAdjRow(emp)}
                                 title={t('adjustments')}

@@ -960,12 +960,12 @@ export default function Inventory() {
                         <button onClick={() => setQrModalItem(item)} className="p-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 rounded-lg transition-colors" title="QR کۆد">
                           <QrCode size={16} />
                         </button>
-                        <PermissionGate permission="action:inventory:update">
+                        <PermissionGate permission="action:inventory:update" fallback={null}>
                           <button onClick={() => handleEditClick(item)} className="p-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 rounded-lg transition-colors" title="دەستکاری">
                             <Pen size={16} />
                           </button>
                         </PermissionGate>
-                        <PermissionGate permission="action:inventory:delete">
+                        <PermissionGate permission="action:inventory:delete" fallback={null}>
                           <button onClick={() => handleDeleteItem(item.id)} className="p-2 text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors tooltip-trigger" title="سڕینەوە">
                             <Trash2 size={18} />
                           </button>

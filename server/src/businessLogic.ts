@@ -593,7 +593,8 @@ export function calculatePayroll(params: {
   // elapsedWorkingDays — working days within the cycle window capped at TODAY,
   //                    ensuring future days are not penalized as absences.
   //
-  const todayBaghdad = baghdadDayStart(params.asOfDate ?? new Date());
+  const now = new Date();
+  const isCurrentMonth = periodYear === now.getFullYear() && periodMonth === (now.getMonth() + 1);
 
   const cycleStart = cycle
     ? cycle.start
@@ -615,9 +616,9 @@ export function calculatePayroll(params: {
 
   const totalCycleDays = Math.max(1, excludeFridays ? rawCalendarDays - cycleFridays : rawCalendarDays);
 
-  // Elapsed window: cap cycleEnd to today so future days are not penalized
-  const effectiveCycleEnd = cycleEnd.getTime() > todayBaghdad.getTime()
-    ? todayBaghdad
+  // Elapsed window: cap cycleEnd to today if it's the current month so future days are not penalized
+  const effectiveCycleEnd = isCurrentMonth
+    ? new Date(`${isoDay(periodYear, periodMonth, now.getDate())}T00:00:00.000Z`)
     : cycleEnd;
   const elapsedWorkingDays = effectiveCycleEnd.getTime() < cycleStart.getTime()
     ? 0
@@ -629,13 +630,19 @@ export function calculatePayroll(params: {
   // to (bonuses − deductions). Omit uniqueAttendanceDays → assume present.
   const attendanceProvided =
     params.uniqueAttendanceDays !== undefined && params.uniqueAttendanceDays !== null;
-  const uniqueAttendanceDays = attendanceProvided
+  
+  // workedDays strictly represents the number of distinct days the employee actually checked in
+  const workedDays = attendanceProvided
     ? n(params.uniqueAttendanceDays)
     : elapsedWorkingDays;
 
-  // Absence = elapsed expected days − attended days − approved leaves.
-  // Future days (beyond today) are excluded via elapsedWorkingDays.
-  const absentDays = params.isAttendanceExempt ? 0 : Math.max(0, elapsedWorkingDays - uniqueAttendanceDays - approvedFullDayLeaves);
+  // The elapsed calendar days cap ensures absence penalty does not exceed elapsed month days up to today
+  // If requested payroll is the current ongoing month, strictly use new Date().getDate() as the cap.
+  // Otherwise, use the total days of that month (rawCalendarDays).
+  const elapsedCalendarDays = isCurrentMonth ? now.getDate() : rawCalendarDays;
+
+  // Absence = elapsedCalendarDays - workedDays (and approved leaves so they aren't penalized for HR-approved time off).
+  const absentDays = params.isAttendanceExempt ? 0 : Math.max(0, elapsedCalendarDays - workedDays - approvedFullDayLeaves);
 
   // ── Rates derived from the FULL cycle (not the elapsed portion) ───────────
   // Using totalCycleDays keeps dailyRate / hourlyWage stable throughout the

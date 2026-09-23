@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
-  Box, Typography, Button, Paper, Divider,
+  Box, Typography, Button, Paper, Divider, TextField
 } from '@mui/material';
 import { Upload, Printer, Trash2, ImageIcon, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -170,6 +170,7 @@ export default function PrintSettings() {
 
   const [header, setHeader] = useState<string | null>(() => localStorage.getItem(LS_HEADER));
   const [footer, setFooter] = useState<string | null>(() => localStorage.getItem(LS_FOOTER));
+  const [receiptHeader, setReceiptHeader] = useState<string>(() => localStorage.getItem('receipt_header_text') || '');
   const [saved,  setSaved]  = useState(false);
 
   const handleSave = () => {
@@ -178,6 +179,9 @@ export default function PrintSettings() {
 
     if (footer) localStorage.setItem(LS_FOOTER, footer);
     else        localStorage.removeItem(LS_FOOTER);
+
+    if (receiptHeader) localStorage.setItem('receipt_header_text', receiptHeader);
+    else               localStorage.removeItem('receipt_header_text');
 
     setSaved(true);
     toast.success('ڕێکخستنەکانی چاپکردن پاشکەوتکرا!');
@@ -262,6 +266,38 @@ export default function PrintSettings() {
               onChange={setFooter}
               isDark={isDark}
             />
+
+            <Divider sx={{ borderColor: border }} />
+
+            <Box>
+              <Typography sx={{
+                fontSize: '0.82rem', fontWeight: 700,
+                color: isDark ? '#94A3B8' : '#475569',
+                mb: 1.25, letterSpacing: '0.04em',
+                fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                direction: 'rtl',
+              }}>
+                دەقی هێدەری وەسڵی کاشێر (Receipt Header Text)
+              </Typography>
+              <TextField 
+                fullWidth
+                size="small"
+                variant="outlined"
+                value={receiptHeader}
+                onChange={(e) => setReceiptHeader(e.target.value)}
+                placeholder="ناوی کۆمپانیا بنووسە بۆ وەسڵی કાشێر..."
+                sx={{
+                  '& .MuiOutlinedInput-root': {
+                    bgcolor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC',
+                    borderRadius: '12px',
+                    fontFamily: '"Vazirmatn", "Noto Sans Arabic", sans-serif',
+                    '& fieldset': { borderColor: border },
+                    '&:hover fieldset': { borderColor: '#3B82F6' },
+                  },
+                  '& input': { color: text, direction: 'rtl' }
+                }}
+              />
+            </Box>
           </Box>
 
           {/* Save button */}

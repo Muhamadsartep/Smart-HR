@@ -27,7 +27,7 @@ import {
   TableHead, TableRow, Paper, Chip, CircularProgress, Alert, Tooltip, Slider,
   Card, CardContent, InputAdornment,
 } from '@mui/material';
-import { MapPin, Plus, Trash2, Pencil, RefreshCw, X } from 'lucide-react';
+import { MapPin, Plus, Trash2, Pencil, RefreshCw, X, Play } from 'lucide-react';
 import {
   MapContainer, TileLayer, Marker, Circle, Popup, useMapEvents, useMap,
 } from 'react-leaflet';
@@ -110,6 +110,7 @@ export default function ProjectSites() {
   const [form, setForm]             = useState<FormState>(EMPTY_FORM);
   const [formError, setFormError]   = useState('');
   const [deleting, setDeleting]     = useState<string | null>(null);
+  const [activating, setActivating] = useState<string | null>(null);
   const confirm = useConfirm();
 
   // ── Derived pin / radius from form ─────────────────────────────────────
@@ -210,6 +211,20 @@ export default function ProjectSites() {
     }
   };
 
+  // ── Reactivate ────────────────────────────────────────────────────────────
+  const handleActivate = async (site: ProjectSite) => {
+    setActivating(site.id);
+    try {
+      await projectSitesApi.update(site.id, { isActive: true });
+      toast.success('Project site activated');
+      setSites(prev => prev.map(s => s.id === site.id ? { ...s, isActive: true } : s));
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to activate site');
+    } finally {
+      setActivating(null);
+    }
+  };
+
   // ── Soft-delete ───────────────────────────────────────────────────────────
   const handleDelete = async (site: ProjectSite) => {
     if (!(await confirm())) return;
@@ -304,12 +319,16 @@ export default function ProjectSites() {
                           onClick={() => openEdit(site)}>
                           Edit
                         </Button>
-                        {site.isActive && (
-                          <Button size="small" color="error" sx={{ fontSize: '0.7rem', py: 0.25 }}
-                            onClick={() => handleDelete(site)}>
-                            Delete
+                        {!site.isActive && (
+                          <Button size="small" color="success" sx={{ fontSize: '0.7rem', py: 0.25 }}
+                            onClick={() => handleActivate(site)}>
+                            Activate
                           </Button>
                         )}
+                        <Button size="small" color="error" sx={{ fontSize: '0.7rem', py: 0.25 }}
+                          onClick={() => handleDelete(site)}>
+                          Delete
+                        </Button>
                       </Box>
                     </Box>
                   </Popup>
@@ -414,20 +433,32 @@ export default function ProjectSites() {
                             <Pencil size={15} />
                           </IconButton>
                         </Tooltip>
-                        {site.isActive && (
-                          <Tooltip title="Deactivate">
+                        {!site.isActive && (
+                          <Tooltip title="Activate">
                             <IconButton
                               size="small"
-                              disabled={deleting === site.id}
-                              onClick={() => handleDelete(site)}
-                              sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
+                              disabled={activating === site.id}
+                              onClick={() => handleActivate(site)}
+                              sx={{ color: 'text.disabled', '&:hover': { color: 'success.main' } }}
                             >
-                              {deleting === site.id
+                              {activating === site.id
                                 ? <CircularProgress size={14} />
-                                : <Trash2 size={15} />}
+                                : <Play size={15} />}
                             </IconButton>
                           </Tooltip>
                         )}
+                        <Tooltip title="Deactivate">
+                          <IconButton
+                            size="small"
+                            disabled={deleting === site.id}
+                            onClick={() => handleDelete(site)}
+                            sx={{ color: 'text.disabled', '&:hover': { color: 'error.main' } }}
+                          >
+                            {deleting === site.id
+                              ? <CircularProgress size={14} />
+                              : <Trash2 size={15} />}
+                          </IconButton>
+                        </Tooltip>
                       </Box>
                     </TableCell>
                   </TableRow>

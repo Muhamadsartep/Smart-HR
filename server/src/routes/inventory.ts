@@ -1,52 +1,26 @@
 import { Router } from 'express';
-import prisma from '../prisma.js';
+import { requirePermissionOrAdmin, requireStrictAdmin } from '../middleware/rbac.js';
+import { createItem, updateItem, getAllItems, getItemById, recordMovement, deleteItem, deleteAllItems, createCategory, getCategories, deleteCategoryByName, bulkCreateItems } from '../controllers/inventoryController.js';
 
 const router = Router();
 
-// GET /api/inventory/scan/:barcode
-router.get('/scan/:barcode', async (req, res) => {
-  try {
-    const { barcode } = req.params;
-    const material = await prisma.material.findUnique({
-      where: { barcode }
-    });
-    
-    if (!material) {
-      return res.status(404).json({ error: 'Material not found' });
-    }
-    
-    res.json(material);
-  } catch (err) {
-    console.error('Error scanning material:', err);
-    res.status(500).json({ error: 'Failed to scan material' });
-  }
-});
+// Protect GET routes with 'action:inventory:read'
+router.get('/', requirePermissionOrAdmin(['action:inventory:read']), getAllItems);
+router.get('/categories', requirePermissionOrAdmin(['action:inventory:read']), getCategories);
+router.get('/:id', requirePermissionOrAdmin(['action:inventory:read']), getItemById);
 
-// POST /api/inventory
-router.post('/', async (req, res) => {
-  try {
-    const { name, barcode, quantity } = req.body;
-    
-    if (!name || !barcode) {
-      return res.status(400).json({ error: 'Name and barcode are required' });
-    }
+// Protect POST routes with 'action:inventory:create'
+router.post('/', requirePermissionOrAdmin(['action:inventory:create']), createItem);
+router.post('/bulk', requirePermissionOrAdmin(['action:inventory:create']), bulkCreateItems);
+router.post('/categories', requirePermissionOrAdmin(['action:inventory:create']), createCategory);
 
-    const material = await prisma.material.create({
-      data: {
-        name,
-        barcode,
-        quantity: quantity ? parseInt(quantity, 10) : 0
-      }
-    });
-    
-    res.status(201).json(material);
-  } catch (err: any) {
-    console.error('Error creating material:', err);
-    if (err.code === 'P2002') {
-      return res.status(400).json({ error: 'Barcode already exists' });
-    }
-    res.status(500).json({ error: 'Failed to create material' });
-  }
-});
+// Protect PUT/movement routes with 'action:inventory:update'
+router.put('/:id', requirePermissionOrAdmin(['action:inventory:update']), updateItem);
+router.post('/movement', requirePermissionOrAdmin(['action:inventory:update']), recordMovement);
+
+// Protect DELETE routes with 'action:inventory:delete'
+router.delete('/all', requirePermissionOrAdmin(['action:inventory:delete']), deleteAllItems);
+router.delete('/:id', requirePermissionOrAdmin(['action:inventory:delete']), deleteItem);
+router.delete('/categories/:name', requirePermissionOrAdmin(['action:inventory:delete']), deleteCategoryByName);
 
 export default router;

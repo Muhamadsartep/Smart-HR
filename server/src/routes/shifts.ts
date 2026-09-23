@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin, isDeptHead, isStrictAdmin, isHrManager } from '../middleware/rbac.js';
 import { isBaghdadFriday, isOffShiftType, attendanceRulesFromSetting, baghdadDayStart, addBaghdadDays } from '../businessLogic.js';
 
 const router = Router();
@@ -117,8 +117,7 @@ router.get('/upcoming', async (req: Request, res: Response) => {
     const { employeeId } = req.query;
     if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
 
-    const isAdmin = req.user.isTenantAdmin || req.user.isPlatformAdmin ||
-      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes((req.user.roleName || '').toUpperCase());
+    const isAdmin = isStrictAdmin(req) || isHrManager(req);
     const deptHead = isDeptHead(req);
 
     if (!isAdmin && !deptHead) {
@@ -244,8 +243,7 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
       return res.status(404).json({ error: 'No active employees found for the given criteria.' });
     }
 
-    const isAdmin = req.user.isTenantAdmin || req.user.isPlatformAdmin ||
-      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes((req.user.roleName || '').toUpperCase());
+    const isAdmin = isStrictAdmin(req) || isHrManager(req);
     const approvalStatus = !isAdmin && isDeptHead(req) ? 'PENDING_HR' : 'APPROVED';
 
     // Build upsert operations

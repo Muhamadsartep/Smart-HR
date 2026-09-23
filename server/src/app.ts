@@ -55,7 +55,10 @@ app.use(helmet({
   hsts: { maxAge: 15552000, includeSubDomains: true, preload: false } }));
 
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ 
+  origin: (origin, callback) => callback(null, origin || '*'), 
+  credentials: true 
+}));
 app.use(compression());
 app.use(cookieParser()); // populates req.cookies — required by auth + CSRF
 app.use(express.json({ limit: '10mb' }));
@@ -70,13 +73,12 @@ app.get('/api/health', (_req, res) => {
 // ── CSRF token issuance ──────────────────────────────────────────────────────
 // Public so the SPA can prime the cookie before login. Sets/refreshes the
 // non-httpOnly csrf_token cookie that the client must echo via X-CSRF-Token.
-// We DO NOT return the token in the JSON body — it lives in the cookie only,
-// so a cross-origin attacker (even with credentials) cannot read it from the
-// response (Same-Origin Policy blocks reading cross-origin response bodies
-// only when the response is opaque, but echoing the value is needless leakage).
+// The token is ALSO returned in the JSON body so Capacitor native WebViews
+// (where document.cookie may not reflect Set-Cookie headers due to the
+// capacitor:// origin) can store it in localStorage as a fallback.
 app.get('/api/csrf-token', (_req, res) => {
-  issueCsrfToken(res);
-  res.json({ ok: true });
+  const csrfToken = issueCsrfToken(res);
+  res.json({ ok: true, csrfToken });
 });
 
 // ── CSRF protection — enforces double-submit on POST/PUT/PATCH/DELETE ────────

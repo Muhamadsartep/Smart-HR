@@ -64,6 +64,8 @@ const ProjectSites        = lazyWithRetry(() => import('./pages/ProjectSites'));
 const FleetManagement     = lazyWithRetry(() => import('./pages/FleetManagement'));
 const YardInventory       = lazyWithRetry(() => import('./pages/YardInventory'));
 const AddMaterial         = lazyWithRetry(() => import('./pages/AddMaterial'));
+const Inventory           = lazyWithRetry(() => import('./pages/Inventory'));
+const InventoryItemView   = lazyWithRetry(() => import('./pages/InventoryItemView'));
 
 function PageLoader() {
   return (
@@ -140,126 +142,136 @@ function AppRoutes() {
   }
 
   return (
-    <RouteErrorBoundary>
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
-          <Route path="/login" element={<Navigate to="/" replace />} />
-          {/* Authenticated /super-admin: render the master console for
-              platform admins, otherwise bounce to the regular app. */}
-          <Route path="/super-admin" element={<SuperAdminGuard />} />
+    <LeaveProvider>
+      <NotificationProvider>
+        <RouteErrorBoundary>
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              <Route path="/login" element={<Navigate to="/" replace />} />
+              {/* Authenticated /super-admin: render the master console for
+                  platform admins, otherwise bounce to the regular app. */}
+              <Route path="/super-admin" element={<SuperAdminGuard />} />
 
-          <Route path="/" element={<GpsGuard><MainLayout /></GpsGuard>}>
-            <Route index element={<DashboardRouter />} />
-            <Route path="not-subscribed" element={<NotSubscribed />} />
-            
-            <Route path="fleet" element={
-              <ProtectedRoute pageKey="fleet"><FleetManagement /></ProtectedRoute>
-            } />
+              <Route path="/" element={<GpsGuard><MainLayout /></GpsGuard>}>
+                <Route index element={<DashboardRouter />} />
+                <Route path="not-subscribed" element={<NotSubscribed />} />
+                
+                <Route path="fleet" element={
+                  <ProtectedRoute pageKey="fleet"><FleetManagement /></ProtectedRoute>
+                } />
 
-            <Route path="staff" element={
-              <FeatureGuard feature="staff"><ProtectedRoute permission="staff:view" pageKey="staff"><StaffDirectory /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="staff/add" element={
-              <FeatureGuard feature="staff"><ProtectedRoute permission="staff:create" pageKey="staff"><AddEmployee /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="departments" element={
-              <FeatureGuard feature="departments"><ProtectedRoute permission="departments:view" pageKey="departments"><Departments /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="settings" element={
-              <ProtectedRoute pageKey="settings"><Settings /></ProtectedRoute>
-            } />
-            <Route path="settings/print" element={
-              <ProtectedRoute pageKey="print-settings"><PrintSettings /></ProtectedRoute>
-            } />
-            <Route path="system-backup" element={
-              <ProtectedRoute pageKey="system-backup"><SystemBackup /></ProtectedRoute>
-            } />
-            <Route path="user-management" element={
-              <ProtectedRoute permissionKey="page:user-management"><UserManagement /></ProtectedRoute>
-            } />
-            <Route path="shifts" element={
-              <FeatureGuard feature="attendance"><ProtectedRoute permission="shifts:view" pageKey="shifts"><ShiftManagement /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="shift-swaps" element={
-              <FeatureGuard feature="attendance"><ProtectedRoute pageKey="shift-swaps"><ShiftSwaps /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="roster" element={
-              <FeatureGuard feature="attendance"><ProtectedRoute permission="roster:view" pageKey="roster"><ScheduleRouter /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="attendance" element={
-              <FeatureGuard feature="attendance"><ProtectedRoute permission="attendance:view" pageKey="attendance"><AttendanceRouter /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="attendance/automation" element={
-              <FeatureGuard feature="attendance"><ProtectedRoute permission="attendance:manage" pageKey="attendance-automation"><AttendanceAutomation /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="payroll" element={
-              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:view" pageKey="payroll"><PayrollRouter /></ProtectedRoute></FeatureGuard>
-            } />
+                <Route path="staff" element={
+                  <FeatureGuard feature="staff"><ProtectedRoute permission="staff:view" pageKey="staff"><StaffDirectory /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="staff/add" element={
+                  <FeatureGuard feature="staff"><ProtectedRoute permission="staff:create" pageKey="staff"><AddEmployee /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="departments" element={
+                  <FeatureGuard feature="departments"><ProtectedRoute permission="departments:view" pageKey="departments"><Departments /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="settings" element={
+                  <ProtectedRoute pageKey="settings"><Settings /></ProtectedRoute>
+                } />
+                <Route path="settings/print" element={
+                  <ProtectedRoute pageKey="print-settings"><PrintSettings /></ProtectedRoute>
+                } />
+                <Route path="system-backup" element={
+                  <ProtectedRoute pageKey="system-backup"><SystemBackup /></ProtectedRoute>
+                } />
+                <Route path="user-management" element={
+                  <ProtectedRoute permissionKey="page:user-management"><UserManagement /></ProtectedRoute>
+                } />
+                <Route path="inventory" element={
+                  <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'HR']} pageKey="inventory"><Inventory /></ProtectedRoute>
+                } />
+                <Route path="inventory/view/:id" element={
+                  <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'HR']} pageKey="inventory"><InventoryItemView /></ProtectedRoute>
+                } />
+                <Route path="shifts" element={
+                  <FeatureGuard feature="attendance"><ProtectedRoute permission="shifts:view" pageKey="shifts"><ShiftManagement /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="shift-swaps" element={
+                  <FeatureGuard feature="attendance"><ProtectedRoute pageKey="shift-swaps"><ShiftSwaps /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="roster" element={
+                  <FeatureGuard feature="attendance"><ProtectedRoute permission="roster:view" pageKey="roster"><ScheduleRouter /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="attendance" element={
+                  <FeatureGuard feature="attendance"><ProtectedRoute permission="attendance:view" pageKey="attendance"><AttendanceRouter /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="attendance/automation" element={
+                  <FeatureGuard feature="attendance"><ProtectedRoute permission="attendance:manage" pageKey="attendance-automation"><AttendanceAutomation /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="payroll" element={
+                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:view" pageKey="payroll"><PayrollRouter /></ProtectedRoute></FeatureGuard>
+                } />
 
-            <Route path="payroll/adjustments" element={
-              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments" allowedRoles={['HR_MANAGER', 'HR']}><PayrollAdjustments /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="bonuses" element={
-              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll" allowedRoles={['HR_MANAGER', 'HR']}><Bonuses /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="deductions" element={
-              <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll" allowedRoles={['HR_MANAGER', 'HR']}><Deductions /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="compliance" element={
-              <FeatureGuard feature="compliance"><ProtectedRoute permission="compliance:view" pageKey="compliance"><Compliance /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="recruitment" element={
-              <FeatureGuard feature="recruitment"><ProtectedRoute permission="recruitment:view" pageKey="recruitment"><Recruitment /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="leave" element={
-              <FeatureGuard feature="leave"><ProtectedRoute permission="leave:request" pageKey="leave"><Leaves /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="leave-dashboard" element={
-              <FeatureGuard feature="leave"><ProtectedRoute permission="leave:view" pageKey="leave-dashboard"><LeaveDashboard /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="leave-analytics" element={
-              <FeatureGuard feature="leave"><ProtectedRoute permission="leave:view" pageKey="leave-analytics"><LeaveAnalytics /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="leaves" element={
-              <FeatureGuard feature="leave"><ProtectedRoute permission="leave:request" pageKey="leaves"><Leaves /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="profile" element={
-              <ProtectedRoute pageKey="profile"><StaffProfile /></ProtectedRoute>
-            } />
-            <Route path="reports" element={
-              <FeatureGuard feature="reports"><ProtectedRoute permission="reports:view" pageKey="reports"><Reports /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="org-chart" element={
-              <FeatureGuard feature="orgchart"><ProtectedRoute permission="orgchart:view" pageKey="orgchart"><OrganizationChart /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="performance" element={
-              <FeatureGuard feature="performance"><ProtectedRoute permission="performance:view" pageKey="performance"><Performance /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="announcements" element={
-              <FeatureGuard feature="announcements"><ProtectedRoute permission="announcements:view" pageKey="announcements"><Announcements /></ProtectedRoute></FeatureGuard>
-            } />
-            <Route path="accounting-messages" element={
-              <FeatureGuard feature="accounting"><ProtectedRoute permission="accounting:view" pageKey="accounting"><AccountingMessages /></ProtectedRoute></FeatureGuard>
-            } />
+                <Route path="payroll/adjustments" element={
+                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments" allowedRoles={['HR_MANAGER', 'HR']}><PayrollAdjustments /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="bonuses" element={
+                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll" allowedRoles={['HR_MANAGER', 'HR']}><Bonuses /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="deductions" element={
+                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll" allowedRoles={['HR_MANAGER', 'HR']}><Deductions /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="compliance" element={
+                  <FeatureGuard feature="compliance"><ProtectedRoute permission="compliance:view" pageKey="compliance"><Compliance /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="recruitment" element={
+                  <FeatureGuard feature="recruitment"><ProtectedRoute permission="recruitment:view" pageKey="recruitment"><Recruitment /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="leave" element={
+                  <FeatureGuard feature="leave"><ProtectedRoute permission="leave:request" pageKey="leave"><Leaves /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="leave-dashboard" element={
+                  <FeatureGuard feature="leave"><ProtectedRoute permission="leave:view" pageKey="leave-dashboard"><LeaveDashboard /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="leave-analytics" element={
+                  <FeatureGuard feature="leave"><ProtectedRoute permission="leave:view" pageKey="leave-analytics"><LeaveAnalytics /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="leaves" element={
+                  <FeatureGuard feature="leave"><ProtectedRoute permission="leave:request" pageKey="leaves"><Leaves /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="profile" element={
+                  <ProtectedRoute pageKey="profile"><StaffProfile /></ProtectedRoute>
+                } />
+                <Route path="reports" element={
+                  <FeatureGuard feature="reports"><ProtectedRoute permission="reports:view" pageKey="reports"><Reports /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="org-chart" element={
+                  <FeatureGuard feature="orgchart"><ProtectedRoute permission="orgchart:view" pageKey="orgchart"><OrganizationChart /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="performance" element={
+                  <FeatureGuard feature="performance"><ProtectedRoute permission="performance:view" pageKey="performance"><Performance /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="announcements" element={
+                  <FeatureGuard feature="announcements"><ProtectedRoute permission="announcements:view" pageKey="announcements"><Announcements /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="accounting-messages" element={
+                  <FeatureGuard feature="accounting"><ProtectedRoute permission="accounting:view" pageKey="accounting"><AccountingMessages /></ProtectedRoute></FeatureGuard>
+                } />
 
-            <Route path="project-sites" element={
-              <ProtectedRoute adminOnly><ProjectSites /></ProtectedRoute>
-            } />
-            <Route path="yard-inventory" element={
-              <ProtectedRoute pageKey="yard-inventory"><YardInventory /></ProtectedRoute>
-            } />
-            <Route path="add-material" element={
-              <ProtectedRoute adminOnly><AddMaterial /></ProtectedRoute>
-            } />
-            <Route path="audit-logs" element={
-              <ProtectedRoute adminOnly><AuditLogs /></ProtectedRoute>
-            } />
-          </Route>
+                <Route path="project-sites" element={
+                  <ProtectedRoute adminOnly><ProjectSites /></ProtectedRoute>
+                } />
+                <Route path="yard-inventory" element={
+                  <ProtectedRoute pageKey="yard-inventory"><YardInventory /></ProtectedRoute>
+                } />
+                <Route path="add-material" element={
+                  <ProtectedRoute adminOnly><AddMaterial /></ProtectedRoute>
+                } />
+                <Route path="audit-logs" element={
+                  <ProtectedRoute adminOnly><AuditLogs /></ProtectedRoute>
+                } />
+              </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-    </RouteErrorBoundary>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </RouteErrorBoundary>
+      </NotificationProvider>
+    </LeaveProvider>
   );
 }
 
@@ -365,41 +377,37 @@ export default function App() {
   }
 
   return (
-    <LanguageProvider>
-      <ThemeModeProvider>
-        <CssBaseline />
-        <AuthProvider>
-          <ViewAsProvider>
-            <LeaveProvider>
-              <NotificationProvider>
-                <ConfirmProvider>
-                  <BrowserRouter>
-                    <RouteWatcher />
-                    <KillSwitchGate>
-                      <ForceUpdateGate>
-                        <AppRoutes />
-                      </ForceUpdateGate>
-                    </KillSwitchGate>
-                  </BrowserRouter>
-                  <Toaster
-                    position="top-center"
-                    richColors={false}
-                    toastOptions={{
-                      style: {
-                        fontFamily: 'Vazirmatn, sans-serif',
-                        fontSize: 14,
-                        fontWeight: 600,
-                        borderRadius: 10,
-                      },
-                    }}
-                  />
-                  <LoadingOverlay />
-                </ConfirmProvider>
-              </NotificationProvider>
-            </LeaveProvider>
-          </ViewAsProvider>
-        </AuthProvider>
-      </ThemeModeProvider>
-    </LanguageProvider>
+    <BrowserRouter>
+      <LanguageProvider>
+        <ThemeModeProvider>
+          <CssBaseline />
+          <AuthProvider>
+            <ViewAsProvider>
+              <ConfirmProvider>
+                <RouteWatcher />
+                <KillSwitchGate>
+                  <ForceUpdateGate>
+                    <AppRoutes />
+                  </ForceUpdateGate>
+                </KillSwitchGate>
+                <Toaster
+                  position="top-center"
+                  richColors={false}
+                  toastOptions={{
+                    style: {
+                      fontFamily: 'Vazirmatn, sans-serif',
+                      fontSize: 14,
+                      fontWeight: 600,
+                      borderRadius: 10,
+                    },
+                  }}
+                />
+                <LoadingOverlay />
+              </ConfirmProvider>
+            </ViewAsProvider>
+          </AuthProvider>
+        </ThemeModeProvider>
+      </LanguageProvider>
+    </BrowserRouter>
   );
 }

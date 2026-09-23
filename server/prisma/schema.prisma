@@ -50,58 +50,62 @@ model Department {
 }
 
 model Employee {
-  id                  String               @id @default(cuid())
-  employeeId          String               @unique
-  firstName           String
-  lastName            String
-  email               String               @unique
-  phone               String?              @unique
-  gender              String?
-  address             String?
-  avatar              String?
-  roleId              String?
-  jobTitle            String
-  employmentType      EmploymentType       @default(FULL_TIME)
-  status              EmployeeStatus       @default(ACTIVE)
-  departmentId        String
-  joiningDate         DateTime
-  baseSalary          Decimal?             @db.Decimal(12, 2)
-  licenseNumber       String?
-  issuingAuthority    String?
-  licenseExpiryDate   DateTime?
-  experience          Int                  @default(0)
-  annualLeaveBalance  Int                  @default(14)
-  sickLeaveBalance    Int                  @default(7)
-  isActive            Boolean              @default(true)
-  isAttendanceExempt  Boolean              @default(false)
-  canDriveFleet       Boolean              @default(false)
-  passwordHash        String?
-  mustChangePassword  Boolean              @default(false)
-  twoFactorSecret     String?
-  twoFactorEnabled    Boolean              @default(false)
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  permissions         String[]             @default([])
-  customPermissions   Json?
-  permissionGroupId   String?
-  announcements       Announcement[]
-  attendances         Attendance[]
-  auditLogs           AuditLog[]
-  bonuses             Bonus[]
-  documents           Document[]
-  vehicleAssignments  VehicleAssignment[]
-  department          Department           @relation(fields: [departmentId], references: [id])
-  permissionGroup     PermissionGroup?     @relation(fields: [permissionGroupId], references: [id])
-  role                Role?                @relation(fields: [roleId], references: [id])
-  leaveRequests       Leave[]
-  licenses            License[]
-  payrolls            Payroll[]
-  performanceReviews  PerformanceReview[]
-  recurringDeductions RecurringDeduction[]
-  salaryIncreases     SalaryIncrease[]
-  shifts              Shift[]
-  shiftSwapsRequested ShiftSwap[]          @relation("SwapRequester")
-  shiftSwapsTargeted  ShiftSwap[]          @relation("SwapTarget")
+  id                         String               @id @default(cuid())
+  employeeId                 String               @unique
+  firstName                  String
+  lastName                   String
+  email                      String               @unique
+  phone                      String?              @unique
+  gender                     String?
+  address                    String?
+  avatar                     String?
+  roleId                     String?
+  jobTitle                   String
+  employmentType             EmploymentType       @default(FULL_TIME)
+  status                     EmployeeStatus       @default(ACTIVE)
+  departmentId               String
+  joiningDate                DateTime
+  baseSalary                 Decimal?             @db.Decimal(12, 2)
+  licenseNumber              String?
+  issuingAuthority           String?
+  licenseExpiryDate          DateTime?
+  experience                 Int                  @default(0)
+  annualLeaveBalance         Int                  @default(14)
+  sickLeaveBalance           Int                  @default(7)
+  isActive                   Boolean              @default(true)
+  isAttendanceExempt         Boolean              @default(false)
+  canDriveFleet              Boolean              @default(false)
+  passwordHash               String?
+  mustChangePassword         Boolean              @default(false)
+  twoFactorSecret            String?
+  twoFactorEnabled           Boolean              @default(false)
+  createdAt                  DateTime             @default(now())
+  updatedAt                  DateTime             @updatedAt
+  permissions                String[]             @default([])
+  customPermissions          Json?
+  permissionGroupId          String?
+  announcements              Announcement[]
+  attendances                Attendance[]
+  auditLogs                  AuditLog[]
+  bonuses                    Bonus[]
+  documents                  Document[]
+  vehicleAssignments         VehicleAssignment[]
+  department                 Department           @relation(fields: [departmentId], references: [id])
+  permissionGroup            PermissionGroup?     @relation(fields: [permissionGroupId], references: [id])
+  role                       Role?                @relation(fields: [roleId], references: [id])
+  leaveRequests              Leave[]
+  licenses                   License[]
+  payrolls                   Payroll[]
+  forgivenPayrolls           Payroll[]            @relation("PayrollForgivenBy")
+  performanceReviews         PerformanceReview[]
+  recurringDeductions        RecurringDeduction[]
+  salaryIncreases            SalaryIncrease[]
+  shifts                     Shift[]
+  shiftSwapsRequested        ShiftSwap[]          @relation("SwapRequester")
+  shiftSwapsTargeted         ShiftSwap[]          @relation("SwapTarget")
+  inventoryMovementsUser     InventoryMovement[]  @relation("MovementUser")
+  inventoryMovementsAssigned InventoryMovement[]  @relation("MovementAssignedTo")
+  itemsAdded                 InventoryItem[]      @relation("ItemAddedBy")
 
   @@index([departmentId])
   @@index([roleId])
@@ -109,30 +113,30 @@ model Employee {
 }
 
 model Attendance {
-  id            String            @id @default(cuid())
-  employeeId    String
-  date          DateTime          @db.Date
-  checkIn       DateTime?
-  checkOut      DateTime?
-  shiftType     ShiftType         @default(DAY)
-  status        AttendanceStatus  @default(ABSENT)
-  hoursWorked   Decimal?          @db.Decimal(5, 2)
-  breakMinutes  Int               @default(0)
-  lateMinutes   Int               @default(0)
+  id                   String            @id @default(cuid())
+  employeeId           String
+  date                 DateTime          @db.Date
+  checkIn              DateTime?
+  checkOut             DateTime?
+  shiftType            ShiftType         @default(DAY)
+  status               AttendanceStatus  @default(ABSENT)
+  hoursWorked          Decimal?          @db.Decimal(5, 2)
+  breakMinutes         Int               @default(0)
+  lateMinutes          Int               @default(0)
   /// Minutes left before the rostered end, after the early-leave grace.
   /// Stored separately from lateMinutes so a clock-out cannot wipe a late arrival.
-  earlyLeaveMinutes Int           @default(0)
-  notes         String?
+  earlyLeaveMinutes    Int               @default(0)
+  notes                String?
   /// Punch time came from the worker's device via the offline queue, not the
   /// server clock. Flagged so HR can audit it before payroll is finalised.
-  isOfflineRecord Boolean         @default(false)
-  isEarlyLeaveApproved Boolean @default(false)
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  projectSiteId String?
-  employee      Employee          @relation(fields: [employeeId], references: [id])
-  projectSite   ProjectSite?      @relation(fields: [projectSiteId], references: [id])
-  breaks        AttendanceBreak[]
+  isOfflineRecord      Boolean           @default(false)
+  isEarlyLeaveApproved Boolean           @default(false)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  projectSiteId        String?
+  employee             Employee          @relation(fields: [employeeId], references: [id])
+  projectSite          ProjectSite?      @relation(fields: [projectSiteId], references: [id])
+  breaks               AttendanceBreak[]
 
   @@index([employeeId, date])
   @@index([date])
@@ -215,6 +219,13 @@ model Payroll {
   updatedAt           DateTime      @updatedAt
   latePenalty         Decimal       @default(0) @db.Decimal(12, 2)
   totalLateMinutes    Int           @default(0)
+
+  isDeductionForgiven Boolean       @default(false) @map("is_deduction_forgiven")
+  originalLatePenalty Decimal?      @db.Decimal(12, 2) @map("original_late_penalty")
+  originalAbsencePenalty Decimal?   @db.Decimal(12, 2) @map("original_absence_penalty")
+  forgivenByAdminId   String?       @map("forgiven_by_admin_id")
+  forgivenByAdmin     Employee?     @relation("PayrollForgivenBy", fields: [forgivenByAdminId], references: [id])
+
   employee            Employee      @relation(fields: [employeeId], references: [id])
 
   @@unique([employeeId, periodMonth, periodYear])
@@ -650,10 +661,59 @@ model PayrollHistoryItem {
 }
 
 model Material {
-  id          String   @id @default(cuid())
-  name        String
-  barcode     String   @unique
-  quantity    Int      @default(0)
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  name      String
+  barcode   String   @unique
+  quantity  Int      @default(0)
+  createdAt DateTime @default(now())
 }
 
+model InventoryCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model InventoryItem {
+  id             String              @id @default(cuid())
+  name           String
+  category       String?
+  receiptNumber  String?
+  barcode        String              @unique
+  quantity       Int
+  minStock       Int
+  location       String?
+  serialNumber   String?
+  purchaseDate   DateTime?
+  condition      String?             @default("NEW")
+  isOwned        Boolean             @default(true)
+  itemNumber     String?
+  value          Float?
+  currency       String              @default("USD")
+  estimatedTotal Float?
+  addedById      String?
+  addedBy        Employee?           @relation("ItemAddedBy", fields: [addedById], references: [id])
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  movements      InventoryMovement[]
+}
+
+model InventoryMovement {
+  id               String   @id @default(cuid())
+  itemId           String
+  userId           String
+  assignedToUserId String?
+  quantity         Int
+  type             String
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  item           InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user           Employee      @relation("MovementUser", fields: [userId], references: [id])
+  assignedToUser Employee?     @relation("MovementAssignedTo", fields: [assignedToUserId], references: [id])
+
+  @@index([itemId])
+  @@index([userId])
+  @@index([assignedToUserId])
+}

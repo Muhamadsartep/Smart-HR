@@ -113,6 +113,13 @@ export const PAGE_REGISTRY: PageEntry[] = [
     group: 'کارپێکردنەکان',
   },
   {
+    key: 'inventory',
+    labelKu: 'جەرد و کۆگا',
+    paths: ['/inventory'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER], // By default admins only, but can be granted
+    group: 'کارپێکردنەکان',
+  },
+  {
     key: 'roster',
     labelKu: 'خشتەی شەفتەکان',
     paths: ['/roster'],

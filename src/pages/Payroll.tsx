@@ -10,6 +10,7 @@ import {
   Wallet, Building2, Receipt, Search, Check
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { payrollApi, departmentsApi, adjustmentsApi } from '../services/api';
 import { toast } from '../lib/toast';
@@ -17,8 +18,8 @@ import { PayslipModal } from '../components/PayslipModal';
 import { PayrollHistoryTab } from '../components/PayrollHistoryTab';
 
 const KU_MONTHS = Array.from({ length: 12 }, (_, i) => `مانگی ${i + 1}`);
-const EN_MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const EN_MONTHS_LONG  = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const EN_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const EN_MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // ─── Period (month/year) selector ───────────────────────────────────
 const MonthYearPicker = ({
@@ -82,7 +83,7 @@ const MonthYearPicker = ({
                 onChange={(e) => onChange(month, parseInt(e.target.value))}
                 className="text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               >
-                {years.map(y => <option key={y} value={y}>{y}</option>)}
+                {years.map((y, i) => <option key={`year-${y}-${i}`} value={y}>{y}</option>)}
               </select>
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -91,13 +92,12 @@ const MonthYearPicker = ({
                 const active = v === month;
                 return (
                   <button
-                    key={m}
+                    key={`month-${m}-${i}`}
                     onClick={() => { onChange(v, year); setOpen(false); }}
-                    className={`text-sm py-2 rounded-lg font-medium transition-all ${
-                      active
+                    className={`text-sm py-2 rounded-lg font-medium transition-all ${active
                         ? 'bg-slate-900 text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800'
-                    }`}
+                      }`}
                   >
                     {m}
                   </button>
@@ -228,10 +228,20 @@ const CashierBatchReceiptModal = ({
 }) => {
   const { isRTL } = useLanguage();
   const [scope, setScope] = useState<'all' | 'single'>('all');
+  const [printLayout, setPrintLayout] = useState<'thermal' | 'a4'>('thermal');
   const [selectedEmpId, setSelectedEmpId] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [receiptHeader, setReceiptHeader] = useState('');
+  const [headerImg, setHeaderImg] = useState<string | null>(null);
+  const [footerImg, setFooterImg] = useState<string | null>(null);
   const searchDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setReceiptHeader(localStorage.getItem('receipt_header_text') || 'GMC Specialized Hospital');
+    setHeaderImg(localStorage.getItem('shahd_hr_header'));
+    setFooterImg(localStorage.getItem('shahd_hr_footer'));
+  }, [isOpen]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -287,9 +297,15 @@ const CashierBatchReceiptModal = ({
     setScope('single');
   };
 
-  const printItems = scope === 'single'
+  const basePrintItems = scope === 'single'
     ? (selectedEmp ? [selectedEmp] : [])
     : (searchTerm.trim() ? searchedEmployees : data);
+
+  const printItems = [...basePrintItems].sort((a, b) => {
+    const deptA = a.employee?.department?.name || '';
+    const deptB = b.employee?.department?.name || '';
+    return deptA.localeCompare(deptB);
+  });
 
   const now = new Date();
   const printTimestamp = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -300,21 +316,27 @@ const CashierBatchReceiptModal = ({
       {isOpen && (
         <>
           <style>{`
+            ${printLayout === 'a4' ? `
             @media print {
-              body * { visibility: hidden !important; }
+              @page { size: A4; margin: 15mm; }
+            }
+            ` : ''}
+            @media print {
+              .no-print { display: none !important; }
               #cashier-thermal-print-area, #cashier-thermal-print-area * {
-                visibility: visible !important;
                 color: #000000 !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
               }
               #cashier-thermal-print-area {
-                position: absolute !important;
-                left: 0 !important;
-                right: 0 !important;
-                top: 0 !important;
+                position: relative !important;
+                ${printLayout === 'thermal' ? `
                 width: 76mm !important;
                 max-width: 76mm !important;
+                ` : `
+                width: 100% !important;
+                max-width: 100% !important;
+                `}
                 margin: 0 auto !important;
                 padding: 1mm 2mm !important;
                 background: #ffffff !important;
@@ -357,13 +379,13 @@ const CashierBatchReceiptModal = ({
             onClick={onClose}
           />
 
-          <div className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 no-print-wrapper pointer-events-none">
+          <div className="fixed print:static inset-0 z-[80] flex print:block items-center print:items-start justify-center print:justify-start p-3 sm:p-4 print:p-0 print:m-0 no-print-wrapper pointer-events-none">
             <motion.div
               dir={isRTL ? 'rtl' : 'ltr'}
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] border border-slate-300 dark:border-slate-600 pointer-events-auto flex flex-col overflow-hidden"
+              className="bg-white print:bg-transparent dark:bg-gray-800 rounded-2xl print:rounded-none shadow-2xl print:shadow-none w-full max-w-2xl print:max-w-none max-h-[92vh] print:max-h-none print:h-auto border border-slate-300 print:border-none dark:border-slate-600 pointer-events-auto flex flex-col print:block overflow-hidden print:overflow-visible print:m-0 print:p-0"
             >
               {/* Header Bar */}
               <div className="no-print p-4 sm:p-5 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 sticky top-0 z-20 shadow-xs space-y-3">
@@ -405,24 +427,46 @@ const CashierBatchReceiptModal = ({
                     <button
                       type="button"
                       onClick={() => setScope('all')}
-                      className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                        scope === 'all'
+                      className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${scope === 'all'
                           ? 'bg-white dark:bg-gray-800 text-emerald-800 shadow-xs font-extrabold'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100'
-                      }`}
+                        }`}
                     >
                       وەسڵی بە کۆمەڵ ({data.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setScope('single')}
-                      className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
-                        scope === 'single'
+                      className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${scope === 'single'
                           ? 'bg-white dark:bg-gray-800 text-emerald-800 shadow-xs font-extrabold'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100'
-                      }`}
+                        }`}
                     >
                       وەسڵی تاک (Searchable)
+                    </button>
+                  </div>
+                  
+                  {/* Print Layout Toggle */}
+                  <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setPrintLayout('a4')}
+                      className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${printLayout === 'a4'
+                          ? 'bg-white dark:bg-gray-800 text-indigo-800 shadow-xs font-extrabold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100'
+                        }`}
+                    >
+                      A4 (2 per row)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPrintLayout('thermal')}
+                      className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${printLayout === 'thermal'
+                          ? 'bg-white dark:bg-gray-800 text-indigo-800 shadow-xs font-extrabold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100'
+                        }`}
+                    >
+                      Thermal (1 per row)
                     </button>
                   </div>
 
@@ -470,18 +514,17 @@ const CashierBatchReceiptModal = ({
                             const isSelected = r.employee?.id === selectedEmpId;
                             return (
                               <button
-                                key={r.employee?.id || i}
+                                key={`search-emp-${r.employee?.id || 'x'}-${i}`}
                                 type="button"
                                 onClick={() => {
                                   setSelectedEmpId(r.employee?.id);
                                   setScope('single');
                                   setIsDropdownOpen(false);
                                 }}
-                                className={`w-full text-start px-2.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                                  isSelected
+                                className={`w-full text-start px-2.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-between gap-2 cursor-pointer ${isSelected
                                     ? 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-300'
                                     : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-800'
-                                }`}
+                                  }`}
                               >
                                 <div className="flex flex-col">
                                   <span className="font-extrabold text-slate-900 dark:text-slate-100">
@@ -532,48 +575,123 @@ const CashierBatchReceiptModal = ({
               </div>
 
               {/* Scrollable Receipt Preview Roll */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-200/80 flex flex-col items-center gap-5">
-                <div id="cashier-thermal-print-area" className="flex flex-col items-center gap-5 w-full">
-                  {printItems.map((row, idx) => {
-                    const emp = row.employee || {};
-                    const empName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || '—';
-                    const empId = emp.employeeId || '—';
-                    const deptName = emp.department?.name || '—';
-                    const jobTitle = emp.jobTitle || '—';
+              <div className="flex-1 print:flex-none overflow-y-auto print:overflow-visible print:h-auto print:max-h-none print:block print:m-0 print:p-0 p-4 sm:p-6 bg-slate-200/80 print:bg-transparent flex flex-col items-center print:items-start gap-5 print:gap-0">
+                <div 
+                  id="cashier-thermal-print-area" 
+                  className={`w-full print:m-0 print:p-0 flex gap-5 ${
+                    printLayout === 'a4'
+                      ? 'flex-row flex-wrap justify-center print:!block print:!text-center'
+                      : 'flex-col items-center print:!block print:!text-start'
+                  }`}
+                >
+                  {printLayout === 'a4' ? (
+                    <div className="print-section block w-full bg-white p-4 print:p-0">
+                      {headerImg && (
+                        <img src={headerImg} alt="Header" className="h-24 w-auto mx-auto object-contain mb-4 print-header hidden print:block" />
+                      )}
+                      <div className="block w-full mb-32">
+                        <table className="w-full text-sm text-black border-collapse print:w-full print:border-collapse" style={{ direction: 'rtl' }}>
+                          <thead className="bg-slate-100 dark:bg-slate-800 print:bg-transparent">
+                          <tr>
+                            <th className="border border-black p-2 print:p-2 text-start font-black">#</th>
+                            <th className="border border-black p-2 print:p-2 text-start font-black">ناو</th>
+                            <th className="border border-black p-2 print:p-2 text-start font-black">کۆدی کارمەند</th>
+                            <th className="border border-black p-2 print:p-2 text-start font-black">بەش</th>
+                            <th className="border border-black p-2 print:p-2 text-start font-black">مووچە</th>
+                            <th className="border border-black p-2 print:p-2 text-start font-black">لێبڕینەکان</th>
+                            <th className="border border-black p-2 print:p-2 text-start font-black">پووختەی مووچە</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                        {printItems.map((row, idx) => {
+                          const emp = row.employee || {};
+                          const empName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || '—';
+                          const empId = emp.employeeId || '—';
+                          const deptName = emp.department?.name || '—';
 
-                    const base = Number(row.baseSalary || 0);
-                    const c = emp.id && empChanges ? empChanges[emp.id] : undefined;
-                    const bonuses = (c?.bonusTotal ?? 0) || Number(row.otherAllowances || 0);
-                    const incDelta = c?.incrementDelta ?? 0;
-                    const bonusTotal = bonuses || (incDelta > 0 ? incDelta : 0);
-                    const overtimePay = Number(row.overtimePay || 0);
-                    const otherAllowances = Number(row.nightShiftAllowance || 0) + Number(row.hazardAllowance || 0);
+                          const base = Number(row.baseSalary || 0);
+                          const c = emp.id && empChanges ? empChanges[emp.id] : undefined;
+                          const bonuses = (c?.bonusTotal ?? 0) || Number(row.otherAllowances || 0);
+                          const incDelta = c?.incrementDelta ?? 0;
+                          const bonusTotal = bonuses || (incDelta > 0 ? incDelta : 0);
+                          const overtimePay = Number(row.overtimePay || 0);
+                          const otherAllowances = Number(row.nightShiftAllowance || 0) + Number(row.hazardAllowance || 0);
+                          const totalEarnings = base + bonusTotal + overtimePay + otherAllowances;
 
-                    const manualDeductions = (c?.deductionTotal ?? 0) || Number(row.otherDeductions || 0);
-                    const deductionsTotal = manualDeductions + Number(row.taxDeduction || 0) + Number(row.insuranceDeduction || 0);
-                    const absencePenalty = Number(row.absencePenalty || 0);
-                    const latePenalty = Number(row.latePenalty || 0);
-                    const totalLateMinutes = Number(row.totalLateMinutes || 0);
-                    const netPay = Number(row.netPay || 0);
-                    const rcpNum = `RCP-${periodYear}${String(periodMonth).padStart(2, '0')}-${String(idx + 1).padStart(4, '0')}`;
+                          const manualDeductions = (c?.deductionTotal ?? 0) || Number(row.otherDeductions || 0);
+                          const deductionsTotal = manualDeductions + Number(row.taxDeduction || 0) + Number(row.insuranceDeduction || 0);
+                          const absencePenalty = Number(row.absencePenalty || 0);
+                          const latePenalty = Number(row.latePenalty || 0);
+                          const totalDeductions = deductionsTotal + absencePenalty + latePenalty;
+                          const netPay = Number(row.netPay || 0);
+
+                          return (
+                            <tr key={`a4-row-${row.id || emp.id || 'x'}-${idx}`} className="print:break-inside-avoid print:page-break-inside-avoid">
+                              <td className="border border-black p-2 print:p-2 font-bold tabular-nums">{idx + 1}</td>
+                              <td className="border border-black p-2 print:p-2 font-bold">{empName}</td>
+                              <td className="border border-black p-2 print:p-2 font-bold tabular-nums" dir="ltr">{empId}</td>
+                              <td className="border border-black p-2 print:p-2 font-bold">{deptName}</td>
+                              <td className="border border-black p-2 print:p-2 font-black tabular-nums text-green-700 print:text-black" dir="ltr">
+                                {totalEarnings.toLocaleString()}
+                              </td>
+                              <td className="border border-black p-2 print:p-2 font-black tabular-nums text-red-700 print:text-black" dir="ltr">
+                                {totalDeductions.toLocaleString()}
+                              </td>
+                              <td className="border border-black p-2 print:p-2 font-black tabular-nums" dir="ltr">
+                                {netPay.toLocaleString()}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        </tbody>
+                      </table>
+                    </div>
+                    {footerImg && (
+                      <div className="fixed bottom-0 left-0 w-full flex justify-center print:fixed print:bottom-0 print:left-0">
+                        <img src={footerImg} alt="Footer" className="h-24 w-auto object-contain print-footer hidden print:block" />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                    printItems.map((row, idx) => {
+                      const emp = row.employee || {};
+                      const empName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || '—';
+                      const empId = emp.employeeId || '—';
+                      const deptName = emp.department?.name || '—';
+                      const jobTitle = emp.jobTitle || '—';
+
+                      const base = Number(row.baseSalary || 0);
+                      const c = emp.id && empChanges ? empChanges[emp.id] : undefined;
+                      const bonuses = (c?.bonusTotal ?? 0) || Number(row.otherAllowances || 0);
+                      const incDelta = c?.incrementDelta ?? 0;
+                      const bonusTotal = bonuses || (incDelta > 0 ? incDelta : 0);
+                      const overtimePay = Number(row.overtimePay || 0);
+                      const otherAllowances = Number(row.nightShiftAllowance || 0) + Number(row.hazardAllowance || 0);
+
+                      const manualDeductions = (c?.deductionTotal ?? 0) || Number(row.otherDeductions || 0);
+                      const deductionsTotal = manualDeductions + Number(row.taxDeduction || 0) + Number(row.insuranceDeduction || 0);
+                      const absencePenalty = Number(row.absencePenalty || 0);
+                      const latePenalty = Number(row.latePenalty || 0);
+                      const totalLateMinutes = Number(row.totalLateMinutes || 0);
+                      const netPay = Number(row.netPay || 0);
+                      const rcpNum = `RCP-${periodYear}${String(periodMonth).padStart(2, '0')}-${String(idx + 1).padStart(4, '0')}`;
 
                     return (
                       <div
-                        key={row.id || idx}
-                        className="cashier-receipt-card bg-white dark:bg-gray-800 p-4 w-[76mm] max-w-[76mm] min-w-[76mm] border-2 border-black text-black font-mono text-[12px] select-text shadow-sm mx-auto"
+                        key={`receipt-${row.id || row.employee?.id || 'x'}-${idx}`}
+                        className="cashier-receipt-card bg-white dark:bg-gray-800 p-4 print:p-0 w-[76mm] max-w-[76mm] min-w-[76mm] border-2 border-black text-black font-mono text-[12px] select-text shadow-sm mx-auto print:border-none print:shadow-none print:break-inside-avoid print:page-break-inside-avoid print:mb-8 print:!block print:mx-0 print:!w-full print:!max-w-full print:min-w-[76mm]"
                         style={{ direction: 'rtl' }}
                       >
                         {/* Header */}
-                        <div className="text-center border-b-2 border-black pb-2 mb-2">
-                          <h2 className="text-[16px] font-black tracking-tight text-black">نەخۆشخانەی GMC</h2>
-                          <p className="text-[10px] uppercase tracking-wider text-black font-extrabold">GMC Specialized Hospital</p>
-                          <div className="inline-block mt-1 px-3 py-0.5 bg-black text-white text-[11px] font-black tracking-wide">
+                        <div className="text-center border-b-2 border-black pb-2 mb-2 print:!pb-0 print:!mb-1">
+                          <h2 className="text-[16px] print:!text-[13px] font-black tracking-tight text-black">{receiptHeader}</h2>
+                          <div className="inline-block mt-1 px-3 py-0.5 bg-black text-white text-[11px] print:!text-[9px] font-black tracking-wide print:!mt-0">
                             وەسڵی مووچەی کاشێر
                           </div>
                         </div>
 
                         {/* Meta */}
-                        <div className="space-y-1 pb-2 mb-2 border-b border-dashed border-black text-[11px] font-bold text-black leading-tight">
+                        <div className="space-y-1 print:!space-y-0 pb-2 mb-2 print:!pb-1 print:!mb-1 border-b border-dashed border-black text-[11px] print:!text-[9px] font-bold text-black leading-tight">
                           <div className="flex justify-between items-baseline">
                             <span className="font-extrabold text-black">ژمارەی وەسڵ:</span>
                             <span className="font-black text-black tabular-nums" dir="ltr">{rcpNum}</span>
@@ -589,7 +707,7 @@ const CashierBatchReceiptModal = ({
                         </div>
 
                         {/* Employee Details */}
-                        <div className="space-y-1 pb-2.5 mb-2.5 border-b-2 border-black text-[12px] leading-snug font-bold text-black">
+                        <div className="space-y-1 print:!space-y-0 pb-2.5 mb-2.5 print:!pb-1 print:!mb-1 border-b-2 border-black text-[12px] print:!text-[9px] leading-snug font-bold text-black">
                           <div className="flex justify-between items-baseline">
                             <span className="font-extrabold text-black">ناو:</span>
                             <span className="font-black text-black text-[13px]">{empName}</span>
@@ -611,12 +729,12 @@ const CashierBatchReceiptModal = ({
                         </div>
 
                         {/* Earnings */}
-                        <div className="mb-2">
-                          <div className="flex justify-between text-[11px] font-black text-black border-b-2 border-black pb-1 mb-1">
+                        <div className="mb-2 print:!mb-1">
+                          <div className="flex justify-between text-[11px] print:!text-[9px] font-black text-black border-b-2 border-black pb-1 mb-1 print:!pb-0 print:!mb-0">
                             <span>داهاتەکان (Earnings)</span>
                             <span>بڕ (IQD)</span>
                           </div>
-                          <div className="space-y-1 text-[12px] font-bold text-black">
+                          <div className="space-y-1 print:!space-y-0 text-[12px] print:!text-[9px] font-bold text-black">
                             <div className="flex justify-between items-baseline">
                               <span className="font-bold text-black">مووچەی بنەڕەتی</span>
                               <span className="font-black text-black tabular-nums" dir="ltr">{base.toLocaleString()}</span>
@@ -644,12 +762,12 @@ const CashierBatchReceiptModal = ({
 
                         {/* Deductions */}
                         {(deductionsTotal > 0 || absencePenalty > 0 || latePenalty > 0) && (
-                          <div className="mb-2 pt-1 border-t border-dashed border-black">
-                            <div className="flex justify-between text-[11px] font-black text-black border-b-2 border-black pb-1 mb-1">
+                          <div className="mb-2 print:!mb-1 pt-1 print:!pt-0 border-t border-dashed border-black">
+                            <div className="flex justify-between text-[11px] print:!text-[9px] font-black text-black border-b-2 border-black pb-1 mb-1 print:!pb-0 print:!mb-0">
                               <span>لێبڕینەکان (Deductions)</span>
                               <span>بڕ (IQD)</span>
                             </div>
-                            <div className="space-y-1 text-[12px] font-bold text-black">
+                            <div className="space-y-1 print:!space-y-0 text-[12px] print:!text-[9px] font-bold text-black">
                               {deductionsTotal > 0 && (
                                 <div className="flex justify-between items-baseline">
                                   <span className="font-bold text-black">لێبڕینەکان</span>
@@ -673,11 +791,11 @@ const CashierBatchReceiptModal = ({
                         )}
 
                         {/* Net Pay Box */}
-                        <div className="border-2 border-black p-3 my-2 text-center bg-white dark:bg-gray-800">
-                          <div className="text-[11px] font-black text-black uppercase tracking-wider mb-0.5">
+                        <div className="border-2 border-black p-3 my-2 print:!p-1 print:!my-1 text-center bg-white dark:bg-gray-800">
+                          <div className="text-[11px] print:!text-[9px] font-black text-black uppercase tracking-wider mb-0.5 print:!mb-0">
                             تەواوی مووچەی وەرگیراو (NET PAY)
                           </div>
-                          <div className="text-[20px] font-black tabular-nums tracking-tight text-black" dir="ltr">
+                          <div className="text-[20px] print:!text-[15px] font-black tabular-nums tracking-tight text-black" dir="ltr">
                             IQD {netPay.toLocaleString()}
                           </div>
                         </div>
@@ -690,7 +808,8 @@ const CashierBatchReceiptModal = ({
                         )}
                       </div>
                     );
-                  })}
+                  })
+                  )}
                 </div>
               </div>
             </motion.div>
@@ -713,9 +832,13 @@ const DepartmentPayrollPrintModal = ({
 }) => {
   const { isRTL } = useLanguage();
   const [selectedDeptId, setSelectedDeptId] = useState<string>(initialDeptId || 'All');
+  const [headerImg, setHeaderImg] = useState<string | null>(null);
+  const [footerImg, setFooterImg] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialDeptId) setSelectedDeptId(initialDeptId);
+    setHeaderImg(localStorage.getItem('shahd_hr_header'));
+    setFooterImg(localStorage.getItem('shahd_hr_footer'));
   }, [initialDeptId]);
 
   const handlePrint = () => {
@@ -744,27 +867,23 @@ const DepartmentPayrollPrintModal = ({
         <>
           <style>{`
             @media print {
-              body * { visibility: hidden !important; }
-              #dept-payroll-print-area, #dept-payroll-print-area * { visibility: visible !important; }
-              #dept-payroll-print-area {
-                position: absolute !important;
-                left: 0 !important;
-                top: 0 !important;
-                width: 100% !important;
-                background: #ffffff !important;
-              }
               .no-print { display: none !important; }
+              table { border-collapse: collapse; width: 100%; }
+              thead { display: table-header-group; }
+              tfoot { display: table-footer-group; }
+              tr { break-inside: avoid; page-break-inside: avoid; }
+              td, th { break-inside: avoid; page-break-inside: avoid; }
               @page { size: A4 landscape; margin: 10mm; }
             }
           `}</style>
 
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] no-print" onClick={onClose} />
 
-          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 no-print-wrapper pointer-events-none">
+          <div className="fixed print:static inset-0 z-[70] flex print:block items-center justify-center p-4 print:p-0 no-print-wrapper pointer-events-none">
             <motion.div
               dir={isRTL ? 'rtl' : 'ltr'}
               initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              className="bg-slate-100 dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] overflow-y-auto border border-slate-300 dark:border-slate-600 pointer-events-auto flex flex-col"
+              className="bg-slate-100 print:bg-white dark:bg-slate-800 rounded-2xl print:rounded-none shadow-2xl print:shadow-none w-full max-w-6xl print:max-w-none max-h-[92vh] print:max-h-none print:h-auto overflow-y-auto print:overflow-visible border border-slate-300 print:border-none dark:border-slate-600 pointer-events-auto flex flex-col print:block print:m-0 print:p-0"
             >
               <div className="no-print flex items-center justify-between px-6 py-4 border-b border-slate-300 dark:border-slate-600 bg-white dark:bg-gray-800 sticky top-0 z-[80] shadow-sm flex-wrap gap-3">
                 <div className="flex items-center gap-3">
@@ -786,8 +905,8 @@ const DepartmentPayrollPrintModal = ({
                       className="px-3 py-1.5 text-xs font-semibold border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-gray-800 shadow-sm text-slate-800 dark:text-slate-200"
                     >
                       <option value="All">گشت بەشەکان (All Departments)</option>
-                      {departments.map((dept) => (
-                        <option key={dept.id} value={dept.id}>{dept.name}</option>
+                      {departments.map((dept, i) => (
+                        <option key={`print-dept-${dept.id || 'x'}-${i}`} value={dept.id}>{dept.name}</option>
                       ))}
                     </select>
                   </div>
@@ -800,18 +919,37 @@ const DepartmentPayrollPrintModal = ({
               </div>
 
               <div id="dept-payroll-print-area" className="p-8 bg-white dark:bg-gray-800" dir="rtl">
-                <div className="text-center mb-8 pb-4 border-b-2 border-slate-800">
-                  <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-1">لیستی مووچەی کارمەندانی بەش</h1>
-                  <h2 className="text-xl font-bold text-indigo-700 mb-2">بەشی: {selectedDeptName}</h2>
-                  <div className="flex justify-center items-center gap-6 text-sm text-slate-600 dark:text-slate-400 font-bold" style={{ direction: 'ltr' }}>
-                    <span>Period: {periodLabel}</span>
-                    <span>•</span>
-                    <span>Total Employees: {deptData.length}</span>
-                  </div>
-                </div>
-
                 <table className="w-full text-[13px] border-collapse border border-slate-800">
                   <thead>
+                    <tr className="hidden print:table-row border-none bg-white">
+                      <th colSpan={10} className="border-none pb-6 pt-4 font-normal text-center align-bottom">
+                        {headerImg && <img src={headerImg} alt="Header" className="w-full object-contain mb-4" style={{ maxHeight: '140px' }} />}
+                        <div className="text-center mb-2 pb-4 border-b-2 border-slate-800">
+                          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-1">لیستی مووچەی کارمەندانی بەش</h1>
+                          <h2 className="text-xl font-bold text-indigo-700 mb-2">بەشی: {selectedDeptName}</h2>
+                          <div className="flex justify-center items-center gap-6 text-sm text-slate-600 dark:text-slate-400 font-bold" style={{ direction: 'ltr' }}>
+                            <span>Period: {periodLabel}</span>
+                            <span>•</span>
+                            <span>Total Employees: {deptData.length}</span>
+                          </div>
+                        </div>
+                        {/* Chrome overlap spacer fix */}
+                        <div style={{ height: '15px' }}></div>
+                      </th>
+                    </tr>
+                    <tr className="print:hidden border-none bg-white dark:bg-gray-800">
+                      <th colSpan={10} className="border-none pb-4 font-normal text-center">
+                        <div className="text-center mb-4 pb-4 border-b-2 border-slate-800">
+                          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-1">لیستی مووچەی کارمەندانی بەش</h1>
+                          <h2 className="text-xl font-bold text-indigo-700 mb-2">بەشی: {selectedDeptName}</h2>
+                          <div className="flex justify-center items-center gap-6 text-sm text-slate-600 dark:text-slate-400 font-bold" style={{ direction: 'ltr' }}>
+                            <span>Period: {periodLabel}</span>
+                            <span>•</span>
+                            <span>Total Employees: {deptData.length}</span>
+                          </div>
+                        </div>
+                      </th>
+                    </tr>
                     <tr className="bg-slate-100 dark:bg-slate-800 font-bold text-slate-900 dark:text-slate-100">
                       <th className="border border-slate-800 p-2 text-right">#</th>
                       <th className="border border-slate-800 p-2 text-right">ناو (Name)</th>
@@ -835,7 +973,7 @@ const DepartmentPayrollPrintModal = ({
                       const net = Number(row.netPay || 0);
 
                       return (
-                        <tr key={row.id || idx} className="text-slate-900 dark:text-slate-100 text-right">
+                        <tr key={`dept-row-${row.id || row.employee?.id || 'x'}-${idx}`} className="text-slate-900 dark:text-slate-100 text-right print:break-inside-avoid">
                           <td className="border border-slate-800 p-2 text-slate-500 dark:text-slate-400">{idx + 1}</td>
                           <td className="border border-slate-800 p-2 font-bold">{row.employee?.firstName} {row.employee?.lastName}</td>
                           <td className="border border-slate-800 p-2 text-slate-700 dark:text-slate-300">{row.employee?.department?.name || '—'}</td>
@@ -850,7 +988,14 @@ const DepartmentPayrollPrintModal = ({
                       );
                     })}
                   </tbody>
-                  <tfoot>
+                  <tfoot className="hidden print:table-footer-group">
+                    <tr>
+                      <td colSpan={10} className="pt-6 border-none text-center bg-white">
+                        {footerImg && <img src={footerImg} alt="Footer" className="w-full object-contain" style={{ maxHeight: '120px' }} />}
+                      </td>
+                    </tr>
+                  </tfoot>
+                  <tfoot className="print:hidden">
                     <tr className="bg-slate-800 text-white font-bold text-right text-[15px]">
                       <td colSpan={8} className="border border-slate-800 p-3 text-left">کۆی گشتی بەش (Total):</td>
                       <td className="border border-slate-800 p-3 text-emerald-300 font-mono" dir="ltr">
@@ -969,8 +1114,8 @@ const PayslipSlideOver = ({
                   </div>
                 </div>
                 <div className="flex justify-center gap-6 mt-2">
-                  {chartData.map(item => (
-                    <div key={item.name} className="flex items-center gap-2">
+                  {chartData.map((item, idx) => (
+                    <div key={`chart-legend-${item.name}-${idx}`} className="flex items-center gap-2">
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
                       <span className="text-xs font-medium text-slate-600 dark:text-slate-400">{item.name === 'Net Payout' ? 'پوختەی مووچە' : 'کۆی لێبڕینەکان'}</span>
                     </div>
@@ -1017,6 +1162,88 @@ const PayslipSlideOver = ({
               </button>
             </div>
           </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+};
+
+const ForgiveDeductionsModal = ({
+  isOpen, onClose, departments, periodMonth, periodYear, onRefresh
+}: {
+  isOpen: boolean; onClose: () => void; departments: { id: string; name: string }[];
+  periodMonth: number; periodYear: number; onRefresh: () => void;
+}) => {
+  const { t, isRTL } = useLanguage();
+  const { user } = useAuth();
+  const [selectedDepts, setSelectedDepts] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const toggleDept = (id: string) => {
+    if (id === 'ALL') {
+      if (selectedDepts.includes('ALL')) setSelectedDepts([]);
+      else setSelectedDepts(['ALL']);
+      return;
+    }
+    let newSet = selectedDepts.filter(d => d !== 'ALL');
+    if (newSet.includes(id)) {
+      newSet = newSet.filter(d => d !== id);
+    } else {
+      newSet.push(id);
+    }
+    setSelectedDepts(newSet);
+  };
+
+  const handleForgive = async () => {
+    if (selectedDepts.length === 0) return;
+    try {
+      setIsSubmitting(true);
+      const res = await payrollApi.forgiveDeductions({
+        departmentIds: selectedDepts.includes('ALL') ? departments.map(d => d.id) : selectedDepts,
+        adminId: user?.id || 'unknown',
+        month: periodMonth,
+        year: periodYear
+      });
+      toast.success(`Successfully forgave deductions for ${res.count} records.`);
+      onRefresh();
+      onClose();
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to forgive deductions.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <>
+          <motion.div key="forgive-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40" onClick={onClose} />
+          <div key="forgive-modal-wrapper" className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+            <motion.div key="forgive-modal-content" dir={isRTL ? 'rtl' : 'ltr'} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl w-full max-w-md p-6 border border-slate-200 dark:border-slate-700 pointer-events-auto">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">لێخۆشبوون لە بڕینەکان (Forgive Deductions)</h2>
+                <button onClick={onClose} className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full"><X className="w-5 h-5" /></button>
+              </div>
+              <p className="text-sm text-slate-500 mb-4">Select departments to waive absence and lateness penalties.</p>
+              <div className="max-h-60 overflow-y-auto space-y-2 mb-4">
+                <label className="flex items-center gap-3 p-2 rounded hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer">
+                  <input type="checkbox" checked={selectedDepts.includes('ALL')} onChange={() => toggleDept('ALL')} className="w-4 h-4 accent-indigo-600" />
+                  <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">هەموو بەشەکان (All Departments)</span>
+                </label>
+                {departments.map((dept, index) => (
+                  <label key={`new-forgive-dept-${index}`} className="flex items-center gap-3 p-2 rounded hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer">
+                    <input type="checkbox" checked={selectedDepts.includes('ALL') || selectedDepts.includes(dept.id)} disabled={selectedDepts.includes('ALL')} onChange={() => toggleDept(dept.id)} className="w-4 h-4 accent-indigo-600" />
+                    <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">{dept.name}</span>
+                  </label>
+                ))}
+              </div>
+              <button onClick={handleForgive} disabled={isSubmitting || selectedDepts.length === 0} className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-sm transition">
+                {isSubmitting ? 'Processing...' : 'Forgive'}
+              </button>
+            </motion.div>
+          </div>
         </>
       )}
     </AnimatePresence>
@@ -1148,6 +1375,14 @@ export default function Payroll() {
 
   // Real departments from backend
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [isForgiveModalOpen, setIsForgiveModalOpen] = useState(false);
+  const [headerImg, setHeaderImg] = useState<string | null>(null);
+  const [footerImg, setFooterImg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHeaderImg(localStorage.getItem('shahd_hr_header'));
+    setFooterImg(localStorage.getItem('shahd_hr_footer'));
+  }, []);
 
   // Per-employee changes for the current month: bonuses (allowances), monthly
   // deductions, and annual increments effective in this period
@@ -1157,7 +1392,7 @@ export default function Payroll() {
   // Selected payroll period (default = current month)
   const today = new Date();
   const [periodMonth, setPeriodMonth] = useState<number>(today.getMonth() + 1);
-  const [periodYear, setPeriodYear]   = useState<number>(today.getFullYear());
+  const [periodYear, setPeriodYear] = useState<number>(today.getFullYear());
   const [isInitialized, setIsInitialized] = useState(false);
 
   // Guards against out-of-order responses when the user switches month rapidly.
@@ -1292,7 +1527,7 @@ export default function Payroll() {
   const isLocked = filteredData.length > 0 && filteredData.every(e => e.status === 'PROCESSED');
 
   // Deprecated parent function now that SlideOver handles it locally
-  const handleProcessAll = async () => {};
+  const handleProcessAll = async () => { };
 
   const handleRecalculate = async () => {
     const window = resolveCycleWindow(periodYear, periodMonth, cycleStartDay, cycleEndDay);
@@ -1350,7 +1585,8 @@ export default function Payroll() {
   const saveDisabled = isLoading || payrollData.length === 0 || isLocked;
 
   return (
-    <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen px-4 sm:px-6 lg:px-8 py-8" dir={isRTL ? 'rtl' : 'ltr'}>
+    <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen print:min-h-0 print:bg-none px-4 sm:px-6 lg:px-8 print:px-0 py-8 print:py-0" dir={isRTL ? 'rtl' : 'ltr'}>
+      <div className="print:hidden">
       {notification && (
         <div className="mb-4 p-4 bg-blue-50/80 backdrop-blur border border-blue-100 text-blue-900 rounded-2xl text-sm font-medium flex justify-between items-center shadow-[0_4px_14px_rgb(2,6,23,0.04)]">
           <span>{notification}</span>
@@ -1359,19 +1595,19 @@ export default function Payroll() {
       )}
 
       {/* ── Unified Action Bar ───────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3 flex-wrap">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 mb-8 bg-white dark:bg-gray-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+        <div className="flex items-center gap-4 flex-wrap">
           {/* TABS */}
-          <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shadow-inner">
-            <button 
-              onClick={() => setActiveTab('current')} 
-              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'current' ? 'bg-white dark:bg-gray-800 text-indigo-600 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300'}`}
+          <div className="flex bg-slate-100 dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700/50">
+            <button
+              onClick={() => setActiveTab('current')}
+              className={`px-4 py-2 text-sm font-bold rounded-lg transition-all duration-200 ${activeTab === 'current' ? 'bg-white dark:bg-gray-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300'}`}
             >
               مانگی ئێستا
             </button>
-            <button 
-              onClick={() => setActiveTab('history')} 
-              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${activeTab === 'history' ? 'bg-white dark:bg-gray-800 text-indigo-600 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300'}`}
+            <button
+              onClick={() => setActiveTab('history')}
+              className={`px-4 py-2 text-sm font-bold rounded-lg transition-all duration-200 ${activeTab === 'history' ? 'bg-white dark:bg-gray-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300'}`}
             >
               مێژووی مووچەکان
             </button>
@@ -1379,11 +1615,14 @@ export default function Payroll() {
 
           {/* Compact Friday Toggle */}
           {activeTab === 'current' && (
+            <div className="h-10 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block mx-2" />
+          )}
+          {activeTab === 'current' && (
             <label
               title={t('countFridayAsRestHint')}
-              className="inline-flex items-center gap-2.5 h-10 px-3.5 rounded-xl bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 shadow-sm cursor-pointer select-none hover:bg-slate-50 dark:bg-slate-900/80 transition-colors"
+              className="inline-flex items-center gap-3 h-10 px-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer select-none hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('countFridayAsRest')}</span>
+              <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t('countFridayAsRest')}</span>
               <div className="relative inline-flex items-center cursor-pointer">
                 <input
                   type="checkbox"
@@ -1391,23 +1630,33 @@ export default function Payroll() {
                   onChange={(e) => setFridayAsRest(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-8 h-4.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-3.5 rtl:peer-checked:after:-translate-x-3.5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white dark:bg-gray-800 after:border-slate-300 dark:border-slate-600 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-indigo-600" />
+                <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white dark:bg-gray-800 after:border-slate-300 dark:border-slate-600 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-slate-800 dark:peer-checked:bg-slate-100" />
               </div>
             </label>
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-3 flex-wrap">
           <IconAction onClick={() => navigate('/payroll/adjustments')} title={t('adjustments')}>
-            <Settings2 className="w-[18px] h-[18px]" />
+            <Settings2 className="w-5 h-5" />
           </IconAction>
+
+          <PermissionGate permission="action:payroll:edit">
+            <button
+              onClick={() => setIsForgiveModalOpen(true)}
+              title="لێخۆشبوون لە بڕینەکان (Forgive Deductions)"
+              className="inline-flex items-center gap-2 h-10 px-5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 transition-all shadow-sm"
+            >
+              <span className="hidden sm:inline">{language === 'ku' ? 'لێخۆشبوون' : 'Forgive'}</span>
+            </button>
+          </PermissionGate>
 
           <PermissionGate permission="action:payroll:edit">
             <button
               onClick={handleRecalculate}
               disabled={recalculating || isLoading}
               title={t('recalculatePayroll')}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 hover:text-slate-900 dark:text-slate-100 transition-all shadow-[0_4px_14px_rgb(2,6,23,0.04)] disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <RefreshCw className={`w-4 h-4 ${recalculating ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">{t('recalculatePayroll')}</span>
@@ -1421,29 +1670,29 @@ export default function Payroll() {
             }}
             disabled={isLoading || payrollData.length === 0}
             title="چاپکردنی لیستی مووچە بەپێی بەش (Print by Department)"
-            className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-full text-sm font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 hover:text-indigo-900 transition-all shadow-[0_4px_14px_rgb(99,102,241,0.08)] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Printer className="w-4 h-4 text-indigo-600" />
-            <span className="hidden sm:inline">لیستی بەش</span>
+            <Printer className="w-4 h-4" />
+            <span className="hidden xl:inline">لیستی بەش</span>
           </button>
 
           {isLocked ? (
-            <div className="inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shadow-sm cursor-not-allowed">
+            <div className="inline-flex items-center gap-2 h-10 px-5 rounded-xl text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shadow-sm cursor-not-allowed">
               <Lock className="w-4 h-4" />
               <span className="hidden sm:inline">قفڵ کراوە</span>
             </div>
           ) : (
             <PermissionGate permission="action:payroll:edit">
               <span title={t('savePayroll')} className="inline-flex">
-                <IconAction
-                  primary
+                <button
                   disabled={saveDisabled}
                   onClick={() => setIsSlideOverOpen(true)}
                   title={t('savePayroll')}
+                  className="inline-flex items-center justify-center gap-2 h-10 px-6 rounded-xl text-sm font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <PlayCircle className="w-4 h-4" />
                   <span className="hidden sm:inline">{t('savePayroll')}</span>
-                </IconAction>
+                </button>
               </span>
             </PermissionGate>
           )}
@@ -1455,462 +1704,473 @@ export default function Payroll() {
       ) : (
         <>
 
-      {/* ── Summary cards ─────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
-        {/* Estimated Net Payout — feature card */}
-        <div className="relative overflow-hidden rounded-3xl p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white shadow-[0_20px_50px_rgb(2,6,23,0.18)]">
-          <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-blue-500/20 blur-2xl pointer-events-none" />
-          <div className="absolute -bottom-16 -left-10 w-44 h-44 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-          <div className="relative">
-            <div className="flex items-center justify-between mb-5">
-              <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-sm flex items-center justify-center ring-1 ring-white/15">
-                <DollarSign className="w-5 h-5 text-emerald-300" />
+          {/* ── Summary cards ─────────────────────────────────────── */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+            {/* Estimated Net Payout — feature card */}
+            <div className="rounded-2xl p-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between group hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-700/50 flex items-center justify-center border border-slate-100 dark:border-slate-600">
+                  <DollarSign className="w-6 h-6 text-slate-700 dark:text-slate-300" />
+                </div>
+                <span className="text-[11px] font-bold tracking-wider uppercase text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-slate-200 dark:border-slate-600">
+                  <TrendingUp className="w-3.5 h-3.5" /> {isCurrentPeriod ? 'Live' : periodLongLabel}
+                </span>
               </div>
-              <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-300 bg-emerald-500/15 px-2.5 py-1 rounded-full flex items-center gap-1 ring-1 ring-emerald-400/20">
-                <TrendingUp className="w-3 h-3" /> {isCurrentPeriod ? 'Live' : periodLongLabel}
-              </span>
+              <div>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">{t('estimatedNetPayout')}</p>
+                {isLoading
+                  ? <div className="h-10 bg-slate-100 dark:bg-slate-700 rounded-lg animate-pulse w-48" />
+                  : <h3 className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                    IQD {totalNetPayout.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </h3>}
+              </div>
             </div>
-            <p className="text-xs font-medium text-slate-300 uppercase tracking-wider mb-2">{t('estimatedNetPayout')}</p>
-            {isLoading
-              ? <div className="h-9 bg-white/10 rounded-lg animate-pulse w-48" />
-              : <h3 className="text-3xl font-bold tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                  IQD {totalNetPayout.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </h3>}
-          </div>
-        </div>
 
-        {/* Total Net Salary Card — تەواوی مووچە */}
-        <div className="rounded-3xl p-6 bg-gradient-to-br from-emerald-50/90 via-white to-emerald-50/40 border border-emerald-100 shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_24px_rgba(16,185,129,0.08)]">
-          <div className="flex items-center justify-between mb-5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100/80 flex items-center justify-center ring-1 ring-emerald-300/40">
-              <Wallet className="w-5 h-5 text-emerald-700" />
+            {/* Total Net Salary Card — تەواوی مووچە */}
+            <div className="rounded-2xl p-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center border border-emerald-100 dark:border-emerald-800/30">
+                  <Wallet className="w-6 h-6 text-emerald-600 dark:text-emerald-500" />
+                </div>
+                <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-emerald-100 dark:border-emerald-800/30">
+                  {filteredData.length} {language === 'ku' ? 'کارمەند' : 'Staff'}
+                </span>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">تەواوی مووچە (Total Net Salary)</p>
+                {isLoading
+                  ? <div className="h-10 bg-slate-100 dark:bg-slate-700 rounded-lg animate-pulse w-36" />
+                  : <h3 className="text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                    IQD {totalNetSalarySum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </h3>}
+              </div>
             </div>
-            <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-700 bg-emerald-100/70 px-2.5 py-1 rounded-full flex items-center gap-1">
-              {filteredData.length} {language === 'ku' ? 'کارمەند' : 'Staff'}
-            </span>
-          </div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">تەواوی مووچە (Total Net Salary)</p>
-          {isLoading
-            ? <div className="h-9 bg-emerald-100/40 rounded-lg animate-pulse w-36" />
-            : <h3 className="text-3xl font-bold text-emerald-800 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                IQD {totalNetSalarySum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </h3>}
-        </div>
 
-        {/* Total Deductions Card */}
-        <div className="rounded-3xl p-6 bg-gradient-to-br from-red-50 to-white shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_24px_rgba(239,68,68,0.07)]">
-          <div className="flex items-center justify-between mb-5">
-            <div className="w-10 h-10 rounded-xl bg-red-100/80 flex items-center justify-center">
-              <AlertTriangle className="w-5 h-5 text-red-600" />
-            </div>
-          </div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">کۆی گشتیی لێبڕینەکان</p>
-          {isLoading
-            ? <div className="h-9 bg-red-100/40 rounded-lg animate-pulse w-32" />
-            : <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                IQD {totalDeductionsSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </h3>}
-        </div>
-      </div>
-
-      <div className="bg-white dark:bg-gray-800 rounded-3xl shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_30px_rgba(2,6,23,0.06)] overflow-hidden">
-        <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
-          <div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">خشتەی مووچەی کارمەندان</h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{periodLongLabel}</p>
-          </div>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:w-auto">
-            <select
-              aria-label={t('month')}
-              value={periodMonth}
-              onChange={(e) => { setPeriodMonth(Number(e.target.value)); setPayPage(1); }}
-              className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-gray-800 w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
-            >
-              {monthOpts.map((label, i) => (
-                <option key={label} value={i + 1}>{label}</option>
-              ))}
-            </select>
-            <select
-              aria-label={t('year')}
-              value={periodYear}
-              onChange={(e) => { setPeriodYear(Number(e.target.value)); setPayPage(1); }}
-              className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-gray-800 w-full sm:w-28 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
-            >
-              {yearOpts.map(y => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300 select-none cursor-pointer px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-gray-800 hover:bg-slate-50 dark:bg-slate-900 transition shadow-sm h-11">
-              <input
-                type="checkbox"
-                checked={changesOnly}
-                onChange={(e) => { setChangesOnly(e.target.checked); setPayPage(1); }}
-                className="w-4 h-4 accent-blue-600 cursor-pointer"
-              />
-              <span>{t('changesOnly')}</span>
-            </label>
-            <div className="flex items-center gap-1.5 w-full sm:w-auto">
-              <select
-                value={selectedDepartment}
-                onChange={(e) => { setSelectedDepartment(e.target.value); setPayPage(1); }}
-                className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white dark:bg-gray-800 w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
-              >
-                <option value="All">{t('allDepartments')}</option>
-                {departments.map(dept => (
-                  <option key={dept.id} value={dept.id}>{dept.name}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => {
-                  setDeptPrintFilter(selectedDepartment);
-                  setIsPrintDeptOpen(true);
-                }}
-                title="چاپکردنی لیستی ئەم بەشە (Print Department Payroll)"
-                className="h-11 w-11 flex-shrink-0 flex items-center justify-center border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-gray-800 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 text-slate-600 dark:text-slate-400 shadow-sm transition-colors cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCashierTargetRow(null);
-                  setIsCashierReceiptOpen(true);
-                }}
-                disabled={isLoading || filteredData.length === 0}
-                title="وەسڵی کاشێر - بە کۆمەڵ بۆ ئەم لیستە (Batch Cashier POS Receipts)"
-                className="h-11 px-3 flex-shrink-0 flex items-center gap-1.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-gray-800 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 text-slate-700 dark:text-slate-300 shadow-sm font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Receipt className="w-4 h-4 text-emerald-600" />
-                <span className="hidden md:inline">وەسڵی کاشێر (POS)</span>
-              </button>
-            </div>
-            <input
-              type="text" value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('searchEmployees')}
-              className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-full sm:w-64 shadow-sm h-11 font-medium placeholder-slate-400"
-            />
-          </div>
-        </div>
-
-        {/* Top Pagination and Indicator Bar */}
-        <div className="px-6 py-3 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
-            <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-            <span>
-              {isRTL
-                ? `پیشاندانی ${(payPage - 1) * payPageSize + 1} تا ${Math.min(payPage * payPageSize, filteredData.length)} لە ${filteredData.length} کارمەند`
-                : `Showing ${(payPage - 1) * payPageSize + 1} to ${Math.min(payPage * payPageSize, filteredData.length)} of ${filteredData.length} employees`}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-white dark:bg-gray-800 text-indigo-700 border border-slate-200 dark:border-slate-700 shadow-xs">
-              {isRTL ? `لاپەڕە ${payPage} لە ${totalPayPages}` : `Page ${payPage} of ${totalPayPages}`}
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
-                disabled={payPage === 1}
-                title="پێشوو (Previous)"
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
-              >
-                {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
-                disabled={payPage >= totalPayPages}
-                title="دواتر (Next)"
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
-              >
-                {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-              </button>
+            {/* Total Deductions Card */}
+            <div className="rounded-2xl p-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-12 h-12 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center border border-red-100 dark:border-red-800/30">
+                  <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-500" />
+                </div>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">کۆی گشتیی لێبڕینەکان (Total Deductions)</p>
+                {isLoading
+                  ? <div className="h-10 bg-slate-100 dark:bg-slate-700 rounded-lg animate-pulse w-32" />
+                  : <h3 className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                    IQD {totalDeductionsSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </h3>}
+              </div>
             </div>
           </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse" dir={isRTL ? 'rtl' : 'ltr'}>
-            <thead className="bg-slate-50 dark:bg-slate-900/80 border-y border-slate-200 dark:border-slate-700">
-              <tr>
-                <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center w-14">#</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[200px]`}>{t('employee')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-right' : 'text-left'} min-w-[130px]`}>{t('department')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('baseSalary')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>پاداشت یان زیادبوون</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>{t('otherDeductions') || 'Deductions'}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>نەهاتن (Absences)</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>مۆڵەتی کاتی (Hourly Leave)</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                  <div className="flex items-center gap-1.5 justify-end">
-                    پاشەکەوتی دواکەوتن
-                    <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
-                  </div>
-                </th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[120px]`}>{t('annualIncrease')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>{t('netPay')}</th>
-                <th className={`px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider ${isRTL ? 'text-left' : 'text-right'} w-24 min-w-[96px]`}>{t('action')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={i}>
-                    <td className="px-6 py-4 text-center w-14"><div className="h-4 bg-slate-200 rounded animate-pulse w-4 mx-auto" /></td>
-                    <td className="px-6 py-4 min-w-[200px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-36" /><div className="h-3 bg-slate-100 dark:bg-slate-800 rounded animate-pulse w-24 mt-1" /></td>
-                    <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-24" /></td>
-                    <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
-                    <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                    <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                    <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                    <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                    <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                    <td className="px-6 py-4 min-w-[120px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                    <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
-                    <td className="px-6 py-4 w-24 min-w-[96px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-10 ml-auto" /></td>
+
+          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-5">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">خشتەی مووچەی کارمەندان (Employee Payroll)</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{periodLongLabel}</p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:w-auto">
+                <select
+                  aria-label={t('month')}
+                  value={periodMonth}
+                  onChange={(e) => { setPeriodMonth(Number(e.target.value)); setPayPage(1); }}
+                  className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-slate-100/10 bg-white dark:bg-slate-800 w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {monthOpts.map((label, i) => (
+                    <option key={`month-opt-${label}-${i}`} value={i + 1}>{label}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t('year')}
+                  value={periodYear}
+                  onChange={(e) => { setPeriodYear(Number(e.target.value)); setPayPage(1); }}
+                  className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-slate-100/10 bg-white dark:bg-slate-800 w-full sm:w-28 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
+                >
+                  {yearOpts.map((y, i) => (
+                    <option key={`year-opt-${y}-${i}`} value={y}>{y}</option>
+                  ))}
+                </select>
+                <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 select-none cursor-pointer px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition shadow-sm h-11">
+                  <input
+                    type="checkbox"
+                    checked={changesOnly}
+                    onChange={(e) => { setChangesOnly(e.target.checked); setPayPage(1); }}
+                    className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:checked:bg-slate-100 dark:checked:border-slate-100 cursor-pointer"
+                  />
+                  <span>{t('changesOnly')}</span>
+                </label>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <select
+                    value={selectedDepartment}
+                    onChange={(e) => { setSelectedDepartment(e.target.value); setPayPage(1); }}
+                    className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-slate-100/10 bg-white dark:bg-slate-800 w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    <option value="All">{t('allDepartments')}</option>
+                    {departments.map((dept, i) => (
+                      <option key={`filter-dept-${dept.id || 'x'}-${i}`} value={dept.id}>{dept.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeptPrintFilter(selectedDepartment);
+                      setIsPrintDeptOpen(true);
+                    }}
+                    title="چاپکردنی لیستی ئەم بەشە (Print Department Payroll)"
+                    className="h-11 w-11 flex-shrink-0 flex items-center justify-center border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shadow-sm transition-colors cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCashierTargetRow(null);
+                      setIsCashierReceiptOpen(true);
+                    }}
+                    disabled={isLoading || filteredData.length === 0}
+                    title="وەسڵی کاشێر - بە کۆمەڵ بۆ ئەم لیستە (Batch Cashier POS Receipts)"
+                    className="h-11 px-4 flex-shrink-0 flex items-center gap-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 shadow-sm font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Receipt className="w-4 h-4" />
+                    <span className="hidden md:inline">وەسڵی کاشێر (POS)</span>
+                  </button>
+                </div>
+                <input
+                  type="text" value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t('searchEmployees')}
+                  className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-slate-100/10 w-full sm:w-64 shadow-sm h-11 font-medium placeholder-slate-400 bg-white dark:bg-slate-800"
+                />
+              </div>
+            </div>
+
+            {/* Top Pagination and Indicator Bar */}
+            <div className="px-6 py-3 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                <span>
+                  {isRTL
+                    ? `پیشاندانی ${(payPage - 1) * payPageSize + 1} تا ${Math.min(payPage * payPageSize, filteredData.length)} لە ${filteredData.length} کارمەند`
+                    : `Showing ${(payPage - 1) * payPageSize + 1} to ${Math.min(payPage * payPageSize, filteredData.length)} of ${filteredData.length} employees`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold px-3 py-1 rounded-full bg-white dark:bg-gray-800 text-indigo-700 border border-slate-200 dark:border-slate-700 shadow-xs">
+                  {isRTL ? `لاپەڕە ${payPage} لە ${totalPayPages}` : `Page ${payPage} of ${totalPayPages}`}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
+                    disabled={payPage === 1}
+                    title="پێشوو (Previous)"
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
+                  >
+                    {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
+                    disabled={payPage >= totalPayPages}
+                    title="دواتر (Next)"
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
+                  >
+                    {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse" dir={isRTL ? 'rtl' : 'ltr'}>
+                <thead className="bg-slate-50 dark:bg-slate-900/80 border-y border-slate-200 dark:border-slate-700">
+                  <tr>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center w-14">#</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-start min-w-[200px]">{t('employee')}</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-start min-w-[130px]">{t('department')}</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[130px]">{t('baseSalary')}</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">پاداشت یان زیادبوون</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[130px]">{t('otherDeductions') || 'Deductions'}</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">نەهاتن (Absences)</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">مۆڵەتی کاتی (Hourly Leave)</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">
+                      <div className="flex items-center gap-1.5 justify-end">
+                        پاشەکەوتی دواکەوتن
+                        <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+                      </div>
+                    </th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[120px]">{t('annualIncrease')}</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">{t('netPay')}</th>
+                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end w-24 min-w-[96px]">{t('action')}</th>
                   </tr>
-                ))
-              ) : filteredData.length === 0 ? (
-                <tr>
-                  <td colSpan={11} className="px-6 py-20 text-center">
-                    <div className="flex flex-col items-center gap-4">
-                      <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-slate-900 flex items-center justify-center ring-1 ring-slate-100">
-                        <Inbox className="w-7 h-7 text-slate-300" strokeWidth={1.5} />
-                      </div>
-                      <div className="space-y-1">
-                        <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">{t('noDataAvailable')}</p>
-                        <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-                          {changesOnly
-                            ? t('noDataAvailable')
-                            : t('processCurrentMonth')}
-                        </p>
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp, index) => {
-                const globalIndex = (payPage - 1) * payPageSize + index + 1;
-                const empId = emp.employee?.id;
-                const change = empId ? empChanges[empId] : undefined;
-                // Prefer the period-scoped change map; fall back to whatever
-                // was rolled into the payroll record's own allowance/deduction
-                // totals so processed rows still display non-zero values.
-                const manualDeductions = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
-                const incDelta = change?.incrementDelta ?? 0;
-                const bonusVal = ((change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0)) || (incDelta > 0 ? incDelta : 0);
-                const latePenalty = Number(emp.latePenalty || 0);
-                const totalLateMinutes = Number(emp.totalLateMinutes || 0);
-                const deductionTotal = manualDeductions;
-                return (
-                <tr key={emp.id} className="group hover:bg-slate-50 dark:bg-slate-900/60 transition-colors">
-                  <td className="px-6 py-4 text-sm font-medium text-slate-400 text-center w-14">{globalIndex}</td>
-                  <td className={`px-6 py-4 ${isRTL ? 'text-right' : 'text-left'} min-w-[200px]`}>
-                    <div className="flex flex-col">
-                      <span className="text-[14px] font-semibold text-slate-900 dark:text-slate-100">{emp.employee?.firstName} {emp.employee?.lastName}</span>
-                      <span className="text-[11px] font-medium text-slate-400 mt-0.5 tabular-nums">{emp.employee?.employeeId} · {emp.employee?.jobTitle}</span>
-                    </div>
-                  </td>
-                  <td className={`px-6 py-4 ${isRTL ? 'text-right' : 'text-left'} min-w-[130px]`}>
-                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{emp.employee?.department?.name || '—'}</span>
-                  </td>
-                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>
-                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span>
-                  </td>
-                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                    <span className={`text-sm font-medium tabular-nums ${bonusVal > 0 ? 'text-emerald-700' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                      {bonusVal > 0 ? `+IQD ${bonusVal.toLocaleString()}` : '—'}
-                    </span>
-                  </td>
-                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[130px]`}>
-                    <span className={`text-sm font-medium tabular-nums ${deductionTotal > 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                      {deductionTotal > 0 ? `−IQD ${deductionTotal.toLocaleString()}` : '—'}
-                    </span>
-                  </td>
-                  {/* Absent Penalty */}
-                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                    {Number(emp.absentDays) > 0 ? (
-                      <div className="flex flex-col gap-0.5 items-end">
-                        <span className="text-[14px] font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                          −IQD {Number(emp.absencePenalty).toLocaleString()}
-                        </span>
-                        <span className="flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded mt-0.5">
-                          {emp.absentDays} ڕۆژ (Days)
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-sm font-medium text-slate-300">—</span>
-                    )}
-                  </td>
-                  {/* Hourly Leave */}
-                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                    <span className={`text-sm font-bold ${emp.totalHourlyLeaveHours > 0 ? 'text-indigo-600' : 'text-slate-300'}`}>
-                      {emp.totalHourlyLeaveHours > 0 ? `${emp.totalHourlyLeaveHours} کاتژمێر` : '—'}
-                    </span>
-                  </td>
-                  {/* ── پاشەکەوتی دواکەوتن ── */}
-                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                    {latePenalty > 0 ? (
-                      <div className="flex flex-col gap-0.5 items-end">
-                        <span className="text-[14px] font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                          −IQD {latePenalty.toLocaleString()}
-                        </span>
-                        {totalLateMinutes > 0 && (
-                          <span className="flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded mt-0.5">
-                            {totalLateMinutes} خولەک
-                            <Clock size={11} strokeWidth={2.5} />
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {isLoading ? (
+                    Array.from({ length: 6 }).map((_, i) => (
+                      <tr key={`skeleton-${i}`}>
+                        <td className="px-6 py-4 text-center w-14"><div className="h-4 bg-slate-200 rounded animate-pulse w-4 mx-auto" /></td>
+                        <td className="px-6 py-4 min-w-[200px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-36" /><div className="h-3 bg-slate-100 dark:bg-slate-800 rounded animate-pulse w-24 mt-1" /></td>
+                        <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-24" /></td>
+                        <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
+                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                        <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                        <td className="px-6 py-4 min-w-[120px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
+                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
+                        <td className="px-6 py-4 w-24 min-w-[96px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-10 ml-auto" /></td>
+                      </tr>
+                    ))
+                  ) : filteredData.length === 0 ? (
+                    <tr>
+                      <td colSpan={11} className="px-6 py-20 text-center">
+                        <div className="flex flex-col items-center gap-4">
+                          <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-slate-900 flex items-center justify-center ring-1 ring-slate-100">
+                            <Inbox className="w-7 h-7 text-slate-300" strokeWidth={1.5} />
+                          </div>
+                          <div className="space-y-1">
+                            <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">{t('noDataAvailable')}</p>
+                            <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
+                              {changesOnly
+                                ? t('noDataAvailable')
+                                : t('processCurrentMonth')}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp, index) => {
+                    const globalIndex = (payPage - 1) * payPageSize + index + 1;
+                    const empId = emp.employee?.id;
+                    const change = empId ? empChanges[empId] : undefined;
+                    // Prefer the period-scoped change map; fall back to whatever
+                    // was rolled into the payroll record's own allowance/deduction
+                    // totals so processed rows still display non-zero values.
+                    const manualDeductions = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
+                    const incDelta = change?.incrementDelta ?? 0;
+                    const bonusVal = ((change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0)) || (incDelta > 0 ? incDelta : 0);
+                    const latePenalty = Number(emp.latePenalty || 0);
+                    const totalLateMinutes = Number(emp.totalLateMinutes || 0);
+                    const deductionTotal = manualDeductions;
+                    return (
+                      <tr key={`table-row-${emp.id || emp.employee?.id || 'x'}-${index}`} className="group hover:bg-slate-50 dark:bg-slate-900/60 transition-colors">
+                        <td className="px-6 py-4 text-sm font-medium text-slate-400 text-center w-14">{globalIndex}</td>
+                        <td className={`px-6 py-4 text-start min-w-[200px]`}>
+                          <div className="flex flex-col">
+                            <span className="text-[14px] font-semibold text-slate-900 dark:text-slate-100">{emp.employee?.firstName} {emp.employee?.lastName}</span>
+                            <span className="text-[11px] font-medium text-slate-400 mt-0.5 tabular-nums">{emp.employee?.employeeId} · {emp.employee?.jobTitle}</span>
+                          </div>
+                        </td>
+                        <td className={`px-6 py-4 text-start min-w-[130px]`}>
+                          <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{emp.employee?.department?.name || '—'}</span>
+                        </td>
+                        <td className={`px-6 py-4 text-end min-w-[130px]`}>
+                          <span className="text-sm font-medium text-slate-700 dark:text-slate-300 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span>
+                        </td>
+                        <td className={`px-6 py-4 text-end min-w-[140px]`}>
+                          <span className={`text-sm font-medium tabular-nums ${bonusVal > 0 ? 'text-emerald-700' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                            {bonusVal > 0 ? `+IQD ${bonusVal.toLocaleString()}` : '—'}
                           </span>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-sm font-medium text-slate-300">—</span>
-                    )}
-                  </td>
-                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[120px]`}>
-                    <span className={`text-sm font-medium tabular-nums ${incDelta > 0 ? 'text-emerald-700' : incDelta < 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                      {incDelta !== 0 ? `${incDelta > 0 ? '+' : '−'}IQD ${Math.abs(incDelta).toLocaleString()}` : '—'}
-                    </span>
-                  </td>
-                  <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                    <span
-                      className="inline-flex items-center justify-center text-[15px] font-bold text-emerald-700 tabular-nums bg-emerald-50/80 px-3 py-1.5 rounded-lg ring-1 ring-emerald-200"
-                      style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
-                    >
-                      IQD {Number(emp.netPay).toLocaleString()}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 w-24 min-w-[96px]">
-                    <div className="flex items-center gap-1 justify-end">
-                      <PermissionGate permission="action:payroll:edit">
+                        </td>
+                        <td className={`px-6 py-4 text-end min-w-[130px]`}>
+                          <span className={`text-sm font-medium tabular-nums ${deductionTotal > 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                            {deductionTotal > 0 ? `−IQD ${deductionTotal.toLocaleString()}` : '—'}
+                          </span>
+                        </td>
+                        {/* Absent Penalty */}
+                        <td className={`px-6 py-4 text-end min-w-[140px]`}>
+                          {Number(emp.absentDays) > 0 ? (
+                            <div className="flex flex-col gap-0.5 items-end">
+                              <span className="text-[14px] font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                                −IQD {Number(emp.absencePenalty).toLocaleString()}
+                              </span>
+                              <span className="flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded mt-0.5">
+                                {emp.absentDays} ڕۆژ (Days)
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-sm font-medium text-slate-300">—</span>
+                          )}
+                        </td>
+                        {/* Hourly Leave */}
+                        <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
+                          <span className={`text-sm font-bold ${emp.totalHourlyLeaveHours > 0 ? 'text-indigo-600' : 'text-slate-300'}`}>
+                            {emp.totalHourlyLeaveHours > 0 ? `${emp.totalHourlyLeaveHours} کاتژمێر` : '—'}
+                          </span>
+                        </td>
+                        {/* ── پاشەکەوتی دواکەوتن ── */}
+                        <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
+                          {latePenalty > 0 ? (
+                            <div className="flex flex-col gap-0.5 items-end">
+                              <span className="text-[14px] font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                                −IQD {latePenalty.toLocaleString()}
+                              </span>
+                              {totalLateMinutes > 0 && (
+                                <span className="flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded mt-0.5">
+                                  {totalLateMinutes} خولەک
+                                  <Clock size={11} strokeWidth={2.5} />
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-sm font-medium text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[120px]`}>
+                          <span className={`text-sm font-medium tabular-nums ${incDelta > 0 ? 'text-emerald-700' : incDelta < 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+                            {incDelta !== 0 ? `${incDelta > 0 ? '+' : '−'}IQD ${Math.abs(incDelta).toLocaleString()}` : '—'}
+                          </span>
+                        </td>
+                        <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
+                          <span
+                            className="inline-flex items-center justify-center text-[15px] font-bold text-emerald-700 tabular-nums bg-emerald-50/80 px-3 py-1.5 rounded-lg ring-1 ring-emerald-200"
+                            style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
+                          >
+                            IQD {Number(emp.netPay).toLocaleString()}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 w-24 min-w-[96px]">
+                          <div className="flex items-center gap-1 justify-end">
+                            <PermissionGate permission="action:payroll:edit">
+                              <button
+                                onClick={() => setAdjRow(emp)}
+                                title={t('adjustments')}
+                                aria-label={t('adjustments')}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all"
+                              >
+                                <Settings2 size={17} />
+                              </button>
+                            </PermissionGate>
+                            <button
+                              onClick={() => {
+                                setCashierTargetRow(emp);
+                                setIsCashierReceiptOpen(true);
+                              }}
+                              title="وەسڵی کاشێر (Cashier POS Receipt)"
+                              aria-label="Cashier receipt"
+                              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all"
+                            >
+                              <Receipt size={17} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {filteredData.length > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
+                <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                  {isRTL
+                    ? `پیشاندانی ${(payPage - 1) * payPageSize + 1} تا ${Math.min(payPage * payPageSize, filteredData.length)} لە ${filteredData.length} کارمەند · لاپەڕە ${payPage} لە ${totalPayPages}`
+                    : `Showing ${(payPage - 1) * payPageSize + 1} to ${Math.min(payPage * payPageSize, filteredData.length)} of ${filteredData.length} employees · Page ${payPage} of ${totalPayPages}`}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
+                    disabled={payPage === 1}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+                  >
+                    {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+                    <span>{t('previous') || 'پێشوو'}</span>
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    {getPageNumbers(payPage, totalPayPages).map((page, idx) => (
+                      typeof page === 'number' ? (
                         <button
-                          onClick={() => setAdjRow(emp)}
-                          title={t('adjustments')}
-                          aria-label={t('adjustments')}
-                          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all"
+                          key={`page-btn-${idx}`}
+                          onClick={() => setPayPage(page)}
+                          className={`min-w-[32px] h-8 px-2 text-xs font-bold rounded-lg transition-colors shadow-sm ${payPage === page
+                              ? 'bg-blue-600 text-white shadow-blue-200'
+                              : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900'
+                            }`}
                         >
-                          <Settings2 size={17} />
+                          {page}
                         </button>
-                      </PermissionGate>
-                      <button
-                        onClick={() => {
-                          setCashierTargetRow(emp);
-                          setIsCashierReceiptOpen(true);
-                        }}
-                        title="وەسڵی کاشێر (Cashier POS Receipt)"
-                        aria-label="Cashier receipt"
-                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all"
-                      >
-                        <Receipt size={17} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {filteredData.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-            <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              {isRTL
-                ? `پیشاندانی ${(payPage - 1) * payPageSize + 1} تا ${Math.min(payPage * payPageSize, filteredData.length)} لە ${filteredData.length} کارمەند · لاپەڕە ${payPage} لە ${totalPayPages}`
-                : `Showing ${(payPage - 1) * payPageSize + 1} to ${Math.min(payPage * payPageSize, filteredData.length)} of ${filteredData.length} employees · Page ${payPage} of ${totalPayPages}`}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
-                disabled={payPage === 1}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
-              >
-                {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-                <span>{t('previous') || 'پێشوو'}</span>
-              </button>
+                      ) : (
+                        <span key={`page-ellipsis-${idx}`} className="px-2 text-xs text-slate-400 font-medium">...</span>
+                      )
+                    ))}
+                  </div>
 
-              <div className="flex items-center gap-1">
-                {getPageNumbers(payPage, totalPayPages).map((page, idx) => (
-                  typeof page === 'number' ? (
-                    <button
-                      key={idx}
-                      onClick={() => setPayPage(page)}
-                      className={`min-w-[32px] h-8 px-2 text-xs font-bold rounded-lg transition-colors shadow-sm ${
-                        payPage === page
-                          ? 'bg-blue-600 text-white shadow-blue-200'
-                          : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900'
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  ) : (
-                    <span key={idx} className="px-2 text-xs text-slate-400 font-medium">...</span>
-                  )
-                ))}
+                  <button
+                    onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
+                    disabled={payPage >= totalPayPages}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
+                  >
+                    <span>{t('next') || 'دواتر'}</span>
+                    {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
               </div>
-
-              <button
-                onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
-                disabled={payPage >= totalPayPages}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
-              >
-                <span>{t('next') || 'دواتر'}</span>
-                {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-              </button>
-            </div>
+            )}
           </div>
-        )}
-      </div>
-
-      <PayslipSlideOver
-        isOpen={isSlideOverOpen}
-        onClose={() => setIsSlideOverOpen(false)}
-        summary={summary}
-        periodMonth={periodMonth}
-        periodYear={periodYear}
-        onSaved={() => {
-          setNotification(t('payrollSaved'));
-          const nextMonth = periodMonth === 12 ? 1 : periodMonth + 1;
-          const nextYear = periodMonth === 12 ? periodYear + 1 : periodYear;
-          setPeriodMonth(nextMonth);
-          setPeriodYear(nextYear);
-        }}
-      />
-
-      <PayslipModal
-        isOpen={!!slipRow}
-        onClose={() => setSlipRow(null)}
-        row={slipRow}
-      />
-
-      <CashierBatchReceiptModal
-        isOpen={isCashierReceiptOpen}
-        onClose={() => {
-          setIsCashierReceiptOpen(false);
-          setCashierTargetRow(null);
-        }}
-        data={filteredData}
-        initialRow={cashierTargetRow}
-        periodLabel={periodLongLabel}
-        periodMonth={periodMonth}
-        periodYear={periodYear}
-        empChanges={empChanges}
-      />
-
-      <DepartmentPayrollPrintModal
-        isOpen={isPrintDeptOpen}
-        onClose={() => setIsPrintDeptOpen(false)}
-        data={payrollData}
-        departments={departments}
-        initialDeptId={deptPrintFilter}
-        periodLabel={periodLongLabel}
-      />
-
-      <RowAdjustmentModal
-        isOpen={!!adjRow}
-        onClose={() => setAdjRow(null)}
-        row={adjRow}
-        onSaved={loadPayroll}
-      />
         </>
       )}
+    </div>
+
+    <PayslipSlideOver
+            isOpen={isSlideOverOpen}
+            onClose={() => setIsSlideOverOpen(false)}
+            summary={summary}
+            periodMonth={periodMonth}
+            periodYear={periodYear}
+            onSaved={() => {
+              setNotification(t('payrollSaved'));
+              const nextMonth = periodMonth === 12 ? 1 : periodMonth + 1;
+              const nextYear = periodMonth === 12 ? periodYear + 1 : periodYear;
+              setPeriodMonth(nextMonth);
+              setPeriodYear(nextYear);
+            }}
+          />
+
+          <PayslipModal
+            isOpen={!!slipRow}
+            onClose={() => setSlipRow(null)}
+            row={slipRow}
+          />
+
+          <CashierBatchReceiptModal
+            isOpen={isCashierReceiptOpen}
+            onClose={() => {
+              setIsCashierReceiptOpen(false);
+              setCashierTargetRow(null);
+            }}
+            data={filteredData}
+            initialRow={cashierTargetRow}
+            periodLabel={periodLongLabel}
+            periodMonth={periodMonth}
+            periodYear={periodYear}
+            empChanges={empChanges}
+          />
+
+          <DepartmentPayrollPrintModal
+            isOpen={isPrintDeptOpen}
+            onClose={() => setIsPrintDeptOpen(false)}
+            data={payrollData}
+            departments={departments}
+            initialDeptId={deptPrintFilter}
+            periodLabel={periodLongLabel}
+          />
+
+          <RowAdjustmentModal
+            isOpen={!!adjRow}
+            onClose={() => setAdjRow(null)}
+            row={adjRow}
+            onSaved={loadPayroll}
+          />
+
+          <ForgiveDeductionsModal
+            isOpen={isForgiveModalOpen}
+            onClose={() => setIsForgiveModalOpen(false)}
+            departments={departments}
+            periodMonth={periodMonth}
+            periodYear={periodYear}
+            onRefresh={loadPayroll}
+          />
     </div>
   );
 }

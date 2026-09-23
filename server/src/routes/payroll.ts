@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { Router, Request, Response } from 'express';
+import { z } from 'zod';
 import prisma from '../prisma.js';
 import { calculatePayroll, departmentGetsHazardPay, summarizeAttendanceForPayroll, countLeaveWeekdays, attendanceRulesFromSetting } from '../businessLogic.js';
 import { ensureAttendanceSettingColumns } from '../lib/ensureAttendanceSettings.js';
@@ -13,9 +14,7 @@ import {
 
 const router = Router();
 
-const PAYROLL_SAVE_DAY = 28;
-
-/** Calendar Y-M-D in Asia/Baghdad so the 28th cutoff matches hospital local time. */
+/** Calendar Y-M-D in Asia/Baghdad so the cutoff matches hospital local time. */
 function baghdadYmd(d = new Date()) {
   const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Baghdad',
@@ -25,22 +24,24 @@ function baghdadYmd(d = new Date()) {
   return { year, month, day };
 }
 
-/** Payroll may be saved/processed only on or after the 28th of the target month. */
+/** Payroll may be saved/processed only on or after the last day of the target month. */
 function isPayrollWindowOpen(periodMonth: number, periodYear: number, now = new Date()): boolean {
   const { year, month, day } = baghdadYmd(now);
   if (year > periodYear) return true;
   if (year < periodYear) return false;
   if (month > periodMonth) return true;
   if (month < periodMonth) return false;
-  return day >= PAYROLL_SAVE_DAY;
+  const lastDay = new Date(periodYear, periodMonth, 0).getDate();
+  return day >= lastDay;
 }
 
-function rejectIfPayrollTooEarly(res: Response, periodMonth: number, periodYear: number): boolean {
+function rejectIfPayrollTooEarly(res: Response, periodMonth: number, periodYear: number) {
   if (isPayrollWindowOpen(periodMonth, periodYear)) return false;
+  const lastDay = new Date(periodYear, periodMonth, 0).getDate();
   res.status(400).json({
-    error: 'Payroll cannot be processed before the 28th of the selected month.',
+    error: `Payroll cannot be processed before the ${lastDay}th of the selected month.`,
     code: 'PAYROLL_TOO_EARLY',
-    earliestDate: `${periodYear}-${String(periodMonth).padStart(2, '0')}-28` });
+    earliestDate: `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}` });
   return true;
 }
 
@@ -192,7 +193,7 @@ router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, r
     const totalGross      = records.reduce((s, r) => s + Number(r.grossPay), 0);
     const totalNet        = records.reduce((s, r) => s + Number(r.netPay), 0);
     const totalDeductions = records.reduce((s, r) =>
-      s + Number(r.taxDeduction) + Number(r.insuranceDeduction) + Number(r.otherDeductions) + Number(r.latePenalty || 0), 0);
+      s + Number(r.taxDeduction) + Number(r.insuranceDeduction) + Number(r.otherDeductions) + Number(r.latePenalty || 0) + Number(r.absencePenalty || 0), 0);
 
     res.json({ records, summary: { totalBase, totalGross, totalNet, totalDeductions, count: records.length } });
   } catch (error) {
@@ -586,9 +587,11 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
             employeeId_periodMonth_periodYear: { employeeId: employee.id, periodMonth, periodYear } },
           create: {
             employeeId: employee.id, periodMonth, periodYear,
-            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date() } as any,
+            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date(),
+            isDeductionForgiven: false, originalLatePenalty: null, originalAbsencePenalty: null, forgivenByAdminId: null } as any,
           update: {
-            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date() } as any });
+            baseSalary, overtimeHours, ...calc, status: 'PROCESSED', processedAt: new Date(),
+            isDeductionForgiven: false, originalLatePenalty: null, originalAbsencePenalty: null, forgivenByAdminId: null } as any });
       });
       const chunkResults = await prisma.$transaction(operations);
       results.push(...chunkResults);
@@ -608,9 +611,91 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
   }
 });
 
-// ── Force-rebuild slips from current attendance ───────────────────────────────
-// Deletes every slip for the month, then writes READY rows using the live
-// lateMinutes + earlyLeaveMinutes totals. Not gated by the 28th — HR needs
+const forgiveDeductionsSchema = z.object({
+  departmentIds: z.union([z.array(z.string()), z.literal('ALL')]),
+  adminId: z.string(),
+  month: z.number().int().min(1).max(12),
+  year: z.number().int().min(2000),
+});
+
+// ── POST forgive deductions ───────────────────────────────────────────────────
+router.post('/forgive', requirePermissionOrAdmin('action:payroll:edit'), validate(forgiveDeductionsSchema), async (req: Request, res: Response) => {
+  try {
+    const { departmentIds, adminId, month, year } = req.body;
+    
+    // 1. Generate/recalculate the payroll records for the month if they don't exist in the database yet.
+    let existingRecords = await prisma.payroll.findMany({
+      where: { periodMonth: month, periodYear: year }
+    });
+
+    if (existingRecords.length === 0) {
+      await recalculatePayrollMonth(month, year, {});
+      
+      // 2. Explicitly INSERT those records into the database (e.g., as 'REVIEW_NEEDED') so they are permanently persisted.
+      await prisma.payroll.updateMany({
+        where: { periodMonth: month, periodYear: year },
+        data: { status: 'REVIEW_NEEDED' }
+      });
+      
+      existingRecords = await prisma.payroll.findMany({
+        where: { periodMonth: month, periodYear: year }
+      });
+    }
+
+    let recordsToUpdate = existingRecords;
+    
+    if (departmentIds !== 'ALL' && departmentIds.length > 0) {
+      recordsToUpdate = await prisma.payroll.findMany({
+        where: { 
+          periodMonth: month, 
+          periodYear: year,
+          employee: { departmentId: { in: departmentIds } }
+        }
+      });
+    }
+
+    if (recordsToUpdate.length === 0) {
+      return res.json({ message: 'No eligible records found to forgive.', count: 0 });
+    }
+
+    // 3. Perform an explicit UPDATE query on the database for the selected departments (or all) 
+    // to set latePenalty = 0, absencePenalty = 0, and otherDeductions = 0.
+    // 4. Recalculate the netPay for those specific records and save the changes to the DB.
+    const operations = recordsToUpdate.map(record => {
+      const originalAbsencePenalty = Number(record.absencePenalty || 0);
+      const originalLatePenalty = Number(record.latePenalty || 0);
+      const originalOtherDeductions = Number(record.otherDeductions || 0);
+      
+      const amountToRestore = originalAbsencePenalty + originalLatePenalty + originalOtherDeductions;
+      const newNetPay = Number(record.netPay) + amountToRestore;
+
+      return prisma.payroll.update({
+        where: { id: record.id },
+        data: {
+          absencePenalty: 0,
+          latePenalty: 0,
+          otherDeductions: 0,
+          netPay: newNetPay,
+          isDeductionForgiven: true,
+          originalAbsencePenalty,
+          originalLatePenalty,
+          forgivenByAdminId: adminId
+        }
+      });
+    });
+
+    await prisma.$transaction(operations);
+
+    res.json({ message: 'Deductions successfully forgiven and persisted to database.', count: recordsToUpdate.length });
+  } catch (error) {
+    console.error('Error forgiving deductions:', error);
+    res.status(500).json({ error: 'Failed to forgive deductions' });
+  }
+});
+
+// ── POST recalculate payroll ──────────────────────────────────────────────────
+// This performs a heavy attendance aggregation to derive the actual absentDays +
+// lateMinutes + earlyLeaveMinutes totals. Not gated by the 28th - HR needs
 // this after attendance edits, before the save window opens.
 router.post('/recalculate', requirePermissionOrAdmin('action:payroll:edit'), validate(recalculatePayrollSchema), async (req: Request, res: Response) => {
   try {

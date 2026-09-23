@@ -300,34 +300,55 @@ export default function FleetManagement() {
 
   useEffect(() => {
     let scanner: Html5QrcodeScanner | null = null;
+    let timer: any = null;
+
     if (scannerOpen) {
-      scanner = new Html5QrcodeScanner(
-        "qr-reader",
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        false
-      );
-      scanner.render(
-        async (decodedText) => {
-          scanner?.clear();
-          setScannerOpen(false);
-          try {
-            const vehicle = await vehiclesApi.scanVehicle(decodedText);
-            setSelectedVehicle(vehicle);
-            if (vehicle.status === 'AVAILABLE') {
-              setAssignDialogOpen(true);
-            } else if (vehicle.status === 'IN_USE') {
-              setReturnDialogOpen(true);
-            } else {
-              toast.error(`ئۆتۆمبێل لە دۆخی ${vehicle.status} دایە`);
-            }
-          } catch (e: any) {
-            toast.error('کۆدی نەناسراو یان کێشە لە هێنان');
-          }
-        },
-        (err) => {}
-      );
+      const initScanner = () => {
+        const qrElement = document.getElementById("qr-reader");
+        if (!qrElement) {
+          return;
+        }
+
+        try {
+          scanner = new Html5QrcodeScanner(
+            "qr-reader",
+            { fps: 10, qrbox: { width: 250, height: 250 } },
+            false
+          );
+          scanner.render(
+            async (decodedText) => {
+              scanner?.clear();
+              setScannerOpen(false);
+              try {
+                const vehicle = await vehiclesApi.scanVehicle(decodedText);
+                setSelectedVehicle(vehicle);
+                if (vehicle.status === 'AVAILABLE') {
+                  setAssignDialogOpen(true);
+                } else if (vehicle.status === 'IN_USE') {
+                  setReturnDialogOpen(true);
+                } else {
+                  toast.error(`ئۆتۆمبێل لە دۆخی ${vehicle.status} دایە`);
+                }
+              } catch (e: any) {
+                toast.error('کۆدی نەناسراو یان کێشە لە هێنان');
+              }
+            },
+            (err) => {}
+          );
+        } catch (err) {
+          console.error("Failed to initialize Html5QrcodeScanner:", err);
+        }
+      };
+
+      if (document.getElementById("qr-reader")) {
+        initScanner();
+      } else {
+        timer = setTimeout(initScanner, 100);
+      }
     }
+
     return () => {
+      if (timer) clearTimeout(timer);
       scanner?.clear().catch(e => console.error(e));
     };
   }, [scannerOpen]);

@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin, isStrictAdmin } from '../middleware/rbac.js';
 
 const router = Router();
 
@@ -36,7 +36,7 @@ router.get('/scan/:qrToken', async (req: Request, res: Response) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
     
-    const isFleetAdmin = user.isTenantAdmin || user.isPlatformAdmin || user.roleName === 'SUPER_ADMIN' || user.permissions?.includes('page:fleet');
+    const isFleetAdmin = isStrictAdmin(req) || user.permissions?.includes('page:fleet');
     if (!user.canDriveFleet && !isFleetAdmin) {
       return res.status(403).json({ error: 'ببورە، تۆ مۆڵەتی لێخوڕینی ئۆتۆمبێلت نییە (No Permission)' });
     }
@@ -109,7 +109,7 @@ router.post('/location', async (req: Request, res: Response) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
     
-    const isFleetAdmin = user.isTenantAdmin || user.isPlatformAdmin || user.roleName === 'SUPER_ADMIN' || user.permissions?.includes('page:fleet');
+    const isFleetAdmin = isStrictAdmin(req) || user.permissions?.includes('page:fleet');
     if (!user.canDriveFleet && !isFleetAdmin) {
       return res.status(403).json({ error: 'دەسەڵاتت نییە بۆ ئەم کارە (No Permission)' });
     }
@@ -178,7 +178,7 @@ router.post('/assign', async (req: Request, res: Response) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
     
-    const isFleetAdmin = user.isTenantAdmin || user.isPlatformAdmin || user.roleName === 'SUPER_ADMIN' || user.permissions?.includes('page:fleet');
+    const isFleetAdmin = isStrictAdmin(req) || user.permissions?.includes('page:fleet');
     if (!user.canDriveFleet && !isFleetAdmin) {
       return res.status(403).json({ error: 'دەسەڵاتت نییە بۆ ئەم کارە (No Permission)' });
     }
@@ -238,7 +238,7 @@ router.post('/return', async (req: Request, res: Response) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
     
-    const isFleetAdmin = user.isTenantAdmin || user.isPlatformAdmin || user.roleName === 'SUPER_ADMIN' || user.permissions?.includes('page:fleet');
+    const isFleetAdmin = isStrictAdmin(req) || user.permissions?.includes('page:fleet');
     if (!user.canDriveFleet && !isFleetAdmin) {
       return res.status(403).json({ error: 'دەسەڵاتت نییە بۆ ئەم کارە (No Permission)' });
     }

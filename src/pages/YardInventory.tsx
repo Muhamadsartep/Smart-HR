@@ -16,6 +16,7 @@ export default function YardInventory() {
   const [processing, setProcessing] = useState(false);
   const lastScanRef = useRef<number>(0);
 
+
   const handleScan = async (decodedText: string) => {
     const now = Date.now();
     // Prevent double-scanning the same item instantly (debounce 2 seconds)

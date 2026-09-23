@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin, isDeptHead, requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { requireAdmin, isDeptHead, requirePermissionOrAdmin, isStrictAdmin, isHrManager } from '../middleware/rbac.js';
 import { auditMiddleware } from '../middleware/audit.js';
 
 const router = Router();
@@ -40,8 +40,7 @@ router.get('/', requirePermissionOrAdmin('page:performance'), async (req: Reques
 router.get('/employee/:employeeId', requirePermissionOrAdmin('page:performance'), async (req: Request, res: Response) => {
   try {
     const targetId  = String(req.params.employeeId);
-    const isAdmin   = req.user.isTenantAdmin || req.user.isPlatformAdmin ||
-      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes((req.user.roleName || '').toUpperCase());
+    const isAdmin   = isStrictAdmin(req) || isHrManager(req);
     const deptHead  = isDeptHead(req);
 
     if (!isAdmin && !deptHead) {

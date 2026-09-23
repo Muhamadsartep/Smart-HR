@@ -114,9 +114,13 @@ export default function Reports() {
   const [summary, setSummary] = useState<any>(null);
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [headerImg, setHeaderImg] = useState<string | null>(null);
+  const [footerImg, setFooterImg] = useState<string | null>(null);
 
   useEffect(() => {
     departmentsApi.getAll().then(setDepartments).catch(console.error);
+    setHeaderImg(localStorage.getItem('shahd_hr_header'));
+    setFooterImg(localStorage.getItem('shahd_hr_footer'));
   }, []);
 
   const yearOpts = useMemo(() => {
@@ -258,17 +262,21 @@ export default function Reports() {
       {/* DYNAMIC CHART */}
       <ReportChart data={data} type={reportType} isRTL={isRTL} />
 
-      <Surface className="p-6 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl print:border-none print:shadow-none print:p-0">
-        {/* PRINT ONLY HEADER */}
-        <div className="hidden print:block mb-6 text-center">
-          <h2 className="text-2xl font-bold text-black border-b-2 border-black pb-2 inline-block">
-            {currentReportLabel}
-          </h2>
-          <div className="text-sm font-medium mt-2">
-            بەروار: {new Date().toLocaleDateString()} &nbsp;|&nbsp; {MONTHS[month - 1]} {year}
-          </div>
-        </div>
+      <style>{`
+        @media print {
+          @page { margin: 10mm; }
+          body {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          table { width: 100%; border-collapse: collapse; }
+          tr { break-inside: avoid; page-break-inside: avoid; }
+          thead { display: table-header-group; }
+          tfoot { display: table-footer-group; }
+        }
+      `}</style>
 
+      <Surface className="p-6 border border-slate-200 dark:border-slate-800 shadow-sm rounded-2xl print:border-none print:shadow-none print:p-0">
         {/* FILTERS */}
         <div className="flex flex-col md:flex-row items-center gap-4 mb-6 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-100 dark:border-slate-700/50 print:hidden">
           <FormControl size="small" sx={{ minWidth: 280, flexGrow: 1 }}>
@@ -347,6 +355,17 @@ export default function Reports() {
           <div className="overflow-x-auto -mx-6 px-6">
             <table className="table-premium w-full text-sm">
               <thead>
+                <tr className="hidden print:table-row">
+                  <th colSpan={columns.length} className="pb-6 font-normal text-center border-none">
+                    {headerImg && <img src={headerImg} alt="Header" className="w-full object-contain mb-4" style={{ maxHeight: '140px' }} />}
+                    <h2 className="text-2xl font-bold text-black border-b-2 border-black pb-2 inline-block">
+                      {currentReportLabel}
+                    </h2>
+                    <div className="text-sm font-medium mt-2 text-black">
+                      بەروار: {new Date().toLocaleDateString()} &nbsp;|&nbsp; {MONTHS[month - 1]} {year}
+                    </div>
+                  </th>
+                </tr>
                 <tr>
                   {columns.map(col => (
                     <th key={col.key} className={`py-3 px-4 uppercase tracking-wider text-xs font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 dark:bg-slate-800/50 ${isRTL ? 'text-right' : 'text-left'}`}>
@@ -357,7 +376,7 @@ export default function Reports() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
                 {data.map((row, i) => (
-                  <tr key={i} className="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors">
+                  <tr key={i} className="hover:bg-slate-50 dark:bg-slate-900/50 dark:hover:bg-slate-800/50 transition-colors print:break-inside-avoid">
                     {columns.map(col => (
                       <td key={col.key} className="py-3 px-4 text-slate-700 dark:text-slate-300">
                         {col.render ? col.render(row[col.key]) : row[col.key]}
@@ -366,6 +385,13 @@ export default function Reports() {
                   </tr>
                 ))}
               </tbody>
+              <tfoot className="hidden print:table-footer-group">
+                <tr>
+                  <td colSpan={columns.length} className="pt-6 border-none">
+                    {footerImg && <img src={footerImg} alt="Footer" className="w-full object-contain" style={{ maxHeight: '120px' }} />}
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}

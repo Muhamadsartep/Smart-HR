@@ -6,6 +6,7 @@ import {
   Alert, Snackbar, CircularProgress, Autocomplete, Tooltip, Popover,
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
+import type { GeoState } from '../types';
 import loadingImg from '@assets/loading.png';
 import emptyImg   from '@assets/empty.png';
 import {
@@ -124,9 +125,8 @@ export default function Attendance() {
   const location = useLocation();
   const tableRef = useRef<HTMLDivElement>(null);
 
-  // Clock-in modal
-  const [clockInOpen, setClockInOpen] = useState(false);
-  const [shiftType, setShiftType] = useState<'day' | 'night'>('day');
+
+  // Clock-in modal state removed
   const [clockingIn, setClockingIn] = useState(false);
   const [isClockedIn, setIsClockedIn] = useState(false);
   const [attendanceId, setAttendanceId] = useState<string | null>(null);
@@ -134,7 +134,7 @@ export default function Attendance() {
 
   // Geolocation state — GPS must be confirmed before clock-in is enabled.
   type GeoState = 'idle' | 'fetching' | 'granted' | 'denied' | 'unavailable';
-  const [geoState,  setGeoState]  = useState<GeoState>('idle');
+  const [geoState,  setGeoState]  = useState<GeoState>('fetching');
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
   const { clockIn: offlineClockIn, clockOut: offlineClockOut } = useOfflineClock();
 
@@ -159,6 +159,7 @@ export default function Attendance() {
       setDepartmentId(user.departmentId);
     }
   }, [isDeptHead, user?.departmentId]);
+
 
   // Load manager's own today attendance record
   useEffect(() => {
@@ -212,33 +213,6 @@ export default function Attendance() {
     open: boolean; message: string; severity: 'success' | 'error' | 'info';
   }>({ open: false, message: '', severity: 'success' });
 
-  // ── Request GPS whenever the clock-in dialog opens ────────────────────────
-  // GPS must be confirmed before the clock-in button becomes active.
-  // There is no fallback — fake or missing coordinates are rejected by the backend.
-  useEffect(() => {
-    if (!clockInOpen) {
-      setGeoState('idle');
-      setGeoCoords(null);
-      return;
-    }
-    setGeoState('fetching');
-    if (!('geolocation' in navigator)) {
-      setGeoState('unavailable');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setGeoCoords({ lat: coords.latitude, lng: coords.longitude });
-        setGeoState('granted');
-      },
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) setGeoState('denied');
-        else setGeoState('unavailable');
-      },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
-    );
-  }, [clockInOpen]);
-
   // ── Fetch filter options once ──────────────────────────────────────────────
   useEffect(() => {
     Promise.all([
@@ -252,6 +226,27 @@ export default function Attendance() {
       setEmployees(filteredEmps);
     }).catch(() => {});
   }, [isDeptHead, user?.departmentId]);
+
+
+  // ── Keep GPS updated continuously for 1-tap check-in ───────────────────────
+  useEffect(() => {
+    if (!('geolocation' in navigator)) {
+      setGeoState('unavailable');
+      return;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        setGeoCoords({ lat: coords.latitude, lng: coords.longitude });
+        setGeoState('granted');
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) setGeoState('denied');
+        else setGeoState('unavailable');
+      },
+      { enableHighAccuracy: true, maximumAge: 10_000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
 
   // ── Load attendance records whenever server-side filters change ────────────
   const loadData = async () => {
@@ -305,7 +300,7 @@ export default function Attendance() {
       const result = await offlineClockIn({
         latitude:  geoCoords.lat,
         longitude: geoCoords.lng,
-        shiftType: shiftType === 'day' ? 'DAY' : 'NIGHT',
+        shiftType: 'DAY', // Default value, backend will override via resolveTemplateWindow
       });
       setSnackbar({
         open: true,
@@ -314,12 +309,16 @@ export default function Attendance() {
           ? 'info'
           : result.record?.status === 'ON_TIME' ? 'success' : 'info',
       });
-      setClockInOpen(false);
       setIsClockedIn(true);
       if (result.record?.id) setAttendanceId(result.record.id);
       if (result.status === 'synced') loadData();
     } catch (err: any) {
-      setSnackbar({ open: true, message: err.message || 'Clock-in failed', severity: 'error' });
+      const errorMsg = err?.message || 'Clock-in failed';
+      setSnackbar({
+        open: true,
+        message: errorMsg,
+        severity: errorMsg === 'تۆ لە دەرەوەی مەوقیعی پڕۆژەکەیت' ? 'warning' : 'error'
+      });
     } finally {
       setClockingIn(false);
     }
@@ -327,7 +326,7 @@ export default function Attendance() {
 
   const handleClockAction = () => {
     if (isClockedIn) setConfirmClockOutOpen(true);
-    else setClockInOpen(true);
+    else handleClockIn();
   };
 
   const performClockOut = async () => {
@@ -615,152 +614,7 @@ export default function Attendance() {
         </Box>
       </motion.div>
 
-      {/* ── Clock-In Modal ────────────────────────────────────────────────── */}
-      <Dialog open={clockInOpen} onClose={() => setClockInOpen(false)} maxWidth="xs" fullWidth>
-        <Box sx={{ position: 'absolute', insetInlineEnd: 16, top: 16 }}>
-          <IconButton onClick={() => setClockInOpen(false)} size="small"><X size={20} /></IconButton>
-        </Box>
-        <DialogContent sx={{ textAlign: 'center', pt: 4 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
-            <Box sx={{ p: 1.5, bgcolor: 'rgba(15,23,42,0.05)', borderRadius: '50%' }}>
-              <Clock size={24} />
-            </Box>
-          </Box>
-          <Typography variant="h5" sx={{ mb: 1, fontWeight: 700 }}>{t('startDailyShift')}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>{t('recordArrivalTime')}</Typography>
 
-          <Grid container spacing={2} sx={{ mb: 4 }}>
-            <Grid size={12}>
-              <Box sx={{
-                p: 2,
-                bgcolor: shiftType === 'day' ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)',
-                borderRadius: 4, border: '1px solid',
-                borderColor: shiftType === 'day' ? 'warning.main' : 'primary.main',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, mb: 2,
-              }}>
-                {shiftType === 'day' ? <Sun size={32} color="#f59e0b" /> : <Moon size={32} color="#6366f1" />}
-                <Box sx={{ textAlign: 'start' }}>
-                  <Typography variant="h6" sx={{ fontWeight: 800, color: shiftType === 'day' ? 'warning.dark' : 'primary.dark', lineHeight: 1.2 }}>
-                    {shiftType === 'day' ? t('dayShift') : t('nightShift')}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                    {shiftType === 'day'
-                      ? 'لە 08:00 تا 16:00 (8 کاتژمێر، بێ داگیرسانی پشوو)'
-                      : 'لە 19:00 تا 07:00 (10 کاتژمێر، 60 خولەک پشوو داگیردەکرێت)'}
-                  </Typography>
-                </Box>
-              </Box>
-            </Grid>
-            <Grid size={12}>
-              <ToggleButtonGroup value={shiftType} exclusive onChange={(_, val) => val && setShiftType(val)} fullWidth size="small">
-                <ToggleButton value="day" sx={{ borderRadius: '8px 0 0 8px', textTransform: 'none', gap: 1 }}>
-                  <Sun size={14} /> {t('day')} (8H)
-                </ToggleButton>
-                <ToggleButton value="night" sx={{ borderRadius: '0 8px 8px 0', textTransform: 'none', gap: 1 }}>
-                  <Moon size={14} /> {t('night')} (10H)
-                </ToggleButton>
-              </ToggleButtonGroup>
-            </Grid>
-          </Grid>
-
-          {/* ── GPS status badge ──────────────────────────────────────── */}
-          <Box sx={{ mb: 2, display: 'flex', justifyContent: 'center' }}>
-            {geoState === 'fetching' && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 0.75, borderRadius: 99,
-                bgcolor: 'rgba(203,213,225,0.5)', border: '1px solid rgba(203,213,225,0.8)' }}>
-                <CircularProgress size={12} sx={{ color: '#64748b' }} />
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748b', fontSize: 12 }}>
-                  شوێنگەکەت دیاری دەکرێت...
-                </Typography>
-              </Box>
-            )}
-            {geoState === 'granted' && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 0.75, borderRadius: 99,
-                bgcolor: 'rgba(220,252,231,0.9)', border: '1px solid rgba(134,239,172,0.7)' }}>
-                <MapPin size={13} color="#059669" />
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#059669', fontSize: 12 }}>
-                  شوێنگەکەت دیاری کرا
-                </Typography>
-              </Box>
-            )}
-            {(geoState === 'denied' || geoState === 'unavailable') && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 0.75, borderRadius: 99,
-                bgcolor: 'rgba(254,226,226,0.9)', border: '1px solid rgba(252,165,165,0.7)' }}>
-                <ShieldX size={13} color="#dc2626" />
-                <Typography variant="caption" sx={{ fontWeight: 700, color: '#dc2626', fontSize: 12 }}>
-                  {geoState === 'denied'
-                    ? 'ڕێگە بە لۆکەیشن نەدراوە'
-                    : 'GPS بەردەست نییە'}
-                </Typography>
-              </Box>
-            )}
-          </Box>
-
-          {/* GPS denied error */}
-          {(geoState === 'denied' || geoState === 'unavailable') && (
-            <Alert severity="error" sx={{ mb: 2, textAlign: 'start' }}>
-              <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                {geoState === 'denied'
-                  ? 'پێویستە ڕێگە بە شوێنگە (Location) بدەیت بۆ ئەوەی بتوانیت دەوام دەستپێبکەیت.'
-                  : 'سیگنالی GPS بەردەست نییە. تکایە لە دەرەوە هەوڵ بدەرەوە.'}
-              </Typography>
-            </Alert>
-          )}
-
-          <Box sx={{ mb: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-            <motion.div
-              whileHover={{ scale: geoState === 'granted' && !clockingIn ? 1.05 : 1 }}
-              whileTap={{ scale: geoState === 'granted' && !clockingIn ? 0.95 : 1 }}
-            >
-              <Box
-                onClick={geoState === 'granted' && !clockingIn ? handleClockIn : undefined}
-                sx={{
-                  width: 140, height: 140, borderRadius: '50%',
-                  background: geoState === 'granted'
-                    ? (mode === 'light'
-                      ? 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)'
-                      : 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)')
-                    : 'linear-gradient(135deg, #94a3b8 0%, #cbd5e1 100%)',
-                  color: mode === 'light' ? 'white' : (geoState === 'granted' ? '#0f172a' : 'white'),
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                  cursor: geoState === 'granted' && !clockingIn ? 'pointer' : 'not-allowed',
-                  boxShadow: geoState === 'granted'
-                    ? '0 12px 24px rgba(15,23,42,0.2)'
-                    : '0 4px 12px rgba(148,163,184,0.3)',
-                  transition: 'all 0.2s',
-                  opacity: (clockingIn || geoState === 'fetching') ? 0.7 : 1,
-                }}
-              >
-                {clockingIn || geoState === 'fetching'
-                  ? <CircularProgress size={24} sx={{ color: 'inherit' }} />
-                  : (
-                    <>
-                      <Box sx={{ mb: 1 }}><Upload size={24} /></Box>
-                      <Typography variant="button" sx={{ fontWeight: 700, letterSpacing: 1 }}>{t('clockInUpper')}</Typography>
-                    </>
-                  )
-                }
-              </Box>
-            </motion.div>
-            {geoState !== 'granted' && !clockingIn && (
-              <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'center' }}>
-                {geoState === 'fetching'
-                  ? 'چاوەڕوان بە شوێنگەکەت دیاری دەکرێت...'
-                  : 'دەوام دەستپێکردن بووە غەیر چالاک بەهۆی ئەوەی شوێنگەکەت دیاری نەکراوە.'}
-              </Typography>
-            )}
-          </Box>
-
-          <Alert severity="info" sx={{ mb: 2, textAlign: 'start' }}>
-            <Typography variant="caption">
-              مۆڵەتی درەنگکەوتن: 10 خولەک. داخوڵبوون لە دوای 8:10 بەیانی وەک "درەنگ" تۆماردەکرێت. هیچ تاوانی دارایی دەنرێت.
-            </Typography>
-          </Alert>
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button onClick={() => setClockInOpen(false)} sx={{ color: 'text.secondary' }}>{t('cancel')}</Button>
-          </Box>
-        </DialogContent>
-      </Dialog>
 
       {/* ── Confirm Clock Out Dialog ──────────────────────────────────────── */}
       <Dialog open={confirmClockOutOpen} onClose={() => setConfirmClockOutOpen(false)} maxWidth="xs" fullWidth>
@@ -791,6 +645,8 @@ export default function Attendance() {
           </Box>
         </DialogContent>
       </Dialog>
+
+
 
       {/* ── Summary Cards (compact horizontal grid) ──────────────────────── */}
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>

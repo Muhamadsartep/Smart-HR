@@ -12,6 +12,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { attendanceApi } from '../../services/api';
+import type { GeoState } from '../../types';
 import { useOfflineClock } from '../../hooks/useOfflineClock';
 import { getAuthEpoch } from '../../services/syncService';
 import { Users } from 'lucide-react';
@@ -131,7 +132,9 @@ export default function StaffAttendance() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [attendanceId, setAttendanceId]     = useState<string | null>(null); // DB record id
   const [actionLoading, setActionLoading]   = useState(false);
-  const [gpsPromptOpen, setGpsPromptOpen]   = useState(false); // GPS modal state
+  type GeoState = 'idle' | 'fetching' | 'granted' | 'denied' | 'unavailable';
+  const [geoState,  setGeoState]  = useState<GeoState>('idle');
+  const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [recentLogs, setRecentLogs]         = useState<any[]>([]);
   const [logsLoading, setLogsLoading]       = useState(true);
   const [logPage, setLogPage]               = useState(1);
@@ -141,7 +144,7 @@ export default function StaffAttendance() {
   // ── Toast ─────────────────────────────────────────────────
   const [showToast, setShowToast]           = useState(false);
   const [toastMsg, setToastMsg]             = useState('');
-  const [toastSev, setToastSev]             = useState<'success' | 'error'>('success');
+  const [toastSev, setToastSev]             = useState<'success' | 'error' | 'warning'>('success');
 
   // ── Dialogs ───────────────────────────────────────────────
   const [confirmClockOutOpen, setConfirmClockOutOpen] = useState(false);
@@ -167,7 +170,7 @@ export default function StaffAttendance() {
   }, [logPage, pageCount]);
 
   // ── Toast helper ──────────────────────────────────────────
-  const toast = (msg: string, sev: 'success' | 'error' = 'success') => {
+  const toast = (msg: string, sev: 'success' | 'error' | 'warning' = 'success') => {
     setToastMsg(msg); setToastSev(sev); setShowToast(true);
   };
 
@@ -236,64 +239,82 @@ export default function StaffAttendance() {
 
   const performClockIn = async () => {
     if (!user?.id) return;
-
-    // GPS coordinates are acquired FIRST so that if the device is offline,
-    // the action (with its location) can be saved to the offline queue.
-    // Never make a network call first — that fails immediately when offline
-    // and prevents the fallback from capturing valid coords.
-    if (!navigator.geolocation) {
-      toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
+    
+    if (!('geolocation' in navigator)) {
+      toast('GPS is not available on this device.', 'error');
+      setGeoState('unavailable');
       return;
     }
 
-    // Snapshot the auth epoch before the async GPS call so we can detect
-    // any session change (logout / re-login) that occurs during GPS acquisition.
     const epochAtStart = getAuthEpoch();
     setActionLoading(true);
-    setGpsPromptOpen(true);
+    setGeoState('fetching');
 
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        // Abort if the authenticated user changed while GPS was acquiring
-        if (getAuthEpoch() !== epochAtStart) {
-          toast('تۆمارکردن بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
-          setActionLoading(false);
-          setGpsPromptOpen(false);
-          return;
-        }
-        try {
-          const clockResult = await offlineClockIn({
-            latitude:  coords.latitude,
-            longitude: coords.longitude,
-          });
-          if (clockResult.status === 'queued') {
-            // Optimistically update UI so the worker can then queue their clock-out
-            setIsClockedIn(true);
-            setClockInTime(new Date()); // approximate — corrected after sync
-            toast(clockResult.message, 'success');
-          } else {
-            const rec = clockResult.record;
-            setAttendanceId(rec.id);
-            setIsClockedIn(true);
-            setClockInTime(new Date(rec.checkIn));
-            toast(t('attendanceLogged'), 'success');
-            loadHistory();
-          }
-        } catch (err: any) {
-          // ApiError.message is already translated by the api layer.
-          toast(err?.message || 'تۆمارکردن سەرکەوتوو نەبوو', 'error');
-        } finally {
-          setActionLoading(false);
-          setGpsPromptOpen(false);
-        }
-      },
-      () => {
-        toast('ناتوانیت دەوام دەستپێبکەیت — شوێنگەی GPS نەدۆزرایەوە.', 'error');
+    try {
+      // 1. Fetch Location explicitly on button click with 15s timeout
+      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0,
+        });
+      });
+      
+      const lat = position.coords.latitude;
+      const lng = position.coords.longitude;
+      
+      setGeoCoords({ lat, lng });
+      setGeoState('granted');
+
+      // 2. Execute Clock-in
+      if (getAuthEpoch() !== epochAtStart) {
+        toast('تۆمارکردن بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
         setActionLoading(false);
-        setGpsPromptOpen(false);
-      },
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
-    );
+        return;
+      }
+      
+      const clockResult = await offlineClockIn({
+        latitude: lat,
+        longitude: lng,
+        shiftType: 'DAY', // Default value, backend will override via resolveTemplateWindow
+      });
+      
+      if (clockResult.status === 'queued') {
+        setIsClockedIn(true);
+        setClockInTime(new Date()); 
+        toast(clockResult.message, 'success');
+      } else {
+        const rec = clockResult.record;
+        setAttendanceId(rec.id);
+        setIsClockedIn(true);
+        setClockInTime(new Date(rec.checkIn));
+        toast(t('attendanceLogged'), 'success');
+        loadHistory();
+      }
+    } catch (err: any) {
+      // Handle Geolocation errors or API errors
+      if (err instanceof GeolocationPositionError) {
+        if (err.code === err.PERMISSION_DENIED) {
+          setGeoState('denied');
+          toast('پێویستە ڕێگە بە شوێنگە (Location) بدەیت بۆ ئەوەی بتوانیت دەوام دەستپێبکەیت.', 'error');
+        } else if (err.code === err.TIMEOUT) {
+          setGeoState('idle');
+          toast('کاتی وەرگرتنی شوێنگە بەسەرچوو، تکایە دڵنیابە لە هەبوونی ئینتەرنێت و دووبارە هەوڵبدەرەوە.', 'error');
+        } else {
+          setGeoState('unavailable');
+          toast('هەڵە لە وەرگرتنی شوێنگەی GPS، تکایە دووبارە هەوڵبدەرەوە.', 'error');
+        }
+      } else {
+        const errorMsg = err?.message || 'تۆمارکردن سەرکەوتوو نەبوو';
+        if (errorMsg === 'تۆ لە دەرەوەی مەوقیعی پڕۆژەکەیت') {
+          toast(errorMsg, 'warning');
+        } else {
+          toast(errorMsg, 'error');
+        }
+      }
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const performClockOut = async () => {
@@ -557,7 +578,10 @@ export default function StaffAttendance() {
       <Box sx={{ mb: 3 }}>
         <Button fullWidth size="large"
           disabled={actionLoading}
-          onClick={handleClockAction}
+          onClick={() => {
+            if (isClockedIn) setConfirmClockOutOpen(true);
+            else performClockIn();
+          }}
           startIcon={actionLoading ? undefined : isClockedIn ? <LogOut size={22} /> : <LogIn size={22} />}
           sx={{
             py: 2.2, borderRadius: '18px', fontWeight: 900, fontSize: 17,
@@ -684,31 +708,20 @@ export default function StaffAttendance() {
 
       {/* ── Clock Out Confirmation ────────────────────────────── */}
       <Dialog open={confirmClockOutOpen} onClose={() => setConfirmClockOutOpen(false)} PaperProps={{ sx: { borderRadius: 4, p: 1 } }}>
-        <DialogTitle sx={{ fontWeight: 800 }}>دڵنیابوونی کۆتایی شیفت</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 800 }}>{t('confirmClockOutTitle')}</DialogTitle>
         <DialogContent>
           <Typography variant="body1" color="text.secondary">
-            ئایا دڵنیایت دەتەوێ شیفتەکەت بکوژێتەوە؟ ئەمە تۆمارکردنی شیفتی ئێستات کۆ دەکاتەوە.
+            {t('confirmClockOutMsg')}
           </Typography>
         </DialogContent>
         <DialogActions sx={{ p: 2, gap: 1 }}>
-          <Button onClick={() => setConfirmClockOutOpen(false)} variant="outlined" sx={{ borderRadius: 2, fontWeight: 600 }}>لەبیربکەوە</Button>
+          <Button onClick={() => setConfirmClockOutOpen(false)} variant="outlined" sx={{ borderRadius: 2, fontWeight: 600 }}>
+            {t('cancel')}
+          </Button>
           <Button onClick={performClockOut} variant="contained" color="error" sx={{ borderRadius: 2, fontWeight: 700 }}>
-            دڵنیای — کۆتایی بهێنە
+            {t('confirmClockOut')}
           </Button>
         </DialogActions>
-      </Dialog>
-
-      {/* ── GPS Prompt Modal ────────────────────────────────────── */}
-      <Dialog open={gpsPromptOpen} PaperProps={{ sx: { borderRadius: 4, p: 2, textAlign: 'center' } }}>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, py: 4 }}>
-          <CircularProgress size={48} sx={{ color: '#10b981' }} />
-          <Typography variant="h6" sx={{ fontWeight: 800, color: 'text.primary', mt: 2 }}>
-            تکایە لۆکەیشن چالاک بکە بۆ دڵنیابوونەوە...
-          </Typography>
-          <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 600 }}>
-            بۆ دەستپێکردنی دەوام پێویستیمان بە دڵنیابوونەوەی شوێنگەکەتە.
-          </Typography>
-        </DialogContent>
       </Dialog>
 
       {/* ── Toast ────────────────────────────────────────────── */}

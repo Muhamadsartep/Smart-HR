@@ -36,6 +36,7 @@ import {
   ShieldAlert,
   ScrollText,
   Car,
+  Package,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -252,6 +253,14 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           icon: <Megaphone size={18} />,
           path: '/announcements',
           iconColor: '#EC4899',
+        },
+        {
+          text: 'جەرد (Inventory)',
+          key: 'inventory',
+          permissionKey: 'page:inventory',
+          icon: <Package size={18} />,
+          path: '/inventory',
+          iconColor: '#F59E0B',
         },
         {
           text: 'سەنتەری ژمێریاری',

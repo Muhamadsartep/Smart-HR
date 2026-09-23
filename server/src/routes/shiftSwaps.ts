@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requirePermissionOrAdmin, requireRole } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin, requireRole, isStrictAdmin, isHrManager } from '../middleware/rbac.js';
 
 const router = Router();
 
@@ -73,8 +73,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     // Admins/HR/Dept-heads see everything; regular staff see only their own inbox
     const isPrivileged =
-      req.user.isTenantAdmin ||
-      ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'DEPT_HEAD'].includes(req.user.roleName) ||
+      isStrictAdmin(req) || isHrManager(req) || req.user.roleName === 'DEPT_HEAD' ||
       req.user.permissions?.includes('shifts:view');
 
     const where: any = isPrivileged

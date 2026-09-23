@@ -3,6 +3,7 @@ import { User, UserRole } from '../types';
 import { authApi, primeCsrfToken } from '../services/api';
 import { sessionStore } from '../services/sessionStore';
 import { setCurrentUser } from '../services/syncService';
+import { useNavigate } from 'react-router-dom';
 
 /**
  * AuthContext — cookie-based session.
@@ -106,6 +107,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
+  const navigate = useNavigate();
 
   // Keep a ref in sync so the sessionStore subscriber (registered once) can
   // always read the latest user value without stale-closure issues.
@@ -148,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem('auth_token');
       setUser(null);
       if (window.location.pathname !== '/login') {
-        window.location.replace('/login');
+        navigate('/login', { replace: true });
       }
     });
     return () => { unsub(); };

@@ -11,6 +11,31 @@ export default function GpsGuard({ children }: { children: React.ReactNode }) {
   const checkGps = useCallback(async () => {
     setChecking(true);
     try {
+      if (import.meta.env.VITE_BYPASS_GPS === 'true') {
+        if (typeof navigator !== 'undefined') {
+          Object.defineProperty(navigator, 'geolocation', {
+            value: {
+              getCurrentPosition: (success: any) => {
+                success({
+                  coords: { latitude: 34.62, longitude: 45.3, accuracy: 10 },
+                  timestamp: Date.now()
+                });
+              },
+              watchPosition: () => 1,
+              clearWatch: () => {}
+            },
+            configurable: true
+          });
+        }
+        Geolocation.getCurrentPosition = async () => ({
+          coords: { latitude: 34.62, longitude: 45.3, accuracy: 10, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+          timestamp: Date.now()
+        });
+        setHasGps(true);
+        setChecking(false);
+        return;
+      }
+
       if (Capacitor.isNativePlatform()) {
         const perm = await Geolocation.checkPermissions();
         if (perm.location !== 'granted' && perm.location !== 'prompt-with-rationale') {

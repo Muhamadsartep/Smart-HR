@@ -32,7 +32,8 @@ export function isStrictAdmin(req: Request): boolean {
   // in the seed data.  This is a belt-and-suspenders fallback; the flag above
   // should already be true for these roles after buildPayload runs.
   const r = getRoleName(req);
-  return r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'TENANT_ADMIN';
+  const orig = req.user?.roleName || req.user?.role || '';
+  return r === 'ADMIN' || r === 'SUPER_ADMIN' || r === 'TENANT_ADMIN' || orig === 'بەڕێوەبەری گشتی' || orig === 'سەرپەرشتیار';
 }
 
 /**
@@ -75,6 +76,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 
   if (isStrictAdmin(req) || isHrManager(req)) return next();
 
+  console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Not ADMIN or HR_MANAGER`);
   return res.status(403).json({
     error: 'Forbidden: this action requires ADMIN or HR_MANAGER privileges.' });
 }
@@ -89,6 +91,7 @@ export function requireStrictAdmin(req: Request, res: Response, next: NextFuncti
   if (!u) return res.status(401).json({ error: 'Authentication required.' });
 
   if (!isStrictAdmin(req)) {
+    console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Not Strict Admin`);
     return res.status(403).json({
       error: 'Forbidden: this action requires ADMIN or HR_MANAGER privileges.' });
   }
@@ -138,6 +141,7 @@ export function requireRole(allowedRoles: string[]) {
     const isAllowed = allowedRoles.some(r => roleName === r.toUpperCase());
     if (isAllowed) return next();
 
+    console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing required role from: ${allowedRoles.join(', ')}`);
     return res.status(403).json({
       error: `Forbidden: this action requires one of the following roles: ${allowedRoles.join(', ')}` });
   };
@@ -189,6 +193,7 @@ export function requirePermissionOrAdmin(permissionKey: string | string[]) {
         return next();
       }
 
+      console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing required custom permission from: ${keys.join(', ')}`);
       return res.status(403).json({
         error: `Forbidden: this action requires one of the following permissions: ${keys.join(', ')}` });
     } catch (error) {

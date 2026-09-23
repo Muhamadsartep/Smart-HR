@@ -8,6 +8,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { employeesApi, departmentsApi, documentsApi, rolesApi, ApiError } from '../services/api';
+import imageCompression from 'browser-image-compression';
 
 // Map of backend payload keys → onboarding step index, so when the server
 // returns Zod field errors we can jump the user back to the right step.
@@ -86,6 +87,7 @@ export default function AddEmployee() {
   const [viewingDoc, setViewingDoc] = useState<PendingDoc | null>(null);
   const [pdfFailed,  setPdfFailed]  = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [compressingAvatar, setCompressingAvatar] = useState(false);
 
   const isMobile = useMemo(() => typeof window !== 'undefined' && window.innerWidth < 768, []);
 
@@ -148,12 +150,29 @@ export default function AddEmployee() {
     fetchInitialData();
   }, [isDeptHead, user?.departmentId]);
 
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => setAvatarPreview(ev.target?.result as string);
-    reader.readAsDataURL(file);
+    
+    try {
+      setCompressingAvatar(true);
+      const options = {
+        maxSizeMB: 0.2, // 200KB limit
+        maxWidthOrHeight: 800,
+        useWebWorker: true,
+      };
+      
+      const compressedFile = await imageCompression(file, options);
+      
+      const reader = new FileReader();
+      reader.onload = (ev) => setAvatarPreview(ev.target?.result as string);
+      reader.readAsDataURL(compressedFile);
+    } catch (error) {
+      console.error('Error compressing avatar image:', error);
+      setSnackbar({ open: true, message: 'هەڵە لە بچووککردنەوەی وێنەکەدا ڕوویدا', severity: 'error' });
+    } finally {
+      setCompressingAvatar(false);
+    }
   };
 
   const validateStep1 = (): Record<string, string> => {
@@ -577,7 +596,8 @@ export default function AddEmployee() {
                       badgeContent={
                         <IconButton
                           size="small"
-                          onClick={() => avatarInputRef.current?.click()}
+                          onClick={() => !compressingAvatar && avatarInputRef.current?.click()}
+                          disabled={compressingAvatar}
                           sx={{
                             bgcolor: 'primary.main',
                             color: 'white',
@@ -586,18 +606,20 @@ export default function AddEmployee() {
                             border: '2px solid',
                             borderColor: 'background.paper',
                             '&:hover': { bgcolor: 'primary.dark' },
+                            '&.Mui-disabled': { bgcolor: 'primary.light', color: 'white' }
                           }}
                         >
-                          <Camera size={16} />
+                          {compressingAvatar ? <CircularProgress size={16} color="inherit" /> : <Camera size={16} />}
                         </IconButton>
                       }
                     >
                       <Avatar
                         src={avatarPreview || undefined}
-                        onClick={() => avatarInputRef.current?.click()}
+                        onClick={() => !compressingAvatar && avatarInputRef.current?.click()}
                         sx={{
                           width: 140, height: 140,
                           mb: 0,
+                          opacity: compressingAvatar ? 0.6 : 1,
                           bgcolor: avatarPreview ? 'transparent' : (mode === 'light' ? 'grey.100' : 'rgba(255,255,255,0.08)'),
                           color: 'grey.400',
                           cursor: 'pointer',

@@ -50,6 +50,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
 
   if (!token) {
+    console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 401 Missing authentication token`);
     return res.status(401).json({
       error: 'Not authenticated. Please log in.',
       code: 'NO_SESSION' });
@@ -80,6 +81,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const message = err?.name === 'TokenExpiredError'
       ? 'Token has expired. Please log in again.'
       : 'Invalid token. Please log in again.';
+    console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 401 ${message} (${err?.message})`);
     return res.status(401).json({ error: message, code: 'INVALID_TOKEN' });
   }
 }
@@ -87,6 +89,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 // ── Guard: only the tenant admin (first user / owner) ────────────────────────
 export function requireTenantAdmin(req: Request, res: Response, next: NextFunction) {
   if (!req.user?.isTenantAdmin) {
+    console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing tenant administrator privileges`);
     return res.status(403).json({
       error: 'Forbidden: this action requires tenant administrator privileges.' });
   }
@@ -122,10 +125,16 @@ export function requirePermission(requiredPermission: string) {
         return res.status(401).json({ error: 'User is inactive or not found.' });
       }
 
-      // 1. SUPER_ADMIN role -> bypass
+      // 1. SUPER_ADMIN / ADMIN role -> bypass
       const roleName = (employee.role?.name || '').toUpperCase();
       const originalRoleName = employee.role?.name || '';
-      if (roleName === 'SUPER_ADMIN' || originalRoleName === 'سەرپەرشتیار' || roleName === 'SUPER ADMIN') {
+      if (
+        roleName === 'SUPER_ADMIN' ||
+        roleName === 'ADMIN' ||
+        roleName === 'SUPER ADMIN' ||
+        originalRoleName === 'سەرپەرشتیار' ||
+        originalRoleName === 'بەڕێوەبەری گشتی'
+      ) {
         return next();
       }
 
@@ -147,6 +156,7 @@ export function requirePermission(requiredPermission: string) {
       }
 
       // 5. Everything else -> 403 Forbidden
+      console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing required permission: ${requiredPermission}`);
       return res.status(403).json({
         error: `Forbidden: '${requiredPermission}' permission required.`,
         code:  'PERMISSION_DENIED' });

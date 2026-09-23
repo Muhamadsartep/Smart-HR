@@ -11,7 +11,7 @@ import {
   Users, ClipboardCheck, CalendarDays, Calendar, ArrowLeftRight,
   LayoutList, Network, Wallet, BarChart2, BookOpen, ShieldCheck,
   Lock, Printer, HardDrive, FileCheck, Star, Megaphone, UserPlus,
-  MapPin, Building2, LayoutDashboard, Car, DollarSign, TrendingDown,
+  MapPin, Building2, LayoutDashboard, Car, DollarSign, TrendingDown, Package,
 } from 'lucide-react';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useNotifications, NotificationType } from '../contexts/NotificationContext';
@@ -125,16 +125,17 @@ const ADMIN_CATEGORIES: NavCategory[] = [
       { label: 'بەڕێوەبردنی بەکارهێنەران', path: '/user-management',  icon: <ShieldCheck size={15} />, permissionKey: 'page:user-management' },
       { label: 'ڕێکخستنی چاپ',           path: '/settings/print',  icon: <Printer size={15} />,     permissionKey: 'page:print-settings' },
       { label: 'پشتگیری سیستەم',         path: '/system-backup',   icon: <HardDrive size={15} />,   permissionKey: 'page:system-backup' },
+      { label: 'جەرد (Inventory)',       path: '/inventory',       icon: <Package size={15} />,     permissionKey: 'page:inventory' },
     ],
   },
 ];
 
 // ─── Staff nav (flat links) ────────────────────────────────────────────────────
 const STAFF_LINKS = [
-  { label: 'ئامادەبوون',       path: '/attendance', permissionKey: 'page:attendance' },
-  { label: 'خشتەی کارمەندان', path: '/roster',     permissionKey: 'page:roster' },
-  { label: 'داواکاری مۆڵەت',  path: '/leave',      permissionKey: 'page:leave' },
-  { label: 'پڕۆفایلی من',      path: '/profile',    permissionKey: 'page:profile' },
+  { label: 'ئامادەبوون',       path: '/attendance', permissionKey: 'page:attendance', icon: <ClipboardCheck size={18} /> },
+  { label: 'خشتەی کارمەندان', path: '/roster',     permissionKey: 'page:roster', icon: <LayoutList size={18} /> },
+  { label: 'داواکاری مۆڵەت',  path: '/leave',      permissionKey: 'page:leave', icon: <CalendarDays size={18} /> },
+  { label: 'پڕۆفایلی من',      path: '/profile',    permissionKey: 'page:profile', icon: <User size={18} /> },
 ];
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -535,64 +536,123 @@ export default function Header() {
       </header>
 
       {/* ── Mobile full-width panel ─────────────────────────────────────────── */}
-      {mobileOpen && (
-        <>
-          <div
-            onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 bg-black/50 z-40 md:hidden"
-          />
-          <div
-            dir="rtl"
-            className={`fixed inset-y-0 right-0 z-50 w-64 shadow-2xl overflow-y-auto transform transition-transform md:hidden ${headerBg}`}
-          >
-            <div className={`flex justify-between items-center p-4 border-b ${isDark ? 'border-white/[0.08]' : 'border-gray-100 dark:border-gray-800'}`}>
-              <span className={`font-bold uppercase tracking-widest ${isDark ? 'text-gray-300' : 'text-gray-700 dark:text-gray-300'}`}>مێنۆ</span>
-              <button 
-                onClick={() => setMobileOpen(false)} 
-                className={`p-2 rounded-full transition-colors ${isDark ? 'bg-white/10 text-gray-300 hover:bg-white/20' : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200'}`}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            
-            <div className="flex flex-col space-y-2 p-4">
-              {(isStaff
-                ? visibleStaffLinks.map(l => ({ label: l.label, path: l.path }))
-                : visibleCategories.flatMap(cat =>
-                    cat.path
-                      ? [{ label: cat.label, path: cat.path }]
-                      : (cat.items ?? []).map(item => ({ label: item.label, path: item.path }))
-                  )
-              ).map(link => {
-                const active = isActive(link.path);
-                return (
-                  <button
-                    key={link.path}
-                    onClick={() => go(link.path)}
-                    className={`w-full text-right px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
-                      active
-                        ? isDark ? 'bg-indigo-500/15 text-indigo-400' : 'bg-indigo-50 text-indigo-600'
-                        : `${textMuted} ${isDark ? 'hover:bg-white/[0.05] hover:text-gray-200' : 'hover:bg-gray-100 dark:bg-gray-800 hover:text-gray-900 dark:text-gray-100'}`
-                    }`}
-                  >
-                    {link.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className={`mt-2 p-4 border-t ${isDark ? 'border-white/[0.08]' : 'border-gray-100 dark:border-gray-800'}`}>
-              <button
-                onClick={handleLogout}
-                className="w-full text-right px-4 py-3 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 transition-colors flex items-center justify-between"
-              >
-                {t('logout')}
-                <LogOut size={16} />
-              </button>
-            </div>
+      <div
+        className={`fixed inset-0 z-40 transition-opacity duration-300 md:hidden ${
+          mobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <div 
+          onClick={() => setMobileOpen(false)} 
+          className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        />
+        <div
+          dir="rtl"
+          className={`absolute inset-y-0 right-0 w-[280px] shadow-2xl overflow-y-auto transform transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] ${
+            mobileOpen ? 'translate-x-0' : 'translate-x-full'
+          } ${isDark ? 'bg-[#111318]' : 'bg-white'}`}
+        >
+          {/* Header */}
+          <div className={`sticky top-0 z-10 flex justify-between items-center px-6 py-5 border-b backdrop-blur-md ${
+            isDark ? 'border-white/[0.08] bg-[#111318]/90' : 'border-gray-100 bg-white/90'
+          }`}>
+            <span className={`font-extrabold text-lg tracking-wide ${isDark ? 'text-gray-100' : 'text-gray-900'}`}>
+              مێنۆی سەرەکی
+            </span>
+            <button 
+              onClick={() => setMobileOpen(false)} 
+              className={`p-2 rounded-full transition-all ${
+                isDark ? 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white' : 'bg-gray-50 text-gray-500 hover:bg-gray-100 hover:text-gray-900'
+              }`}
+            >
+              <X size={20} />
+            </button>
           </div>
-        </>
-      )}
+          
+          <div className="flex flex-col px-4 py-6 space-y-6">
+            {isStaff ? (
+              <div className="flex flex-col space-y-1">
+                <div className={`px-2 mb-3 text-xs font-bold uppercase tracking-wider ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                  کارمەند
+                </div>
+                {visibleStaffLinks.map(link => {
+                  const active = isActive(link.path);
+                  return (
+                    <button
+                      key={link.path}
+                      onClick={() => go(link.path)}
+                      className={`w-full flex items-center justify-start gap-4 px-4 py-3 rounded-2xl text-sm font-semibold transition-all duration-200 ${
+                        active
+                          ? isDark ? 'bg-indigo-500/10 text-indigo-400' : 'bg-indigo-50 text-indigo-600'
+                          : `${textMuted} ${isDark ? 'hover:bg-white/[0.04] hover:text-gray-200' : 'hover:bg-gray-50 hover:text-gray-900'}`
+                      }`}
+                    >
+                      <span className={active ? 'text-indigo-500' : 'opacity-70'}>
+                        {link.icon}
+                      </span>
+                      <span>{link.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              visibleCategories.map(cat => (
+                <div key={cat.id} className="flex flex-col space-y-1">
+                  <div className={`px-2 mb-3 text-xs font-bold uppercase tracking-wider ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                    {cat.label}
+                  </div>
+                  {cat.path ? (
+                    <button
+                      onClick={() => go(cat.path!)}
+                      className={`w-full flex items-center justify-start gap-4 px-4 py-3 rounded-2xl text-sm font-semibold transition-all duration-200 ${
+                        isActive(cat.path)
+                          ? isDark ? 'bg-indigo-500/10 text-indigo-400' : 'bg-indigo-50 text-indigo-600'
+                          : `${textMuted} ${isDark ? 'hover:bg-white/[0.04] hover:text-gray-200' : 'hover:bg-gray-50 hover:text-gray-900'}`
+                      }`}
+                    >
+                      <span className={isActive(cat.path) ? 'text-indigo-500' : 'opacity-70'}>
+                        <LayoutDashboard size={18} />
+                      </span>
+                      <span>{cat.label}</span>
+                    </button>
+                  ) : (
+                    cat.items?.map(item => {
+                      const active = isActive(item.path);
+                      return (
+                        <button
+                          key={item.path}
+                          onClick={() => go(item.path)}
+                          className={`w-full flex items-center justify-start gap-4 px-4 py-3 rounded-2xl text-sm font-semibold transition-all duration-200 ${
+                            active
+                              ? isDark ? 'bg-indigo-500/10 text-indigo-400' : 'bg-indigo-50 text-indigo-600'
+                              : `${textMuted} ${isDark ? 'hover:bg-white/[0.04] hover:text-gray-200' : 'hover:bg-gray-50 hover:text-gray-900'}`
+                          }`}
+                        >
+                          <span className={active ? 'text-indigo-500' : 'opacity-70'}>
+                            {item.icon}
+                          </span>
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className={`mt-4 p-6 border-t ${isDark ? 'border-white/[0.08]' : 'border-gray-100'}`}>
+            <button
+              onClick={handleLogout}
+              className={`w-full flex items-center justify-start gap-4 px-4 py-3 rounded-2xl text-sm font-bold transition-all duration-200 ${
+                isDark ? 'text-red-400 hover:bg-red-500/10' : 'text-red-600 hover:bg-red-50'
+              }`}
+            >
+              <LogOut size={18} />
+              <span>{t('logout')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* ── Bell popover ───────────────────────────────────────────────────── */}
       <Popover

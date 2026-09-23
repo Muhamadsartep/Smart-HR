@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { Eye, EyeOff, Mail, ArrowRight, CheckCircle, ShieldCheck, KeyRound } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, ShieldCheck, KeyRound, Mail } from 'lucide-react';
 import { loadingStore } from '../services/loadingStore';
 import { toast } from '../lib/toast';
 
@@ -131,19 +131,14 @@ export default function Login() {
   };
 
   // ── Shared pill input ─────────────────────────────────────────────────────
-  // bg/border/text all have dark: counterparts
   const pillInput = [
     'w-full rounded-full',
-    'px-5 py-3.5 text-sm text-right',
-    'bg-slate-50 dark:bg-slate-900/70 dark:bg-white/5',
-    'border border-slate-200 dark:border-slate-700/70 dark:border-white/10',
-    'text-slate-900 dark:text-slate-100',
-    'placeholder:text-slate-400 dark:placeholder:text-slate-500 dark:text-slate-400',
+    'px-6 py-4 text-sm text-right',
+    'bg-white border border-gray-300',
+    'text-gray-900 placeholder:text-gray-400',
     'outline-none transition-all duration-200',
-    'focus:bg-white dark:bg-gray-800 dark:focus:bg-white/10',
-    'focus:ring-2 focus:ring-blue-600/20 dark:focus:ring-blue-500/30',
-    'focus:border-blue-500 dark:focus:border-blue-500',
-    'hover:bg-white/80 dark:hover:bg-white/8 hover:border-slate-300 dark:border-slate-600 dark:hover:border-white/20',
+    'focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500',
+    'hover:border-gray-400',
   ].join(' ');
 
   // ── Shared primary pill button ───────────────────────────────────────────
@@ -176,116 +171,33 @@ export default function Login() {
   ].join(' ');
 
   return (
-    <div className="flex min-h-screen w-full">
+    <div className="flex min-h-screen w-full bg-[#2d2a26]">
       {/* ── LEFT PANEL ─────────────────────────────────────────────────────── */}
-      <div
-        className="hidden lg:flex lg:w-1/2 relative h-screen sticky top-0 overflow-hidden"
-        style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 45%, #0f2744 100%)' }}
-      >
-        {/* Geometric grid */}
-        <svg className="absolute inset-0 w-full h-full opacity-10" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
-              <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#93c5fd" strokeWidth="0.5" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#grid)" />
-        </svg>
-
-        {/* Diagonal accent bars */}
-        <div className="absolute -left-16 top-0 w-48 h-full opacity-20"
-          style={{ background: 'linear-gradient(180deg, #f59e0b, transparent)', transform: 'skewX(-8deg)' }} />
-        <div className="absolute -left-4 top-0 w-12 h-full opacity-30"
-          style={{ background: 'linear-gradient(180deg, #f59e0b, transparent)', transform: 'skewX(-8deg)' }} />
-
-        {/* Glowing orb */}
-        <div className="absolute bottom-0 right-0 w-96 h-96 rounded-full opacity-20 translate-x-24 translate-y-24"
-          style={{ background: 'radial-gradient(circle, #3b82f6 0%, transparent 70%)' }} />
-
-        {/* Hard hat icon */}
-        <div className="absolute top-12 right-10 opacity-15">
-          <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <ellipse cx="60" cy="72" rx="44" ry="8" fill="white" />
-            <path d="M16 72 Q16 36 60 28 Q104 36 104 72 Z" fill="white" />
-            <rect x="10" y="70" width="100" height="10" rx="5" fill="white" />
-            <rect x="14" y="66" width="92" height="4" rx="2" fill="white" opacity="0.6" />
-          </svg>
-        </div>
-
-        {/* Bar decoration */}
-        <div className="absolute top-16 left-10 flex flex-col gap-3 opacity-25">
-          {[80, 56, 68].map((w, i) => (
-            <div key={i} className="h-2 rounded-full bg-blue-300" style={{ width: w }} />
-          ))}
-        </div>
-
-        {/* Main content */}
-        <div className="relative z-10 flex flex-col items-center justify-center w-full h-full text-center px-10">
-          {/* Logo mark */}
-          <div className="mb-8 w-16 h-16 rounded-2xl flex items-center justify-center shadow-2xl"
-            style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}>
-            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M4 26L12 10L20 18L26 8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="26" cy="8" r="2.5" fill="white" />
-              <rect x="4" y="24" width="24" height="3" rx="1.5" fill="white" opacity="0.6" />
-            </svg>
-          </div>
-
-          <p className="text-blue-300 text-sm font-semibold tracking-[0.2em] uppercase mb-3">بەخێربێیت بۆ</p>
-          <h2 className="text-white text-5xl font-black mb-3 tracking-tight leading-tight">AL-Shahd</h2>
-          <h3 className="text-amber-400 text-2xl font-bold mb-8 tracking-wide">Field Service</h3>
-
-          <div className="w-12 h-0.5 bg-white/20 rounded mb-8" />
-
-          <div className="flex items-center gap-6">
-            {['متمانەپێکراو', 'خێرا', 'بەهێز'].map(badge => (
-              <div key={badge} className="flex items-center gap-2">
-                <CheckCircle size={14} className="text-emerald-400" strokeWidth={2.5} />
-                <span className="text-emerald-400 text-xs font-semibold">{badge}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom metric strip */}
-          <div className="absolute bottom-10 left-10 right-10 flex gap-4">
-            {[
-              { label: 'بەکارهێنەر', value: '500+' },
-              { label: 'پرۆژە', value: '120+' },
-              { label: 'بەردەوامی', value: '99.9%' },
-            ].map(m => (
-              <div key={m.label} className="flex-1 bg-white/5 border border-white/10 rounded-xl p-3 text-center backdrop-blur-sm">
-                <div className="text-white font-bold text-lg">{m.value}</div>
-                <div className="text-blue-300 text-xs mt-0.5">{m.label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="hidden lg:flex w-1/2 flex-col justify-center items-center p-12 text-white">
+        <img 
+          src="/mobile-preview.png" 
+          alt="Mobile Preview" 
+          className="w-[85%] max-w-lg h-auto object-contain mx-auto drop-shadow-2xl" 
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+        />
       </div>
 
       {/* ── RIGHT PANEL ────────────────────────────────────────────────────── */}
-      {/* app-canvas switches to the dark canvas in dark mode automatically */}
-      <div className="app-canvas w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-10" dir="rtl">
-
-        {/* surface-raised switches to dark surface in dark mode automatically */}
-        <div className="surface-raised w-full max-w-md p-8 sm:p-10">
+      <div className="w-full lg:w-1/2 bg-white rounded-l-[3rem] flex items-center justify-center p-6 sm:p-10 relative z-10" dir="rtl">
+        <div className="w-full max-w-md">
+          {/* Logo */}
+          <div className="flex justify-center mb-12">
+            <img src="/icon-512.png" alt="Logo" className="h-32 w-auto object-contain" />
+          </div>
 
           {/* Header */}
-          <div className="mb-8 text-right">
-            {/* Mobile logo mark */}
-            <div className="lg:hidden mb-6 w-12 h-12 rounded-xl flex items-center justify-center shadow-lg mx-auto"
-              style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}>
-              <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
-                <path d="M4 26L12 10L20 18L26 8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                <circle cx="26" cy="8" r="2.5" fill="white" />
-                <rect x="4" y="24" width="24" height="3" rx="1.5" fill="white" opacity="0.6" />
-              </svg>
-            </div>
-            <h2 className="text-2xl font-extrabold text-slate-900 dark:text-slate-50 tracking-tight mb-1.5">
-              {step === 'credentials' ? '  چوونەژوورەوە' :
-                step === 'password-change' ? 'گۆڕینی تێپەڕەوشە' :
-                  'پشتڕاستکردنەوەی دوو هەنگاوی'}
+          <div className="mb-12 text-center">
+            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">
+              چوونەژوورەوە
             </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-slate-500">
               {step === 'credentials' ? 'بەخێربێیتەوە، تکایە زانیارییەکانت داخڵ بکە' :
                 step === 'password-change' ? 'تێپەڕەوشەیەکی نوێ بۆ هەژمارەکەت دابنێ' :
                   'کۆدی ٦ ژمارەیی لە ئەپی Authenticator بنووسە'}
@@ -294,68 +206,64 @@ export default function Login() {
 
           {/* Error banner */}
           {error && (
-            <div className="flex items-start gap-3 bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/20 text-red-700 dark:text-red-400 px-4 py-3 rounded-2xl text-sm mb-6 text-right">
+            <div className="flex items-start gap-3 bg-red-50 border border-red-100 text-red-700 px-4 py-3 rounded-2xl text-sm mb-6 text-right">
               <span className="leading-relaxed">{error}</span>
             </div>
           )}
 
           {/* ── Step: credentials ─────────────────────────────────── */}
           {step === 'credentials' && (
-            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-8">
               {/* Email */}
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide text-right">
-                  ئیمەیڵ یان ژمارەی مۆبایل
-                </label>
                 <div className="relative group">
-                  <Mail className="absolute right-4 top-3.5 h-5 w-5 text-slate-400 group-focus-within:text-blue-500 transition-colors pointer-events-none" />
+                  <Mail className="absolute right-4 top-4 h-5 w-5 text-slate-400 group-focus-within:text-orange-500 transition-colors pointer-events-none" />
                   <input
                     type="text"
                     required
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    className={pillInput}
-                    placeholder="ئیمەیڵ یان ژمارەی مۆبایل"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-full px-5 py-4 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all"
+                    placeholder="Email"
                     dir="rtl"
-                    style={{ paddingRight: '2.75rem' }}
+                    style={{ paddingRight: '3rem' }}
                   />
                 </div>
               </div>
 
               {/* Password */}
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide text-right">
-                  وشەی نهێنی
-                </label>
                 <div className="relative">
                   <input
                     type={showPass ? 'text' : 'password'}
-                    placeholder="••••••••••"
+                    placeholder="Password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     required
                     autoComplete="current-password"
-                    className={pillInput}
-                    style={{ paddingLeft: '2.75rem' }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-full px-5 py-4 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all"
+                    style={{ paddingLeft: '3rem' }}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPass(v => !v)}
-                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                    className="absolute inset-y-0 left-4 flex items-center text-slate-400 hover:text-orange-500 transition-colors"
                   >
-                    {showPass ? <EyeOff size={17} /> : <Eye size={17} />}
+                    {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </div>
 
+
+
               {/* Submit */}
-              <div className="pt-2">
-                <button type="submit" disabled={loading} className={pillBtn}>
+              <div className="pt-4">
+                <button type="submit" disabled={loading} className="w-full bg-gradient-to-r from-orange-500 to-pink-500 hover:from-orange-600 hover:to-pink-600 text-white font-bold rounded-full py-4 px-6 flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all duration-200 hover:-translate-y-px disabled:opacity-50 disabled:cursor-not-allowed">
                   {loading
                     ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     : <>
                       <span>چوونەژوورەوە</span>
-                      <ArrowRight size={17} className="rotate-180" />
+                      <ArrowRight size={18} className="rotate-180" />
                     </>
                   }
                 </button>
@@ -365,74 +273,68 @@ export default function Login() {
 
           {/* ── Step: password-change ──────────────────────────────── */}
           {step === 'password-change' && (
-            <form onSubmit={handleChangeInitialPassword} className="flex flex-col gap-5">
+            <form onSubmit={handleChangeInitialPassword} className="flex flex-col gap-8">
               {/* Info notice */}
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-blue-50/80 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/20">
-                <KeyRound size={20} className="text-blue-600 dark:text-blue-400 flex-shrink-0" />
+              <div className="flex items-center gap-3 p-4 rounded-2xl bg-orange-50 border border-orange-100">
+                <KeyRound size={20} className="text-orange-500 flex-shrink-0" />
                 <div className="text-right">
-                  <div className="font-semibold text-blue-900 dark:text-blue-200 text-sm">گۆڕینی تێپەڕەوشە</div>
-                  <div className="text-xs text-blue-600 dark:text-blue-400 mt-0.5">تکایە تێپەڕەوشەیەکی نوێ بۆ هەژمارەکەت دابنێ</div>
+                  <div className="font-semibold text-orange-900 text-sm">گۆڕینی تێپەڕەوشە</div>
+                  <div className="text-xs text-orange-600 mt-0.5">تکایە تێپەڕەوشەیەکی نوێ بۆ هەژمارەکەت دابنێ</div>
                 </div>
               </div>
 
               {/* New password */}
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide text-right">
-                  تێپەڕەوشەی نوێ
-                </label>
                 <div className="relative">
                   <input
                     type={showNewPass ? 'text' : 'password'}
-                    placeholder="••••••••••"
+                    placeholder="New Password"
                     value={newPassword}
                     onChange={e => setNewPassword(e.target.value)}
                     required
                     autoComplete="new-password"
-                    className={pillInput}
-                    style={{ paddingLeft: '2.75rem' }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-full px-5 py-4 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all"
+                    style={{ paddingLeft: '3rem' }}
                   />
                   <button type="button" onClick={() => setShowNewPass(v => !v)}
-                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
-                    {showNewPass ? <EyeOff size={17} /> : <Eye size={17} />}
+                    className="absolute inset-y-0 left-4 flex items-center text-slate-400 hover:text-orange-500 transition-colors">
+                    {showNewPass ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </div>
 
               {/* Confirm password */}
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide text-right">
-                  دووپاتکردنەوەی تێپەڕەوشە
-                </label>
                 <div className="relative">
                   <input
                     type={showConfirmPass ? 'text' : 'password'}
-                    placeholder="••••••••••"
+                    placeholder="Confirm Password"
                     value={confirmNewPassword}
                     onChange={e => setConfirmNewPassword(e.target.value)}
                     required
                     autoComplete="new-password"
-                    className={pillInput}
-                    style={{ paddingLeft: '2.75rem' }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-full px-5 py-4 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all"
+                    style={{ paddingLeft: '3rem' }}
                   />
                   <button type="button" onClick={() => setShowConfirmPass(v => !v)}
-                    className="absolute inset-y-0 left-3.5 flex items-center text-slate-400 dark:text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
-                    {showConfirmPass ? <EyeOff size={17} /> : <Eye size={17} />}
+                    className="absolute inset-y-0 left-4 flex items-center text-slate-400 hover:text-orange-500 transition-colors">
+                    {showConfirmPass ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </div>
 
-              <div className="pt-2 flex flex-col gap-3">
-                <button type="submit" disabled={loading} className={pillBtn}>
+              <div className="pt-4 flex flex-col gap-3">
+                <button type="submit" disabled={loading} className="w-full bg-gradient-to-r from-orange-500 to-pink-500 hover:from-orange-600 hover:to-pink-600 text-white font-bold rounded-full py-4 px-6 flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all duration-200 hover:-translate-y-px disabled:opacity-50 disabled:cursor-not-allowed">
                   {loading
                     ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     : <>
-                      <span>گۆڕین و چوونەژوورەوە</span>
-                      <ArrowRight size={17} className="rotate-180" />
+                      <span>چوونەژوورەوە</span>
+                      <ArrowRight size={18} className="rotate-180" />
                     </>
                   }
                 </button>
                 <button type="button" onClick={resetToCredentials} disabled={loading}
-                  className="text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-sm font-semibold transition-colors text-center w-full py-1">
+                  className="text-slate-500 hover:text-orange-500 text-sm font-semibold transition-colors text-center w-full py-1">
                   گەڕانەوە بۆ چوونەژوورەوە
                 </button>
               </div>
@@ -441,21 +343,18 @@ export default function Login() {
 
           {/* ── Step: TOTP ─────────────────────────────────────────── */}
           {step === 'totp' && (
-            <form onSubmit={handleVerify2Fa} className="flex flex-col gap-5">
+            <form onSubmit={handleVerify2Fa} className="flex flex-col gap-8">
               {/* Info notice */}
-              <div className="flex items-center gap-3 p-4 rounded-2xl bg-blue-50/80 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/20">
-                <ShieldCheck size={20} className="text-blue-600 dark:text-blue-400 flex-shrink-0" />
+              <div className="flex items-center gap-3 p-4 rounded-2xl bg-orange-50 border border-orange-100">
+                <ShieldCheck size={20} className="text-orange-500 flex-shrink-0" />
                 <div className="text-right">
-                  <div className="font-semibold text-blue-900 dark:text-blue-200 text-sm">پشتڕاستکردنەوەی دوو هەنگاوی</div>
-                  <div className="text-xs text-blue-600 dark:text-blue-400 mt-0.5">کۆدی ٦ ژمارەیی لە ئەپی Authenticator خۆتدا بنووسە</div>
+                  <div className="font-semibold text-orange-900 text-sm">پشتڕاستکردنەوەی دوو هەنگاوی</div>
+                  <div className="text-xs text-orange-600 mt-0.5">کۆدی ٦ ژمارەیی لە ئەپی Authenticator خۆتدا بنووسە</div>
                 </div>
               </div>
 
               {/* Code input */}
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide text-right">
-                  کۆدی پشتڕاستکردنەوە
-                </label>
                 <input
                   type="text"
                   placeholder="000000"
@@ -465,19 +364,19 @@ export default function Login() {
                   autoFocus
                   autoComplete="one-time-code"
                   inputMode="numeric"
-                  className={totpInputClass}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-full px-5 py-4 text-center text-2xl tracking-[0.5em] font-mono font-bold text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all"
                 />
               </div>
 
-              <div className="pt-2 flex flex-col gap-3">
-                <button type="submit" disabled={loading || totpCode.length !== 6} className={pillBtn}>
+              <div className="pt-4 flex flex-col gap-3">
+                <button type="submit" disabled={loading || totpCode.length !== 6} className="w-full bg-gradient-to-r from-orange-500 to-pink-500 hover:from-orange-600 hover:to-pink-600 text-white font-bold rounded-full py-4 px-6 flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all duration-200 hover:-translate-y-px disabled:opacity-50 disabled:cursor-not-allowed">
                   {loading
                     ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     : <span>پشتڕاستکردنەوە</span>
                   }
                 </button>
                 <button type="button" onClick={resetToCredentials} disabled={loading}
-                  className="text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 text-sm font-semibold transition-colors text-center w-full py-1">
+                  className="text-slate-500 hover:text-orange-500 text-sm font-semibold transition-colors text-center w-full py-1">
                   گەڕانەوە بۆ چوونەژوورەوە
                 </button>
               </div>
@@ -485,8 +384,8 @@ export default function Login() {
           )}
 
           {/* Footer */}
-          <p className="text-center text-xs text-slate-400 dark:text-slate-500 dark:text-slate-400 mt-8 pt-6 border-t border-slate-100 dark:border-white/8">
-            پەرەپێدراوە لەلایەن بەشی تەکنەلۆجیای زانیاری · AL-Shahd Field Service
+          <p className="text-center text-2xl font-bold tracking-wider text-slate-400 mt-16 pt-8 pb-6 border-t border-slate-100">
+            AL-Shahd
           </p>
         </div>
       </div>

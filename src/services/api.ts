@@ -16,9 +16,10 @@ import { sessionStore } from './sessionStore';
 // A relative path ('/api') is the BEST practice for a unified server, as it avoids all CORS issues
 // and automatically sends requests to whatever domain the user is visiting (e.g. gmc-kalar.com).
 // Hardcoded for adb reverse (port forwarding from device to dev machine)
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
+const CSRF_LS_KEY = '__csrf_token__'; // localStorage fallback for Capacitor native WebView
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
@@ -50,7 +51,9 @@ function readCookie(name: string): string | null {
     .split(';')
     .map(c => c.trim())
     .find(c => c.startsWith(`${name}=`));
-  return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+  if (match) return decodeURIComponent(match.slice(name.length + 1));
+  // Fallback for Capacitor native WebView where cookies may not be visible
+  return localStorage.getItem(CSRF_LS_KEY);
 }
 
 /**
@@ -63,7 +66,7 @@ export async function primeCsrfToken(): Promise<void> {
   if (readCookie(CSRF_COOKIE_NAME)) return;
   if (csrfPrimePromise) return csrfPrimePromise;
   const token = localStorage.getItem('auth_token');
-  const headers: Record<string, string> = { 'Bypass-Tunnel-Reminder': 'true' };
+  const headers: Record<string, string> = { 'Bypass-Tunnel-Reminder': 'true', 'X-App-Client': 'Capacitor' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   csrfPrimePromise = fetch(`${API_BASE}/csrf-token`, {
@@ -71,7 +74,21 @@ export async function primeCsrfToken(): Promise<void> {
     headers,
     credentials: 'include',
   })
-    .then(() => undefined)
+    .then(async (res) => {
+      // Try to read the token from the response body first (works in all environments)
+      try {
+        const body = await res.clone().json();
+        const tok: string | undefined = body?.csrfToken || body?.token || body?.csrf_token;
+        if (tok) {
+          localStorage.setItem(CSRF_LS_KEY, tok);
+          return;
+        }
+      } catch { /* not JSON */ }
+      // Fall back to reading the cookie (browser environment)
+      const fromCookie = readCookie(CSRF_COOKIE_NAME);
+      if (fromCookie) localStorage.setItem(CSRF_LS_KEY, fromCookie);
+    })
+    .catch(() => { /* non-fatal — will retry next mutation */ })
     .finally(() => {
       csrfPrimePromise = null;
     });
@@ -92,8 +109,7 @@ async function mutationHeaders(): Promise<Record<string, string>> {
 // message instead of an English HTTP detail.
 // ─────────────────────────────────────────────────
 const KU_ERROR_MAP: Record<string, string> = {
-  'Payroll cannot be processed before the 28th of the selected month.':
-    'ناتوانرێت مووچە سەیڤ بکرێت پێش ڕۆژی ٢٨ی مانگی هەڵبژێردراو.',
+  // Dynamic error handled in translateError: 'Payroll cannot be processed before the Xth of the selected month.'
   'Network Error':
     'کێشە لە هێڵی ئینتەرنێت هەیە.',
   'Failed to fetch':
@@ -205,19 +221,27 @@ const KU_ERROR_MAP: Record<string, string> = {
 
 function translateError(raw: string | undefined, status: number): string {
   if (raw && KU_ERROR_MAP[raw]) return KU_ERROR_MAP[raw];
+  
+  if (raw) {
+    const payrollEarlyMatch = raw.match(/Payroll cannot be processed before the (\d+)th of the selected month\./);
+    if (payrollEarlyMatch) {
+      return `ناتوانیت مووچە سەیڤ بکەیت پێش ڕۆژی ${payrollEarlyMatch[1]}ی مانگی هەڵبژێردراو.`;
+    }
+  }
+
   if (status === 401) return KU_ERROR_MAP['Unauthorized'];
   if (status === 403) return KU_ERROR_MAP['Forbidden'];
-  if (status === 0)   return KU_ERROR_MAP['Network Error'];
-  if (raw && raw.toLowerCase().startsWith('forbidden'))    return KU_ERROR_MAP['Forbidden'];
+  if (status === 0) return KU_ERROR_MAP['Network Error'];
+  if (raw && raw.toLowerCase().startsWith('forbidden')) return KU_ERROR_MAP['Forbidden'];
   if (raw && raw.toLowerCase().startsWith('unauthorized')) return KU_ERROR_MAP['Unauthorized'];
   return raw || `HTTP ${status}`;
 }
 
 /** Field-level validation issue returned by the server's Zod middleware. */
 export interface ApiFieldIssue {
-  path:    string;
+  path: string;
   message: string;
-  code?:   string;
+  code?: string;
 }
 
 /**
@@ -226,14 +250,14 @@ export interface ApiFieldIssue {
  * forms can surface field-level errors under the right inputs.
  */
 export class ApiError extends Error {
-  status:  number;
+  status: number;
   details: ApiFieldIssue[];
   rawMessage: string;
   constructor(message: string, status: number, details: ApiFieldIssue[], raw: string) {
     super(message);
-    this.name       = 'ApiError';
-    this.status     = status;
-    this.details    = details;
+    this.name = 'ApiError';
+    this.status = status;
+    this.details = details;
     this.rawMessage = raw;
   }
 }
@@ -276,6 +300,7 @@ export async function request<T>(
     'Pragma': 'no-cache',
     'Expires': '0',
     'Bypass-Tunnel-Reminder': 'true',
+    'X-App-Client': 'Capacitor',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     ...((options.headers as Record<string, string>) || {}),
   };
@@ -320,6 +345,7 @@ export async function requestFormData<T>(
   const token = localStorage.getItem('auth_token');
   const headers: Record<string, string> = {
     'Bypass-Tunnel-Reminder': 'true',
+    'X-App-Client': 'Capacitor',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     ...(await mutationHeaders())
   };
@@ -472,11 +498,19 @@ export const attendanceApi = {
 export const payrollApi = {
   getLatestPeriod: () => request<{ periodMonth: number; periodYear: number }>('/payroll/latest-period'),
   getAll: (params?: { month?: number; year?: number; department?: string; status?: string; employeeId?: string; limit?: number }) => {
-    const qs = new URLSearchParams(
-      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
-    ).toString();
+    const queryObj: Record<string, string> = {};
+    if (params) {
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined) {
+          queryObj[k] = String(v);
+        }
+      });
+    }
+    const qs = new URLSearchParams(queryObj).toString();
     return request<{ records: any[]; summary: any }>(`/payroll${qs ? `?${qs}` : ''}`);
   },
+  forgiveDeductions: (payload: { departmentIds: string[]; adminId: string; month: number; year: number }) => 
+    request<{ message: string; count: number }>('/payroll/forgive', { method: 'POST', body: JSON.stringify(payload) }),
   getById: (id: string) => request<any>(`/payroll/${id}`),
   calculate: (data: {
     employeeId: string;
@@ -507,6 +541,7 @@ export const payrollApi = {
     cycleStartDay?: number;
     cycleEndDay?: number;
     includeFridays?: boolean;
+    forgivenDepartments?: string[];
   }) =>
     request<any>('/payroll/recalculate', { method: 'POST', body: JSON.stringify(data) }),
   submitForApproval: (data?: {
@@ -634,11 +669,11 @@ export const adjustmentsApi = {
   getBonuses: (employeeId?: string, month?: number, year?: number, startDate?: string, endDate?: string) => {
     const params = new URLSearchParams();
     if (employeeId) params.append('employeeId', employeeId);
-    if (startDate)  params.append('startDate', startDate);
-    if (endDate)    params.append('endDate', endDate);
+    if (startDate) params.append('startDate', startDate);
+    if (endDate) params.append('endDate', endDate);
     if (!startDate && !endDate) {
       if (month) params.append('month', month.toString());
-      if (year)  params.append('year', year.toString());
+      if (year) params.append('year', year.toString());
     }
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<any[]>(`/adjustments/bonuses${qs}`);
@@ -651,11 +686,11 @@ export const adjustmentsApi = {
   getDeductions: (employeeId?: string, month?: number, year?: number, startDate?: string, endDate?: string) => {
     const params = new URLSearchParams();
     if (employeeId) params.append('employeeId', employeeId);
-    if (startDate)  params.append('startDate', startDate);
-    if (endDate)    params.append('endDate', endDate);
+    if (startDate) params.append('startDate', startDate);
+    if (endDate) params.append('endDate', endDate);
     if (!startDate && !endDate) {
       if (month) params.append('month', month.toString());
-      if (year)  params.append('year', year.toString());
+      if (year) params.append('year', year.toString());
     }
     const qs = params.toString() ? `?${params.toString()}` : '';
     return request<any[]>(`/adjustments/deductions${qs}`);
@@ -887,7 +922,7 @@ export const backupApi = {
     const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) {
       let msg = 'Failed to download backup';
-      try { const body = await res.json(); msg = body.details || body.error || msg; } catch {}
+      try { const body = await res.json(); msg = body.details || body.error || msg; } catch { }
       throw new Error(msg);
     }
     const blob = await res.blob();
@@ -915,7 +950,7 @@ export const backupApi = {
     const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) {
       let msg = 'Failed to download backup';
-      try { const body = await res.json(); msg = body.details || body.error || msg; } catch {}
+      try { const body = await res.json(); msg = body.details || body.error || msg; } catch { }
       throw new Error(msg);
     }
     const blob = await res.blob();
@@ -936,18 +971,18 @@ export const backupApi = {
 // ─────────────────────────────────────────────────
 // ─── Audit Logs (admin only) ─────────────────────────────────────────────────
 export interface AuditLogRow {
-  id:         string;
-  createdAt:  string;
-  action:     'CREATE' | 'UPDATE' | 'DELETE' | string;
+  id: string;
+  createdAt: string;
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | string;
   entityName: string;
-  entityId:   string | null;
-  ipAddress:  string | null;
-  method:     string | null;
-  path:       string | null;
+  entityId: string | null;
+  ipAddress: string | null;
+  method: string | null;
+  path: string | null;
   statusCode: number | null;
-  userId:     string | null;
-  userEmail:  string | null;
-  userName:   string | null;
+  userId: string | null;
+  userEmail: string | null;
+  userName: string | null;
 }
 
 export const auditLogsApi = {
@@ -973,22 +1008,23 @@ export const projectSitesApi = {
 };
 
 export const inventoryApi = {
+  getAll: () => request<any[]>('/inventory'),
+  getById: (id: string) => request<any>(`/inventory/${id}`),
+  createItem: (data: any) => request<any>('/inventory', { method: 'POST', body: JSON.stringify(data) }),
+  bulkCreateItems: (data: { items: any[] }) => request<any>('/inventory/bulk', { method: 'POST', body: JSON.stringify(data) }),
+  updateItem: (id: string, data: any) => request<any>(`/inventory/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteItem: (id: string) => request<any>(`/inventory/${id}`, { method: 'DELETE' }),
+  deleteAllItems: () => request<any>('/inventory/all', { method: 'DELETE' }),
+  recordMovement: (data: any) => request<any>('/inventory/movement', { method: 'POST', body: JSON.stringify(data) }),
+  createCategory: (name: string) => request<any>('/inventory/categories', { method: 'POST', body: JSON.stringify({ name }) }),
+  getCategories: () => request<any[]>('/inventory/categories'),
+  deleteCategory: (name: string) => request<any>(`/inventory/categories/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  // Legacy support for YardInventory
   scanMaterial: async (barcode: string) => {
     const res = await fetchWithInterceptor(`${API_BASE}/inventory/scan/${barcode}`);
     if (!res.ok) throw new Error('Material not found');
     return res.json();
   },
-  addMaterial: async (data: any) => {
-    const res = await fetchWithInterceptor(`${API_BASE}/inventory`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    });
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => ({}));
-      throw new Error(errorData.error || 'Failed to add material');
-    }
-    return res.json();
-  }
+  addMaterial: (data: any) => request<any>('/inventory', { method: 'POST', body: JSON.stringify(data) }),
 };
 

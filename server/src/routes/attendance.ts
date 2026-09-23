@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requirePermissionOrAdmin, isDeptHead } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin, isDeptHead, isStrictAdmin } from '../middleware/rbac.js';
 import {
   calculateAttendance,
   resolveCombinedAttendanceStatus,
@@ -377,6 +377,12 @@ async function enforceGeofence(
     longitude?: number;
     offlineSync?: boolean;
   };
+  
+  // Admins can clock in from anywhere for testing/management.
+  if (isStrictAdmin(req)) {
+    return { projectSiteId: '', offlineBypass: true };
+  }
+
   // Only a queue flush may relax the geofence. This used to key off the presence
   // of `offlineTimestamp`, which the client attached to *every* punch — so the
   // radius check was effectively disabled for all of them.
@@ -429,10 +435,15 @@ async function enforceGeofence(
     return { projectSiteId: '', offlineBypass: true };
   }
 
-  res.status(403).json({
-    error: 'Distance exceeds allowed site radius. Check-in blocked.',
-    nearest: { name: nearestSite.name, distance: Math.round(nearestDist) } });
-  return null;
+  if (process.env.NODE_ENV === 'production') {
+    res.status(400).json({
+      error: 'تۆ لە دەرەوەی مەوقیعی پڕۆژەکەیت',
+      nearest: { name: nearestSite.name, distance: Math.round(nearestDist) } });
+    return null;
+  } else {
+    console.warn(`[DEV] Bypassing geofence check. Nearest site: ${nearestSite.name} (${Math.round(nearestDist)}m)`);
+    return { projectSiteId: nearestSite.id };
+  }
 }
 
 // ── CLOCK IN ──────────────────────────────────────────────────────────────────

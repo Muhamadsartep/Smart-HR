@@ -32,7 +32,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 10_485_760,
+          maximumFileSizeToCacheInBytes: 15 * 1024 * 1024, // Increased to 15MB for large images
         },
         devOptions: {
           enabled: false,
@@ -48,6 +48,26 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, '.'),
         '@assets': path.resolve(__dirname, 'src/assets/images'),
       },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
+              return 'react-vendor';
+            }
+            if (id.includes('node_modules/leaflet/') || id.includes('node_modules/react-leaflet/')) {
+              return 'leaflet-vendor';
+            }
+            if (id.includes('node_modules/xlsx/')) {
+              return 'xlsx-vendor';
+            }
+            if (id.includes('node_modules/html5-qrcode/')) {
+              return 'html5-qrcode-vendor';
+            }
+          }
+        }
+      }
     },
     optimizeDeps: {
       include: ['jspdf', 'jspdf-autotable', 'xlsx'],
@@ -65,7 +85,7 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         '/api': {
-          target: 'http://127.0.0.1:5000', // باک-ئێند لەسەر پۆرتی 5000 کار دەکات
+          target: 'http://10.0.1.134:5000',
           changeOrigin: true,
           secure: false,
           configure: (proxy, _options) => {
@@ -90,8 +110,9 @@ export default defineConfig(({ mode }) => {
           }
         },
         '/uploads': {
-          target: 'http://127.0.0.1:5000',
+          target: 'http://10.0.1.134:5000',
           changeOrigin: true,
+          secure: false,
         },
       },
     },

@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
             showBlockDialog("بەرنامەی ساختەکردنی لۆکەیشن (Fake GPS) لەسەر مۆبایلەکەت دۆزرایەوە. تکایە بیسڕەوە بۆ ئەوەی بتوانیت سیستەمەکە بەکاربهێنیت.");
             return;
         }
+
     }
 
     private void showBlockDialog(String message) {

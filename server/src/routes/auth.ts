@@ -109,6 +109,11 @@ function buildPayload(employee: any) {
     canDriveFleet: employee.canDriveFleet ?? false };
 }
 
+const WEB_ALLOWED_ROLES = [
+  'SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'HR', 'ACCOUNTING',
+  'سەرپەرشتیار', 'بەڕێوەبەری گشتی'
+];
+
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
 // Body: { email, password }
 // Single-tenant: tenantSlug is ignored if provided; employee is located by email.
@@ -156,6 +161,16 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
     const isValid = await bcrypt.compare(password, employee.passwordHash);
     if (!isValid) {
       return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    // ── Web Login Block for Regular Employees ───────────────────────────────
+    const appClient = req.headers['x-app-client'];
+    if (appClient !== 'Capacitor') {
+      const roleName = (employee.role?.name || '').toUpperCase();
+      const originalRoleName = employee.role?.name || '';
+      if (!WEB_ALLOWED_ROLES.includes(roleName) && !WEB_ALLOWED_ROLES.includes(originalRoleName)) {
+        return res.status(403).json({ error: 'Employees must use the official mobile app to log in.' });
+      }
     }
 
     // ── Forced password change gate ─────────────────────────────────────────

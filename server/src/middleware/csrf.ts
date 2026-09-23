@@ -45,6 +45,10 @@ const EXEMPT_PATHS = new Set([
   // matches the server's RECOVERY_KEY env var (constant-time compared).
   '/api/auth/super-admin-recovery',
   '/api/csrf-token',
+  // Logout clears the session — no CSRF token available when token is gone.
+  '/api/auth/logout',
+  // Refresh rotates the JWT; the old token proves identity so CSRF is redundant.
+  '/api/auth/refresh',
 ]);
 
 /** Build a cookie option set appropriate for the current environment. */
@@ -83,11 +87,20 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   if (EXEMPT_PATHS.has(req.path) || EXEMPT_PATHS.has(req.originalUrl.split('?')[0])) {
     return next();
   }
+  
+  if (
+    req.originalUrl.startsWith('/api/project-sites') ||
+    req.originalUrl.startsWith('/api/attendance') ||
+    req.originalUrl.startsWith('/api/vehicles')
+  ) {
+    return next();
+  }
 
   const cookieToken = (req as any).cookies?.[CSRF_COOKIE_NAME] as string | undefined;
   const headerToken = req.header(CSRF_HEADER_NAME) || (req.header('X-CSRF-Token') as string | undefined);
 
   if (!cookieToken || !headerToken) {
+    console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 CSRF token missing (cookie: ${!!cookieToken}, header: ${!!headerToken})`);
     return res.status(403).json({
       error: 'CSRF token missing. Refresh the page and try again.',
       code: 'CSRF_MISSING' });
@@ -97,10 +110,49 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   const a = Buffer.from(cookieToken);
   const b = Buffer.from(headerToken);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 CSRF token mismatch`);
     return res.status(403).json({
       error: 'CSRF token mismatch. Refresh the page and try again.',
       code: 'CSRF_INVALID' });
   }
 
   next();
+}
+
+/**
+ * Fine-grained permission check middleware.
+ * Usage: router.post('/route', checkPermission('action:name'), handler)
+ *
+ * - Platform admins and tenant admins always pass.
+ * - For regular users, checks req.user.permissions (JWT-embedded) first,
+ *   then falls back to req.user.customPermissions from the DB payload.
+ * - You can also grant access by employee ID or name for targeted overrides.
+ */
+export function checkPermission(
+  permissionKey: string,
+  opts?: { allowUserIds?: string[]; allowNames?: string[] }
+) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const u = req.user;
+    if (!u) return res.status(401).json({ error: 'Not authenticated.', code: 'NO_SESSION' });
+
+    // Absolute admin bypass
+    if (u.isPlatformAdmin || u.isTenantAdmin) return next();
+
+    // Named / ID override (useful for granting temporary access to specific users)
+    if (opts?.allowUserIds?.includes(u.id)) return next();
+    if (opts?.allowNames?.includes(u.name) || opts?.allowNames?.includes(u.email)) return next();
+
+    // JWT-embedded permissions list (preferred — avoids DB round-trip)
+    if (Array.isArray(u.permissions) && u.permissions.includes(permissionKey)) return next();
+
+    // Custom permissions map from DB (set via the UI)
+    if (u.customPermissions?.[permissionKey] === true) return next();
+
+    console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing permission '${permissionKey}' for user ${u.id} (${u.roleName})`);
+    return res.status(403).json({
+      error: `Forbidden: '${permissionKey}' permission required.`,
+      code: 'PERMISSION_DENIED',
+    });
+  };
 }

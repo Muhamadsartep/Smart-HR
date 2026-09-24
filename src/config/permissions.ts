@@ -13,6 +13,7 @@ const ACTIONS_REGISTRY = [
   { key: 'action:roles:manage', labelKu: 'گۆڕینی دەسەڵاتەکان (کردار)', group: 'سیستەم' },
   { key: 'action:fleet:create', labelKu: 'زیادکردنی ئۆتۆمبێل (کردار)', group: 'کارپێکردنەکان' },
   { key: 'action:fleet:edit', labelKu: 'دەستکاری ئۆتۆمبێل (کردار)', group: 'کارپێکردنەکان' },
+  { key: 'view:attendance', labelKu: 'بینینی بەسمە', group: 'کارپێکردنەکان' },
   { key: 'action:inventory:read', labelKu: 'بینینی جەرد', group: 'جەرد' },
   { key: 'action:inventory:create', labelKu: 'زیادکردنی جەرد', group: 'جەرد' },
   { key: 'action:inventory:update', labelKu: 'دەستکاری جەرد', group: 'جەرد' },

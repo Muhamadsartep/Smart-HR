@@ -1059,7 +1059,7 @@ export const inventoryApi = {
   deleteCategory: (name: string) => request<any>(`/inventory/categories/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   // Legacy support for YardInventory
   scanMaterial: async (barcode: string) => {
-    const res = await fetchWithInterceptor(`${API_BASE}/inventory/scan/${barcode}`);
+    const res = await fetch(`${API_BASE}/inventory/scan/${barcode}`);
     if (!res.ok) throw new Error('Material not found');
     return res.json();
   },

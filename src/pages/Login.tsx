@@ -63,8 +63,6 @@ export default function Login() {
       }
     } catch (err: any) {
       const msg = err.message || 'چوونەژوورەوە سەرکەوتوو نەبوو. تکایە دووبارە هەوڵبدەرەوە.';
-      const debugDetails = `Error: ${err.message || JSON.stringify(err)}\nURL: http://10.0.1.134:5000/api/auth/login`;
-      alert(debugDetails);
       setError(msg);
       toast.show('error', msg, 'Login failed');
     } finally {

@@ -110,6 +110,7 @@ model Employee {
   @@index([departmentId])
   @@index([roleId])
   @@index([status])
+  @@index([createdAt])
 }
 
 model Attendance {
@@ -142,6 +143,7 @@ model Attendance {
   @@index([date])
   @@index([employeeId])
   @@index([isOfflineRecord])
+  @@index([createdAt])
 }
 
 model AttendanceBreak {

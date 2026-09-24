@@ -82,7 +82,22 @@ function resolvePermissions(employee: any): Record<string, boolean> {
   const directPerms: Record<string, boolean> =
     (employee.customPermissions as Record<string, boolean> | null) ?? {};
   // Merge: direct per-employee keys override group defaults.
-  return { ...groupPerms, ...directPerms };
+  const resolved = { ...groupPerms, ...directPerms };
+
+  const roleName = (employee.role?.name || '').toUpperCase();
+  if (roleName === 'DEPT_HEAD' || roleName === 'DEPARTMENT_HEAD' || roleName === 'سەرۆک بەش') {
+    resolved['page:staff'] = resolved['page:staff'] ?? true;
+    resolved['page:attendance'] = resolved['page:attendance'] ?? true;
+    resolved['view:attendance'] = resolved['view:attendance'] ?? true;
+    resolved['page:dashboard'] = resolved['page:dashboard'] ?? true;
+  }
+
+  const isSuperOrHr = ['SUPER_ADMIN', 'HR_MANAGER', 'HR MANAGER', 'سەرپەرشتیار', 'بەڕێوەبەری گشتی'].includes(roleName);
+  if (isSuperOrHr) {
+    resolved['view:attendance'] = resolved['view:attendance'] ?? true;
+  }
+
+  return resolved;
 }
 
 function buildPayload(employee: any) {

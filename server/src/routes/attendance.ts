@@ -207,7 +207,7 @@ router.put('/automation-settings', requirePermissionOrAdmin(['page:attendance-au
 
 // ── GET ALL ───────────────────────────────────────────────────────────────────
 // GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&offlineOnly=&limit=&offset=]
-router.get('/', requirePermissionOrAdmin('page:attendance'), async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request, res: Response) => {
   try {
     const { employeeId, date, startDate, endDate, status, department, offlineOnly } = req.query as Record<string, string>;
 
@@ -244,7 +244,9 @@ router.get('/', requirePermissionOrAdmin('page:attendance'), async (req: Request
     }
 
     // Filter by department via the employee relation
-    if (department) {
+    if (isDeptHead(req)) {
+      where.employee = { departmentId: req.user.departmentId };
+    } else if (department) {
       where.employee = { departmentId: department };
     }
 
@@ -289,8 +291,18 @@ router.get('/history', async (req: Request, res: Response) => {
     // IDOR guard: non-admins and non-HR-managers may only view their own history
     const isAdmin     = req.user.isTenantAdmin || req.user.isPlatformAdmin;
     const isHrManager = (req.user.roleName || '').toUpperCase() === 'HR_MANAGER';
-    if (!isAdmin && !isHrManager && employeeId !== req.user.id) {
-      return res.status(403).json({ error: 'Forbidden: you may only view your own attendance history' });
+    if (!isAdmin && !isHrManager) {
+      if (isDeptHead(req)) {
+        const targetEmp = await prisma.employee.findUnique({
+          where: { id: employeeId },
+          select: { departmentId: true }
+        });
+        if (!targetEmp || targetEmp.departmentId !== req.user.departmentId) {
+          return res.status(403).json({ error: 'Forbidden: you may only view attendance history for your department' });
+        }
+      } else if (employeeId !== req.user.id) {
+        return res.status(403).json({ error: 'Forbidden: you may only view your own attendance history' });
+      }
     }
 
     const records = await prisma.attendance.findMany({
@@ -448,7 +460,7 @@ async function enforceGeofence(
 
 // ── CLOCK IN ──────────────────────────────────────────────────────────────────
 // POST /api/attendance/clock-in
-router.post('/clock-in', requirePermissionOrAdmin('page:attendance'), stripClientTimestamps, async (req: Request, res: Response) => {
+router.post('/clock-in', stripClientTimestamps, async (req: Request, res: Response) => {
   try {
     const { shiftType = 'DAY', notes } = req.body;
     const employeeId = req.user.id;

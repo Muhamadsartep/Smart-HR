@@ -70,7 +70,7 @@ function isSuperUser(user: any): boolean {
     typeof user.role === 'string' ? user.role : user?.role?.name ?? ''
   ).toUpperCase();
   const roleName = (user?.roleName ?? '').toUpperCase();
-  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR'];
+  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR', 'بەڕێوەبەری گشتی', 'سەرپەرشتیار'];
   return superRoles.includes(role) || superRoles.includes(roleName);
 }
 
@@ -140,7 +140,6 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         {
           text: 'ئامادەبوونی من',
           key: 'attendance',
-          permissionKey: 'page:attendance',
           icon: <Clock size={18} />,
           path: '/attendance',
           iconColor: '#2DD4BF',
@@ -294,7 +293,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         {
           text: 'ئامادەبوونی تیم',
           key: 'attendance',
-          permissionKey: 'page:attendance',
+          permissionKey: 'view:attendance',
           icon: <ClipboardCheck size={18} />,
           path: '/attendance?view=team',
           iconColor: '#10B981',

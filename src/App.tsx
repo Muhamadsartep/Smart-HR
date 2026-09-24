@@ -96,9 +96,11 @@ function ScheduleRouter() {
 
 function AttendanceRouter() {
   const { user } = useAuth();
-  const isPersonalView = ['STAFF', 'MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
-  if (isPersonalView && !window.location.search.includes('view=team')) return <StaffAttendance />;
-  return <Attendance />;
+  const roleName = (user?.roleName || '').toUpperCase();
+  const isPrivileged = ['SUPER_ADMIN', 'HR_MANAGER', 'HR MANAGER', 'سەرپەرشتیار', 'بەڕێوەبەری گشتی', 'DEPT_HEAD', 'DEPARTMENT_HEAD', 'سەرۆک بەش'].includes(roleName);
+  const canView = user?.customPermissions?.['view:attendance'] === true || isPrivileged;
+  if (canView) return <Attendance />;
+  return <StaffAttendance />;
 }
 
 // Gate the master console strictly behind platform-admin status. Tenant
@@ -197,7 +199,7 @@ function AppRoutes() {
                   <FeatureGuard feature="attendance"><ProtectedRoute permission="roster:view" pageKey="roster"><ScheduleRouter /></ProtectedRoute></FeatureGuard>
                 } />
                 <Route path="attendance" element={
-                  <FeatureGuard feature="attendance"><ProtectedRoute permission="attendance:view" pageKey="attendance"><AttendanceRouter /></ProtectedRoute></FeatureGuard>
+                  <FeatureGuard feature="attendance"><ProtectedRoute><AttendanceRouter /></ProtectedRoute></FeatureGuard>
                 } />
                 <Route path="attendance/automation" element={
                   <FeatureGuard feature="attendance"><ProtectedRoute permission="attendance:manage" pageKey="attendance-automation"><AttendanceAutomation /></ProtectedRoute></FeatureGuard>

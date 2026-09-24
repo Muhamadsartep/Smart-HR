@@ -440,7 +440,7 @@ export default function FleetManagement() {
 
           <button
             onClick={() => setShowLiveMap(true)}
-            className="inline-flex items-center gap-2 h-11 px-5 rounded-2xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
+            className="inline-flex items-center gap-2 h-11 px-5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-gray-700 shadow-sm transition-all cursor-pointer"
           >
             <MapPin className="w-4 h-4 text-emerald-600" />
             <span>نەخشەی ڕاستەوخۆ</span>
@@ -448,7 +448,7 @@ export default function FleetManagement() {
 
           <button
             onClick={() => setScannerOpen(true)}
-            className="inline-flex items-center gap-2 h-11 px-5 rounded-2xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900 shadow-sm transition-all transform hover:-translate-y-0.5 cursor-pointer"
+            className="inline-flex items-center gap-2 h-11 px-5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-gray-700 shadow-sm transition-all cursor-pointer"
           >
             <ScanLine className="w-4 h-4" />
             <span>سکانکردنی QR</span>
@@ -456,7 +456,7 @@ export default function FleetManagement() {
 
           <button
             onClick={() => setAddDialogOpen(true)}
-            className="inline-flex items-center gap-2 h-11 px-5 rounded-2xl text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-[0_4px_14px_rgba(59,130,246,0.25)] hover:shadow-[0_6px_20px_rgba(59,130,246,0.35)] transition-all transform hover:-translate-y-0.5 cursor-pointer"
+            className="inline-flex items-center gap-2 h-11 px-5 rounded-xl text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>زیادکردنی ئۆتۆمبێل</span>
@@ -467,92 +467,88 @@ export default function FleetManagement() {
       {/* ── 4 KPI Summary Cards ────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
         
-        {/* Total Vehicles Card (Dark Feature Card matching Payroll) */}
-        <div className="relative overflow-hidden rounded-3xl p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 text-white shadow-[0_12px_30px_rgb(2,6,23,0.15)]">
-          <div className="absolute -top-10 -left-10 w-36 h-36 rounded-full bg-blue-500/20 blur-2xl pointer-events-none" />
-          <div className="absolute -bottom-10 -right-10 w-36 h-36 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
-          <div className="relative">
-            <div className="flex items-center justify-between mb-4">
-              <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-sm flex items-center justify-center ring-1 ring-white/15">
-                <Car className="w-5 h-5 text-blue-300" />
-              </div>
-              <span className="text-[11px] font-bold tracking-wider uppercase text-blue-300 bg-blue-500/20 px-2.5 py-1 rounded-full flex items-center gap-1 ring-1 ring-blue-400/25">
-                <Sparkles className="w-3 h-3" /> GMC FLEET
-              </span>
+        {/* Total Vehicles Card */}
+        <div className="rounded-3xl p-6 bg-white dark:bg-gray-800 border border-slate-100 dark:border-slate-700 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
+              <Car className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             </div>
-            <p className="text-xs font-medium text-slate-300 uppercase tracking-wider mb-1">کۆی گشتی ئۆتۆمبێلەکان</p>
-            {loading ? (
-              <div className="h-9 bg-white/10 rounded-lg animate-pulse w-24 my-1" />
-            ) : (
-              <h3 className="text-3xl font-black tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                {totalCount}
-              </h3>
-            )}
-            <p className="text-[11px] text-slate-400 mt-1 font-medium">سەرجەم ئۆتۆمبێلە تۆمارکراوەکان</p>
+            <span className="text-[11px] font-bold tracking-wider uppercase text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded-full">
+              GMC FLEET
+            </span>
           </div>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">کۆی گشتی ئۆتۆمبێلەکان</p>
+          {loading ? (
+            <div className="h-9 bg-slate-100 dark:bg-slate-800 rounded-lg animate-pulse w-24 my-1" />
+          ) : (
+            <h3 className="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+              {totalCount}
+            </h3>
+          )}
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-medium">سەرجەم ئۆتۆمبێلە تۆمارکراوەکان</p>
         </div>
 
-        {/* Available Card (Emerald) */}
-        <div className="rounded-3xl p-6 bg-gradient-to-br from-emerald-50/90 via-white to-emerald-50/40 border border-emerald-100 shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_24px_rgba(16,185,129,0.08)]">
+        {/* Available Card */}
+        <div className="rounded-3xl p-6 bg-white dark:bg-gray-800 border border-slate-100 dark:border-slate-700 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100/80 flex items-center justify-center ring-1 ring-emerald-300/40">
-              <CheckCircle2 className="w-5 h-5 text-emerald-700" />
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-700 bg-emerald-100/80 px-2.5 py-1 rounded-full">
+            <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 px-2.5 py-1 rounded-full">
               {totalCount > 0 ? `${Math.round((availableCount / totalCount) * 100)}%` : '0%'}
             </span>
           </div>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">بەردەست بۆ کار</p>
           {loading ? (
-            <div className="h-9 bg-emerald-100/40 rounded-lg animate-pulse w-24 my-1" />
+            <div className="h-9 bg-slate-100 dark:bg-slate-800 rounded-lg animate-pulse w-24 my-1" />
           ) : (
-            <h3 className="text-3xl font-black text-emerald-800 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+            <h3 className="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
               {availableCount}
             </h3>
           )}
-          <p className="text-[11px] text-emerald-600/80 mt-1 font-medium">ئامادەیە بۆ تەسلیمکردن</p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-medium">ئامادەیە بۆ تەسلیمکردن</p>
         </div>
 
-        {/* In-Use Card (Amber) */}
-        <div className="rounded-3xl p-6 bg-gradient-to-br from-amber-50/90 via-white to-amber-50/40 border border-amber-100 shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_24px_rgba(245,158,11,0.08)]">
+        {/* In-Use Card */}
+        <div className="rounded-3xl p-6 bg-white dark:bg-gray-800 border border-slate-100 dark:border-slate-700 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <div className="w-10 h-10 rounded-xl bg-amber-100/80 flex items-center justify-center ring-1 ring-amber-300/40">
-              <KeyRound className="w-5 h-5 text-amber-700" />
+            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center">
+              <KeyRound className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             </div>
-            <span className="text-[11px] font-bold tracking-wider uppercase text-amber-700 bg-amber-100/80 px-2.5 py-1 rounded-full">
+            <span className="text-[11px] font-bold tracking-wider uppercase text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 px-2.5 py-1 rounded-full">
               {inUseCount > 0 ? 'چالاک' : 'هیچ'}
             </span>
           </div>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">لە کاردایە (In-Use)</p>
           {loading ? (
-            <div className="h-9 bg-amber-100/40 rounded-lg animate-pulse w-24 my-1" />
+            <div className="h-9 bg-slate-100 dark:bg-slate-800 rounded-lg animate-pulse w-24 my-1" />
           ) : (
-            <h3 className="text-3xl font-black text-amber-800 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+            <h3 className="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
               {inUseCount}
             </h3>
           )}
-          <p className="text-[11px] text-amber-600/80 mt-1 font-medium">تەسلیمی کارمەندان کراوە</p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-medium">تەسلیمی کارمەندان کراوە</p>
         </div>
 
-        {/* Maintenance Card (Rose) */}
-        <div className="rounded-3xl p-6 bg-gradient-to-br from-rose-50/90 via-white to-rose-50/40 border border-rose-100 shadow-[0_1px_3px_rgba(2,6,23,0.04),_0_8px_24px_rgba(244,63,94,0.08)]">
+        {/* Maintenance Card */}
+        <div className="rounded-3xl p-6 bg-white dark:bg-gray-800 border border-slate-100 dark:border-slate-700 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <div className="w-10 h-10 rounded-xl bg-rose-100/80 flex items-center justify-center ring-1 ring-rose-300/40">
-              <Wrench className="w-5 h-5 text-rose-700" />
+            <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-900/20 flex items-center justify-center">
+              <Wrench className="w-5 h-5 text-rose-600 dark:text-rose-400" />
             </div>
-            <span className="text-[11px] font-bold tracking-wider uppercase text-rose-700 bg-rose-100/80 px-2.5 py-1 rounded-full">
+            <span className="text-[11px] font-bold tracking-wider uppercase text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-900/30 px-2.5 py-1 rounded-full">
               {maintenanceCount > 0 ? 'پێویست بە چاککردن' : 'تەواو'}
             </span>
           </div>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">لە چاککردنەوەدایە</p>
           {loading ? (
-            <div className="h-9 bg-rose-100/40 rounded-lg animate-pulse w-24 my-1" />
+            <div className="h-9 bg-slate-100 dark:bg-slate-800 rounded-lg animate-pulse w-24 my-1" />
           ) : (
-            <h3 className="text-3xl font-black text-rose-800 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
+            <h3 className="text-3xl font-black text-slate-800 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
               {maintenanceCount}
             </h3>
           )}
-          <p className="text-[11px] text-rose-600/80 mt-1 font-medium">چاککردنەوە یان لەکارکەوتوو</p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-medium">چاککردنەوە یان لەکارکەوتوو</p>
         </div>
 
       </div>
@@ -785,16 +781,15 @@ export default function FleetManagement() {
 
                       {/* Actions Column */}
                       <td className="px-6 py-4 whitespace-nowrap text-center">
-                        <div className="flex items-center justify-center gap-1.5">
+                        <div className="flex items-center justify-center gap-2">
                           {/* Assign button */}
                           {v.status === 'AVAILABLE' && (
                             <button
                               onClick={() => { setSelectedVehicle(v); setAssignDialogOpen(true); }}
                               title="تەسلیمکردنی ئۆتۆمبێل بە کارمەند"
-                              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/80 transition-all shadow-xs cursor-pointer"
+                              className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/80 transition-all shadow-xs cursor-pointer"
                             >
-                              <KeyRound className="w-3.5 h-3.5 text-blue-600" />
-                              <span>تەسلیمکردن</span>
+                              <KeyRound className="w-4 h-4" />
                             </button>
                           )}
 
@@ -803,10 +798,9 @@ export default function FleetManagement() {
                             <button
                               onClick={() => { setSelectedVehicle(v); setReturnDialogOpen(true); }}
                               title="وەرگرتنەوەی ئۆتۆمبێل"
-                              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 transition-all shadow-xs cursor-pointer"
+                              className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200/80 transition-all shadow-xs cursor-pointer"
                             >
-                              <CornerDownLeft className="w-3.5 h-3.5 text-amber-600" />
-                              <span>وەرگرتنەوە</span>
+                              <CornerDownLeft className="w-4 h-4" />
                             </button>
                           )}
 
@@ -814,17 +808,16 @@ export default function FleetManagement() {
                           <button
                             onClick={() => { setSelectedVehicle(v); setExpenseDialogOpen(true); }}
                             title="تۆمارکردنی خەرجی (بەنزین، چاککردنەوە)"
-                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 border border-slate-200 dark:border-slate-700/80 transition-all shadow-xs cursor-pointer"
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 border border-slate-200 dark:border-slate-700/80 transition-all shadow-xs cursor-pointer"
                           >
-                            <Receipt className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                            <span>خەرجی</span>
+                            <Receipt className="w-4 h-4" />
                           </button>
 
                           {/* Print QR button */}
                           <button
                             onClick={() => printQrCode(v)}
                             title="پرینتکردنی کۆدی QR"
-                            className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 bg-white dark:bg-gray-800 hover:bg-slate-50 dark:bg-slate-900 hover:text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 transition-all shadow-xs cursor-pointer"
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 dark:text-slate-400 bg-white dark:bg-gray-800 hover:bg-slate-50 dark:hover:bg-gray-700 border border-slate-200 dark:border-slate-700/80 transition-all shadow-xs cursor-pointer"
                           >
                             <QrCode className="w-4 h-4" />
                           </button>
@@ -833,10 +826,9 @@ export default function FleetManagement() {
                           <button
                             onClick={() => { setDetailsVehicleId(v.id); setDetailsOpen(true); }}
                             title="مێژووی خەرجی و وردەکارییەکان"
-                            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 transition-all shadow-xs cursor-pointer"
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 transition-all shadow-xs cursor-pointer"
                           >
-                            <History className="w-3.5 h-3.5 text-indigo-600" />
-                            <span>مێژووی خەرجی</span>
+                            <History className="w-4 h-4" />
                           </button>
                         </div>
                       </td>

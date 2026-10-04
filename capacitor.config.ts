@@ -5,8 +5,10 @@ const config: CapacitorConfig = {
   appName: 'GMC-HR',
   webDir: 'dist',
   server: {
+    url: 'https://hr.shyawfactroy.com',
     cleartext: true,
-    androidScheme: 'http'
+    androidScheme: 'https',
+    allowNavigation: ['hr.shyawfactroy.com', '*.shyawfactroy.com']
   }
 };
 

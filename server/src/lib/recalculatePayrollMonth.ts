@@ -5,7 +5,6 @@ import {
   summarizeAttendanceForPayroll,
   countLeaveWeekdays,
   attendanceRulesFromSetting,
-  resolvePayrollCycleBounds,
 } from '../businessLogic.js';
 
 /**
@@ -27,15 +26,26 @@ export async function recalculatePayrollMonth(
   const periodMonth = month;
   const periodYear  = year;
 
-  const useCycle = options.cycleStartDay != null || options.cycleEndDay != null;
-  const cycleBounds = useCycle
-    ? resolvePayrollCycleBounds(periodYear, periodMonth, options.cycleStartDay, options.cycleEndDay)
-    : null;
-
-  const startDate = cycleBounds ? cycleBounds.start : new Date(periodYear, periodMonth - 1, 1);
-  const endDate   = cycleBounds
-    ? new Date(cycleBounds.end.getTime() + 24 * 60 * 60 * 1000 - 1)
-    : new Date(periodYear, periodMonth, 0, 23, 59, 59, 999);
+  // ── Query bounds: ALWAYS the strict calendar month ────────────────────────
+  //
+  // CRITICAL: DB queries for attendance, bonuses, deductions, shifts and leaves
+  // must use the exact calendar month boundaries (day 1 → last day of month),
+  // completely ignoring cycleStartDay/cycleEndDay.
+  //
+  // Reason: a cycle window of Sep 26 → Oct 25 would make `startDate` fall on
+  // Sep 26, pulling in Sep 26-30 attendance, a Sep 30 bonus, and Sep deductions
+  // into October's payroll. Calendar-month scoping is the only correct anchor.
+  //
+  // cycleStartDay/cycleEndDay are still forwarded to calculatePayroll() below
+  // so the daily-rate denominator and mid-month today-cap use the right window.
+  const queryStart = new Date(`${periodYear}-${String(periodMonth).padStart(2, '0')}-01T00:00:00.000Z`);
+  const lastDayOfMonth = new Date(periodYear, periodMonth, 0).getDate();
+  const queryEnd = new Date(
+    `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}T23:59:59.999Z`,
+  );
+  // Aliases used by leave clamping logic below (preserved for readability).
+  const startDate = queryStart;
+  const endDate   = queryEnd;
 
   // ── Fetch all data in parallel ────────────────────────────────────────────
   const [
@@ -69,8 +79,9 @@ export async function recalculatePayrollMonth(
         department: { select: { name: true } },
       },
     }),
+    // Attendance: strict calendar-month date range.
     prisma.attendance.findMany({
-      where: { date: { gte: startDate, lte: endDate } },
+      where: { date: { gte: queryStart, lte: queryEnd } },
       select: {
         employeeId: true,
         hoursWorked: true,
@@ -85,27 +96,37 @@ export async function recalculatePayrollMonth(
       },
     }),
     prisma.attendanceSetting.findMany({}),
+    // Bonus: filter by periodMonth/periodYear — the schema's authoritative
+    // indexed fields. A bonus.date on Sep 30 with periodMonth=10 belongs to
+    // October; using the date range would incorrectly exclude or include it.
     prisma.bonus.findMany({
-      where: { date: { gte: startDate, lte: endDate } },
+      where: { periodMonth, periodYear },
     }),
-    prisma.recurringDeduction.findMany({ where: { active: true } }),
+    // RecurringDeduction: filter by periodMonth/periodYear — NOT createdAt.
+    // createdAt is the row-creation timestamp and has no semantic relationship
+    // to the payroll period the deduction targets.
+    prisma.recurringDeduction.findMany({
+      where: { active: true, periodMonth, periodYear },
+    }),
     prisma.leave.findMany({
       where: {
         status: 'APPROVED',
-        startDate: { lte: endDate },
-        endDate:   { gte: startDate },
+        startDate: { lte: queryEnd },
+        endDate:   { gte: queryStart },
       },
     }),
+    // Shifts: strict calendar-month date range.
     prisma.shift.findMany({
-      where: { date: { gte: startDate, lte: endDate } },
+      where: { date: { gte: queryStart, lte: queryEnd } },
       select: { employeeId: true, date: true, type: true },
     }),
     prisma.shiftTemplate.findMany({ select: { name: true, startTime: true, endTime: true } }),
     prisma.payroll.findMany({
       where: { periodMonth, periodYear },
-      select: { employeeId: true, otherAllowances: true, otherDeductions: true },
+      select: { employeeId: true, otherAllowances: true, otherDeductions: true, isDeductionForgiven: true },
     }),
   ]);
+
 
   const existingPayrollsByEmp = new Map(existingPayrolls.map(p => [p.employeeId, p]));
 
@@ -158,19 +179,18 @@ export async function recalculatePayrollMonth(
         fridayRestDayExclusion:    excludeFridays,
       });
 
-      // Bonuses & deductions for the period: strictly take explicit manual/stored values
-      // without automatically injecting fractional calculated overtime or unauthorized prorated additions.
-      const existingRecord       = existingPayrollsByEmp.get(employee.id);
-      const storedManualBonus    = existingRecord ? Number(existingRecord.otherAllowances) || 0 : 0;
-      const storedManualDedn     = existingRecord ? Number(existingRecord.otherDeductions) || 0 : 0;
-
-      const bonusTotal           = allBonuses.filter(b => b.employeeId === employee.id)
+      // Bonuses & deductions for the period: take ONLY period-scoped DB records.
+      // We do NOT fall back to the previously stored payroll values because:
+      //  1. Those values may belong to a different (prior) month's adjustments.
+      //  2. The queries above are now date-filtered to [startDate, endDate] so
+      //     period-specific bonuses/deductions are already complete.
+      const bonusTotal          = allBonuses.filter(b => b.employeeId === employee.id)
                                              .reduce((s, b) => s + Number(b.amount), 0);
-      const cleanBonusTotal      = bonusTotal > 0 ? bonusTotal : storedManualBonus;
+      const cleanBonusTotal     = bonusTotal;
 
-      const deductionTotal       = allDeductions.filter(d => d.employeeId === employee.id)
-                                                .reduce((s, d) => s + Number(d.amount), 0);
-      const cleanDeductionTotal  = deductionTotal > 0 ? deductionTotal : storedManualDedn;
+      const deductionTotal      = allDeductions.filter(d => d.employeeId === employee.id)
+                                               .reduce((s, d) => s + Number(d.amount), 0);
+      const cleanDeductionTotal = deductionTotal;
 
       // Approved leaves (full-day only)
       const restDaySet = new Set(summary.restDayKeys);
@@ -212,6 +232,20 @@ export async function recalculatePayrollMonth(
         cycleEndDay:                options.cycleEndDay,
       });
 
+      // Look up the existing payroll row solely to check if deductions were forgiven by HR.
+      // We deliberately do NOT use existingRecord.otherAllowances / otherDeductions here —
+      // period-scoped bonus and deduction totals come exclusively from the DB queries above.
+      const existingRecord = existingPayrollsByEmp.get(employee.id);
+      const isForgiven = Boolean(existingRecord?.isDeductionForgiven);
+      const finalAbsencePenalty = isForgiven ? 0 : calc.absencePenalty;
+      const finalLatePenalty    = isForgiven ? 0 : calc.latePenalty;
+      const finalOtherDeductions = isForgiven ? 0 : calc.otherDeductions;
+      const finalNetPay = isForgiven
+        ? Math.max(0, Number((calc.grossPay - calc.taxDeduction - calc.insuranceDeduction).toFixed(2)))
+        : calc.netPay;
+
+      const { lateMinutes: _discardLate, ...dbCalc } = calc;
+
       return prisma.payroll.upsert({
         where: {
           employeeId_periodMonth_periodYear: { employeeId: employee.id, periodMonth, periodYear },
@@ -222,13 +256,21 @@ export async function recalculatePayrollMonth(
           periodYear,
           baseSalary,
           overtimeHours: summary.overtimeHours,
-          ...calc,
+          ...dbCalc,
+          absencePenalty: finalAbsencePenalty,
+          latePenalty: finalLatePenalty,
+          otherDeductions: finalOtherDeductions,
+          netPay: finalNetPay,
           status: 'READY',
         } as any,
         update: {
           baseSalary,
           overtimeHours: summary.overtimeHours,
-          ...calc,
+          ...dbCalc,
+          absencePenalty: finalAbsencePenalty,
+          latePenalty: finalLatePenalty,
+          otherDeductions: finalOtherDeductions,
+          netPay: finalNetPay,
           // Keep status as READY (not PROCESSED) so HR can still review
           status: 'READY',
           processedAt: null,

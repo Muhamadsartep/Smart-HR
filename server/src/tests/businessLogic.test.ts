@@ -846,5 +846,69 @@ describe('configurable payroll cycle and Friday exclusion', () => {
     expect(summary.overtimeHours).toBe(8);
     expect(summary.restDayKeys).toContain('2026-09-11');
   });
+
+  describe('Date math & 30-day month expected working days', () => {
+    it('countExpectedWorkingDaysBetween strips time components and strictly evaluates to 26 days in September 2026', () => {
+      const start = new Date(2026, 8, 1);
+      const endLocal2359 = new Date(2026, 8, 30, 23, 59, 59, 999);
+      const endUtc2359 = new Date('2026-09-30T23:59:59.999Z');
+      const endMidnight = new Date('2026-09-30T00:00:00.000Z');
+
+      expect(countExpectedWorkingDaysBetween(start, endLocal2359, undefined, true)).toBe(26);
+      expect(countExpectedWorkingDaysBetween(start, endUtc2359, undefined, true)).toBe(26);
+      expect(countExpectedWorkingDaysBetween(start, endMidnight, undefined, true)).toBe(26);
+      expect(countExpectedWorkingDaysBetween(start, endLocal2359, undefined, false)).toBe(30);
+    });
+
+    it('calculatePayroll in September strictly evaluates expectedDaysToDate to 26 days when excludeFridays is true', () => {
+      // 20 worked days in September (26 expected working days) => exactly 6 absent days
+      const payroll = calculatePayroll({
+        baseSalary: 1_000_000,
+        overtimeHours: 0,
+        nightShiftDays: 0,
+        includeHazardPay: false,
+        periodYear: 2026,
+        periodMonth: 9,
+        excludeFridays: true,
+        uniqueAttendanceDays: 20,
+        asOfDate: new Date('2026-09-30T12:00:00.000Z'),
+      });
+      expect(payroll.absentDays).toBe(6);
+    });
+
+    it('boundary date September 30 never overflows to 31 days with cycle 26->25', () => {
+      const payroll = calculatePayroll({
+        baseSalary: 1_000_000,
+        overtimeHours: 0,
+        nightShiftDays: 0,
+        includeHazardPay: false,
+        periodYear: 2026,
+        periodMonth: 9,
+        cycleStartDay: 26,
+        cycleEndDay: 25,
+        excludeFridays: true,
+        uniqueAttendanceDays: 0,
+        asOfDate: new Date('2026-09-30T15:41:40+03:00'),
+      });
+      expect(payroll.absentDays).toBeLessThanOrEqual(30);
+      expect(payroll.absentDays).toBe(25);
+    });
+
+    it('boundary date September 30 with 0 worked days evaluates to exactly 26 absent days with excludeFridays=true', () => {
+      const payroll = calculatePayroll({
+        baseSalary: 1_000_000,
+        overtimeHours: 0,
+        nightShiftDays: 0,
+        includeHazardPay: false,
+        periodYear: 2026,
+        periodMonth: 9,
+        excludeFridays: true,
+        uniqueAttendanceDays: 0,
+        asOfDate: new Date('2026-09-30T15:41:40+03:00'),
+      });
+      expect(payroll.absentDays).toBe(26);
+    });
+  });
 });
+
 

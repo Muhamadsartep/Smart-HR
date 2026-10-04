@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Geolocation } from '@capacitor/geolocation';
 import { Box, Typography, Chip, Skeleton, Grid } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useThemeMode } from '../../contexts/ThemeContext';
@@ -106,23 +107,25 @@ export default function StaffDashboard() {
   );
 
   useEffect(() => {
-    if (!activeDrivingVehicleId || !navigator.geolocation) return;
+    if (!activeDrivingVehicleId) return;
 
-    const updateLoc = () => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude).catch(e => {
-            console.error('[Background GPS] API Error:', e.response?.data || e.message);
-          });
-        },
-        (err) => console.warn('Geolocation Error:', err),
-        { enableHighAccuracy: true }
-      );
+    let isMounted = true;
+    const updateLoc = async () => {
+      try {
+        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
+        if (!isMounted) return;
+        await vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude);
+      } catch (e: any) {
+        console.error('[Background GPS] API Error:', e.response?.data || e.message);
+      }
     };
 
     updateLoc();
     const interval = setInterval(updateLoc, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, [activeDrivingVehicleId]);
 
   useEffect(() => {

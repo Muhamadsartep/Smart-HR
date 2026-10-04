@@ -30,15 +30,31 @@ function ensurePrintStyles() {
   document.head.appendChild(style);
 }
 
+// Returns today's date string (YYYY-MM-DD) in Asia/Baghdad timezone.
+function baghdadToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date());
+}
+// Returns the first and last day of the current Baghdad calendar month as YYYY-MM-DD.
+function baghdadCurrentMonthRange(): { first: string; last: string } {
+  const today = baghdadToday();
+  const [y, m] = today.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  return {
+    first: `${y}-${String(m).padStart(2, '0')}-01`,
+    last:  `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+const { first: MONTH_START, last: MONTH_END } = baghdadCurrentMonthRange();
+
 export default function Deductions() {
   const { isRTL } = useLanguage();
   const [deductions, setDeductions] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Server-side date range (triggers re-fetch)
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  // Server-side date range (triggers re-fetch) — default to current Baghdad month
+  const [startDate, setStartDate] = useState(MONTH_START);
+  const [endDate, setEndDate] = useState(MONTH_END);
 
   // Client-side filters
   const [filterName, setFilterName] = useState('');
@@ -52,7 +68,7 @@ export default function Deductions() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modalDept, setModalDept] = useState('All');
-  const [formData, setFormData] = useState({ employeeId: '', amount: '', name: '' });
+  const [formData, setFormData] = useState({ employeeId: '', amount: '', name: '', date: baghdadToday() });
 
   const confirm = useConfirm();
 
@@ -96,7 +112,7 @@ export default function Deductions() {
   };
 
   const handleSave = async () => {
-    if (!formData.employeeId || formData.amount === '' || !formData.name) {
+    if (!formData.employeeId || formData.amount === '' || !formData.name || !formData.date) {
       toast.error('تکایە هەموو خانەکان پڕبکەرەوە');
       return;
     }
@@ -111,11 +127,11 @@ export default function Deductions() {
         employeeId: formData.employeeId,
         amount: numericAmount,
         name: formData.name,
-        date: new Date().toISOString().slice(0, 10),
+        date: formData.date,
       });
       toast.success('بڕین زیادکرا');
       setOpen(false);
-      setFormData({ employeeId: '', amount: '', name: '' });
+      setFormData({ employeeId: '', amount: '', name: '', date: baghdadToday() });
       setModalDept('All');
       loadData();
     } catch {
@@ -163,6 +179,16 @@ export default function Deductions() {
     ? `${startDate || '…'} → ${endDate || '…'}`
     : 'هەموو ماوەکان';
 
+  // Reset filters back to the current month (not to empty strings)
+  const handleClearFilters = () => {
+    setFilterDepartment('All');
+    setFilterName('');
+    setStartDate(MONTH_START);
+    setEndDate(MONTH_END);
+    setPage(0);
+  };
+  const isFiltered = filterDepartment !== 'All' || filterName || startDate !== MONTH_START || endDate !== MONTH_END;
+
   return (
     <Box sx={{ p: { xs: 2, md: 4 } }} dir={isRTL ? 'rtl' : 'ltr'}>
       {/* Header */}
@@ -183,7 +209,7 @@ export default function Deductions() {
           <Button
             variant="contained"
             startIcon={<Plus size={18} />}
-            onClick={() => { setModalDept('All'); setFormData({ employeeId: '', amount: '', name: '' }); setOpen(true); }}
+            onClick={() => { setModalDept('All'); setFormData({ employeeId: '', amount: '', name: '', date: baghdadToday() }); setOpen(true); }}
             sx={{ borderRadius: 2, fontWeight: 700 }}
           >
             زیادکردنی بڕین
@@ -248,9 +274,9 @@ export default function Deductions() {
               {endDate && <IconButton size="small" onClick={() => setEndDate('')} sx={{ p: 0 }}><X size={13} /></IconButton>}
             </Box>
 
-            {/* Clear all */}
-            {(filterDepartment !== 'All' || filterName || startDate || endDate) && (
-              <Button size="small" variant="text" color="error" onClick={() => { setFilterDepartment('All'); setFilterName(''); setStartDate(''); setEndDate(''); setPage(0); }} sx={{ fontSize: '0.78rem', borderRadius: 2 }}>
+            {/* Clear all — resets to current month */}
+            {isFiltered && (
+              <Button size="small" variant="text" color="error" onClick={handleClearFilters} sx={{ fontSize: '0.78rem', borderRadius: 2 }}>
                 <X size={13} style={{ marginInlineEnd: 4 }} /> پاکردنەوە
               </Button>
             )}
@@ -283,6 +309,7 @@ export default function Deductions() {
                   <TableCell sx={{ fontWeight: 700, fontSize: '0.82rem' }}>کارمەند</TableCell>
                   <TableCell sx={{ fontWeight: 700, fontSize: '0.82rem' }}>بەش</TableCell>
                   <TableCell sx={{ fontWeight: 700, fontSize: '0.82rem' }}>ناوی بڕین</TableCell>
+                  <TableCell sx={{ fontWeight: 700, fontSize: '0.82rem' }}>بەروار</TableCell>
                   <TableCell sx={{ fontWeight: 700, fontSize: '0.82rem' }}>دۆخ</TableCell>
                   <TableCell sx={{ fontWeight: 700, fontSize: '0.82rem' }}>بڕی بڕین</TableCell>
                   <TableCell className="no-print" align={isRTL ? 'left' : 'right'} sx={{ fontWeight: 700, fontSize: '0.82rem' }}>کردارەکان</TableCell>
@@ -300,6 +327,9 @@ export default function Deductions() {
                       <TableCell sx={{ fontWeight: 600, fontSize: '0.83rem' }}>{d.employee?.firstName} {d.employee?.lastName}</TableCell>
                       <TableCell sx={{ fontSize: '0.82rem', color: 'text.secondary' }}>{d.employee?.department?.name || '—'}</TableCell>
                       <TableCell sx={{ fontSize: '0.82rem' }}>{d.name}</TableCell>
+                      <TableCell sx={{ fontSize: '0.82rem', color: 'text.secondary' }} dir="ltr">
+                        {d.createdAt ? new Date(d.createdAt).toLocaleDateString('en-GB') : '—'}
+                      </TableCell>
                       <TableCell>
                         <Chip label={d.active ? 'چالاکە' : 'وەستاوە'} size="small" color={d.active ? 'success' : 'default'} variant="outlined" sx={{ fontWeight: 600, fontSize: '0.75rem' }} />
                       </TableCell>
@@ -325,7 +355,7 @@ export default function Deductions() {
                     <TableCell colSpan={3} sx={{ fontWeight: 800, fontSize: '0.84rem', color: '#991b1b', py: 1.5 }}>
                       کۆی گشتی ({filteredDeductions.length} تۆمار)
                     </TableCell>
-                    <TableCell colSpan={2} sx={{ fontSize: '0.78rem', color: '#6B7280' }}>
+                    <TableCell colSpan={3} sx={{ fontSize: '0.78rem', color: '#6B7280' }}>
                       چالاک: {filteredDeductions.filter(d => d.active).length} · وەستاو: {filteredDeductions.filter(d => !d.active).length}
                     </TableCell>
                     <TableCell colSpan={2} sx={{ fontWeight: 800, fontSize: '0.9rem', color: '#991b1b' }} dir="ltr">
@@ -386,6 +416,9 @@ export default function Deductions() {
             <TextField size="small" label="بڕی بڕین" type="number" fullWidth required
               InputProps={{ startAdornment: <InputAdornment position="start">IQD</InputAdornment> }}
               value={formData.amount} onChange={e => setFormData(f => ({ ...f, amount: e.target.value }))} dir="ltr" />
+            <TextField size="small" label="بەروار" type="date" fullWidth required
+              InputLabelProps={{ shrink: true }} value={formData.date}
+              onChange={e => setFormData(f => ({ ...f, date: e.target.value }))} />
           </Box>
         </DialogContent>
         <DialogActions sx={{ p: 2, gap: 1 }}>

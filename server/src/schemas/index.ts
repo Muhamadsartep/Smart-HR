@@ -92,7 +92,7 @@ export const createDeductionSchema = z.object({
   employeeId: z.string().min(1),
   name: z.string().min(1),
   amount: z.coerce.number().min(0),
-  date: z.union([z.string().min(1), z.date()]).optional() });
+  date: z.union([z.string().min(1), z.date()]) });
 
 export const createSalaryIncreaseSchema = z.object({
   employeeId: z.string().min(1),

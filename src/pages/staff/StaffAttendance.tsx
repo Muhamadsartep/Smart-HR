@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Box, Typography, Button, CircularProgress, Snackbar, Alert,
-  Dialog, DialogTitle, DialogContent, DialogActions, Pagination
+  Dialog, DialogTitle, DialogContent, DialogActions, Pagination, Chip
 } from '@mui/material';
 import {
   MapPin, LogIn, LogOut,
@@ -11,12 +11,19 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { attendanceApi } from '../../services/api';
-import type { GeoState } from '../../types';
+import { attendanceApi, projectSitesApi } from '../../services/api';
 import { useOfflineClock } from '../../hooks/useOfflineClock';
 import { getAuthEpoch } from '../../services/syncService';
 import { Users } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
+import { getPositionWithFallback } from '../../utils/getPosition';
+import { calculateDistance, HOSPITAL_LAT, HOSPITAL_LNG, MAX_DISTANCE_METERS } from '../../utils/geo';
+
+export interface SecurityPluginInfo {
+  checkMockLocation(): Promise<{ isMock: boolean }>;
+}
+const SecurityNative = registerPlugin<SecurityPluginInfo>('SecurityPlugin');
 
 // ── Glass card style ───────────────────────────────────────────
 const glass = {
@@ -35,13 +42,6 @@ const HISTORY_DAYS = 7;
 const LOGS_PER_PAGE = 5;
 
 // ── Format helpers ─────────────────────────────────────────────
-function fmtSecs(secs: number) {
-  const h = String(Math.floor(secs / 3600)).padStart(2, '0');
-  const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
-  const s = String(secs % 60).padStart(2, '0');
-  return `${h}:${m}:${s}`;
-}
-
 function fmtClockTime(dt: Date | null) {
   if (!dt) return '--:-- --';
   return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12: true }).format(dt);
@@ -113,31 +113,31 @@ export default function StaffAttendance() {
 
   const isManagement = ['MANAGER', 'ADMIN', 'DEPT_HEAD', 'HR_MANAGER'].includes(user?.roleName || '');
 
-  // ── Access Check ──────────────────────────────────────────
-  const hasAccess = useMemo(() => {
-    const ua = navigator.userAgent || navigator.vendor || (window as any).opera;
-    if (/iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream) {
-      return true;
-    }
-    if (/android/i.test(ua)) {
-      return Capacitor.isNativePlatform();
-    }
-    return true; // Allow by default for desktop, etc.
-  }, []);
 
   // ── Attendance state ──────────────────────────────────────
   const [isClockedIn, setIsClockedIn]       = useState(false);
   const [isOnBreak, setIsOnBreak]           = useState(false);
   const [clockInTime, setClockInTime]       = useState<Date | null>(null);   // DB timestamp
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  // Formatted HH:MM:SS string computed from clockInTime every second.
+  // Using a derived string (not an accumulating counter) means the timer
+  // always shows the correct duration even after a logout / app restart.
+  const [elapsedText, setElapsedText]       = useState('00:00:00');
   const [attendanceId, setAttendanceId]     = useState<string | null>(null); // DB record id
   const [actionLoading, setActionLoading]   = useState(false);
-  type GeoState = 'idle' | 'fetching' | 'granted' | 'denied' | 'unavailable';
-  const [geoState,  setGeoState]  = useState<GeoState>('idle');
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [recentLogs, setRecentLogs]         = useState<any[]>([]);
   const [logsLoading, setLogsLoading]       = useState(true);
   const [logPage, setLogPage]               = useState(1);
+  const [projectSites, setProjectSites]     = useState<any[]>([]);
+  const [gpsPromptOpen, setGpsPromptOpen]   = useState(false);
+  // True while loadTodayRecord() is in flight — prevents a false "Clock In"
+  // flash before the active-session API responds.
+  const [isClockedInLoading, setIsClockedInLoading] = useState(true);
+  // Live wall-clock that refreshes every second
+  const [nowTime, setNowTime]               = useState(new Date());
+  // GPS fetching state and live elapsed seconds timer
+  const [isFetchingLocation, setIsFetchingLocation] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds]         = useState(0);
 
 
 
@@ -178,28 +178,43 @@ export default function StaffAttendance() {
   useEffect(() => {
     loadTodayRecord();
     loadHistory();
+    loadSites();
   }, [user?.id]);
+
+  const loadSites = async () => {
+    try {
+      const data = await projectSitesApi.getAll();
+      if (Array.isArray(data)) setProjectSites(data);
+    } catch (e) {
+      console.error('Failed to load project sites', e);
+    }
+  };
 
   const loadTodayRecord = async () => {
     if (!user?.id) return;
+    setIsClockedInLoading(true);
     try {
-      const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
-      const records = await attendanceApi.getAll({ employeeId: user.id, date: todayStr });
-      if (records.length > 0) {
-        const rec = records[0];
-        setAttendanceId(rec.id);
-        if (rec.checkIn && !rec.checkOut) {
-          setIsClockedIn(true);
-          setClockInTime(new Date(rec.checkIn));
-          
-          if (rec.breaks && Array.isArray(rec.breaks)) {
-            const activeBreak = rec.breaks.find((b: any) => !b.endTime);
-            setIsOnBreak(!!activeBreak);
-          }
-        }
+      // Use the lightweight active-session endpoint instead of the heavy
+      // paginated getAll — faster and returns exactly what we need.
+      const { record } = await attendanceApi.getActiveSession(user.id);
+      if (record && record.checkIn && !record.checkOut) {
+        setAttendanceId(record.id);
+        setIsClockedIn(true);
+        setClockInTime(new Date(record.checkIn));
+        const activeBreak = record.breaks?.find((b) => !b.endTime);
+        setIsOnBreak(!!activeBreak);
+      } else {
+        // No open session — ensure all state reflects "not clocked in".
+        setAttendanceId(null);
+        setIsClockedIn(false);
+        setClockInTime(null);
+        setIsOnBreak(false);
       }
     } catch (e) {
-      console.error('Failed to load today record', e);
+      console.error('Failed to load active session', e);
+      // On error leave state at its safe defaults (not clocked in).
+    } finally {
+      setIsClockedInLoading(false);
     }
   };
 
@@ -216,55 +231,167 @@ export default function StaffAttendance() {
     }
   };
 
-  // ── 2. Elapsed timer — calculated from DB clockInTime ─────
+  // ── 2. Elapsed timer — always derived from the DB clockInTime ────────────
+  // By computing Date.now() - clockInTime on every tick (rather than
+  // incrementing a counter), the display stays correct after any logout,
+  // app restart, or navigation because clockInTime is restored from the
+  // server on every mount via getActiveSession.
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval>;
-    if (clockInTime) {
-      const tick = () => setElapsedSeconds(Math.floor((Date.now() - clockInTime.getTime()) / 1000));
-      tick();
-      interval = setInterval(tick, 1000);
+    if (!clockInTime) {
+      setElapsedText('00:00:00');
+      return;
+    }
+    const fmt = (origin: Date): string => {
+      const totalSecs = Math.max(0, Math.floor((Date.now() - origin.getTime()) / 1000));
+      const h = String(Math.floor(totalSecs / 3600)).padStart(2, '0');
+      const m = String(Math.floor((totalSecs % 3600) / 60)).padStart(2, '0');
+      const s = String(totalSecs % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    };
+    // Fire immediately so there's no 1-second blank on mount.
+    setElapsedText(fmt(clockInTime));
+    const id = setInterval(() => setElapsedText(fmt(clockInTime)), 1000);
+    return () => clearInterval(id);
+  }, [clockInTime]);
+
+  // ── Live wall-clock ────────────────────────────────────────
+  useEffect(() => {
+    const id = setInterval(() => setNowTime(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // ── Live timer while fetching GPS location ─────────────────
+  useEffect(() => {
+    let interval: any = null;
+    if (isFetchingLocation) {
+      interval = setInterval(() => {
+        setElapsedSeconds((prev) => prev + 1);
+      }, 1000);
     } else {
       setElapsedSeconds(0);
     }
-    return () => clearInterval(interval);
-  }, [clockInTime]);
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [isFetchingLocation]);
 
-
-
-  // ── 5. Clock In / Out ─────────────────────────────────────
-  const handleClockAction = () => {
-    if (isClockedIn) setConfirmClockOutOpen(true);
-    else performClockIn();
+  const formatTimer = (totalSeconds: number) => {
+    const m = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+    const s = String(totalSeconds % 60).padStart(2, '0');
+    return `${m}:${s}`;
   };
 
-  const performClockIn = async () => {
-    if (!user?.id) return;
-    
-    if (!('geolocation' in navigator)) {
-      toast('GPS is not available on this device.', 'error');
-      setGeoState('unavailable');
+  // ── Geofence validation helper ────────────────────────────
+  const checkGeofence = async (
+    userLat: number,
+    userLng: number
+  ): Promise<{ allowed: boolean; distance: number; radius: number }> => {
+    let sites = projectSites;
+    if (!sites || sites.length === 0) {
+      try {
+        const fetched = await projectSitesApi.getAll();
+        if (Array.isArray(fetched) && fetched.length > 0) {
+          sites = fetched;
+          setProjectSites(fetched);
+        }
+      } catch (err) {
+        console.error('Failed to fetch project sites:', err);
+      }
+    }
+
+    // 1. Assigned site on user object
+    const assignedSite = (user as any)?.projectSite || (user as any)?.site;
+    if (assignedSite && assignedSite.latitude != null && assignedSite.longitude != null) {
+      const radius = Number(assignedSite.radius) || MAX_DISTANCE_METERS;
+      const distance = calculateDistance(userLat, userLng, Number(assignedSite.latitude), Number(assignedSite.longitude));
+      return { allowed: distance <= radius, distance, radius };
+    }
+
+    // 2. Assigned site by projectSiteId
+    if ((user as any)?.projectSiteId && sites && sites.length > 0) {
+      const matched = sites.find((s: any) => s.id === (user as any).projectSiteId);
+      if (matched && matched.latitude != null && matched.longitude != null) {
+        const radius = Number(matched.radius) || MAX_DISTANCE_METERS;
+        const distance = calculateDistance(userLat, userLng, Number(matched.latitude), Number(matched.longitude));
+        return { allowed: distance <= radius, distance, radius };
+      }
+    }
+
+    // 3. Match against all active project sites
+    if (sites && sites.length > 0) {
+      let minDistance = Infinity;
+      let minRadius = MAX_DISTANCE_METERS;
+      for (const site of sites) {
+        const rad = Number(site.radius) || MAX_DISTANCE_METERS;
+        const dist = calculateDistance(userLat, userLng, Number(site.latitude), Number(site.longitude));
+        if (dist < minDistance) {
+          minDistance = dist;
+          minRadius = rad;
+        }
+        if (dist <= rad) {
+          return { allowed: true, distance: dist, radius: rad };
+        }
+      }
+      return { allowed: false, distance: minDistance, radius: minRadius };
+    }
+
+    // 4. Default fallback hospital site
+    const defaultDist = calculateDistance(userLat, userLng, HOSPITAL_LAT, HOSPITAL_LNG);
+    return {
+      allowed: defaultDist <= MAX_DISTANCE_METERS,
+      distance: defaultDist,
+      radius: MAX_DISTANCE_METERS,
+    };
+  };
+
+  // ── 5. Clock In / Out ─────────────────────────────────────
+  const handleClockIn = async () => {
+    // Restrict clock-in if user is on Android device using a web browser
+    if (Capacitor.getPlatform() === 'web' && /android/i.test(navigator.userAgent)) {
+      const errorMsg = 'بەکارهێنەرانی ئەندرۆید: دەبێت تەنها لە ڕێگەی ئەپڵیکەیشنی مۆبایلەوە ئامادەبوون تۆمار بکەن.';
+      toast(errorMsg, 'error');
       return;
     }
 
+    if (!user?.id) return;
+    
     const epochAtStart = getAuthEpoch();
     setActionLoading(true);
-    setGeoState('fetching');
+    setIsFetchingLocation(true);
 
     try {
-      // 1. Fetch Location explicitly on button click with 15s timeout
-      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 0,
-        });
-      });
+      // Use high-accuracy → low-accuracy fallback so desktop GPS timeouts
+      // don't hard-block staff clock-in when WiFi/IP location is available.
+      const position = await getPositionWithFallback();
+      const coordsObj = {
+        latitude: position.latitude,
+        longitude: position.longitude,
+        accuracy: position.accuracy ?? 0,
+      };
+      const coordsWrapper = { coords: coordsObj };
       
-      const lat = position.coords.latitude;
-      const lng = position.coords.longitude;
+      if (Capacitor.isNativePlatform()) {
+        const security = await SecurityNative.checkMockLocation();
+        if (security.isMock) {
+          toast('بەداخەوە، بەکارهێنانی Fake GPS قەدەغەیە! (Spoofing Detected)', 'error');
+          setActionLoading(false);
+          return;
+        }
+      }
+      
+      const lat = coordsWrapper.coords.latitude;
+      const lng = coordsWrapper.coords.longitude;
       
       setGeoCoords({ lat, lng });
-      setGeoState('granted');
+
+      // Enforce Geofence: verify distance between user coordinates and site coordinates
+      const geofence = await checkGeofence(lat, lng);
+      if (!geofence.allowed) {
+        const errorMsg = 'تۆ لە دەرەوەی بازنەی کارکردنی، ناتوانیت ئامادەبوون تۆمار بکەن';
+        toast(errorMsg, 'error');
+        setActionLoading(false);
+        return;
+      }
 
       // 2. Execute Clock-in
       if (getAuthEpoch() !== epochAtStart) {
@@ -292,20 +419,14 @@ export default function StaffAttendance() {
         loadHistory();
       }
     } catch (err: any) {
-      // Handle Geolocation errors or API errors
-      if (err instanceof GeolocationPositionError) {
-        if (err.code === err.PERMISSION_DENIED) {
-          setGeoState('denied');
-          toast('پێویستە ڕێگە بە شوێنگە (Location) بدەیت بۆ ئەوەی بتوانیت دەوام دەستپێبکەیت.', 'error');
-        } else if (err.code === err.TIMEOUT) {
-          setGeoState('idle');
-          toast('کاتی وەرگرتنی شوێنگە بەسەرچوو، تکایە دڵنیابە لە هەبوونی ئینتەرنێت و دووبارە هەوڵبدەرەوە.', 'error');
-        } else {
-          setGeoState('unavailable');
-          toast('هەڵە لە وەرگرتنی شوێنگەی GPS، تکایە دووبارە هەوڵبدەرەوە.', 'error');
-        }
+      const errorMsg = err?.message || 'تۆمارکردن سەرکەوتوو نەبوو';
+      if (errorMsg.toLowerCase().includes('permission denied') || errorMsg.toLowerCase().includes('denied')) {
+        toast('پێویستە ڕێگە بە شوێنگە (Location) بدەیت بۆ ئەوەی بتوانیت دەوام دەستپێبکەیت.', 'error');
+      } else if (errorMsg.toLowerCase().includes('timeout') || errorMsg.toLowerCase().includes('time out')) {
+        toast('کاتی وەرگرتنی شوێنگە بەسەرچوو، تکایە دڵنیابە لە هەبوونی ئینتەرنێت و دووبارە هەوڵبدەرەوە.', 'error');
+      } else if (errorMsg.toLowerCase().includes('location') || errorMsg.toLowerCase().includes('gps')) {
+        toast('هەڵە لە وەرگرتنی شوێنگەی GPS، تکایە دووبارە هەوڵبدەرەوە.', 'error');
       } else {
-        const errorMsg = err?.message || 'تۆمارکردن سەرکەوتوو نەبوو';
         if (errorMsg === 'تۆ لە دەرەوەی مەوقیعی پڕۆژەکەیت') {
           toast(errorMsg, 'warning');
         } else {
@@ -313,58 +434,97 @@ export default function StaffAttendance() {
         }
       }
     } finally {
+      setIsFetchingLocation(false);
       setActionLoading(false);
     }
   };
 
-  const performClockOut = async () => {
-    if (!user?.id) return;
-    setActionLoading(true);
-    setConfirmClockOutOpen(false);
-
-    // GPS is required by the backend for clock-out geofence validation.
-    if (!navigator.geolocation) {
-      toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
-      setActionLoading(false);
+  const handleClockOut = async () => {
+    // Restrict clock-out if user is on Android device using a web browser
+    if (Capacitor.getPlatform() === 'web' && /android/i.test(navigator.userAgent)) {
+      setConfirmClockOutOpen(false);
+      const errorMsg = 'بەکارهێنەرانی ئەندرۆید: دەبێت تەنها لە ڕێگەی ئەپڵیکەیشنی مۆبایلەوە ئامادەبوون تۆمار بکەن.';
+      toast(errorMsg, 'error');
       return;
     }
 
+    if (!user?.id) return;
+    setActionLoading(true);
+    setIsFetchingLocation(true);
+    setConfirmClockOutOpen(false);
+
     const epochAtStart = getAuthEpoch();
 
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        if (getAuthEpoch() !== epochAtStart) {
-          toast('تۆمارکردن بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
+    try {
+      // Use high-accuracy → low-accuracy fallback for clock-out too.
+      const { coords } = await (async () => {
+        const p = await getPositionWithFallback();
+        return { coords: { latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy ?? 0 } };
+      })();
+      
+      if (Capacitor.isNativePlatform()) {
+        const security = await SecurityNative.checkMockLocation();
+        if (security.isMock) {
+          toast('بەداخەوە، بەکارهێنانی Fake GPS قەدەغەیە! (Spoofing Detected)', 'error');
           setActionLoading(false);
           return;
         }
-        try {
-          const result = await offlineClockOut({
-            latitude:  coords.latitude,
-            longitude: coords.longitude,
-          });
-          setIsClockedIn(false);
-          setClockInTime(null);
-          setAttendanceId(null);
-          toast(
-            result.status === 'queued'
-              ? result.message
-              : 'شیفتەکەت تۆمار کرا — کۆتایی هاتووە',
-            'success',
-          );
-          if (result.status === 'synced') loadHistory();
-        } catch (e: any) {
-          toast(e?.message || 'Clock-out failed', 'error');
-        } finally {
-          setActionLoading(false);
-        }
-      },
-      () => {
-        toast('ناتوانیت دەوام دەستپێبکەیت — شوێنگەی GPS نەدۆزرایەوە.', 'error');
+      }
+
+      const lat = coords.latitude;
+      const lng = coords.longitude;
+
+      // Enforce Geofence: verify distance between user coordinates and site coordinates
+      const geofence = await checkGeofence(lat, lng);
+      if (!geofence.allowed) {
+        const errorMsg = 'تۆ لە دەرەوەی بازنەی کارکردنی، ناتوانیت ئامادەبوون تۆمار بکەن';
+        toast(errorMsg, 'error');
         setActionLoading(false);
-      },
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
-    );
+        return;
+      }
+
+      if (getAuthEpoch() !== epochAtStart) {
+        toast('تۆمارکردن بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
+        setActionLoading(false);
+        return;
+      }
+      const result = await offlineClockOut({
+        latitude:  coords.latitude,
+        longitude: coords.longitude,
+      });
+      setIsClockedIn(false);
+      setClockInTime(null);
+      setAttendanceId(null);
+      toast(
+        result.status === 'queued'
+          ? result.message
+          : 'شیفتەکەت تۆمار کرا — کۆتایی هاتووە',
+        'success',
+      );
+      if (result.status === 'synced') loadHistory();
+    } catch (e: any) {
+      if (e?.message?.toLowerCase().includes('location') || e?.message?.toLowerCase().includes('denied') || e?.message?.toLowerCase().includes('timeout')) {
+        toast('ناتوانیت دەوام دەستپێبکەیت — شوێنگەی GPS نەدۆزرایەوە.', 'error');
+      } else {
+        toast(e?.message || 'Clock-out failed', 'error');
+      }
+    } finally {
+      setIsFetchingLocation(false);
+      setActionLoading(false);
+    }
+  };
+
+  const performClockIn = handleClockIn;
+  const performClockOut = handleClockOut;
+
+  const handleClockAction = () => {
+    if (Capacitor.getPlatform() === 'web' && /android/i.test(navigator.userAgent)) {
+      const errorMsg = 'بەکارهێنەرانی ئەندرۆید: دەبێت تەنها لە ڕێگەی ئەپڵیکەیشنی مۆبایلەوە ئامادەبوون تۆمار بکەن.';
+      toast(errorMsg, 'error');
+      return;
+    }
+    if (isClockedIn) setConfirmClockOutOpen(true);
+    else handleClockIn();
   };
 
   const handlePauseToggle = () => {
@@ -374,98 +534,106 @@ export default function StaffAttendance() {
 
   const performPause = async () => {
     if (!user?.id) return;
-    if (!navigator.geolocation) {
-      toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
-      return;
-    }
 
     const epochAtStart = getAuthEpoch();
     setActionLoading(true);
     setGpsPromptOpen(true);
 
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        if (getAuthEpoch() !== epochAtStart) {
-          toast('بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
+    try {
+      const { coords } = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true, timeout: 15_000, maximumAge: 0
+      });
+      
+      if (Capacitor.isNativePlatform()) {
+        const security = await SecurityNative.checkMockLocation();
+        if (security.isMock) {
+          toast('بەداخەوە، بەکارهێنانی Fake GPS قەدەغەیە! (Spoofing Detected)', 'error');
           setActionLoading(false);
           setGpsPromptOpen(false);
           return;
         }
-        try {
-          const res = await offlinePause({
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-          });
-          if (res.status === 'queued') {
-            setIsOnBreak(true);
-            toast(res.message, 'success');
-          } else {
-            setIsOnBreak(true);
-            toast('Break started successfully', 'success');
-            loadHistory();
-          }
-        } catch (err: any) {
-          toast(err?.message || err?.rawMessage || 'Failed to start break', 'error');
-        } finally {
-          setActionLoading(false);
-          setGpsPromptOpen(false);
-        }
-      },
-      () => {
-        toast('Failed to get GPS location.', 'error');
+      }
+
+      if (getAuthEpoch() !== epochAtStart) {
+        toast('بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
         setActionLoading(false);
         setGpsPromptOpen(false);
-      },
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
-    );
+        return;
+      }
+      const res = await offlinePause({
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+      });
+      if (res.status === 'queued') {
+        setIsOnBreak(true);
+        toast(res.message, 'success');
+      } else {
+        setIsOnBreak(true);
+        toast('Break started successfully', 'success');
+        loadHistory();
+      }
+    } catch (err: any) {
+      if (err?.message?.toLowerCase().includes('location') || err?.message?.toLowerCase().includes('denied') || err?.message?.toLowerCase().includes('timeout')) {
+        toast('Failed to get GPS location.', 'error');
+      } else {
+        toast(err?.message || err?.rawMessage || 'Failed to start break', 'error');
+      }
+    } finally {
+      setActionLoading(false);
+      setGpsPromptOpen(false);
+    }
   };
 
   const performResume = async () => {
     if (!user?.id) return;
-    if (!navigator.geolocation) {
-      toast('بەداخەوە تەلەفۆنەکەت پشتگیری GPS ناکات.', 'error');
-      return;
-    }
 
     const epochAtStart = getAuthEpoch();
     setActionLoading(true);
     setGpsPromptOpen(true);
 
-    navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        if (getAuthEpoch() !== epochAtStart) {
-          toast('بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
+    try {
+      const { coords } = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true, timeout: 15_000, maximumAge: 0
+      });
+      
+      if (Capacitor.isNativePlatform()) {
+        const security = await SecurityNative.checkMockLocation();
+        if (security.isMock) {
+          toast('بەداخەوە، بەکارهێنانی Fake GPS قەدەغەیە! (Spoofing Detected)', 'error');
           setActionLoading(false);
           setGpsPromptOpen(false);
           return;
         }
-        try {
-          const res = await offlineResume({
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-          });
-          if (res.status === 'queued') {
-            setIsOnBreak(false);
-            toast(res.message, 'success');
-          } else {
-            setIsOnBreak(false);
-            toast('Resumed shift successfully', 'success');
-            loadHistory();
-          }
-        } catch (err: any) {
-          toast(err?.message || err?.rawMessage || 'Failed to resume shift', 'error');
-        } finally {
-          setActionLoading(false);
-          setGpsPromptOpen(false);
-        }
-      },
-      () => {
-        toast('Failed to get GPS location.', 'error');
+      }
+
+      if (getAuthEpoch() !== epochAtStart) {
+        toast('بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
         setActionLoading(false);
         setGpsPromptOpen(false);
-      },
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
-    );
+        return;
+      }
+      const res = await offlineResume({
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+      });
+      if (res.status === 'queued') {
+        setIsOnBreak(false);
+        toast(res.message, 'success');
+      } else {
+        setIsOnBreak(false);
+        toast('Resumed shift successfully', 'success');
+        loadHistory();
+      }
+    } catch (err: any) {
+      if (err?.message?.toLowerCase().includes('location') || err?.message?.toLowerCase().includes('denied') || err?.message?.toLowerCase().includes('timeout')) {
+        toast('Failed to get GPS location.', 'error');
+      } else {
+        toast(err?.message || err?.rawMessage || 'Failed to resume shift', 'error');
+      }
+    } finally {
+      setActionLoading(false);
+      setGpsPromptOpen(false);
+    }
   };
 
   // ── Render ─────────────────────────────────────────────────
@@ -492,152 +660,274 @@ export default function StaffAttendance() {
         </Box>
       )}
 
-      {!hasAccess ? (
-        <Box sx={{ ...glass, p: 4, mb: 3, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-          <Alert severity="warning" sx={{ width: '100%', borderRadius: 3, fontWeight: 700, fontSize: '1rem', justifyContent: 'center' }}>
-            بەڕێزت مۆبایلەکەت ئەندرۆیدە، ناتوانیت لە وێبسایتەوە حازری لێبدەیت، تکایە ئەپڵیکەیشنەکە دابەزێنە
-          </Alert>
-          <Button 
-            variant="contained" 
-            color="primary" 
-            size="large"
-            href="#" 
-            sx={{ borderRadius: 3, fontWeight: 700, px: 4, py: 1.5, mt: 1 }}
-          >
-            داگرتنی ئەپڵیکەیشن (APK)
-          </Button>
-        </Box>
-      ) : (
-        <>
-          {/* ── Hero Clock ──────────────────────────────────────── */}
-          <Box sx={{ textAlign: 'center', mb: 3, pt: 1, pb: 2 }}>
-        <motion.div
-          animate={isClockedIn ? { scale: [1, 1.04, 1] } : { scale: 1 }}
-          transition={{ repeat: Infinity, duration: 2.5, ease: 'easeInOut' }}
-          style={{ display: 'inline-flex', marginBottom: 12 }}
-        >
-          <Box sx={{
-            width: 110, height: 110, borderRadius: '50%',
-            background: isClockedIn
-              ? 'linear-gradient(135deg, rgba(16,185,129,0.12) 0%, rgba(14,165,233,0.12) 100%)'
-              : 'rgba(239,246,255,0.8)',
-            border: '2px solid',
-            borderColor: isClockedIn ? 'rgba(16,185,129,0.3)' : 'rgba(147,197,253,0.4)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            ...glass,
-          }}>
-            <Box sx={{ textAlign: 'center' }}>
-              <Box sx={{ width: 10, height: 10, borderRadius: '50%', mx: 'auto', mb: 0.5,
-                bgcolor: isClockedIn ? '#10b981' : '#94a3b8',
-                boxShadow: isClockedIn ? '0 0 0 4px rgba(16,185,129,0.2)' : 'none' }} />
-              <Typography variant="caption" sx={{ fontWeight: 800, fontSize: 9,
-                textTransform: 'uppercase', letterSpacing: '0.08em',
-                color: isClockedIn ? '#10b981' : '#94a3b8' }}>
-                {isClockedIn ? 'بەردەوامە' : 'ئامادە'}
-              </Typography>
-            </Box>
-          </Box>
-        </motion.div>
-
-        {/* Massive timer */}
-        <Typography sx={{
-          fontSize: { xs: '3.8rem', md: '4.5rem' }, fontWeight: 900,
-          letterSpacing: '-0.04em', fontVariantNumeric: 'tabular-nums', lineHeight: 1, mb: 0.5,
-          background: isOnBreak
-            ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
-            : isClockedIn
-            ? 'linear-gradient(135deg, #10b981 0%, #0ea5e9 100%)'
-            : 'linear-gradient(135deg, #334155 0%, #64748b 100%)',
-          backgroundClip: 'text', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-          animation: isOnBreak ? 'btnPulse 2s infinite' : 'none',
-        }}>
-          {fmtSecs(elapsedSeconds)}
-        </Typography>
-
-        <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 700,
-          textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: 11 }}>
-          {isOnBreak ? 'ON BREAK (PAUSED)' : isClockedIn ? 'شیفت بەردەوامە' : 'ئامادەی دەستپێکردن'}
-        </Typography>
-        {new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', weekday: 'short' }).format(new Date()) === 'Fri' && (
-          <Typography variant="caption" sx={{ color: '#d97706', fontWeight: 700, fontSize: 11, display: 'block', mt: 0.75 }}>
-            ئەمڕۆ هەینییە — پشووی هەفتانە. دەوامی ئەمڕۆ وەک زیادەکات تۆمار دەکرێت.
-          </Typography>
-        )}
-
-        {/* Clock-in time badge */}
-        {clockInTime && (
-          <Typography variant="caption" sx={{ color: '#10b981', fontWeight: 700, fontSize: 11, display: 'block', mt: 0.5 }}>
-            دەستپێکردن: {fmtClockTime(clockInTime)}
-          </Typography>
-        )}
-      </Box>
-
-
-
-      {/* ── Clock In / Out Button ────────────────────────────── */}
-      <Box sx={{ mb: 3 }}>
-        <Button fullWidth size="large"
-          disabled={actionLoading}
-          onClick={() => {
-            if (isClockedIn) setConfirmClockOutOpen(true);
-            else performClockIn();
-          }}
-          startIcon={actionLoading ? undefined : isClockedIn ? <LogOut size={22} /> : <LogIn size={22} />}
-          sx={{
-            py: 2.2, borderRadius: '18px', fontWeight: 900, fontSize: 17,
-            letterSpacing: '0.02em', textTransform: 'none', color: 'white', border: 'none',
-            transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-            background: isClockedIn
-              ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
-              : 'linear-gradient(135deg, #10b981 0%, #0ea5e9 100%)',
-            ...(!isClockedIn ? {
-              '@keyframes btnPulse': {
-                '0%':   { boxShadow: '0 0 0 0 rgba(16,185,129,0.5)' },
-                '60%':  { boxShadow: '0 0 0 18px rgba(16,185,129,0)' },
-                '100%': { boxShadow: '0 0 0 0 rgba(16,185,129,0)' },
-              },
-              animation: 'btnPulse 2.4s ease-out infinite',
-            } : {}),
-            '&:hover': { transform: 'translateY(-2px) scale(1.01)' },
-            '&.Mui-disabled': { color: '#94a3b8', background: 'rgba(203,213,225,0.5)', boxShadow: 'none' },
-          }}>
-          {actionLoading
-            ? <CircularProgress size={22} sx={{ color: 'white' }} />
-            : isClockedIn
-            ? t('clockOut')
-            : '📍 GPS Check-In'}
-        </Button>
-
-        {isClockedIn && (
-          <Button fullWidth size="large"
-            disabled={actionLoading}
-            onClick={handlePauseToggle}
+          {/* ═══════════════════════════════════════════════════════
+               DRIBBBLE-STYLE FLOATING CLOCK CARD
+          ══════════════════════════════════════════════════════ */}
+          <Box
             sx={{
-              mt: 1.5,
-              py: 1.8, borderRadius: '14px', fontWeight: 800, fontSize: 15,
-              textTransform: 'none', color: isOnBreak ? '#fff' : '#d97706', 
-              border: isOnBreak ? 'none' : '1px solid rgba(217,119,6,0.3)',
-              background: isOnBreak
-                ? 'linear-gradient(135deg, #10b981 0%, #0ea5e9 100%)'
-                : 'rgba(254,243,199,0.5)',
-              transition: 'all 0.2s',
-              '&:hover': { background: isOnBreak ? '#059669' : 'rgba(253,230,138,0.8)' },
-              '&.Mui-disabled': { color: '#94a3b8', background: 'rgba(203,213,225,0.5)', boxShadow: 'none' },
-            }}>
-            {actionLoading ? <CircularProgress size={20} /> : isOnBreak ? '▶ Resume Shift' : '⏸ Pause / Break'}
-          </Button>
-        )}
+              background: '#ffffff',
+              borderRadius: '28px',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.10), 0 4px 16px rgba(0,0,0,0.06)',
+              p: { xs: 3, sm: 4 },
+              mb: 3,
+              textAlign: 'center',
+              position: 'relative',
+              overflow: 'hidden',
+              '&::before': {
+                content: '""',
+                position: 'absolute',
+                top: -60, left: -60,
+                width: 180, height: 180,
+                borderRadius: '50%',
+                background: isClockedIn
+                  ? 'radial-gradient(circle, rgba(16,185,129,0.08) 0%, transparent 70%)'
+                  : 'radial-gradient(circle, rgba(14,165,233,0.06) 0%, transparent 70%)',
+                pointerEvents: 'none',
+              },
+              '&::after': {
+                content: '""',
+                position: 'absolute',
+                bottom: -40, right: -40,
+                width: 140, height: 140,
+                borderRadius: '50%',
+                background: isClockedIn
+                  ? 'radial-gradient(circle, rgba(14,165,233,0.06) 0%, transparent 70%)'
+                  : 'radial-gradient(circle, rgba(16,185,129,0.05) 0%, transparent 70%)',
+                pointerEvents: 'none',
+              },
+            }}
+          >
+            {/* ── Large Live Wall Clock ── */}
+            <Typography
+              sx={{
+                fontSize: { xs: '3.2rem', sm: '3.8rem' },
+                fontWeight: 900,
+                letterSpacing: '-0.03em',
+                fontVariantNumeric: 'tabular-nums',
+                lineHeight: 1,
+                mb: 0.5,
+                background: isOnBreak
+                  ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+                  : isClockedIn
+                  ? 'linear-gradient(135deg, #10b981 0%, #0284c7 100%)'
+                  : 'linear-gradient(135deg, #1e293b 0%, #475569 100%)',
+                backgroundClip: 'text',
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+              }}
+            >
+              {new Intl.DateTimeFormat('en-US', {
+                timeZone: 'Asia/Baghdad',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true,
+              }).format(nowTime)}
+            </Typography>
 
-        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 1.5 }}>
-          <Typography variant="caption" sx={{ color: 'text.disabled', fontWeight: 600, fontSize: 11 }}>
-            {isClockedIn
-              ? '📍 Location will be acquired when you clock out'
-              : '📍 Your GPS location is required to clock in'}
-          </Typography>
-        </Box>
-      </Box>
-      </>
-      )}
+            {/* ── Day & Date ── */}
+            <Typography
+              variant="body2"
+              sx={{ color: '#94a3b8', fontWeight: 600, fontSize: 13, mb: 2.5 }}
+            >
+              {new Intl.DateTimeFormat('en-US', {
+                timeZone: 'Asia/Baghdad',
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+              }).format(nowTime)}
+            </Typography>
+
+            {/* ── Friday warning ── */}
+            {new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', weekday: 'short' }).format(nowTime) === 'Fri' && (
+              <Typography variant="caption" sx={{ color: '#d97706', fontWeight: 700, fontSize: 11, display: 'block', mb: 1.5 }}>
+                ئەمڕۆ هەینییە — پشووی هەفتانە. دەوامی ئەمڕۆ وەک زیادەکات تۆمار دەکرێت.
+              </Typography>
+            )}
+
+            {/* ── Status Pill ── */}
+            <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3 }}>
+              <Chip
+                icon={
+                  <MapPin
+                    size={13}
+                    color={isOnBreak ? '#92400e' : isClockedIn ? '#065f46' : '#065f46'}
+                    style={{ marginLeft: 6 }}
+                  />
+                }
+                label={
+                  isOnBreak
+                    ? '⏸ پشوو'
+                    : isClockedIn
+                    ? '● شیفت بەردەوامە'
+                    : 'ئامادەیە بۆ تۆمارکردن'
+                }
+                sx={{
+                  bgcolor: isOnBreak
+                    ? 'rgba(254,243,199,0.9)'
+                    : isClockedIn
+                    ? 'rgba(209,250,229,0.9)'
+                    : 'rgba(209,250,229,0.9)',
+                  color: isOnBreak ? '#92400e' : '#065f46',
+                  fontWeight: 700,
+                  fontSize: 12,
+                  border: isOnBreak
+                    ? '1px solid rgba(253,230,138,0.8)'
+                    : '1px solid rgba(110,231,183,0.6)',
+                  borderRadius: '99px',
+                  height: 30,
+                  '& .MuiChip-label': { px: 1.5 },
+                }}
+              />
+            </Box>
+
+            {/* ── Elapsed shift timer (shown only when clocked in) ── */}
+            {isClockedIn && (
+              <Typography
+                variant="caption"
+                sx={{ color: '#64748b', fontWeight: 700, fontSize: 12, display: 'block', mb: 0.5 }}
+              >
+                {isOnBreak ? 'مدەتی پشوو:' : 'کاتی شیفت:'} {elapsedText}
+              </Typography>
+            )}
+
+            {/* Clock-in timestamp badge */}
+            {clockInTime && (
+              <Typography variant="caption" sx={{ color: '#10b981', fontWeight: 700, fontSize: 11, display: 'block', mb: 2.5 }}>
+                دەستپێکردن: {fmtClockTime(clockInTime)}
+              </Typography>
+            )}
+
+            {/* ── Circular Clock-In/Out Button ── */}
+            <Box sx={{ display: 'flex', justifyContent: 'center', mb: isClockedIn ? 2 : 0 }}>
+              <motion.div
+                whileHover={{ scale: (actionLoading || isClockedInLoading) ? 1 : 1.05 }}
+                whileTap={{ scale: (actionLoading || isClockedInLoading) ? 1 : 0.96 }}
+                animate={!isClockedIn && !actionLoading && !isClockedInLoading ? { scale: [1, 1.03, 1] } : { scale: 1 }}
+                transition={!isClockedIn && !actionLoading && !isClockedInLoading
+                  ? { repeat: Infinity, duration: 2.2, ease: 'easeInOut' }
+                  : { type: 'spring', stiffness: 300 }}
+              >
+                <Box
+                  component="button"
+                  disabled={actionLoading || isClockedInLoading}
+                  onClick={handleClockAction}
+                  className={isFetchingLocation ? '!bg-red-600 !hover:bg-red-700 !text-white !border-red-600' : ''}
+                  sx={{
+                    width: 180, height: 180,
+                    borderRadius: '50%',
+                    border: isFetchingLocation
+                      ? '3px solid #dc2626'
+                      : isClockedIn
+                      ? '3px dashed rgba(239,68,68,0.45)'
+                      : '3px dashed rgba(16,185,129,0.5)',
+                    background: isFetchingLocation
+                      ? '#dc2626'
+                      : isClockedInLoading
+                      ? 'rgba(203,213,225,0.5)'
+                      : isClockedIn
+                      ? 'linear-gradient(145deg, #ef4444 0%, #dc2626 100%)'
+                      : 'linear-gradient(145deg, #10b981 0%, #0284c7 100%)',
+                    boxShadow: isFetchingLocation
+                      ? '0 12px 40px rgba(220,38,38,0.45), 0 4px 12px rgba(220,38,38,0.25)'
+                      : isClockedIn
+                      ? '0 12px 40px rgba(239,68,68,0.35), 0 4px 12px rgba(239,68,68,0.2)'
+                      : '0 12px 40px rgba(16,185,129,0.35), 0 4px 12px rgba(16,185,129,0.2)',
+                    cursor: (actionLoading || isClockedInLoading) ? 'not-allowed' : 'pointer',
+                    display: 'flex', flexDirection: 'column',
+                    alignItems: 'center', justifyContent: 'center', gap: 1,
+                    color: '#ffffff',
+                    transition: 'all 0.25s cubic-bezier(0.4,0,0.2,1)',
+                    outline: 'none',
+                    padding: 0,
+                    '&:disabled': {
+                      background: isFetchingLocation ? '#dc2626' : 'rgba(203,213,225,0.6)',
+                      boxShadow: isFetchingLocation ? '0 12px 40px rgba(220,38,38,0.4)' : 'none',
+                      border: isFetchingLocation ? '3px solid #dc2626' : '3px dashed rgba(148,163,184,0.4)',
+                      color: '#ffffff',
+                    },
+                    ...(!isClockedIn && !actionLoading && !isClockedInLoading && !isFetchingLocation ? {
+                      '@keyframes ringPulse': {
+                        '0%':   { boxShadow: '0 12px 40px rgba(16,185,129,0.35), 0 0 0 0 rgba(16,185,129,0.45)' },
+                        '60%':  { boxShadow: '0 12px 40px rgba(16,185,129,0.35), 0 0 0 22px rgba(16,185,129,0)' },
+                        '100%': { boxShadow: '0 12px 40px rgba(16,185,129,0.35), 0 0 0 0 rgba(16,185,129,0)' },
+                      },
+                      animation: 'ringPulse 2.4s ease-out infinite',
+                    } : {}),
+                  }}
+                >
+                  {isFetchingLocation ? (
+                    <>
+                      <CircularProgress size={28} sx={{ color: 'white', mb: 0.5 }} />
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.8, px: 1 }}>
+                        <Typography sx={{ fontWeight: 800, fontSize: 13, lineHeight: 1.2, color: 'white', textAlign: 'center' }}>
+                          {isClockedIn ? t('clockOut') : 'GPS Check-In'}
+                        </Typography>
+                        <Typography
+                          component="span"
+                          sx={{
+                            fontWeight: 900,
+                            fontSize: 13,
+                            color: 'white',
+                            bgcolor: 'rgba(0, 0, 0, 0.25)',
+                            px: 0.8,
+                            py: 0.2,
+                            borderRadius: '6px',
+                            fontVariantNumeric: 'tabular-nums',
+                            letterSpacing: '0.5px',
+                          }}
+                        >
+                          {formatTimer(elapsedSeconds)}
+                        </Typography>
+                      </Box>
+                    </>
+                  ) : (actionLoading || isClockedInLoading) ? (
+                    <CircularProgress size={32} sx={{ color: 'white' }} />
+                  ) : isClockedIn ? (
+                    <>
+                      <LogOut size={30} />
+                      <Typography sx={{ fontWeight: 800, fontSize: 13, lineHeight: 1, color: 'white' }}>
+                        {t('clockOut')}
+                      </Typography>
+                    </>
+                  ) : (
+                    <>
+                      <LogIn size={30} />
+                      <Typography sx={{ fontWeight: 800, fontSize: 13, lineHeight: 1.2, color: 'white', textAlign: 'center', px: 1 }}>
+                        GPS Check-In
+                      </Typography>
+                    </>
+                  )}
+                </Box>
+              </motion.div>
+            </Box>
+
+            {/* ── Pause / Break button (inside card, only when clocked in) ── */}
+            {isClockedIn && (
+              <Button
+                fullWidth
+                disabled={actionLoading}
+                onClick={handlePauseToggle}
+                sx={{
+                  py: 1.6, borderRadius: '14px', fontWeight: 800, fontSize: 14,
+                  textTransform: 'none',
+                  color: isOnBreak ? '#fff' : '#d97706',
+                  border: isOnBreak ? 'none' : '1px solid rgba(217,119,6,0.3)',
+                  background: isOnBreak
+                    ? 'linear-gradient(135deg, #10b981 0%, #0ea5e9 100%)'
+                    : 'rgba(254,243,199,0.6)',
+                  transition: 'all 0.2s',
+                  '&:hover': { background: isOnBreak ? '#059669' : 'rgba(253,230,138,0.8)' },
+                  '&.Mui-disabled': { color: '#94a3b8', background: 'rgba(203,213,225,0.5)' },
+                }}
+              >
+                {actionLoading
+                  ? <CircularProgress size={20} />
+                  : isOnBreak ? '▶ Resume Shift' : '⏸ Pause / Break'}
+              </Button>
+            )}
+          </Box>
+
 
       {/* ── Attendance History (Last 7 Days) ─────────────────── */}
       <Box sx={{ ...glass, overflow: 'hidden' }}>
@@ -718,7 +1008,7 @@ export default function StaffAttendance() {
           <Button onClick={() => setConfirmClockOutOpen(false)} variant="outlined" sx={{ borderRadius: 2, fontWeight: 600 }}>
             {t('cancel')}
           </Button>
-          <Button onClick={performClockOut} variant="contained" color="error" sx={{ borderRadius: 2, fontWeight: 700 }}>
+          <Button onClick={handleClockOut} variant="contained" color="error" sx={{ borderRadius: 2, fontWeight: 700 }}>
             {t('confirmClockOut')}
           </Button>
         </DialogActions>

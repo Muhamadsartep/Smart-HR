@@ -16,8 +16,8 @@
 import 'dotenv/config';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import { FIXTURE, FIXTURE_ENV } from './fixtureNames';
-import { fixtureClient, removeFixture } from './fixtureDb';
+import { FIXTURE, FIXTURE_ENV } from './fixtureNames.js';
+import { fixtureClient, removeFixture } from './fixtureDb.js';
 
 export default async function globalSetup(): Promise<void> {
   const prisma = fixtureClient();

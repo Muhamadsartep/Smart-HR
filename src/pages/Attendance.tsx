@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Geolocation, CallbackID } from '@capacitor/geolocation';
+import { getPositionWithFallback } from '../utils/getPosition';
 import {
   Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip,
   TextField, InputAdornment, IconButton, Dialog, DialogContent,
@@ -20,7 +22,8 @@ import { useThemeMode } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { attendanceApi, departmentsApi, employeesApi } from '../services/api';
+import { attendanceApi, departmentsApi, employeesApi, projectSitesApi } from '../services/api';
+import { calculateDistance } from '../utils/geo';
 import { useOfflineClock } from '../hooks/useOfflineClock';
 import { isPresentStatus, isLateStatus, penaltyMinutes } from '../utils/attendanceStatus';
 
@@ -166,12 +169,23 @@ export default function Attendance() {
     const loadTodayRecord = async () => {
       if (!user?.id) return;
       try {
+        const session = await attendanceApi.getActiveSession(user.id);
+        if (session?.record) {
+          setAttendanceId(session.record.id);
+          if (session.record.checkIn && !session.record.checkOut) {
+            setIsClockedIn(true);
+            return;
+          }
+        }
         const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
         const records = await attendanceApi.getAll({ employeeId: user.id, date: todayStr } as any);
         if (records.length > 0) {
           const rec = records[0];
           setAttendanceId(rec.id);
           if (rec.checkIn && !rec.checkOut) setIsClockedIn(true);
+          else setIsClockedIn(false);
+        } else {
+          setIsClockedIn(false);
         }
       } catch (e) {
         console.error('Failed to load today record', e);
@@ -229,23 +243,50 @@ export default function Attendance() {
 
 
   // ── Keep GPS updated continuously for 1-tap check-in ───────────────────────
+  //
+  // Bug fix: watchPosition errors on desktop (TIMEOUT / POSITION_UNAVAILABLE)
+  // must NOT clear the cached coords or flip geoState to 'denied'. Only a real
+  // PERMISSION_DENIED (code 1) should do that. Transient drops are ignored;
+  // the last known good coords stay in geoCoords for check-in/out use.
   useEffect(() => {
-    if (!('geolocation' in navigator)) {
-      setGeoState('unavailable');
-      return;
-    }
-    const watchId = navigator.geolocation.watchPosition(
-      ({ coords }) => {
-        setGeoCoords({ lat: coords.latitude, lng: coords.longitude });
-        setGeoState('granted');
-      },
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) setGeoState('denied');
-        else setGeoState('unavailable');
-      },
-      { enableHighAccuracy: true, maximumAge: 10_000 }
-    );
-    return () => navigator.geolocation.clearWatch(watchId);
+    let watchId: CallbackID;
+
+    const setupWatch = async () => {
+      try {
+        watchId = await Geolocation.watchPosition(
+          { enableHighAccuracy: true, maximumAge: 30_000 },
+          (position, err) => {
+            if (position) {
+              setGeoCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
+              setGeoState('granted');
+            } else if (err) {
+              const code = (err as any).code;
+              const msg = (err.message || '').toLowerCase();
+              const isPermDenied =
+                code === 1 ||
+                msg.includes('permission denied') ||
+                msg.includes('denied');
+              if (isPermDenied) {
+                // Hard deny — user revoked permission.
+                setGeoState('denied');
+              }
+              // TIMEOUT (3) or POSITION_UNAVAILABLE (2) → keep current state.
+              // geoCoords already holds the last known good fix.
+            }
+          }
+        );
+      } catch (setupErr) {
+        console.warn('[Attendance] watchPosition setup failed:', setupErr);
+      }
+    };
+
+    setupWatch();
+
+    return () => {
+      if (watchId != null) {
+        Geolocation.clearWatch({ id: watchId });
+      }
+    };
   }, []);
 
   // ── Load attendance records whenever server-side filters change ────────────
@@ -277,29 +318,68 @@ export default function Attendance() {
   // ── Clock-in handler ───────────────────────────────────────────────────────
   const handleClockIn = async () => {
     if (!user) return;
-    // GPS coordinates are mandatory — the button is normally disabled until
-    // geoState === 'granted', but guard here too in case of race conditions.
-    if (geoState !== 'granted' || !geoCoords) {
-      if (geoState === 'denied') {
-        setSnackbar({
-          open: true,
-          message: 'پێویستە ڕێگە بە شوێنگە (Location) بدەیت بۆ ئەوەی بتوانیت دەوام دەستپێبکەیت.',
-          severity: 'error',
-        });
-      } else {
-        setSnackbar({
-          open: true,
-          message: 'شوێنگەی GPS تێبینی نەکراوە — چاوەڕوان بە.',
-          severity: 'error',
-        });
-      }
+    setClockingIn(true);
+    let lat = geoCoords?.lat;
+    let lng = geoCoords?.lng;
+
+    try {
+      const pos = await getPositionWithFallback();
+      lat = pos.latitude;
+      lng = pos.longitude;
+      setGeoCoords({ lat, lng });
+      setGeoState('granted');
+    } catch (gpsErr: any) {
+      console.warn('[Attendance] GPS acquisition warning:', gpsErr);
+    }
+
+    if (lat == null || lng == null) {
+      setSnackbar({
+        open: true,
+        message: 'پێویستە شوێنی جوگرافی (GPS) دیاری بکرێت بۆ دەستپێکردنی دەوام.',
+        severity: 'error',
+      });
+      setClockingIn(false);
       return;
     }
-    setClockingIn(true);
+
+    // Client-side Geofence check unless user is marked Attendance Exempt
+    if (!(user as any)?.isAttendanceExempt) {
+      try {
+        const sites = await projectSitesApi.getAll();
+        if (Array.isArray(sites) && sites.length > 0) {
+          const activeSites = sites.filter((s: any) => s.isActive !== false);
+          if (activeSites.length > 0) {
+            let isInsideAnySite = false;
+            for (const site of activeSites) {
+              if (site.latitude != null && site.longitude != null) {
+                const dist = calculateDistance(lat, lng, Number(site.latitude), Number(site.longitude));
+                const rad = Number(site.radius) || 50;
+                if (dist <= rad) {
+                  isInsideAnySite = true;
+                  break;
+                }
+              }
+            }
+            if (!isInsideAnySite) {
+              setSnackbar({
+                open: true,
+                message: 'تۆ لە دەرەوەی بازنەی کارکردنیت، ناتوانیت ئامادەبوون تۆمار بکەیت',
+                severity: 'error',
+              });
+              setClockingIn(false);
+              return;
+            }
+          }
+        }
+      } catch (siteErr) {
+        console.warn('[Attendance] Project sites geofence check error:', siteErr);
+      }
+    }
+
     try {
       const result = await offlineClockIn({
-        latitude:  geoCoords.lat,
-        longitude: geoCoords.lng,
+        latitude:  lat,
+        longitude: lng,
         shiftType: 'DAY', // Default value, backend will override via resolveTemplateWindow
       });
       setSnackbar({
@@ -317,7 +397,7 @@ export default function Attendance() {
       setSnackbar({
         open: true,
         message: errorMsg,
-        severity: errorMsg === 'تۆ لە دەرەوەی مەوقیعی پڕۆژەکەیت' ? 'warning' : 'error'
+        severity: errorMsg.includes('دەرەوەی') ? 'warning' : 'error'
       });
     } finally {
       setClockingIn(false);
@@ -330,12 +410,42 @@ export default function Attendance() {
   };
 
   const performClockOut = async () => {
-    if (!attendanceId) return;
+    let activeId = attendanceId;
+    if (!activeId && user?.id) {
+      try {
+        const session = await attendanceApi.getActiveSession(user.id);
+        if (session?.record?.id) {
+          activeId = session.record.id;
+          setAttendanceId(activeId);
+        }
+      } catch (e) {
+        console.warn('[Attendance] Failed to resolve active attendance record for clock-out', e);
+      }
+    }
+
     setClockingIn(true);
     try {
-      const result = await offlineClockOut(attendanceId);
+      let lat = geoCoords?.lat;
+      let lng = geoCoords?.lng;
+
+      try {
+        const pos = await getPositionWithFallback();
+        lat = pos.latitude;
+        lng = pos.longitude;
+        setGeoCoords({ lat, lng });
+        setGeoState('granted');
+      } catch (gpsErr: any) {
+        // Desktop / no GPS hardware: do NOT block check-out!
+        console.warn('[Attendance] Clock-out GPS unavailable, proceeding without blocking:', gpsErr);
+      }
+
+      const result = await offlineClockOut({
+        latitude:  lat,
+        longitude: lng,
+      });
       setSnackbar({ open: true, message: result.message, severity: result.status === 'queued' ? 'info' : 'success' });
       setIsClockedIn(false);
+      setAttendanceId(null);
       setConfirmClockOutOpen(false);
       if (result.status === 'synced') loadData();
     } catch (err: any) {

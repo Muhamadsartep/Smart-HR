@@ -3,7 +3,7 @@
  * suites created. An admin-capable login must not outlive the test run.
  */
 import 'dotenv/config';
-import { fixtureClient, removeFixture } from './fixtureDb';
+import { fixtureClient, removeFixture } from './fixtureDb.js';
 
 export default async function globalTeardown(): Promise<void> {
   const prisma = fixtureClient();

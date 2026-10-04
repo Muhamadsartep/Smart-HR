@@ -1530,8 +1530,12 @@ export default function Payroll() {
   const handleProcessAll = async () => { };
 
   const handleRecalculate = async () => {
-    const window = resolveCycleWindow(periodYear, periodMonth, cycleStartDay, cycleEndDay);
-    const range = `${window.startKey} → ${window.endKey}`;
+    // Build a strict calendar-month range: 1st → last day of the selected month.
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const lastDay = new Date(periodYear, periodMonth, 0).getDate();
+    const startKey = `${periodYear}-${pad(periodMonth)}-01`;
+    const endKey   = `${periodYear}-${pad(periodMonth)}-${pad(lastDay)}`;
+    const range = `${startKey} → ${endKey}`;
     const ok = await confirm({
       title: t('recalculatePayroll'),
       message: `${t('recalculatePayrollConfirm')} (${range})`,
@@ -1569,11 +1573,13 @@ export default function Payroll() {
   const requiresReview = filteredData.filter(e => e.status === 'REVIEW_NEEDED').length;
 
   const totalDeductionsSum = filteredData.reduce((s, emp) => {
+    if (emp.isDeductionForgiven) return s;
     const empId = emp.employee?.id;
     const change = empId ? empChanges[empId] : undefined;
-    const deductionTotal = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
+    const otherDeductions = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
     const latePenalty = Number(emp.latePenalty || 0);
-    return s + deductionTotal + latePenalty;
+    const absencePenalty = Number(emp.absencePenalty || 0);
+    return s + otherDeductions + latePenalty + absencePenalty;
   }, 0);
 
   const isCurrentPeriod = periodMonth === today.getMonth() + 1 && periodYear === today.getFullYear();
@@ -1950,7 +1956,7 @@ export default function Payroll() {
                     const incDelta = change?.incrementDelta ?? 0;
                     const bonusVal = ((change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0)) || (incDelta > 0 ? incDelta : 0);
                     const latePenalty = Number(emp.latePenalty || 0);
-                    const totalLateMinutes = Number(emp.totalLateMinutes || 0);
+                    const totalLateMinutes = Number(emp.totalLateMinutes ?? (emp as any).lateMinutes ?? 0);
                     const deductionTotal = manualDeductions;
                     return (
                       <tr key={`table-row-${emp.id || emp.employee?.id || 'x'}-${index}`} className="group hover:bg-slate-50 dark:bg-slate-900/60 transition-colors">

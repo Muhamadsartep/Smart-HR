@@ -31,15 +31,31 @@ function ensurePrintStyles() {
   document.head.appendChild(style);
 }
 
+// Returns today's date string (YYYY-MM-DD) in Asia/Baghdad timezone.
+function baghdadToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date());
+}
+// Returns the first and last day of the current Baghdad calendar month as YYYY-MM-DD.
+function baghdadCurrentMonthRange(): { first: string; last: string } {
+  const today = baghdadToday();
+  const [y, m] = today.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  return {
+    first: `${y}-${String(m).padStart(2, '0')}-01`,
+    last:  `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+const { first: MONTH_START, last: MONTH_END } = baghdadCurrentMonthRange();
+
 export default function Bonuses() {
   const { isRTL } = useLanguage();
   const [bonuses, setBonuses] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Server-side date range filter (triggers a fresh API call)
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  // Server-side date range filter (triggers a fresh API call) — default to current Baghdad month
+  const [startDate, setStartDate] = useState(MONTH_START);
+  const [endDate, setEndDate] = useState(MONTH_END);
 
   // Client-side filters (fast, no re-fetch)
   const [filterReason, setFilterReason] = useState('');
@@ -55,7 +71,7 @@ export default function Bonuses() {
   const [modalDept, setModalDept] = useState('All');
   const [formData, setFormData] = useState({
     employeeId: '', amount: '', reason: '',
-    date: new Date().toISOString().slice(0, 10)
+    date: baghdadToday()
   });
 
   const confirm = useConfirm();
@@ -111,7 +127,7 @@ export default function Bonuses() {
       });
       toast.success('پاداشت زیادکرا');
       setOpen(false);
-      setFormData({ employeeId: '', amount: '', reason: '', date: new Date().toISOString().slice(0, 10) });
+      setFormData({ employeeId: '', amount: '', reason: '', date: baghdadToday() });
       setModalDept('All');
       loadData();
     } catch {
@@ -159,6 +175,16 @@ export default function Bonuses() {
     ? `${startDate || '…'} → ${endDate || '…'}`
     : 'هەموو ماوەکان';
 
+  // Reset filters back to the current month (not to empty strings)
+  const handleClearFilters = () => {
+    setFilterDepartment('All');
+    setFilterReason('');
+    setStartDate(MONTH_START);
+    setEndDate(MONTH_END);
+    setPage(0);
+  };
+  const isFiltered = filterDepartment !== 'All' || filterReason || startDate !== MONTH_START || endDate !== MONTH_END;
+
   return (
     <Box sx={{ p: { xs: 2, md: 4 } }} dir={isRTL ? 'rtl' : 'ltr'}>
       {/* Header */}
@@ -179,7 +205,7 @@ export default function Bonuses() {
           <Button
             variant="contained"
             startIcon={<Plus size={18} />}
-            onClick={() => { setModalDept('All'); setFormData({ employeeId: '', amount: '', reason: '', date: new Date().toISOString().slice(0, 10) }); setOpen(true); }}
+            onClick={() => { setModalDept('All'); setFormData({ employeeId: '', amount: '', reason: '', date: baghdadToday() }); setOpen(true); }}
             sx={{ borderRadius: 2, fontWeight: 700 }}
           >
             زیادکردنی پاداشت
@@ -244,9 +270,9 @@ export default function Bonuses() {
               {endDate && <IconButton size="small" onClick={() => setEndDate('')} sx={{ p: 0 }}><X size={13} /></IconButton>}
             </Box>
 
-            {/* Clear all */}
-            {(filterDepartment !== 'All' || filterReason || startDate || endDate) && (
-              <Button size="small" variant="text" color="error" onClick={() => { setFilterDepartment('All'); setFilterReason(''); setStartDate(''); setEndDate(''); setPage(0); }} sx={{ fontSize: '0.78rem', borderRadius: 2 }}>
+            {/* Clear all — resets to current month */}
+            {isFiltered && (
+              <Button size="small" variant="text" color="error" onClick={handleClearFilters} sx={{ fontSize: '0.78rem', borderRadius: 2 }}>
                 <X size={13} style={{ marginInlineEnd: 4 }} /> پاکردنەوە
               </Button>
             )}

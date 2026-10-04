@@ -32,8 +32,8 @@ export interface ClockInOptions {
 }
 
 export interface ClockOutOptions {
-  latitude:  number;
-  longitude: number;
+  latitude?:  number;
+  longitude?: number;
 }
 
 export function useOfflineClock() {
@@ -69,13 +69,13 @@ export function useOfflineClock() {
   };
 
   // ── Clock Out ──────────────────────────────────────────────────────────────
-  const clockOut = async (options: ClockOutOptions): Promise<ClockResult> => {
+  const clockOut = async (options: ClockOutOptions = {}): Promise<ClockResult> => {
     if (!user?.id) throw new Error('Not authenticated');
 
     const payload: Record<string, unknown> = {
       employeeId: user.id,
-      latitude:   options.latitude,
-      longitude:  options.longitude,
+      ...(options.latitude != null ? { latitude: options.latitude } : {}),
+      ...(options.longitude != null ? { longitude: options.longitude } : {}),
     };
 
     try {

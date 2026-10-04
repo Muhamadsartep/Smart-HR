@@ -85,7 +85,7 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         '/api': {
-          target: 'http://10.0.1.134:5000',
+          target: 'http://localhost:1414',
           changeOrigin: true,
           secure: false,
           configure: (proxy, _options) => {
@@ -110,7 +110,7 @@ export default defineConfig(({ mode }) => {
           }
         },
         '/uploads': {
-          target: 'http://10.0.1.134:5000',
+          target: 'http://localhost:1414',
           changeOrigin: true,
           secure: false,
         },

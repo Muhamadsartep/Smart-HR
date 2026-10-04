@@ -2,6 +2,8 @@
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
     <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">hr.shyawfactroy.com</domain>
+        <domain includeSubdomains="true">shyawfactroy.com</domain>
         <domain includeSubdomains="true">10.0.1.134</domain>
         <domain includeSubdomains="true">localhost</domain>
         <domain includeSubdomains="true">127.0.0.1</domain>

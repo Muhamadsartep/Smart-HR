@@ -19,9 +19,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     // Seed defaults on first run for this tenant
     if (templates.length === 0) {
-      const tenantId = (req as any).user?.tenantId;
-      const dataWithTenant = DEFAULT_TEMPLATES.map(t => ({ ...t, tenantId }));
-      await prisma.shiftTemplate.createMany({ data: dataWithTenant as any });
+      await prisma.shiftTemplate.createMany({ data: DEFAULT_TEMPLATES });
       templates = await prisma.shiftTemplate.findMany({
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
     }

@@ -205,6 +205,53 @@ router.put('/automation-settings', requirePermissionOrAdmin(['page:attendance-au
   }
 });
 
+// ── ACTIVE SESSION ────────────────────────────────────────────────────────────
+// GET /api/attendance/active-session?employeeId=
+// Lightweight endpoint: returns the single open record for today (checkIn set,
+// checkOut null) or { record: null } when the employee is not clocked in.
+// Used by the frontend on mount to restore button state without fetching the
+// full paginated attendance list.
+router.get('/active-session', async (req: Request, res: Response) => {
+  try {
+    const { employeeId } = req.query as Record<string, string>;
+    if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
+
+    // IDOR guard — non-admins may only query their own active session.
+    const isAdmin     = req.user.isTenantAdmin || req.user.isPlatformAdmin;
+    const isHrManager = (req.user.roleName || '').toUpperCase() === 'HR_MANAGER';
+    if (!isAdmin && !isHrManager && employeeId !== req.user.id) {
+      return res.status(403).json({ error: 'Forbidden: you may only view your own active session' });
+    }
+
+    const today    = baghdadDayStart(serverNow());
+    const todayEnd = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+
+    const record = await prisma.attendance.findFirst({
+      where: {
+        employeeId,
+        date:     { gte: today, lt: todayEnd },
+        checkIn:  { not: null },
+        checkOut: null,
+      },
+      select: {
+        id:        true,
+        checkIn:   true,
+        checkOut:  true,
+        status:    true,
+        shiftType: true,
+        breaks: {
+          select: { id: true, startTime: true, endTime: true },
+        },
+      },
+    });
+
+    return res.json({ record: record ?? null });
+  } catch (error) {
+    console.error('GET /attendance/active-session error:', error);
+    res.status(500).json({ error: 'Failed to fetch active session' });
+  }
+});
+
 // ── GET ALL ───────────────────────────────────────────────────────────────────
 // GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&offlineOnly=&limit=&offset=]
 router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request, res: Response) => {
@@ -236,7 +283,10 @@ router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request
     if (parseBool(offlineOnly, false)) where.isOfflineRecord = true;
 
     if (date) {
-      where.date = new Date(date);
+      const d = new Date(date);
+      const dayStart = baghdadDayStart(d);
+      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+      where.date = { gte: dayStart, lt: dayEnd };
     } else if (startDate || endDate) {
       where.date = {};
       if (startDate) where.date.gte = new Date(startDate);
@@ -377,9 +427,76 @@ router.get('/geofence', async (req: Request, res: Response) => {
   }
 });
 
-// ── GEOFENCE HELPER ───────────────────────────────────────────────────────────
-// Checks worker coords against all active ProjectSites for the tenant.
-// Returns the matched site id on success, or throws with a Response already sent.
+// ── GEOFENCE HELPERS ──────────────────────────────────────────────────────────
+//
+// enforceGeofence       – used for CLOCK-IN (and pause/resume).
+//   • Requires valid GPS coords from every user.
+//   • The ONLY bypass is isAttendanceExempt === true on the employee record.
+//     HR Managers / Dept Heads / even Admins punching their OWN attendance must
+//     be inside the geofence unless that flag is explicitly set on their profile.
+//   • Offline-sync flushes still bypass radius (punch was already timestamped).
+//
+// enforceGeofenceCheckOut – used for CLOCK-OUT only.
+//   • If GPS coords are missing or clearly unavailable (null / 0,0 sentinel),
+//     clock-out is allowed without a geofence check so nobody gets stuck.
+//   • If valid coords ARE provided, the same site-radius check applies.
+
+async function isEmployeeAttendanceExempt(employeeId: string): Promise<boolean> {
+  try {
+    const emp = await prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { isAttendanceExempt: true },
+    });
+    return emp?.isAttendanceExempt === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Shared site-radius check. Returns matched site id, empty string (no sites),
+ *  or null when the response has already been sent (rejected). */
+async function checkSiteRadius(
+  lat: number,
+  lon: number,
+  res: Response,
+  isOfflineSync: boolean,
+): Promise<{ projectSiteId: string; offlineBypass?: boolean } | null> {
+  const sites = await prisma.projectSite.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true, latitude: true, longitude: true, radius: true },
+  });
+
+  if (sites.length === 0) return { projectSiteId: '' };
+
+  let matchedSite: typeof sites[0] | null = null;
+  let matchedDist = Infinity;
+  let nearestSite = sites[0];
+  let nearestDist = distanceMetres(lat, lon, sites[0].latitude, sites[0].longitude);
+
+  for (const site of sites) {
+    const d = distanceMetres(lat, lon, site.latitude, site.longitude);
+    if (d < nearestDist) { nearestSite = site; nearestDist = d; }
+    if (d <= site.radius && d < matchedDist) { matchedSite = site; matchedDist = d; }
+  }
+
+  if (matchedSite) return { projectSiteId: matchedSite.id };
+
+  // Offline flush: keep the punch even if the worker has since left the geofence.
+  if (isOfflineSync) return { projectSiteId: '', offlineBypass: true };
+
+  res.status(400).json({
+    error: 'تۆ لە دەرەوەی بازنەی کارکردنیت، ناتوانیت ئامادەبوون تۆمار بکەیت',
+    nearest: { name: nearestSite.name, distance: Math.round(nearestDist) },
+  });
+  return null;
+}
+
+/**
+ * Clock-IN geofence enforcement.
+ * Every user — including HR_MANAGER, DEPT_HEAD, and even isTenantAdmin — must
+ * be inside an active project-site radius, UNLESS their own employee record has
+ * isAttendanceExempt === true (the "Attendance Exempt / لێخۆشبوون لە پەنجەمۆر" toggle).
+ */
 async function enforceGeofence(
   req: Request,
   res: Response,
@@ -389,21 +506,19 @@ async function enforceGeofence(
     longitude?: number;
     offlineSync?: boolean;
   };
-  
-  // Admins can clock in from anywhere for testing/management.
-  if (isStrictAdmin(req)) {
+
+  const isOfflineSync = offlineSync === true;
+
+  // Check the employee's own attendanceExempt flag — this is the ONLY way to
+  // bypass the geofence for a self-punch, regardless of role.
+  const exempt = await isEmployeeAttendanceExempt(req.user.id);
+  if (exempt) {
     return { projectSiteId: '', offlineBypass: true };
   }
 
-  // Only a queue flush may relax the geofence. This used to key off the presence
-  // of `offlineTimestamp`, which the client attached to *every* punch — so the
-  // radius check was effectively disabled for all of them.
-  const isOfflineSync = offlineSync === true;
-
   if (latitude == null || longitude == null) {
-    // Offline punches must never be dropped for missing GPS at flush time.
     if (isOfflineSync) return { projectSiteId: '', offlineBypass: true };
-    res.status(400).json({ error: 'GPS coordinates required' });
+    res.status(400).json({ error: 'پێویستە شوێنی جوگرافی (GPS) دیاری بکرێت' });
     return null;
   }
 
@@ -415,47 +530,74 @@ async function enforceGeofence(
     return null;
   }
 
+  return checkSiteRadius(lat, lon, res, isOfflineSync);
+}
+
+/**
+ * Clock-OUT geofence enforcement — intentionally lenient.
+ * Clock-out is an exit action; an employee who already clocked in must never be trapped
+ * unable to clock out due to missing coords, desktop lack of GPS, or having stepped outside.
+ * Rules:
+ *  - Missing coords (null / undefined) → bypass.
+ *  - Sentinel 0,0 coords (desktop fallback) → bypass.
+ *  - attendanceExempt === true → bypass.
+ *  - Offline sync → always bypass.
+ *  - Valid coordinates provided → attribute to project site if within radius,
+ *    and allow checkout without site attribution if outside (never block).
+ */
+async function enforceGeofenceCheckOut(
+  req: Request,
+  res: Response,
+): Promise<{ projectSiteId: string; offlineBypass?: boolean } | null> {
+  const { latitude, longitude, offlineSync } = req.body as {
+    latitude?: number;
+    longitude?: number;
+    offlineSync?: boolean;
+  };
+
+  const isOfflineSync = offlineSync === true;
+  if (isOfflineSync) return { projectSiteId: '', offlineBypass: true };
+
+  // attendanceExempt → bypass.
+  const exempt = await isEmployeeAttendanceExempt(req.user.id);
+  if (exempt) return { projectSiteId: '', offlineBypass: true };
+
+  // Missing coords or 0,0 sentinel → desktop / GPS unavailable → allow clock-out without blocking!
+  if (latitude == null || longitude == null) {
+    return { projectSiteId: '', offlineBypass: true };
+  }
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  // 0,0 is the sentinel sent when GPS hardware is absent.
+  if (!isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0)) {
+    return { projectSiteId: '', offlineBypass: true };
+  }
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    return { projectSiteId: '', offlineBypass: true }; // bad coords — allow, don't block
+  }
+
   const sites = await prisma.projectSite.findMany({
     where: { isActive: true },
-    select: { id: true, name: true, latitude: true, longitude: true, radius: true } });
+    select: { id: true, name: true, latitude: true, longitude: true, radius: true },
+  });
 
-  if (sites.length === 0) {
-    return { projectSiteId: '' };
-  }
+  if (sites.length === 0) return { projectSiteId: '' };
 
   let matchedSite: typeof sites[0] | null = null;
   let matchedDist = Infinity;
 
-  let nearestSite = sites[0];
-  let nearestDist = distanceMetres(lat, lon, sites[0].latitude, sites[0].longitude);
-
   for (const site of sites) {
     const d = distanceMetres(lat, lon, site.latitude, site.longitude);
-    if (d < nearestDist) { nearestSite = site; nearestDist = d; }
     if (d <= site.radius && d < matchedDist) {
       matchedSite = site;
       matchedDist = d;
     }
   }
 
-  if (matchedSite) {
-    return { projectSiteId: matchedSite.id };
-  }
+  if (matchedSite) return { projectSiteId: matchedSite.id };
 
-  // Offline flush: keep the punch even if the worker has since left the geofence.
-  if (isOfflineSync) {
-    return { projectSiteId: '', offlineBypass: true };
-  }
-
-  if (process.env.NODE_ENV === 'production') {
-    res.status(400).json({
-      error: 'تۆ لە دەرەوەی مەوقیعی پڕۆژەکەیت',
-      nearest: { name: nearestSite.name, distance: Math.round(nearestDist) } });
-    return null;
-  } else {
-    console.warn(`[DEV] Bypassing geofence check. Nearest site: ${nearestSite.name} (${Math.round(nearestDist)}m)`);
-    return { projectSiteId: nearestSite.id };
-  }
+  // If outside site radius on clock-out, allow clock-out without site attribution so user is never trapped.
+  return { projectSiteId: '', offlineBypass: true };
 }
 
 // ── CLOCK IN ──────────────────────────────────────────────────────────────────
@@ -559,13 +701,14 @@ router.post('/clock-in', stripClientTimestamps, async (req: Request, res: Respon
 });
 
 // ── CLOCK OUT ─────────────────────────────────────────────────────────────────
-// POST /api/attendance/clock-out
-router.post('/clock-out', stripClientTimestamps, async (req: Request, res: Response) => {
+// POST /api/attendance/clock-out & /api/attendance/check-out
+router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Request, res: Response) => {
   if (!req.user?.id) {
     return res.status(401).json({ error: 'Authentication required' });
   }
 
-  const geo = await enforceGeofence(req, res);
+  // Clock-out uses the lenient geofence helper — never blocks an already-clocked-in user.
+  const geo = await enforceGeofenceCheckOut(req, res);
   if (geo === null) return;
 
   try {
@@ -664,8 +807,8 @@ router.post('/clock-out', stripClientTimestamps, async (req: Request, res: Respo
 router.post('/pause', stripClientTimestamps, async (req: Request, res: Response) => {
   if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
 
-  // Optional: Enforce Geofence on pause too
-  const geo = await enforceGeofence(req, res);
+  // Use lenient clock-out helper for pause too (exit action — don't trap the user).
+  const geo = await enforceGeofenceCheckOut(req, res);
   if (geo === null) return;
 
   try {
@@ -716,8 +859,8 @@ router.post('/pause', stripClientTimestamps, async (req: Request, res: Response)
 router.post('/resume', stripClientTimestamps, async (req: Request, res: Response) => {
   if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
 
-  // Optional: Enforce Geofence on resume too
-  const geo = await enforceGeofence(req, res);
+  // Use lenient helper for resume too (re-entry action; strict geofence applies at clock-in).
+  const geo = await enforceGeofenceCheckOut(req, res);
   if (geo === null) return;
 
   try {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Geolocation } from '@capacitor/geolocation';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
@@ -265,21 +266,25 @@ export default function FleetManagement() {
 
   // Live Tracking Background Hook (Driver)
   useEffect(() => {
-    if (!activeDrivingVehicleId || !navigator.geolocation) return;
+    if (!activeDrivingVehicleId) return;
 
-    const updateLoc = () => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude).catch(console.error);
-        },
-        (err) => console.warn('Geolocation Error:', err),
-        { enableHighAccuracy: true }
-      );
+    let isMounted = true;
+    const updateLoc = async () => {
+      try {
+        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
+        if (!isMounted) return;
+        await vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude);
+      } catch (err) {
+        console.warn('Geolocation Error:', err);
+      }
     };
 
     updateLoc(); // initial
     const interval = setInterval(updateLoc, 30000); // 30s
-    return () => clearInterval(interval);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, [activeDrivingVehicleId]);
 
   // Live Map Fetching (Admin)

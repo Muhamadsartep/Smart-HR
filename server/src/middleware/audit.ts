@@ -7,14 +7,13 @@ import prisma from '../prisma.js';
  *
  * Captures sensitive entity mutations (POST / PUT / PATCH / DELETE) and
  * persists an immutable AuditLog row with:
- *   - who   (req.user.id, email, tenantId)
+ *   - who   (req.user.id, email)
  *   - what  (entityName, entityId, action, oldValues, newValues)
  *   - where (req.ip, user-agent, method, path)
  *   - when  (createdAt)
  *
  * Design principles:
  *   • Non-invasive — attached as router.use(); existing handlers untouched.
- *   • Tenant-safe — derives tenantId strictly from req.user.tenantId.
  *   • Best-effort — failures NEVER break the underlying request.
  *   • Read-skipping — GET / HEAD / OPTIONS short-circuit immediately.
  *   • State diffing — fetches old state BEFORE handler for UPDATE / DELETE,

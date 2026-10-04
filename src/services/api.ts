@@ -509,6 +509,15 @@ export const attendanceApi = {
     const qs = new URLSearchParams(params as any).toString();
     return request<any[]>(`/attendance${qs ? `?${qs}` : ''}`);
   },
+  /**
+   * Lightweight check: returns the single open session for today
+   * ({ record } where record is the DB row, or { record: null } when not clocked in).
+   * Use this on mount instead of getAll to avoid fetching the full paginated list.
+   */
+  getActiveSession: (employeeId: string) =>
+    request<{ record: { id: string; checkIn: string; checkOut: string | null; status: string; shiftType: string; breaks: { id: string; startTime: string; endTime: string | null }[] } | null }>(
+      `/attendance/active-session?employeeId=${encodeURIComponent(employeeId)}`
+    ),
   getHistory: (employeeId: string) =>
     request<any[]>(`/attendance/history?employeeId=${encodeURIComponent(employeeId)}`),
   getTodayStats: () => request<{ present: number; late: number; absent: number; onLeave: number }>('/attendance/stats/today'),

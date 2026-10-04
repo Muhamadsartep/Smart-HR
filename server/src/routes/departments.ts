@@ -51,7 +51,7 @@ router.post('/', requirePermissionOrAdmin('page:departments'), async (req: Reque
     const { name, code, headId } = req.body;
     if (!name || !code) return res.status(400).json({ error: 'Name and code required' });
     const dept = await prisma.department.create({ 
-      data: { name, code, headId, tenantId: (req as any).user.tenantId } as any 
+      data: { name, code, headId } 
     });
     cache.invalidate(CacheKeys.departments());
     res.status(201).json(dept);

@@ -109,7 +109,7 @@ export const getItemById = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const item = await prisma.inventoryItem.findUnique({
-      where: { id },
+      where: { id: id as string },
       include: {
         addedBy: {
           select: { firstName: true, lastName: true }
@@ -213,11 +213,11 @@ export const deleteItem = async (req: Request, res: Response) => {
     
     // Delete movements first
     await prisma.inventoryMovement.deleteMany({
-      where: { itemId: id }
+      where: { itemId: id as string }
     });
 
     await prisma.inventoryItem.delete({
-      where: { id }
+      where: { id: id as string }
     });
 
     res.json({ success: true });
@@ -251,7 +251,7 @@ export const createCategory = async (req: Request, res: Response) => {
   try {
     const { name } = req.body;
     if (!name) return res.status(400).json({ error: 'Name is required' });
-    const cat = await prisma.inventoryCategory.create({ data: { name } });
+    const cat = await prisma.inventoryCategory.create({ data: { name: name as string } });
     res.status(201).json(cat);
   } catch (err: any) {
     if (err.code === 'P2002') return res.status(400).json({ error: 'Category already exists' });
@@ -272,11 +272,11 @@ export const deleteCategoryByName = async (req: Request, res: Response) => {
   try {
     const { name } = req.params;
     await prisma.inventoryItem.updateMany({
-      where: { category: name },
+      where: { category: name as string },
       data: { category: null }
     });
     try {
-      await prisma.inventoryCategory.delete({ where: { name } });
+      await prisma.inventoryCategory.delete({ where: { name: name as string } });
     } catch(e) {}
     res.json({ success: true });
   } catch (err) {
@@ -294,7 +294,7 @@ export const updateItem = async (req: Request, res: Response) => {
     } = req.body;
 
     const item = await prisma.inventoryItem.update({
-      where: { id },
+      where: { id: id as string },
       data: {
         name,
         category,

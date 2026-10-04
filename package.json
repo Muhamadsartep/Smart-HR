@@ -73,6 +73,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^8.5.2",
     "@faker-js/faker": "^10.6.0",
     "@playwright/test": "^1.59.1",

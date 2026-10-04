@@ -803,9 +803,9 @@ export default function AddEmployee() {
                       error={!!stepErrors.roleId}
                       helperText={stepErrors.roleId || (!roles || roles.length === 0 ? 'Loading roles…' : '')}
                     >
-                      {roles?.map(r => (
+                      {Array.from(new Map((roles || []).map(r => [r.name, r])).values()).map(r => (
                         <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>
-                      )) || []}
+                      ))}
                     </TextField>
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>

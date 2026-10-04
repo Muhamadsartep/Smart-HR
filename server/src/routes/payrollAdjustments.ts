@@ -24,9 +24,18 @@ function periodFromDate(input?: string | Date) {
 
 async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx: Prisma.TransactionClient = prisma) {
   await ensureAttendanceSettingColumns();
-  const date = dateStr ? new Date(dateStr) : new Date();
-  const periodMonth = date.getMonth() + 1;
-  const periodYear = date.getFullYear();
+
+  // Derive the payroll period from the ISO date string prefix ("YYYY-MM") so
+  // UTC midnight parsing never shifts the calendar month — same Baghdad-safe
+  // logic as periodFromDate() above.
+  const isoStr = typeof dateStr === 'string'
+    ? dateStr
+    : dateStr instanceof Date
+      ? dateStr.toISOString()
+      : new Date().toISOString();
+  const isoMatch = isoStr.match(/^(\d{4})-(\d{2})/);
+  const periodYear  = isoMatch ? parseInt(isoMatch[1], 10) : new Date().getFullYear();
+  const periodMonth = isoMatch ? parseInt(isoMatch[2], 10) : new Date().getMonth() + 1;
 
   const payroll = await tx.payroll.findFirst({
     where: { employeeId, periodMonth, periodYear },
@@ -35,26 +44,30 @@ async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx
 
   if (!payroll || payroll.status === 'PROCESSED') return;
 
-  const startDate = new Date(periodYear, periodMonth - 1, 1);
-  const endDate = new Date(periodYear, periodMonth, 0, 23, 59, 59, 999);
-  
+  // Calendar-month bounds for attendance and shift queries only.
+  // Bonus and deduction queries use periodMonth/periodYear (the authoritative
+  // indexed fields) so a Sep-30 record tagged to September never leaks into Oct.
+  const calMonthStart = new Date(`${periodYear}-${String(periodMonth).padStart(2, '0')}-01T00:00:00.000Z`);
+  const lastDay = new Date(periodYear, periodMonth, 0).getDate();
+  const calMonthEnd = new Date(
+    `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T23:59:59.999Z`,
+  );
+
   const [monthBonuses, activeDeductions, attendances, shifts, templates, deptSetting] = await Promise.all([
+    // Bonus: period-tagged, not date-range, to prevent cross-month leaks.
     tx.bonus.findMany({
-      where: { employeeId, date: { gte: startDate, lte: endDate } }
+      where: { employeeId, periodMonth, periodYear },
     }),
+    // RecurringDeduction: period-tagged, not createdAt-range.
     tx.recurringDeduction.findMany({
-      where: { 
-        employeeId, 
-        active: true,
-        createdAt: { gte: startDate, lte: endDate }
-      }
+      where: { employeeId, active: true, periodMonth, periodYear },
     }),
     tx.attendance.findMany({
-      where: { employeeId, date: { gte: startDate, lte: endDate } },
+      where: { employeeId, date: { gte: calMonthStart, lte: calMonthEnd } },
       select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true },
     }),
     tx.shift.findMany({
-      where: { employeeId, date: { gte: startDate, lte: endDate } },
+      where: { employeeId, date: { gte: calMonthStart, lte: calMonthEnd } },
       select: { date: true, type: true },
     }),
     tx.shiftTemplate.findMany({ select: { name: true, startTime: true, endTime: true } }),
@@ -157,18 +170,22 @@ router.get('/bonuses', async (req: Request, res: Response) => {
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
 
-    // Explicit date range takes priority over month/year
-    if (startDate || endDate) {
-      where.date = {};
-      if (startDate) where.date.gte = new Date(startDate as string);
-      if (endDate)   where.date.lte = new Date(endDate as string);
+    // Always filter by periodMonth/periodYear (the authoritative period tags on Bonus).
+    // When the caller passes a date range, extract the period from the start date's
+    // ISO prefix. This keeps bonus display in sync with payroll calculation scoping.
+    if (startDate) {
+      const m = startDate ? parseInt((startDate as string).slice(5, 7), 10) : NaN;
+      const y = startDate ? parseInt((startDate as string).slice(0, 4), 10) : NaN;
+      if (!isNaN(m) && !isNaN(y)) { where.periodMonth = m; where.periodYear = y; }
     } else if (month && year) {
       const m = parseInt(month as string, 10);
       const y = parseInt(year as string, 10);
-      if (!isNaN(m) && !isNaN(y)) {
-        where.periodMonth = m;
-        where.periodYear = y;
-      }
+      if (!isNaN(m) && !isNaN(y)) { where.periodMonth = m; where.periodYear = y; }
+    } else {
+      // Default: current calendar month in Asia/Baghdad
+      const now = new Date(new Date().toLocaleString('en-CA', { timeZone: 'Asia/Baghdad' }));
+      where.periodMonth = now.getMonth() + 1;
+      where.periodYear  = now.getFullYear();
     }
 
     const bonuses = await prisma.bonus.findMany({
@@ -240,18 +257,22 @@ router.get('/deductions', async (req: Request, res: Response) => {
     const where: any = {};
     if (employeeId) where.employeeId = employeeId as string;
 
-    // Explicit date range takes priority over month/year
-    if (startDate || endDate) {
-      where.createdAt = {};
-      if (startDate) where.createdAt.gte = new Date(startDate as string);
-      if (endDate)   where.createdAt.lte = new Date(endDate as string);
+    // Always filter by periodMonth/periodYear (the authoritative period tags).
+    // Never filter by createdAt — that is the DB row creation timestamp, not
+    // the payroll period the deduction belongs to.
+    if (startDate) {
+      const m = startDate ? parseInt((startDate as string).slice(5, 7), 10) : NaN;
+      const y = startDate ? parseInt((startDate as string).slice(0, 4), 10) : NaN;
+      if (!isNaN(m) && !isNaN(y)) { where.periodMonth = m; where.periodYear = y; }
     } else if (month && year) {
       const m = parseInt(month as string, 10);
       const y = parseInt(year as string, 10);
-      if (!isNaN(m) && !isNaN(y)) {
-        where.periodMonth = m;
-        where.periodYear = y;
-      }
+      if (!isNaN(m) && !isNaN(y)) { where.periodMonth = m; where.periodYear = y; }
+    } else {
+      // Default: current calendar month in Asia/Baghdad
+      const now = new Date(new Date().toLocaleString('en-CA', { timeZone: 'Asia/Baghdad' }));
+      where.periodMonth = now.getMonth() + 1;
+      where.periodYear  = now.getFullYear();
     }
 
     const deductions = await prisma.recurringDeduction.findMany({
@@ -268,7 +289,7 @@ router.get('/deductions', async (req: Request, res: Response) => {
 router.post('/deductions', validate(createDeductionSchema), async (req: Request, res: Response) => {
   try {
     const { employeeId, name, amount, date } = req.body;
-    if (!employeeId || !name || amount == null) {
+    if (!employeeId || !name || amount == null || !date) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     const numericAmount = parseFloat(amount);
@@ -286,6 +307,7 @@ router.post('/deductions', validate(createDeductionSchema), async (req: Request,
           active: true,
           periodMonth,
           periodYear,
+          createdAt: new Date(date),
         }
       });
       await syncActivePayroll(employeeId, parsedDate, tx);

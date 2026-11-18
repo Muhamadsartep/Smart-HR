@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import {
   MapPin, LogIn, LogOut,
-  History,
+  History, Clock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -47,6 +47,18 @@ function fmtClockTime(dt: Date | null) {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', hour: '2-digit', minute: '2-digit', hour12: true }).format(dt);
 }
 
+/** Retrieve persisted duty start timestamp from localStorage */
+function getStoredDutyStart(userId?: string): Date | null {
+  try {
+    const raw = (userId ? localStorage.getItem(`staff_duty_start_${userId}`) : null) || localStorage.getItem('staff_duty_start_time');
+    if (raw) {
+      const d = new Date(raw);
+      if (!isNaN(d.getTime())) return d;
+    }
+  } catch {}
+  return null;
+}
+
 /** e.g. "03 Sept 2026" */
 function fmtLogDate(dt: string | Date) {
   return new Intl.DateTimeFormat('en-GB', {
@@ -66,7 +78,10 @@ function baghdadDayKey(dt: string | Date) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad' }).format(new Date(dt));
 }
 
-function dbStatusToKu(status: string, hoursWorked?: number | null) {
+function dbStatusToKu(status: string, hoursWorked?: number | null, notes?: string | null) {
+  if (typeof notes === 'string' && notes.includes('Auto-checkout applied based on shift schedule')) {
+    return 'بەسمەی کۆتایی نەکردووە';
+  }
   if (status === 'DAY_OFF') return 'پشووی هەفتانە';
   if (status === 'OVERTIME') return 'کاری زیادە';
   if (status === 'COMPLETED') return 'کاتەکەی تەواو کردووە';
@@ -83,12 +98,15 @@ function dbStatusToKu(status: string, hoursWorked?: number | null) {
   return 'نەهاتووە';
 }
 
-function dbStatusColor(status: string, hoursWorked?: number | null) {
+function dbStatusColor(status: string, hoursWorked?: number | null, notes?: string | null) {
   const green = { bg: 'rgba(220,252,231,0.8)', border: 'rgba(134,239,172,0.5)', text: '#059669' };
   const yellow = { bg: 'rgba(254,243,199,0.8)', border: 'rgba(253,230,138,0.5)', text: '#d97706' };
   const blue = { bg: 'rgba(224,242,254,0.8)', border: 'rgba(186,230,253,0.5)', text: '#0284c7' };
   const red = { bg: 'rgba(254,226,226,0.8)', border: 'rgba(252,165,165,0.5)', text: '#dc2626' };
 
+  if (typeof notes === 'string' && notes.includes('Auto-checkout applied based on shift schedule')) {
+    return yellow;
+  }
   if (status === 'DAY_OFF') return { bg: 'rgba(241,245,249,0.8)', border: 'rgba(203,213,225,0.5)', text: '#64748b' };
   if (status === 'OVERTIME') return { bg: 'rgba(237,233,254,0.8)', border: 'rgba(196,181,253,0.5)', text: '#7c3aed' };
   if (status === 'COMPLETED') return green;
@@ -115,13 +133,21 @@ export default function StaffAttendance() {
 
 
   // ── Attendance state ──────────────────────────────────────
-  const [isClockedIn, setIsClockedIn]       = useState(false);
+  const [isClockedIn, setIsClockedIn]       = useState(() => !!getStoredDutyStart(user?.id));
   const [isOnBreak, setIsOnBreak]           = useState(false);
-  const [clockInTime, setClockInTime]       = useState<Date | null>(null);   // DB timestamp
+  const [clockInTime, setClockInTime]       = useState<Date | null>(() => getStoredDutyStart(user?.id));   // DB timestamp
   // Formatted HH:MM:SS string computed from clockInTime every second.
   // Using a derived string (not an accumulating counter) means the timer
   // always shows the correct duration even after a logout / app restart.
-  const [elapsedText, setElapsedText]       = useState('00:00:00');
+  const [elapsedText, setElapsedText]       = useState(() => {
+    const init = getStoredDutyStart(user?.id);
+    if (!init) return '00:00:00';
+    const totalSecs = Math.max(0, Math.floor((Date.now() - init.getTime()) / 1000));
+    const h = String(Math.floor(totalSecs / 3600)).padStart(2, '0');
+    const m = String(Math.floor((totalSecs % 3600) / 60)).padStart(2, '0');
+    const s = String(totalSecs % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  });
   const [attendanceId, setAttendanceId]     = useState<string | null>(null); // DB record id
   const [actionLoading, setActionLoading]   = useState(false);
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -131,13 +157,25 @@ export default function StaffAttendance() {
   const [projectSites, setProjectSites]     = useState<any[]>([]);
   const [gpsPromptOpen, setGpsPromptOpen]   = useState(false);
   // True while loadTodayRecord() is in flight — prevents a false "Clock In"
-  // flash before the active-session API responds.
-  const [isClockedInLoading, setIsClockedInLoading] = useState(true);
+  // flash before the active-session API responds (unless we already have a cached session).
+  const [isClockedInLoading, setIsClockedInLoading] = useState(() => !getStoredDutyStart(user?.id));
   // Live wall-clock that refreshes every second
   const [nowTime, setNowTime]               = useState(new Date());
   // GPS fetching state and live elapsed seconds timer
   const [isFetchingLocation, setIsFetchingLocation] = useState(false);
   const [elapsedSeconds, setElapsedSeconds]         = useState(0);
+
+  // Human-readable duration summary (e.g., 2 کاتژمێر و 15 خولەک)
+  const durationSummary = useMemo(() => {
+    if (!clockInTime) return '';
+    const totalSecs = Math.max(0, Math.floor((nowTime.getTime() - clockInTime.getTime()) / 1000));
+    const h = Math.floor(totalSecs / 3600);
+    const m = Math.floor((totalSecs % 3600) / 60);
+    if (h > 0) {
+      return `${h} کاتژمێر و ${m} خولەک`;
+    }
+    return `${m} خولەک`;
+  }, [nowTime, clockInTime]);
 
 
 
@@ -174,11 +212,35 @@ export default function StaffAttendance() {
     setToastMsg(msg); setToastSev(sev); setShowToast(true);
   };
 
-  // ── 1. Load today's attendance record on mount ────────────
+  // ── 1. Load attendance record on mount and sync on focus/interval ────────────
   useEffect(() => {
     loadTodayRecord();
     loadHistory();
     loadSites();
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    // Periodically verify session status every 30 seconds
+    const interval = setInterval(() => {
+      loadTodayRecord();
+    }, 30000);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        loadTodayRecord();
+        loadHistory();
+      }
+    };
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener('focus', onFocusOrVisible);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('focus', onFocusOrVisible);
+    };
   }, [user?.id]);
 
   const loadSites = async () => {
@@ -192,7 +254,9 @@ export default function StaffAttendance() {
 
   const loadTodayRecord = async () => {
     if (!user?.id) return;
-    setIsClockedInLoading(true);
+    if (!getStoredDutyStart(user.id)) {
+      setIsClockedInLoading(true);
+    }
     try {
       // Use the lightweight active-session endpoint instead of the heavy
       // paginated getAll — faster and returns exactly what we need.
@@ -200,19 +264,31 @@ export default function StaffAttendance() {
       if (record && record.checkIn && !record.checkOut) {
         setAttendanceId(record.id);
         setIsClockedIn(true);
-        setClockInTime(new Date(record.checkIn));
+        const serverStart = new Date(record.checkIn);
+        setClockInTime(serverStart);
+        try {
+          localStorage.setItem(`staff_duty_start_${user.id}`, serverStart.toISOString());
+          localStorage.setItem('staff_duty_start_time', serverStart.toISOString());
+        } catch {}
         const activeBreak = record.breaks?.find((b) => !b.endTime);
         setIsOnBreak(!!activeBreak);
       } else {
-        // No open session — ensure all state reflects "not clocked in".
-        setAttendanceId(null);
-        setIsClockedIn(false);
-        setClockInTime(null);
-        setIsOnBreak(false);
+        // Only clear if confirmed no active session AND user is online
+        if (navigator.onLine) {
+          try {
+            localStorage.removeItem(`staff_duty_start_${user.id}`);
+            localStorage.removeItem('staff_duty_start_time');
+          } catch {}
+          setAttendanceId(null);
+          setIsClockedIn(false);
+          setClockInTime(null);
+          setIsOnBreak(false);
+          setElapsedText('00:00:00');
+        }
       }
     } catch (e) {
       console.error('Failed to load active session', e);
-      // On error leave state at its safe defaults (not clocked in).
+      // On error, keep cached localStorage state so duty timer continues uninterrupted!
     } finally {
       setIsClockedInLoading(false);
     }
@@ -243,6 +319,10 @@ export default function StaffAttendance() {
     }
     const fmt = (origin: Date): string => {
       const totalSecs = Math.max(0, Math.floor((Date.now() - origin.getTime()) / 1000));
+      // If timer exceeds 12 hours, trigger server verification to check if auto-closed
+      if (totalSecs >= 43200 && totalSecs % 60 === 0) {
+        loadTodayRecord();
+      }
       const h = String(Math.floor(totalSecs / 3600)).padStart(2, '0');
       const m = String(Math.floor((totalSecs % 3600) / 60)).padStart(2, '0');
       const s = String(totalSecs % 60).padStart(2, '0');
@@ -346,13 +426,6 @@ export default function StaffAttendance() {
 
   // ── 5. Clock In / Out ─────────────────────────────────────
   const handleClockIn = async () => {
-    // Restrict clock-in if user is on Android device using a web browser
-    if (Capacitor.getPlatform() === 'web' && /android/i.test(navigator.userAgent)) {
-      const errorMsg = 'بەکارهێنەرانی ئەندرۆید: دەبێت تەنها لە ڕێگەی ئەپڵیکەیشنی مۆبایلەوە ئامادەبوون تۆمار بکەن.';
-      toast(errorMsg, 'error');
-      return;
-    }
-
     if (!user?.id) return;
     
     const epochAtStart = getAuthEpoch();
@@ -406,15 +479,22 @@ export default function StaffAttendance() {
         shiftType: 'DAY', // Default value, backend will override via resolveTemplateWindow
       });
       
+      const dutyStart = clockResult.record?.checkIn ? new Date(clockResult.record.checkIn) : new Date();
+      setClockInTime(dutyStart);
+      setIsClockedIn(true);
+      try {
+        const iso = dutyStart.toISOString();
+        if (user?.id) localStorage.setItem(`staff_duty_start_${user.id}`, iso);
+        localStorage.setItem('staff_duty_start_time', iso);
+      } catch (err) {
+        console.error('Failed to save duty start in localStorage', err);
+      }
+
       if (clockResult.status === 'queued') {
-        setIsClockedIn(true);
-        setClockInTime(new Date()); 
         toast(clockResult.message, 'success');
       } else {
         const rec = clockResult.record;
-        setAttendanceId(rec.id);
-        setIsClockedIn(true);
-        setClockInTime(new Date(rec.checkIn));
+        if (rec?.id) setAttendanceId(rec.id);
         toast(t('attendanceLogged'), 'success');
         loadHistory();
       }
@@ -440,14 +520,6 @@ export default function StaffAttendance() {
   };
 
   const handleClockOut = async () => {
-    // Restrict clock-out if user is on Android device using a web browser
-    if (Capacitor.getPlatform() === 'web' && /android/i.test(navigator.userAgent)) {
-      setConfirmClockOutOpen(false);
-      const errorMsg = 'بەکارهێنەرانی ئەندرۆید: دەبێت تەنها لە ڕێگەی ئەپڵیکەیشنی مۆبایلەوە ئامادەبوون تۆمار بکەن.';
-      toast(errorMsg, 'error');
-      return;
-    }
-
     if (!user?.id) return;
     setActionLoading(true);
     setIsFetchingLocation(true);
@@ -492,9 +564,15 @@ export default function StaffAttendance() {
         latitude:  coords.latitude,
         longitude: coords.longitude,
       });
+      try {
+        if (user?.id) localStorage.removeItem(`staff_duty_start_${user.id}`);
+        localStorage.removeItem('staff_duty_start_time');
+      } catch {}
       setIsClockedIn(false);
       setClockInTime(null);
       setAttendanceId(null);
+      setIsOnBreak(false);
+      setElapsedText('00:00:00');
       toast(
         result.status === 'queued'
           ? result.message
@@ -503,10 +581,28 @@ export default function StaffAttendance() {
       );
       if (result.status === 'synced') loadHistory();
     } catch (e: any) {
-      if (e?.message?.toLowerCase().includes('location') || e?.message?.toLowerCase().includes('denied') || e?.message?.toLowerCase().includes('timeout')) {
-        toast('ناتوانیت دەوام دەستپێبکەیت — شوێنگەی GPS نەدۆزرایەوە.', 'error');
+      const msg = e?.message || '';
+      // If server reports the shift was already closed or no active record, clean up local state
+      if (
+        msg.toLowerCase().includes('already') ||
+        msg.toLowerCase().includes('no active') ||
+        msg.toLowerCase().includes('no clock-in')
+      ) {
+        try {
+          if (user?.id) localStorage.removeItem(`staff_duty_start_${user.id}`);
+          localStorage.removeItem('staff_duty_start_time');
+        } catch {}
+        setIsClockedIn(false);
+        setClockInTime(null);
+        setAttendanceId(null);
+        setIsOnBreak(false);
+        setElapsedText('00:00:00');
+        toast('شیفتەکە پێشتر داخراوە', 'info');
+        loadHistory();
+      } else if (msg.toLowerCase().includes('location') || msg.toLowerCase().includes('denied') || msg.toLowerCase().includes('timeout')) {
+        toast('شوێنگەی GPS نەدۆزرایەوە.', 'error');
       } else {
-        toast(e?.message || 'Clock-out failed', 'error');
+        toast(msg || 'Clock-out failed', 'error');
       }
     } finally {
       setIsFetchingLocation(false);
@@ -518,11 +614,6 @@ export default function StaffAttendance() {
   const performClockOut = handleClockOut;
 
   const handleClockAction = () => {
-    if (Capacitor.getPlatform() === 'web' && /android/i.test(navigator.userAgent)) {
-      const errorMsg = 'بەکارهێنەرانی ئەندرۆید: دەبێت تەنها لە ڕێگەی ئەپڵیکەیشنی مۆبایلەوە ئامادەبوون تۆمار بکەن.';
-      toast(errorMsg, 'error');
-      return;
-    }
     if (isClockedIn) setConfirmClockOutOpen(true);
     else handleClockIn();
   };
@@ -885,7 +976,31 @@ export default function StaffAttendance() {
                     <CircularProgress size={32} sx={{ color: 'white' }} />
                   ) : isClockedIn ? (
                     <>
-                      <LogOut size={30} />
+                      <Box sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 0.6,
+                        bgcolor: 'rgba(0,0,0,0.25)',
+                        px: 1.5,
+                        py: 0.35,
+                        borderRadius: '10px',
+                        mb: 0.5,
+                        direction: 'ltr',
+                        unicodeBidi: 'isolate'
+                      }}>
+                        <Clock size={13} color="#ffffff" />
+                        <Typography sx={{
+                          fontFamily: 'monospace, sans-serif',
+                          fontWeight: 800,
+                          fontSize: 13,
+                          color: '#ffffff',
+                          letterSpacing: '0.8px'
+                        }}>
+                          {elapsedText}
+                        </Typography>
+                      </Box>
+                      <LogOut size={26} />
                       <Typography sx={{ fontWeight: 800, fontSize: 13, lineHeight: 1, color: 'white' }}>
                         {t('clockOut')}
                       </Typography>
@@ -901,6 +1016,127 @@ export default function StaffAttendance() {
                 </Box>
               </motion.div>
             </Box>
+
+            {/* ── Prominent Live Duty Timer Card (Right Below the Button) ── */}
+            {isClockedIn && (
+              <Box
+                sx={{
+                  mt: 2.5,
+                  mb: 2,
+                  width: '100%',
+                  maxWidth: 380,
+                  mx: 'auto',
+                  p: 2.5,
+                  borderRadius: '20px',
+                  background: isOnBreak
+                    ? 'linear-gradient(135deg, rgba(254,243,199,0.95) 0%, rgba(253,230,138,0.7) 100%)'
+                    : 'linear-gradient(135deg, rgba(236,253,245,0.95) 0%, rgba(209,250,229,0.7) 100%)',
+                  border: isOnBreak
+                    ? '1.5px solid rgba(245,158,11,0.4)'
+                    : '1.5px solid rgba(16,185,129,0.4)',
+                  boxShadow: isOnBreak
+                    ? '0 10px 30px rgba(245,158,11,0.12)'
+                    : '0 10px 30px rgba(16,185,129,0.12)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                }}
+              >
+                {/* Active Indicator & Status Label */}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                  <Box
+                    sx={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: '50%',
+                      bgcolor: isOnBreak ? '#d97706' : '#10b981',
+                      boxShadow: isOnBreak ? '0 0 10px #d97706' : '0 0 10px #10b981',
+                      animation: 'pulseLive 1.8s infinite',
+                      '@keyframes pulseLive': {
+                        '0%, 100%': { transform: 'scale(1)', opacity: 1 },
+                        '50%': { transform: 'scale(1.3)', opacity: 0.5 },
+                      },
+                    }}
+                  />
+                  <Typography
+                    sx={{
+                      fontWeight: 800,
+                      fontSize: 13,
+                      color: isOnBreak ? '#92400e' : '#065f46',
+                      letterSpacing: '0.2px',
+                    }}
+                  >
+                    {isOnBreak ? 'کاتی پشووی بەردەوام (On Break)' : 'ماوەی ئامادەبوون لەسەر کار (Live On Duty)'}
+                  </Typography>
+                </Box>
+
+                {/* Main Large Digital Counter: HH:MM:SS */}
+                <Typography
+                  sx={{
+                    fontFamily: '"SF Pro Display", "Roboto Mono", "Courier New", monospace',
+                    fontWeight: 900,
+                    fontSize: { xs: 36, sm: 42 },
+                    lineHeight: 1.1,
+                    color: isOnBreak ? '#b45309' : '#047857',
+                    fontVariantNumeric: 'tabular-nums',
+                    letterSpacing: '2px',
+                    direction: 'ltr',
+                    unicodeBidi: 'isolate',
+                    my: 0.5,
+                  }}
+                >
+                  {elapsedText}
+                </Typography>
+
+                {/* Duration summary & Start timestamp */}
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexWrap: 'wrap',
+                    gap: 1.5,
+                    mt: 1,
+                    pt: 1,
+                    borderTop: isOnBreak
+                      ? '1px dashed rgba(217,119,6,0.25)'
+                      : '1px dashed rgba(16,185,129,0.25)',
+                    width: '100%',
+                  }}
+                >
+                  {clockInTime && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      <Clock size={13} color={isOnBreak ? '#b45309' : '#047857'} />
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: isOnBreak ? '#92400e' : '#065f46',
+                          fontWeight: 700,
+                          fontSize: 12,
+                        }}
+                      >
+                        دەستپێکردن: {fmtClockTime(clockInTime)}
+                      </Typography>
+                    </Box>
+                  )}
+                  {durationSummary && (
+                    <Chip
+                      size="small"
+                      label={durationSummary}
+                      sx={{
+                        height: 22,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        bgcolor: isOnBreak ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)',
+                        color: isOnBreak ? '#92400e' : '#047857',
+                        borderRadius: '6px',
+                      }}
+                    />
+                  )}
+                </Box>
+              </Box>
+            )}
 
             {/* ── Pause / Break button (inside card, only when clocked in) ── */}
             {isClockedIn && (
@@ -951,7 +1187,7 @@ export default function StaffAttendance() {
           </Box>
         ) : (
           pagedLogs.map((log, idx) => {
-            const colors = dbStatusColor(log.status, log.hoursWorked);
+            const colors = dbStatusColor(log.status, log.hoursWorked, log.notes);
             const hours = Number(log.hoursWorked);
             return (
               <Box key={log.id} sx={{ px: 2.5, py: 1.8,
@@ -973,7 +1209,7 @@ export default function StaffAttendance() {
                 </Box>
                 <Box sx={{ px: 1.2, py: 0.4, borderRadius: 99, bgcolor: colors.bg, border: `1px solid ${colors.border}` }}>
                   <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 10, color: colors.text }}>
-                    {dbStatusToKu(log.status, log.hoursWorked)}
+                    {dbStatusToKu(log.status, log.hoursWorked, log.notes)}
                   </Typography>
                 </Box>
               </Box>

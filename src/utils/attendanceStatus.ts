@@ -34,6 +34,32 @@ export function isPresentStatus(status?: string | null): boolean {
   return !!status && PRESENT_STATUSES.has(status);
 }
 
+export const ABSENT_STATUS = 'ABSENT';
+export const ON_LEAVE_STATUS = 'ON_LEAVE';
+
+/** Check if status represents an outright absence */
+export function isAbsentStatus(status?: string | null): boolean {
+  return status === 'ABSENT';
+}
+
+/** Check if status represents approved leave or scheduled day off */
+export function isOnLeaveStatus(status?: string | null): boolean {
+  return status === 'ON_LEAVE' || status === 'DAY_OFF';
+}
+
+export const ATTENDANCE_STATUS_LABELS_KU: Record<string, string> = {
+  EARLY: 'زوو هاتووە',
+  ON_TIME: 'لە کاتی خۆیەتی',
+  LATE: 'درەنگ هاتووە',
+  EARLY_LEAVE: 'زوو ڕۆیشتووە',
+  LATE_AND_EARLY_LEAVE: 'درەنگ هاتووە - زوو ڕۆیشتووە',
+  COMPLETED: 'کاتەکەی تەواو کردووە',
+  ABSENT: 'نەهاتوو',
+  ON_LEAVE: 'لە مۆڵەتدایە',
+  DAY_OFF: 'ڕۆژی پشوو',
+  OVERTIME: 'کاری زیادە',
+};
+
 /**
  * Present, but not late.
  *

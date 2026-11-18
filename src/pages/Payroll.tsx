@@ -1393,7 +1393,6 @@ export default function Payroll() {
   const today = new Date();
   const [periodMonth, setPeriodMonth] = useState<number>(today.getMonth() + 1);
   const [periodYear, setPeriodYear] = useState<number>(today.getFullYear());
-  const [isInitialized, setIsInitialized] = useState(false);
 
   // Guards against out-of-order responses when the user switches month rapidly.
   const reqSeqRef = useRef(0);
@@ -1477,19 +1476,9 @@ export default function Payroll() {
   }, [cycleStartDay, cycleEndDay, fridayAsRest]);
 
   useEffect(() => {
-    if (!isInitialized) {
-      payrollApi.getLatestPeriod().then((res) => {
-        setPeriodMonth(res.periodMonth);
-        setPeriodYear(res.periodYear);
-        setIsInitialized(true);
-      }).catch(() => {
-        setIsInitialized(true);
-      });
-      return;
-    }
     loadPayroll();
     setPayPage(1);
-  }, [periodMonth, periodYear, isInitialized]);
+  }, [periodMonth, periodYear]);
 
   const filteredData = payrollData.filter(emp => {
     if (isTestFixtureUser(emp)) return false;
@@ -1773,7 +1762,7 @@ export default function Payroll() {
           <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-5">
               <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">خشتەی مووچەی کارمەندان (Employee Payroll)</h3>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">خشتەی مووچەی کارمەندان</h3>
                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{periodLongLabel}</p>
               </div>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:w-auto">

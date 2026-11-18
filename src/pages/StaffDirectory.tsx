@@ -187,7 +187,12 @@ export default function StaffDirectory() {
     departmentId: '', jobTitle: '', status: '', employmentType: '', phone: '', gender: '',
   });
 
-  const canManageArchive = user?.role === UserRole.SUPER_ADMIN || user?.role === UserRole.HR_MANAGER;
+  const isHR =
+    user?.role === UserRole.HR_MANAGER ||
+    ['HR_MANAGER', 'HR MANAGER', 'HR'].includes((user?.roleName || '').toUpperCase()) ||
+    ['بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'].includes(user?.roleName || '');
+  const canManageArchive = user?.role === UserRole.SUPER_ADMIN || isHR;
+  const canAddEmployee = hasPermission('action:staff:create') || hasPermission('staff:create') || isHR || user?.role === UserRole.SUPER_ADMIN || user?.isTenantAdmin || user?.isPlatformAdmin;
   const isArchived = activeTab === 1;
 
   useEffect(() => {
@@ -434,7 +439,7 @@ export default function StaffDirectory() {
         <div>
           <h1 className="text-2xl font-extrabold text-gray-900 dark:text-gray-100">{t('staffDirectory')}</h1>
         </div>
-        {!isArchived && hasPermission('action:staff:create') && (
+        {!isArchived && canAddEmployee && (
           <button
             onClick={() => navigate('/staff/add')}
             className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"

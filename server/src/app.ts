@@ -55,8 +55,48 @@ app.use(helmet({
   hsts: { maxAge: 15552000, includeSubDomains: true, preload: false } }));
 
 
+const allowedOrigins = [
+  'https://gmc-kalar.com',
+  'https://www.gmc-kalar.com',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:5173',
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost', // Capacitor Android with androidScheme: 'https'
+];
+
+// Production domains and subdomains (e.g. gmc-kalar.com, www.gmc-kalar.com)
+const DOMAIN_RE = /^https?:\/\/([a-z0-9-]+\.)*gmc-kalar\.com(:[0-9]+)?$/i;
+
+// Localhost and loopback on any port
+const LOCALHOST_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+// Match private LAN IP ranges (10.x, 192.168.x, 172.16-31.x) on any port
+// so Android/iOS devices on the same Wi-Fi network are never CORS-blocked.
+const LAN_IP_RE = /^https?:\/\/(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)\d+\.\d+(:\d+)?$/;
+
 app.use(cors({ 
-  origin: (origin, callback) => callback(null, origin || '*'), 
+  origin: (origin, callback) => {
+    // 1. Allow requests with no origin (e.g., mobile apps, Postman, curl)
+    if (!origin) {
+      return callback(null, true);
+    }
+    // 2. In development mode, allow all origins to streamline local development & testing
+    if (process.env.NODE_ENV !== 'production') {
+      return callback(null, true);
+    }
+    // 3. In production, allow explicit origins, production domain/subdomains, localhost/loopback, or LAN IPs
+    if (
+      allowedOrigins.includes(origin) ||
+      DOMAIN_RE.test(origin) ||
+      LOCALHOST_RE.test(origin) ||
+      LAN_IP_RE.test(origin)
+    ) {
+      return callback(null, true);
+    }
+    callback(new Error('Not allowed by CORS'));
+  }, 
   credentials: true 
 }));
 app.use(compression());
@@ -64,7 +104,7 @@ app.use(cookieParser()); // populates req.cookies — required by auth + CSRF
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+app.use('/api/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

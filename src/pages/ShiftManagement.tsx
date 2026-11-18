@@ -20,11 +20,11 @@ import { format, parseISO } from 'date-fns';
 
 // ─── Legacy fallbacks (for older DB data that used DAY/NIGHT enum) ────────────
 const LEGACY_META: Record<string, { label: string; ku: string; color: string; bg: string }> = {
-  DAY:     { label: 'Day',      ku: 'ڕۆژانە',    color: '#f59e0b', bg: '#fef3c7' },
-  MORNING: { label: 'Morning',  ku: 'بەیانی',    color: '#f59e0b', bg: '#fef3c7' },
-  EVENING: { label: 'Evening',  ku: 'ئێوارەی',   color: '#2b7cee', bg: '#dbeafe' },
-  NIGHT:   { label: 'Night',    ku: 'شەوانە',    color: '#8b5cf6', bg: '#ede9fe' },
-  OFF:     { label: 'Day Off',  ku: 'دەوامنەکردن', color: '#94a3b8', bg: '#f1f5f9' },
+  DAY: { label: 'Day', ku: 'ڕۆژانە', color: '#f59e0b', bg: '#fef3c7' },
+  MORNING: { label: 'Morning', ku: 'بەیانی', color: '#f59e0b', bg: '#fef3c7' },
+  EVENING: { label: 'Evening', ku: 'ئێوارەی', color: '#2b7cee', bg: '#dbeafe' },
+  NIGHT: { label: 'Night', ku: 'شەوانە', color: '#8b5cf6', bg: '#ede9fe' },
+  OFF: { label: 'Day Off', ku: 'دەوامنەکردن', color: '#94a3b8', bg: '#f1f5f9' },
 };
 const FALLBACK_META = { label: '—', ku: '—', color: '#94a3b8', bg: '#f1f5f9' };
 
@@ -42,7 +42,7 @@ const COLOR_PRESETS = [
 
 const DAY_KU = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
 const DAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const KU_MONTHS_SM = ['کانوونی دووەم','شوبات','ئازار','نیسان','ئایار','حوزەیران','تەممووز','ئاب','ئەیلوول','تشرینی١','تشرینی٢','کانوونی١'];
+const KU_MONTHS_SM = ['کانوونی دووەم', 'شوبات', 'ئازار', 'نیسان', 'ئایار', 'حوزەیران', 'تەممووز', 'ئاب', 'ئەیلوول', 'تشرینی١', 'تشرینی٢', 'کانوونی١'];
 
 function getWeekStart(date: Date) {
   const d = new Date(date);
@@ -69,6 +69,12 @@ function toLocalDateStr(date: Date) {
   return toDateStr(date);
 }
 
+const shiftDurationLabel = (startTime: string, endTime: string) => {
+  if (!startTime || !endTime) return '';
+  if (startTime === endTime) return '٢٤ک';
+  return `${startTime} – ${endTime}`;
+};
+
 // ─── ShiftCell (Memoized Click-to-Edit) ──────────────────────────────────────
 const ShiftCell = React.memo(({
   empId,
@@ -82,11 +88,11 @@ const ShiftCell = React.memo(({
   const [isEditing, setIsEditing] = useState(false);
 
   const currentType = record?.type ?? null;
-  const isPending  = record?.approvalStatus === 'PENDING_HR';
+  const isPending = record?.approvalStatus === 'PENDING_HR';
   const isRejected = record?.approvalStatus === 'REJECTED';
-  
+
   const meta = currentType ? getTemplateMeta(currentType) : FALLBACK_META;
-  
+
   const isValidValue = currentType === 'OFF' || shiftTemplates.some((t: any) => t.name === currentType);
   const safeValue = isValidValue ? currentType : (currentType ? '' : 'OFF');
 
@@ -173,7 +179,7 @@ const ShiftCell = React.memo(({
                       />
                       {tpl.startTime !== '00:00' && (
                         <Typography variant="caption" color="text.secondary" sx={{ mt: 0.25 }}>
-                          {tpl.startTime} – {tpl.endTime}
+                          {shiftDurationLabel(tpl.startTime, tpl.endTime)}
                         </Typography>
                       )}
                     </Box>
@@ -239,58 +245,86 @@ const ShiftCell = React.memo(({
 export default function ShiftManagement() {
   const { t, language } = useLanguage();
   const isRTL = language === 'ku';
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
 
   const role = user?.role;
   const isDeptHead = role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
-  const canApprove = role === 'SUPER_ADMIN' || role === 'HR_MANAGER';
+  const canApprove = hasPermission('MANAGE_SHIFTS');
 
   // ── Grid state ──────────────────────────────────────────────────────────
-  const [weekStart, setWeekStart]   = useState(getWeekStart(new Date()));
-  const [employees, setEmployees]   = useState<any[]>([]);
+  const [weekStart, setWeekStart] = useState(getWeekStart(new Date()));
+  const [employees, setEmployees] = useState<any[]>([]);
+  const [allEmployees, setAllEmployees] = useState<any[]>([]);
+  const [allEmployeesLoading, setAllEmployeesLoading] = useState(false);
   const [departments, setDepartments] = useState<any[]>([]);
-  const [shifts, setShifts]         = useState<any[]>([]);
-  const [loading, setLoading]       = useState(true);
-  const [saving, setSaving]         = useState<string | null>(null);
+  const [shifts, setShifts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState<string | null>(null);
   const [textFilter, setTextFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
   const [shiftTypeFilter, setShiftTypeFilter] = useState<string>('ALL');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [textFilter, deptFilter, weekStart]);
 
   // ── Shift templates state ────────────────────────────────────────────────
-  const [shiftTemplates, setShiftTemplates]     = useState<any[]>([]);
+  const [shiftTemplates, setShiftTemplates] = useState<any[]>([]);
   const [templatesLoading, setTemplatesLoading] = useState(false);
-  const [templateSaving, setTemplateSaving]     = useState(false);
-  const [deletingId, setDeletingId]             = useState<string | null>(null);
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [newTemplate, setNewTemplate] = useState({
     name: '', label: '', startTime: '08:00', endTime: '20:00',
     color: '#6366f1', bgColor: '#eef2ff',
   });
 
   // ── Pending approvals state ─────────────────────────────────────────────
-  const [activeTab, setActiveTab]         = useState(0);
+  const [activeTab, setActiveTab] = useState(0);
   const [pendingShifts, setPendingShifts] = useState<any[]>([]);
   const [pendingLoading, setPendingLoading] = useState(false);
-  const [actioning, setActioning]         = useState<Set<string>>(new Set());
+  const [actioning, setActioning] = useState<Set<string>>(new Set());
+  const [selectedPending, setSelectedPending] = useState<Set<string>>(new Set());
+  const [bulkApproveSubmitting, setBulkApproveSubmitting] = useState(false);
+
+  const handleBulkApprove = async () => {
+    if (selectedPending.size === 0) return;
+    setBulkApproveSubmitting(true);
+    try {
+      await shiftsApi.bulkApprove(Array.from(selectedPending));
+      showSnack('بە سەرکەوتوویی پەسەند کران');
+      setSelectedPending(new Set());
+      loadPending();
+      loadData();
+    } catch (err: any) {
+      showSnack(err?.message || 'هەڵەیەک ڕوویدا', 'error');
+    } finally {
+      setBulkApproveSubmitting(false);
+    }
+  };
 
   // ── Attendance Issues state ──────────────────────────────────────────────
-  const [issuesData, setIssuesData]       = useState<any[]>([]);
+  const [issuesData, setIssuesData] = useState<any[]>([]);
   const [issuesLoading, setIssuesLoading] = useState(false);
-  const [issuesStart, setIssuesStart]     = useState(() => {
+  const [issuesStart, setIssuesStart] = useState(() => {
     const d = new Date(); d.setDate(d.getDate() - 6); return toDateStr(d);
   });
-  const [issuesEnd, setIssuesEnd]         = useState(() => toDateStr(new Date()));
+  const [issuesEnd, setIssuesEnd] = useState(() => toDateStr(new Date()));
 
   // ── Snackbar ────────────────────────────────────────────────────────────
   const [snackbar, setSnackbar] = useState({
     open: false, message: '', severity: 'success' as 'success' | 'error',
   });
-  
+
   const [bulkAssignModalOpen, setBulkAssignModalOpen] = useState(false);
   const [bulkStart, setBulkStart] = useState('');
   const [bulkEnd, setBulkEnd] = useState('');
   const [bulkDept, setBulkDept] = useState<string[]>([]);
+  const [bulkEmp, setBulkEmp] = useState<string[]>([]);
   const [bulkType, setBulkType] = useState('');
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [bulkExcludedDays, setBulkExcludedDays] = useState<number[]>([]);
 
   const handleBulkAssign = async () => {
     if (!bulkStart || !bulkEnd || !bulkType) return;
@@ -300,14 +334,18 @@ export default function ShiftManagement() {
         startDate: bulkStart,
         endDate: bulkEnd,
         departmentIds: bulkDept.length === 0 || bulkDept.includes('ALL') ? undefined : bulkDept,
+        employeeIds: bulkEmp.length === 0 || bulkEmp.includes('ALL') ? undefined : bulkEmp,
         type: bulkType,
+        excludedDays: bulkExcludedDays.length > 0 ? bulkExcludedDays : undefined,
       });
       showSnack('شفتەکان بە سەرکەوتوویی دانران');
       setBulkAssignModalOpen(false);
       setBulkStart('');
       setBulkEnd('');
       setBulkDept([]);
+      setBulkEmp([]);
       setBulkType('');
+      setBulkExcludedDays([]);
       loadData();
     } catch (err: any) {
       showSnack(err?.message || 'هەڵەیەک ڕوویدا', 'error');
@@ -336,26 +374,39 @@ export default function ShiftManagement() {
   }, [shiftTemplates]);
 
   // ── Load grid data ──────────────────────────────────────────────────────
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (targetPage?: number) => {
     setLoading(true);
     try {
+      const pageToFetch = typeof targetPage === 'number' ? targetPage : page;
       const shiftParams: Record<string, string> = { weekStart: toDateStr(weekStart) };
       if (isDeptHead && user?.departmentId) shiftParams.departmentId = user.departmentId;
-      const [emps, sh, depts] = await Promise.all([
-        employeesApi.getAll(),
+
+      const deptParam = isDeptHead && user?.departmentId
+        ? user.departmentId
+        : (deptFilter !== 'ALL' ? deptFilter : undefined);
+
+      const [empsRes, sh, depts] = await Promise.all([
+        employeesApi.getAllPaginated({
+          page: pageToFetch,
+          limit: 12,
+          search: textFilter || undefined,
+          department: deptParam
+        }),
         shiftsApi.getAll(shiftParams),
         departmentsApi.getAll(),
       ]);
-      const filteredEmps = isDeptHead && user?.departmentId
-        ? (Array.isArray(emps) ? emps.filter((e: any) => e.departmentId === user.departmentId) : [])
-        : (Array.isArray(emps) ? emps : []);
-      setEmployees(filteredEmps);
+
+      const empArray = Array.isArray(empsRes) ? empsRes : (Array.isArray(empsRes?.data) ? empsRes.data : (Array.isArray(empsRes?.data?.data) ? empsRes.data.data : []));
+      const totalCount = empsRes?.totalCount ?? empsRes?.data?.totalCount ?? empArray.length;
+
+      setEmployees(empArray);
+      setTotalPages(Math.ceil(totalCount / 12) || 1);
       setShifts(Array.isArray(sh) ? sh : []);
       setDepartments(Array.isArray(depts) ? depts : []);
     } catch {
       showSnack('بەدەستهێنانی داتا سەرکەوتوو نەبوو', 'error');
     } finally { setLoading(false); }
-  }, [weekStart, isDeptHead, user?.departmentId]);
+  }, [weekStart, isDeptHead, user?.departmentId, page, textFilter, deptFilter]);
 
   // ── Load pending approvals ──────────────────────────────────────────────
   const loadPending = useCallback(async () => {
@@ -397,8 +448,36 @@ export default function ShiftManagement() {
     } finally { setTemplatesLoading(false); }
   }, []);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  // ── Load all active employees (for bulk shift modal) ─────────────────────
+  const loadAllEmployees = useCallback(async () => {
+    setAllEmployeesLoading(true);
+    try {
+      const params: any = { limit: 1000 };
+      if (isDeptHead && user?.departmentId) {
+        params.department = user.departmentId;
+      }
+      const res = await employeesApi.getAll(params);
+      const empArray = Array.isArray(res)
+        ? res
+        : (Array.isArray(res?.data) ? res.data : (Array.isArray(res?.data?.data) ? res.data.data : []));
+      setAllEmployees(empArray);
+    } catch {
+      // Ignore fallback
+    } finally {
+      setAllEmployeesLoading(false);
+    }
+  }, [isDeptHead, user?.departmentId]);
+
+  useEffect(() => {
+    loadData(page);
+  }, [loadData, page]);
   useEffect(() => { loadTemplates(); }, [loadTemplates]);
+  useEffect(() => { loadAllEmployees(); }, [loadAllEmployees]);
+  useEffect(() => {
+    if (bulkAssignModalOpen && allEmployees.length === 0) {
+      loadAllEmployees();
+    }
+  }, [bulkAssignModalOpen, allEmployees.length, loadAllEmployees]);
   useEffect(() => { if (activeTab === 2 && canApprove) loadPending(); }, [activeTab, loadPending, canApprove]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (activeTab === 1) loadIssues(); }, [activeTab]);
@@ -508,7 +587,7 @@ export default function ShiftManagement() {
     const matchesDept = deptFilter === 'ALL' ? true : e.departmentId === deptFilter;
     const matchesText = textFilter
       ? `${e.firstName} ${e.lastName} ${e.jobTitle} ${e.department?.name}`
-          .toLowerCase().includes(textFilter.toLowerCase())
+        .toLowerCase().includes(textFilter.toLowerCase())
       : true;
     const matchesShiftType = shiftTypeFilter === 'ALL' ? true :
       weekDays.some(day => shiftMap.get(`${e.id}|${toDateStr(day)}`)?.type === shiftTypeFilter);
@@ -879,12 +958,35 @@ export default function ShiftManagement() {
             )}
           </Card>
 
+          {/* ── Pagination Controls ── */}
+          {totalPages > 1 && (
+            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 2, mt: 3 }}>
+              <Button
+                variant="outlined"
+                disabled={page <= 1}
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+              >
+                پێشتر (Prev)
+              </Button>
+              <Typography fontWeight={600}>
+                پەڕە {page} لە {totalPages}
+              </Typography>
+              <Button
+                variant="outlined"
+                disabled={page >= totalPages}
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+              >
+                دواتر (Next)
+              </Button>
+            </Box>
+          )}
+
           {/* ── Legend ── */}
           <Box sx={{ display: 'flex', gap: 2, mt: 3, flexWrap: 'wrap', alignItems: 'center' }}>
             {shiftTemplates.map(tpl => (
               <Chip
                 key={tpl.name}
-                label={`${tpl.label}${tpl.startTime !== '00:00' ? ` (${tpl.startTime}–${tpl.endTime})` : ''}`}
+                label={`${tpl.label}${tpl.startTime !== '00:00' ? ` (${shiftDurationLabel(tpl.startTime, tpl.endTime)})` : ''}`}
                 size="small"
                 sx={{ bgcolor: tpl.bgColor, color: tpl.color, fontWeight: 600 }}
               />
@@ -998,7 +1100,7 @@ export default function ShiftManagement() {
                       const formattedDate = `${d.getDate()} ${KU_MONTHS_SM[d.getMonth()]}`;
 
                       const isAbsent = record.status === 'ABSENT';
-                      const isLate   = record.status === 'LATE';
+                      const isLate = record.status === 'LATE';
 
                       return (
                         <motion.tr
@@ -1075,7 +1177,7 @@ export default function ShiftManagement() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
-          TAB 2 — Pending Approvals (HR / SUPER_ADMIN only)
+          TAB 2 — Pending Approvals (MANAGE_SHIFTS permission)
       ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 2 && canApprove && (
         <>
@@ -1091,15 +1193,29 @@ export default function ShiftManagement() {
                 />
               )}
             </Box>
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={loadPending}
-              disabled={pendingLoading}
-              startIcon={pendingLoading ? <CircularProgress size={14} /> : undefined}
-            >
-              نوێکردنەوە
-            </Button>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              {hasPermission('MANAGE_SHIFTS') && (
+                <Button
+                  size="small"
+                  variant="contained"
+                  color="success"
+                  onClick={handleBulkApprove}
+                  disabled={bulkApproveSubmitting || selectedPending.size === 0}
+                  startIcon={bulkApproveSubmitting ? <CircularProgress size={14} color="inherit" /> : <CheckCircle size={16} />}
+                >
+                  پەسەندکردنی بەکۆمەڵ ({selectedPending.size})
+                </Button>
+              )}
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={loadPending}
+                disabled={pendingLoading}
+                startIcon={pendingLoading ? <CircularProgress size={14} /> : undefined}
+              >
+                نوێکردنەوە
+              </Button>
+            </Box>
           </Box>
 
           {pendingLoading ? (
@@ -1116,6 +1232,19 @@ export default function ShiftManagement() {
                 <Table size="small" sx={{ minWidth: 600 }}>
                   <TableHead>
                     <TableRow sx={{ bgcolor: 'background.paper' }}>
+                      <TableCell padding="checkbox">
+                        <Checkbox
+                          checked={pendingShifts.length > 0 && selectedPending.size === pendingShifts.length}
+                          indeterminate={selectedPending.size > 0 && selectedPending.size < pendingShifts.length}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedPending(new Set(pendingShifts.map(s => s.id)));
+                            } else {
+                              setSelectedPending(new Set());
+                            }
+                          }}
+                        />
+                      </TableCell>
                       <TableCell sx={{ fontWeight: 700, minWidth: 180 }}>کارمەند</TableCell>
                       <TableCell sx={{ fontWeight: 700, minWidth: 120 }}>بەش</TableCell>
                       <TableCell sx={{ fontWeight: 700, minWidth: 100 }}>بەروار</TableCell>
@@ -1138,6 +1267,17 @@ export default function ShiftManagement() {
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ delay: idx * 0.04 }}
                         >
+                          <TableCell padding="checkbox">
+                            <Checkbox
+                              checked={selectedPending.has(shift.id)}
+                              onChange={(e) => {
+                                const newSet = new Set(selectedPending);
+                                if (e.target.checked) newSet.add(shift.id);
+                                else newSet.delete(shift.id);
+                                setSelectedPending(newSet);
+                              }}
+                            />
+                          </TableCell>
                           <TableCell>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                               <Avatar src={shift.employee?.avatar} sx={{ width: 32, height: 32 }}>
@@ -1234,12 +1374,12 @@ export default function ShiftManagement() {
                 <Typography variant="subtitle1" fontWeight={700}>زیادکردنی جۆری شفتی نوێ</Typography>
               </Box>
 
-              <Box 
+              <Box
                 dir={isRTL ? 'rtl' : 'ltr'}
-                sx={{ 
-                  display: 'grid', 
-                  gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr 1fr' }, 
-                  gap: 2 
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr 1fr' },
+                  gap: 2
                 }}
               >
                 {/* Name key */}
@@ -1310,7 +1450,7 @@ export default function ShiftManagement() {
                   {/* Preview */}
                   {newTemplate.label && (
                     <Chip
-                      label={`${newTemplate.label}${newTemplate.startTime ? ` · ${newTemplate.startTime}–${newTemplate.endTime}` : ''}`}
+                      label={`${newTemplate.label}${newTemplate.startTime ? ` · ${shiftDurationLabel(newTemplate.startTime, newTemplate.endTime ?? '')}` : ''}`}
                       sx={{ bgcolor: newTemplate.bgColor, color: newTemplate.color, fontWeight: 700, alignSelf: 'center', ml: 1 }}
                     />
                   )}
@@ -1375,7 +1515,7 @@ export default function ShiftManagement() {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
                           <Clock size={13} />
                           <Typography variant="caption" fontWeight={600}>
-                            {tpl.startTime} – {tpl.endTime}
+                            {shiftDurationLabel(tpl.startTime, tpl.endTime)}
                           </Typography>
                         </Box>
                       )}
@@ -1445,8 +1585,12 @@ export default function ShiftManagement() {
               displayEmpty
               value={bulkDept}
               onChange={e => {
-                const val = e.target.value;
-                setBulkDept(typeof val === 'string' ? val.split(',') : val);
+                const val = typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value;
+                if (val[val.length - 1] === 'ALL') {
+                  setBulkDept(['ALL']);
+                } else {
+                  setBulkDept(val.filter((v: string) => v !== 'ALL'));
+                }
               }}
               renderValue={(selected) => {
                 if (selected.length === 0 || selected.includes('ALL')) {
@@ -1459,6 +1603,11 @@ export default function ShiftManagement() {
                     ))}
                   </Box>
                 );
+              }}
+              MenuProps={{
+                PaperProps: {
+                  sx: { maxHeight: 360 }
+                }
               }}
             >
               <MenuItem value="ALL">
@@ -1474,6 +1623,58 @@ export default function ShiftManagement() {
             </Select>
           </FormControl>
           <FormControl fullWidth>
+            <InputLabel shrink id="bulk-emp-label">کارمەندان (Employees)</InputLabel>
+            <Select
+              labelId="bulk-emp-label"
+              multiple
+              displayEmpty
+              value={bulkEmp}
+              onChange={e => {
+                const val = typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value;
+                if (val[val.length - 1] === 'ALL') {
+                  setBulkEmp(['ALL']);
+                } else {
+                  setBulkEmp(val.filter((v: string) => v !== 'ALL'));
+                }
+              }}
+              renderValue={(selected) => {
+                if (selected.length === 0 || selected.includes('ALL')) {
+                  return <em>هەموو کارمەندان (All Employees)</em>;
+                }
+                const empList = allEmployees.length > 0 ? allEmployees : employees;
+                return (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                    {selected.map((val) => {
+                      const emp = empList.find((e: any) => e.id === val);
+                      return <Chip key={val} label={emp ? `${emp.firstName} ${emp.lastName}` : val} size="small" />;
+                    })}
+                  </Box>
+                );
+              }}
+              MenuProps={{
+                PaperProps: {
+                  sx: { maxHeight: 360 }
+                }
+              }}
+            >
+              <MenuItem value="ALL">
+                <Checkbox checked={bulkEmp.length === 0 || bulkEmp.includes('ALL')} />
+                <em>هەموو کارمەندان (All Employees)</em>
+              </MenuItem>
+              {(allEmployees.length > 0 ? allEmployees : employees)
+                .filter(e => {
+                  if (bulkDept.length === 0 || bulkDept.includes('ALL')) return true;
+                  return bulkDept.includes(e.departmentId);
+                })
+                .map(e => (
+                  <MenuItem key={e.id} value={e.id}>
+                    <Checkbox checked={bulkEmp.indexOf(e.id) > -1} />
+                    {e.firstName} {e.lastName}
+                  </MenuItem>
+                ))}
+            </Select>
+          </FormControl>
+          <FormControl fullWidth>
             <Select
               displayEmpty
               value={bulkType}
@@ -1486,6 +1687,38 @@ export default function ShiftManagement() {
                     <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: t.color }} />
                     {t.label}
                   </Box>
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl fullWidth>
+            <InputLabel shrink id="bulk-excluded-days-label">ڕۆژە قەدەغەکراوەکان (Days to Exclude)</InputLabel>
+            <Select
+              labelId="bulk-excluded-days-label"
+              multiple
+              displayEmpty
+              value={bulkExcludedDays}
+              onChange={e => {
+                const val = e.target.value;
+                setBulkExcludedDays(typeof val === 'string' ? val.split(',').map(Number) : val as number[]);
+              }}
+              renderValue={(selected) => {
+                if (selected.length === 0) {
+                  return <em>هیچ ڕۆژێک دیارینەکراوە (None)</em>;
+                }
+                return (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                    {selected.map((val) => (
+                      <Chip key={val} label={isRTL ? DAY_KU[val] : DAY_EN[val]} size="small" />
+                    ))}
+                  </Box>
+                );
+              }}
+            >
+              {[0, 1, 2, 3, 4, 5, 6].map(dayIdx => (
+                <MenuItem key={dayIdx} value={dayIdx}>
+                  <Checkbox checked={bulkExcludedDays.indexOf(dayIdx) > -1} />
+                  {isRTL ? DAY_KU[dayIdx] : DAY_EN[dayIdx]}
                 </MenuItem>
               ))}
             </Select>

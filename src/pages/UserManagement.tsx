@@ -12,6 +12,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { employeesApi, departmentsApi, permissionGroupsApi } from '../services/api';
 import { getDynamicPermissions, getAllDynamicPermissionKeys } from '../config/permissions';
+import { PAGE_REGISTRY } from '../config/pages';
+import { UserRole } from '../types';
 import { toast } from '../lib/toast';
 
 // ── Kurdish role labels ───────────────────────────────────────────────────────
@@ -241,7 +243,48 @@ export default function UserManagement() {
   };
 
   const openPageModal = (emp: EmpRow) => {
-    setPageModal({ open: true, emp, pendingPermissions: emp.customPermissions || {}, saving: false });
+    let initialPerms: Record<string, boolean> = { ...(emp.customPermissions || {}) };
+    if (Object.keys(initialPerms).length === 0) {
+      initialPerms = {};
+      const roleUpper = (emp.role || '').toUpperCase();
+      const isHr = roleUpper === 'HR_MANAGER' || roleUpper === 'HR MANAGER' || roleUpper === 'HR' || emp.role === 'بەڕێوەبەری سەرچاوە مرۆییەکان' || emp.role === 'سەرچاوە مرۆییەکان';
+      const isSuper = roleUpper === 'SUPER_ADMIN' || roleUpper === 'ADMIN' || emp.role === 'سەرپەرشتیار' || emp.role === 'بەڕێوەبەری گشتی';
+      const isDeptHead = roleUpper === 'DEPT_HEAD' || roleUpper === 'DEPARTMENT_HEAD' || emp.role === 'سەرۆک بەش';
+
+      if (isSuper) {
+        ALL_PERMISSION_KEYS.forEach(k => { initialPerms[k] = true; });
+      } else {
+        const defaultRolePages = PAGE_REGISTRY.filter(p => {
+          if (isHr) return p.roles.includes(UserRole.HR_MANAGER);
+          if (isDeptHead) return p.roles.includes(UserRole.DEPT_HEAD);
+          return p.roles.includes(UserRole.STAFF);
+        }).map(p => `page:${p.key}`);
+
+        defaultRolePages.forEach(p => { initialPerms[p] = true; });
+
+        if (isHr) {
+          initialPerms['view:attendance'] = true;
+          initialPerms['action:staff:create'] = true;
+          initialPerms['action:staff:edit'] = true;
+          initialPerms['action:attendance:view_team'] = true;
+          initialPerms['action:attendance:edit'] = true;
+          initialPerms['action:leave:view_department'] = true;
+          initialPerms['action:leave:approve_hr'] = true;
+          initialPerms['action:payroll:edit'] = true;
+          initialPerms['action:fleet:create'] = true;
+          initialPerms['action:fleet:edit'] = true;
+          initialPerms['action:inventory:read'] = true;
+          initialPerms['action:inventory:create'] = true;
+          initialPerms['action:inventory:update'] = true;
+        } else if (isDeptHead) {
+          initialPerms['view:attendance'] = true;
+          initialPerms['action:attendance:view_team'] = true;
+          initialPerms['action:leave:view_department'] = true;
+          initialPerms['action:leave:approve_head'] = true;
+        }
+      }
+    }
+    setPageModal({ open: true, emp, pendingPermissions: initialPerms, saving: false });
   };
 
   const togglePermission = (permissionKey: string) => {
@@ -296,22 +339,10 @@ export default function UserManagement() {
   const savePermissions = async () => {
     setPageModal(prev => ({ ...prev, saving: true }));
     try {
-      // Filter out legacy keys (like "Dashboard", "StaffDirectory") 
-      // and only send strict RBAC keys (like "page:attendance", "action:payroll:edit").
-      // Auto-upgrade legacy keys if they are found in the payload.
+      // Filter out legacy keys and map all dynamic keys to explicit boolean values
       const cleanPermissions: Record<string, boolean> = {};
-      Object.entries(pageModal.pendingPermissions).forEach(([key, isChecked]) => {
-        if (isChecked === true) {
-          if (ALL_PERMISSION_KEYS.includes(key)) {
-            cleanPermissions[key] = true;
-          } else {
-            // Attempt to normalize legacy PascalCase keys like "Attendance" to "page:attendance"
-            const normalizedPage = `page:${key.toLowerCase()}`;
-            if (ALL_PERMISSION_KEYS.includes(normalizedPage)) {
-              cleanPermissions[normalizedPage] = true;
-            }
-          }
-        }
+      ALL_PERMISSION_KEYS.forEach(key => {
+        cleanPermissions[key] = pageModal.pendingPermissions[key] === true;
       });
 
       if (pageModal.emp) {

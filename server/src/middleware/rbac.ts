@@ -26,6 +26,7 @@ function getRoleName(req: Request): string {
 export function isStrictAdmin(req: Request): boolean {
   const u = req.user;
   if (!u) return false;
+  if (isHrManager(req)) return false;
   // Primary check: database-backed flags (source of truth).
   if (u.isTenantAdmin === true || u.isPlatformAdmin === true) return true;
   // Secondary check: well-known default role names that carry isTenantAdmin=true
@@ -45,7 +46,14 @@ export function isStrictAdmin(req: Request): boolean {
  */
 export function isHrManager(req: Request): boolean {
   const r = getRoleName(req);
-  return r === 'HR_MANAGER' || r === 'HR';
+  const orig = req.user?.roleName || req.user?.role || '';
+  return (
+    r === 'HR_MANAGER' ||
+    r === 'HR' ||
+    r === 'HR MANAGER' ||
+    orig === 'بەڕێوەبەری سەرچاوە مرۆییەکان' ||
+    orig === 'سەرچاوە مرۆییەکان'
+  );
 }
 
 /**
@@ -82,9 +90,9 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 }
 
 /**
- * Full admin guard — includes SUPER_ADMIN, ADMIN, TENANT_ADMIN, HR_MANAGER,
- * and HR. HR_MANAGER is now treated as a global administrator with identical
- * privileges to ADMIN across the entire system.
+ * Strict admin guard — allows ONLY SUPER_ADMIN, ADMIN, TENANT_ADMIN,
+ * platform admin, and database-flagged tenant admins.
+ * Does NOT allow HR, HR_MANAGER, DEPT_HEAD, or other staff roles.
  */
 export function requireStrictAdmin(req: Request, res: Response, next: NextFunction) {
   const u = req.user;
@@ -93,7 +101,7 @@ export function requireStrictAdmin(req: Request, res: Response, next: NextFuncti
   if (!isStrictAdmin(req)) {
     console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Not Strict Admin`);
     return res.status(403).json({
-      error: 'Forbidden: this action requires ADMIN or HR_MANAGER privileges.' });
+      error: 'Forbidden: this action requires ADMIN privileges.' });
   }
   next();
 }
@@ -135,7 +143,7 @@ export function requireRole(allowedRoles: string[]) {
     const u = req.user;
     if (!u) return res.status(401).json({ error: 'Authentication required.' });
 
-    if (isStrictAdmin(req) || isHrManager(req)) return next();
+    if (isStrictAdmin(req)) return next();
 
     const roleName = getRoleName(req);
     const isAllowed = allowedRoles.some(r => roleName === r.toUpperCase());
@@ -157,19 +165,64 @@ export const requireAdminOrDeptHead = requireRole([
 
 /**
  * Granular custom permission guard.
- * Allows SUPER_ADMIN / isTenantAdmin / HR_MANAGER to pass unconditionally.
- * For all others, fetches their current customPermissions from the DB and checks
- * if customPermissions[key] === true.
+ * Allows SUPER_ADMIN / isTenantAdmin to pass unconditionally.
+ * For all others, fetches real-time permissions from DB (role defaults + group perms + direct perms).
  */
 import prisma from '../prisma.js';
+
+export const HR_DEFAULT_PERMISSIONS: Record<string, boolean> = {
+  'page:dashboard': true,
+  'page:profile': true,
+  'page:announcements': true,
+  'page:staff': true,
+  'action:staff:create': true,
+  'action:staff:edit': true,
+  'staff:create': true,
+  'staff:view': true,
+  'page:recruitment': true,
+  'page:compliance': true,
+  'page:orgchart': true,
+  'page:performance': true,
+  'page:attendance': true,
+  'view:attendance': true,
+  'action:attendance:view_team': true,
+  'action:attendance:edit': true,
+  'page:attendance-automation': true,
+  'page:shifts': true,
+  'shifts:view': true,
+  'shifts:manage': true,
+  'MANAGE_SHIFTS': true,
+  'APPROVE_SHIFTS': true,
+  'action:shifts:approve': true,
+  'page:shift-swaps': true,
+  'page:roster': true,
+  'page:fleet': true,
+  'action:fleet:create': true,
+  'action:fleet:edit': true,
+  'page:leave': true,
+  'page:leave-dashboard': true,
+  'page:leave-analytics': true,
+  'action:leave:view_department': true,
+  'action:leave:approve_hr': true,
+  'page:payroll': true,
+  'page:payroll-adjustments': true,
+  'action:payroll:edit': true,
+  'page:reports': true,
+  'page:inventory': true,
+  'action:inventory:read': true,
+  'action:inventory:create': true,
+  'action:inventory:update': true,
+  'page:print-settings': true,
+  'page:settings': true,
+};
 
 export function requirePermissionOrAdmin(permissionKey: string | string[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
     const u = req.user;
     if (!u) return res.status(401).json({ error: 'Authentication required.' });
 
-    // 1. Admins and HR Managers bypass granular checks
-    if (isStrictAdmin(req) || isHrManager(req)) {
+    // 1. Strict Admins bypass granular checks
+    if (isStrictAdmin(req)) {
       return next();
     }
 
@@ -177,17 +230,37 @@ export function requirePermissionOrAdmin(permissionKey: string | string[]) {
     try {
       const employee = await prisma.employee.findUnique({
         where: { id: u.id },
-        select: { customPermissions: true }
+        select: {
+          customPermissions: true,
+          permissionGroup: { select: { permissions: true } },
+          role: { select: { name: true, isTenantAdmin: true } },
+        },
       });
 
       if (!employee) {
         return res.status(401).json({ error: 'User not found.' });
       }
 
-      const customPerms = (employee.customPermissions as Record<string, boolean>) || {};
-      
+      const roleName = (employee.role?.name || '').toUpperCase();
+      const origRole = employee.role?.name || '';
+      const isHr = [
+        'HR_MANAGER', 'HR MANAGER', 'HR',
+        'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان',
+      ].includes(roleName) || [
+        'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان',
+      ].includes(origRole);
+
+      if (employee.role?.isTenantAdmin && !isHr) {
+        return next();
+      }
+
+      const defaultRolePerms: Record<string, boolean> = isHr ? { ...HR_DEFAULT_PERMISSIONS } : {};
+      const groupPerms = (employee.permissionGroup?.permissions as Record<string, boolean>) || {};
+      const directPerms = (employee.customPermissions as Record<string, boolean>) || {};
+      const mergedPerms: Record<string, boolean> = { ...defaultRolePerms, ...groupPerms, ...directPerms };
+
       const keys = Array.isArray(permissionKey) ? permissionKey : [permissionKey];
-      const hasPerm = keys.some(key => customPerms[key] === true);
+      const hasPerm = keys.some(key => mergedPerms[key] === true);
 
       if (hasPerm) {
         return next();
@@ -195,7 +268,8 @@ export function requirePermissionOrAdmin(permissionKey: string | string[]) {
 
       console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing required custom permission from: ${keys.join(', ')}`);
       return res.status(403).json({
-        error: `Forbidden: this action requires one of the following permissions: ${keys.join(', ')}` });
+        error: `Forbidden: this action requires one of the following permissions: ${keys.join(', ')}`,
+      });
     } catch (error) {
       return res.status(500).json({ error: 'Error validating permissions.' });
     }

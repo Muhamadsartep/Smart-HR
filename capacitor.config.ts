@@ -5,10 +5,15 @@ const config: CapacitorConfig = {
   appName: 'GMC-HR',
   webDir: 'dist',
   server: {
-    url: 'https://hr.shyawfactroy.com',
+    url: 'https://gmc-kalar.com',
     cleartext: true,
     androidScheme: 'https',
-    allowNavigation: ['hr.shyawfactroy.com', '*.shyawfactroy.com']
+    allowNavigation: ['gmc-kalar.com', '*.gmc-kalar.com']
+  },
+  plugins: {
+    CapacitorUpdater: {
+      autoUpdate: true
+    }
   }
 };
 

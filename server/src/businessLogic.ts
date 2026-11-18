@@ -82,21 +82,23 @@ export type ShiftWindowResolution =
 /**
  * Resolve a roster template into a real working window.
  *
- * `OFF` days and templates stored as the "00:00"–"00:00" placeholder describe
- * the absence of a shift, so they must never be scored as a midnight start.
+ * Only an explicit `OFF` shift type (or a template whose own name is `OFF`)
+ * is treated as a rest day.  A template whose `startTime` equals `endTime`
+ * (e.g. "08:00"–"08:00") is a 24-hour shift: `shiftWindowAbs` and
+ * `resolveShiftWindowAbsolute` both add +24 h when `end <= start`, so the
+ * window is correctly computed without any special-casing here.
  */
 export function resolveTemplateWindow(
-  template: { startTime?: string | null; endTime?: string | null } | null | undefined,
+  template: { name?: string | null; startTime?: string | null; endTime?: string | null } | null | undefined,
   shiftTypeName?: string | null,
 ): ShiftWindowResolution {
-  if (isOffShiftType(shiftTypeName)) return { kind: 'rest' };
+  if (isOffShiftType(shiftTypeName) || isOffShiftType(template?.name)) return { kind: 'rest' };
   if (!template) return { kind: 'none' };
 
   const startMins = parseTimeOfDay(template.startTime);
   if (startMins == null) return { kind: 'none' };
 
   const endMins = parseTimeOfDay(template.endTime);
-  if (endMins != null && endMins === startMins) return { kind: 'rest' };
 
   return { kind: 'window', startMins, endMins };
 }
@@ -108,7 +110,8 @@ export function shiftDurationMinutes(startMins: number, endMins: number): number
 }
 
 export function isOffShiftType(type?: string | null): boolean {
-  return (type || '').toUpperCase() === 'OFF';
+  const upper = (type || '').trim().toUpperCase();
+  return upper === 'OFF' || upper.includes('OFF');
 }
 
 /** Friday in Asia/Baghdad (Jum'a). */

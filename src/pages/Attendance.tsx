@@ -8,7 +8,7 @@ import {
   Alert, Snackbar, CircularProgress, Autocomplete, Tooltip, Popover,
 } from '@mui/material';
 import AnimatedState from '../components/AnimatedState';
-import type { GeoState } from '../types';
+
 import loadingImg from '@assets/loading.png';
 import emptyImg   from '@assets/empty.png';
 import {
@@ -72,27 +72,33 @@ const STATUS_MAP: Record<string, string> = {
   LATE_AND_EARLY_LEAVE: 'درەنگ هاتووە - زوو ڕۆیشتووە',
   COMPLETED:   'کاتەکەی تەواو کردووە',
   ABSENT:      'نەهاتوو',
+  ON_LEAVE:    'لە مۆڵەتدایە',
   DAY_OFF:     'ڕۆژی پشوو',
   OVERTIME:    'کاری زیادە',
 };
 
-const PulsingChip = ({ label, status, mode, lateMinutes = 0 }: any) => {
-  const isSuccess = status === 'ON_TIME' || status === 'EARLY' || status === 'COMPLETED';
-  const isWarning = status === 'LATE' || status === 'LATE_AND_EARLY_LEAVE' || status === 'EARLY_LEAVE';
+const PulsingChip = ({ label, status, mode, lateMinutes = 0, notes }: any) => {
+  const isAutoCheckout = typeof notes === 'string' && notes.includes('Auto-checkout applied based on shift schedule');
+  const isSuccess = !isAutoCheckout && (status === 'ON_TIME' || status === 'EARLY' || status === 'COMPLETED');
+  const isWarning = isAutoCheckout || status === 'LATE' || status === 'LATE_AND_EARLY_LEAVE' || status === 'EARLY_LEAVE';
   const isAbsent  = status === 'ABSENT';
+  const isOnLeave = status === 'ON_LEAVE';
   // Violet reads as earned rather than at fault, and keeps voluntary rest-day
   // work clearly apart from the amber of a late arrival.
   const isOvertime = status === 'OVERTIME';
-  const hexColor  = isSuccess ? '#10b981'
+  const hexColor  = isAutoCheckout ? '#f59e0b'
+    : isSuccess ? '#10b981'
     : isWarning ? '#f59e0b'
     : isAbsent ? '#ef4444'
+    : isOnLeave ? '#8b5cf6'
     : isOvertime ? '#8b5cf6'
     : '#6366f1';
   const bgColor   = mode === 'light' ? `${hexColor}20` : `${hexColor}30`;
 
   const baseLabel = STATUS_MAP[status] || status;
-  const displayLabel =
-    status === 'LATE_AND_EARLY_LEAVE'
+  const displayLabel = isAutoCheckout
+    ? 'بەسمەی کۆتایی نەکردووە'
+    : status === 'LATE_AND_EARLY_LEAVE'
       ? 'درەنگ هاتووە - زوو ڕۆیشتووە'
       : status === 'LATE' && lateMinutes > 0
         ? `${baseLabel} (${lateMinutes} خولەک)`
@@ -164,7 +170,7 @@ export default function Attendance() {
   }, [isDeptHead, user?.departmentId]);
 
 
-  // Load manager's own today attendance record
+  // Load manager's own attendance record & sync on focus/visibility
   useEffect(() => {
     const loadTodayRecord = async () => {
       if (!user?.id) return;
@@ -192,6 +198,19 @@ export default function Attendance() {
       }
     };
     loadTodayRecord();
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        loadTodayRecord();
+      }
+    };
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener('focus', onFocusOrVisible);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('focus', onFocusOrVisible);
+    };
   }, [user?.id]);
 
   // Table
@@ -224,7 +243,7 @@ export default function Attendance() {
   const [locationAnchorEl, setLocationAnchorEl] = useState<HTMLButtonElement | null>(null);
 
   const [snackbar, setSnackbar] = useState<{
-    open: boolean; message: string; severity: 'success' | 'error' | 'info';
+    open: boolean; message: string; severity: 'success' | 'error' | 'info' | 'warning';
   }>({ open: false, message: '', severity: 'success' });
 
   // ── Fetch filter options once ──────────────────────────────────────────────
@@ -449,7 +468,20 @@ export default function Attendance() {
       setConfirmClockOutOpen(false);
       if (result.status === 'synced') loadData();
     } catch (err: any) {
-      setSnackbar({ open: true, message: err.message || 'Clock-out failed', severity: 'error' });
+      const msg = err?.message || '';
+      if (
+        msg.toLowerCase().includes('already') ||
+        msg.toLowerCase().includes('no active') ||
+        msg.toLowerCase().includes('no clock-in')
+      ) {
+        setIsClockedIn(false);
+        setAttendanceId(null);
+        setConfirmClockOutOpen(false);
+        setSnackbar({ open: true, message: 'شیفتەکە پێشتر داخراوە', severity: 'info' });
+        loadData();
+      } else {
+        setSnackbar({ open: true, message: msg || 'Clock-out failed', severity: 'error' });
+      }
     } finally {
       setClockingIn(false);
     }
@@ -472,7 +504,7 @@ export default function Attendance() {
     const late    = attendanceData.filter(r => isLateStatus(r.status)).length;
     const present = attendanceData.filter(r => isPresentStatus(r.status)).length;
     const absent  = attendanceData.filter(r => r.status === 'ABSENT').length;
-    const onLeave = attendanceData.filter(r => r.status === 'DAY_OFF').length;
+    const onLeave = attendanceData.filter(r => r.status === 'ON_LEAVE' || r.status === 'DAY_OFF').length;
     return { present, late, absent, onLeave };
   }, [attendanceData]);
 
@@ -480,7 +512,7 @@ export default function Attendance() {
     { label: t('presentToday'),  value: computedStats.present,  icon: CheckCircle2,   color: '#10b981', bg: '#d1fae5' },
     { label: t('lateArrival'),   value: computedStats.late,      icon: AlertTriangle,  color: '#f59e0b', bg: '#fef3c7' },
     { label: t('absent'),        value: computedStats.absent,    icon: XCircle,        color: '#ef4444', bg: '#fee2e2' },
-    { label: t('onLeave'),       value: computedStats.onLeave,   icon: Clock,          color: '#6366f1', bg: '#ede9fe' },
+    { label: t('onLeave'),       value: computedStats.onLeave,   icon: Clock,          color: '#8b5cf6', bg: '#ede9fe' },
   ];
 
   // ── Client-side search filter ──────────────────────────────────────────────
@@ -611,12 +643,12 @@ export default function Attendance() {
           row.checkOut ? fmtBaghdadTime(row.checkOut, true) : '—',
           row.checkOut ? formatHours(grossHrs) : '—',
           row.breakMinutes > 0 ? String(row.breakMinutes) : '0',
-          formatHours(row.hoursWorked),
+          row.checkIn || row.checkOut ? formatHours(row.hoursWorked) : '—',
           (() => {
             const penalty = penaltyMinutes(row.lateMinutes, row.earlyLeaveMinutes);
             return penalty > 0 ? String(penalty) : '—';
           })(),
-          row.status?.replace('_', ' '),
+          STATUS_MAP[row.status] || row.status?.replace('_', ' '),
         ];
       }),
       theme: 'grid',
@@ -909,7 +941,9 @@ export default function Attendance() {
                 <MenuItem value="LATE">درەنگ هاتووە</MenuItem>
                 <MenuItem value="EARLY_LEAVE">زوو ڕۆیشتووە</MenuItem>
                 <MenuItem value="LATE_AND_EARLY_LEAVE">درەنگ هاتووە - زوو ڕۆیشتووە</MenuItem>
+                <MenuItem value="COMPLETED">کاتەکەی تەواو کردووە</MenuItem>
                 <MenuItem value="ABSENT">نەهاتوو</MenuItem>
+                <MenuItem value="ON_LEAVE">لە مۆڵەتدایە</MenuItem>
                 <MenuItem value="DAY_OFF">ڕۆژی پشوو</MenuItem>
                 <MenuItem value="OVERTIME">کاری زیادە</MenuItem>
               </Select>
@@ -1209,9 +1243,18 @@ export default function Attendance() {
                           </Box>
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
-                          <Typography variant="body2">
-                            {row.checkOut ? fmtBaghdadTime(row.checkOut) : '—'}
-                          </Typography>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+                            <Typography variant="body2" sx={{ fontWeight: row.notes?.includes('Auto-checkout applied based on shift schedule') ? 600 : 400 }}>
+                              {row.checkOut ? fmtBaghdadTime(row.checkOut) : '—'}
+                            </Typography>
+                            {row.notes?.includes('Auto-checkout applied based on shift schedule') && (
+                              <Tooltip title="بە شێوەی خۆکارانە داخراوە بەپێی کاتی شفت - بەسمەی کۆتایی نەکردووە">
+                                <Box sx={{ display: 'inline-flex', alignItems: 'center', color: '#f59e0b' }}>
+                                  <AlertTriangle size={13} />
+                                </Box>
+                              </Tooltip>
+                            )}
+                          </Box>
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2" sx={{ fontWeight: 600 }}>
@@ -1242,8 +1285,8 @@ export default function Attendance() {
                           )}
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
-                          <Typography variant="body2" sx={{ fontWeight: 600, color: '#10b981' }}>
-                            {formatHours(row.hoursWorked)}
+                          <Typography variant="body2" sx={{ fontWeight: 600, color: row.checkIn || row.checkOut ? '#10b981' : 'text.disabled' }}>
+                            {row.checkIn || row.checkOut ? formatHours(row.hoursWorked) : '—'}
                           </Typography>
                         </td>
                         {/* ── Penalty minutes column ──────────────────────── */}
@@ -1278,7 +1321,7 @@ export default function Attendance() {
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                            <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} />
+                            <PulsingChip status={row.status} mode={mode} lateMinutes={row.lateMinutes ?? 0} notes={row.notes} />
                             {isHrManager && (row.status === 'EARLY_LEAVE' || row.status === 'LATE_AND_EARLY_LEAVE') && !row.isEarlyLeaveApproved && row.checkOut && (
                               <Button 
                                 size="small" 

@@ -9,6 +9,10 @@ export async function ensureAttendanceSettingColumns(): Promise<void> {
     `ALTER TABLE "AttendanceSetting" ADD COLUMN IF NOT EXISTS "lateDeductionsEnabled" BOOLEAN NOT NULL DEFAULT true`,
     `ALTER TABLE "AttendanceSetting" ADD COLUMN IF NOT EXISTS "earlyLeavePenaltiesEnabled" BOOLEAN NOT NULL DEFAULT true`,
     `ALTER TABLE "AttendanceSetting" ADD COLUMN IF NOT EXISTS "fridayRestDayExclusion" BOOLEAN NOT NULL DEFAULT true`,
+    `ALTER TABLE "AttendanceSetting" ALTER COLUMN "autoCheckOut" SET DEFAULT true`,
+    `ALTER TABLE "AttendanceSetting" ALTER COLUMN "autoCheckOutHours" SET DEFAULT 1`,
+    `UPDATE "AttendanceSetting" SET "autoCheckOutHours" = 1 WHERE "autoCheckOutHours" = 12`,
+    `UPDATE "AttendanceSetting" SET "autoCheckOut" = true WHERE "autoCheckOut" IS NULL`,
   ];
   for (const sql of statements) {
     try {

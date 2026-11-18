@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import cache from '../lib/cache.js';
 import prisma from '../prisma.js';
-import { requireAdmin, requireAdminOrDeptHead, isDeptHead, isStrictAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { requireAdmin, requireAdminOrDeptHead, isDeptHead, isStrictAdmin, requirePermissionOrAdmin, isHrManager } from '../middleware/rbac.js';
 import { auditMiddleware } from '../middleware/audit.js';
 
 const router = Router();
@@ -154,8 +154,9 @@ router.get('/analytics', async (req: Request, res: Response) => {
     const year = parseInt(req.query.year as string) || new Date().getFullYear();
 
     const { user } = req;
-    const isAdmin = user.isTenantAdmin || user.isPlatformAdmin ||
-      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER'].includes((user.roleName || '').toUpperCase());
+    const isHr = isHrManager(req);
+    const isAdmin = !isHr && (user.isTenantAdmin || user.isPlatformAdmin ||
+      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'سەرپەرشتیار', 'بەڕێوەبەری گشتی'].includes((user.roleName || '').toUpperCase()));
 
     // Department heads may only see analytics scoped to their own department
     const deptId = (!isAdmin && isDeptHead(req)) ? (user.departmentId ?? null) : null;

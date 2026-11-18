@@ -6,12 +6,13 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().min(3, 'Invalid identifier').max(254).optional(),
   phone: z.string().trim().toLowerCase().min(3, 'Invalid identifier').max(254).optional(),
   password: z.string().min(1, 'Password is required').max(200),
-  tenantSlug: z.string().trim().max(100).optional().or(z.literal('')) });
+  tenantSlug: z.string().trim().max(100).optional().or(z.literal('')),
+  rememberMe: z.union([z.boolean(), z.string().transform(v => v === 'true')]).optional() });
 
 export const changePasswordSchema = z.object({
   employeeId: z.string().min(1),
   currentPassword: z.string().min(1).max(200),
-  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(200) });
+  newPassword: z.string().max(200) });
 
 /* ── Employees ────────────────────────────────────────────────────────── */
 export const createEmployeeSchema = z.object({
@@ -38,7 +39,7 @@ export const createEmployeeSchema = z.object({
   experience:   z.union([z.number(), z.string()]).optional().nullable(),
   annualLeaveBalance: z.union([z.number(), z.string()]).optional(),
   sickLeaveBalance:   z.union([z.number(), z.string()]).optional(),
-  password:     z.string().min(8).max(200).optional(),
+  password:     z.string().max(200).optional(),
   // Employee.avatar is a real column (data URL or file URL) — accept it.
   avatar:       z.string().max(2_000_000).optional().nullable(),
   isAttendanceExempt: z.boolean().optional(),

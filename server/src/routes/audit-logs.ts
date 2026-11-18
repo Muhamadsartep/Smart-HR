@@ -12,7 +12,7 @@ const router = Router();
  * Each row includes the linked employee's first/last name + email when the
  * actor still exists; otherwise we fall back to the snapshotted `userEmail`.
  */
-router.get('/', requirePermissionOrAdmin('page:reports'), async (req: Request, res: Response) => {
+router.get('/', requirePermissionOrAdmin('page:audit-logs'), async (req: Request, res: Response) => {
   try {
 
     const logs = await prisma.auditLog.findMany({

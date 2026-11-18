@@ -30,7 +30,7 @@ import { toast } from 'sonner';
 
 const DEFAULT_SETTINGS = {
   autoCheckOut: true,
-  autoCheckOutHours: 12,
+  autoCheckOutHours: 1,
   overtimeRules: true,
   overtimeThresholdHours: 8,
   lateGracePeriod: 15,
@@ -315,7 +315,7 @@ export default function AttendanceAutomation() {
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <Box>
                           <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1e293b' }}>کۆتایی ئۆتۆماتیکی</Typography>
-                          <Typography variant="caption" sx={{ color: '#64748b' }}>دوای {settings.autoCheckOutHours} کاتژمێر بێکاری، بە ئۆتۆماتیکی کۆتایی دەوام تۆمار دەکرێت.</Typography>
+                          <Typography variant="caption" sx={{ color: '#64748b' }}>دوای {settings.autoCheckOutHours} کاتژمێر لە تەواوبوونی کاتی دیاریکراوی دەوام، بە ئۆتۆماتیکی کۆتایی دەوام تۆمار دەکرێت.</Typography>
                         </Box>
                         <Switch disabled={saving} checked={settings.autoCheckOut} onChange={(e) => handleChange('autoCheckOut', e.target.checked, true)} />
                       </Box>

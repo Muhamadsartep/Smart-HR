@@ -97,8 +97,18 @@ function ScheduleRouter() {
 function AttendanceRouter() {
   const { user } = useAuth();
   const roleName = (user?.roleName || '').toUpperCase();
-  const isPrivileged = ['SUPER_ADMIN', 'HR_MANAGER', 'HR MANAGER', 'سەرپەرشتیار', 'بەڕێوەبەری گشتی', 'DEPT_HEAD', 'DEPARTMENT_HEAD', 'سەرۆک بەش'].includes(roleName);
-  const canView = user?.customPermissions?.['view:attendance'] === true || isPrivileged;
+  const origRole = user?.roleName || '';
+  const isSuper = ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'سەرپەرشتیار', 'بەڕێوەبەری گشتی'].includes(roleName) || ['سەرپەرشتیار', 'بەڕێوەبەری گشتی'].includes(origRole);
+  let canView = isSuper;
+  if (!isSuper) {
+    if (user?.customPermissions?.['view:attendance'] === false) {
+      canView = false;
+    } else if (user?.customPermissions?.['view:attendance'] === true) {
+      canView = true;
+    } else {
+      canView = ['HR_MANAGER', 'HR MANAGER', 'HR', 'DEPT_HEAD', 'DEPARTMENT_HEAD', 'سەرۆک بەش', 'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'].includes(roleName) || ['سەرۆک بەش', 'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'].includes(origRole);
+    }
+  }
   if (canView) return <Attendance />;
   return <StaffAttendance />;
 }
@@ -184,10 +194,10 @@ function AppRoutes() {
                   <ProtectedRoute permissionKey="page:user-management"><UserManagement /></ProtectedRoute>
                 } />
                 <Route path="inventory" element={
-                  <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'HR']} pageKey="inventory"><Inventory /></ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN']} pageKey="inventory"><Inventory /></ProtectedRoute>
                 } />
                 <Route path="inventory/view/:id" element={
-                  <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'HR']} pageKey="inventory"><InventoryItemView /></ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN']} pageKey="inventory"><InventoryItemView /></ProtectedRoute>
                 } />
                 <Route path="shifts" element={
                   <FeatureGuard feature="attendance"><ProtectedRoute permission="shifts:view" pageKey="shifts"><ShiftManagement /></ProtectedRoute></FeatureGuard>
@@ -209,13 +219,13 @@ function AppRoutes() {
                 } />
 
                 <Route path="payroll/adjustments" element={
-                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments" allowedRoles={['HR_MANAGER', 'HR']}><PayrollAdjustments /></ProtectedRoute></FeatureGuard>
+                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll-adjustments"><PayrollAdjustments /></ProtectedRoute></FeatureGuard>
                 } />
                 <Route path="bonuses" element={
-                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll" allowedRoles={['HR_MANAGER', 'HR']}><Bonuses /></ProtectedRoute></FeatureGuard>
+                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll"><Bonuses /></ProtectedRoute></FeatureGuard>
                 } />
                 <Route path="deductions" element={
-                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll" allowedRoles={['HR_MANAGER', 'HR']}><Deductions /></ProtectedRoute></FeatureGuard>
+                  <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll"><Deductions /></ProtectedRoute></FeatureGuard>
                 } />
                 <Route path="compliance" element={
                   <FeatureGuard feature="compliance"><ProtectedRoute permission="compliance:view" pageKey="compliance"><Compliance /></ProtectedRoute></FeatureGuard>
@@ -255,7 +265,7 @@ function AppRoutes() {
                 } />
 
                 <Route path="project-sites" element={
-                  <ProtectedRoute adminOnly><ProjectSites /></ProtectedRoute>
+                  <ProtectedRoute permissionKey="page:project-sites"><ProjectSites /></ProtectedRoute>
                 } />
                 <Route path="yard-inventory" element={
                   <ProtectedRoute pageKey="yard-inventory"><YardInventory /></ProtectedRoute>
@@ -264,7 +274,7 @@ function AppRoutes() {
                   <ProtectedRoute adminOnly><AddMaterial /></ProtectedRoute>
                 } />
                 <Route path="audit-logs" element={
-                  <ProtectedRoute adminOnly><AuditLogs /></ProtectedRoute>
+                  <ProtectedRoute permissionKey="page:audit-logs"><AuditLogs /></ProtectedRoute>
                 } />
               </Route>
 

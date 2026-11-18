@@ -88,11 +88,12 @@ router.post('/', requireTenantAdmin, async (req: Request, res: Response) => {
       (p: any) => typeof p === 'string' && AVAILABLE_PERMISSIONS.includes(p)
     );
 
+    const isHrRole = ['HR_MANAGER', 'HR MANAGER', 'HR', 'سەرچاوە مرۆییەکان', 'بەڕێوەبەری سەرچاوە مرۆییەکان'].includes(safeName);
     const role = await prisma.role.create({
       data: {
         name: safeName,
         permissions: allowedPerms,
-        isTenantAdmin: isTenantAdmin === true,
+        isTenantAdmin: isHrRole ? false : (isTenantAdmin === true),
         isDefault: false } as any });
 
     cache.invalidate(CacheKeys.roles());
@@ -138,7 +139,9 @@ router.put('/:id', requireTenantAdmin, async (req: Request, res: Response) => {
     }
 
     if (isTenantAdmin !== undefined) {
-      data.isTenantAdmin = isTenantAdmin === true;
+      const targetRoleName = (data.name || existing.name || '').toUpperCase();
+      const isHrRole = ['HR_MANAGER', 'HR MANAGER', 'HR', 'سەرچاوە مرۆییەکان', 'بەڕێوەبەری سەرچاوە مرۆییەکان'].includes(targetRoleName);
+      data.isTenantAdmin = isHrRole ? false : (isTenantAdmin === true);
     }
 
     const role = await prisma.role.update({

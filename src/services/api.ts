@@ -12,9 +12,55 @@
 import { maintenanceStore } from './maintenanceStore';
 import { sessionStore } from './sessionStore';
 
+/**
+ * Resolve the API base URL at runtime:
+ *
+ *  ① Capacitor native APK (Android/iOS):
+ *     `window.Capacitor?.isNativePlatform()` returns true.  Any URL containing
+ *     "localhost" would resolve to the DEVICE itself, not the backend server.
+ *     Override with the absolute remote server URL so network calls always reach
+ *     the real backend regardless of where the phone is.
+ *
+ *  ② Browser (desktop dev, mobile LAN, production domain):
+ *     Use the value baked in at build time via VITE_API_BASE_URL (= '/api').
+ *     A relative path lets every device (phone on Wi-Fi, desktop, domain) hit
+ *     the server on the same origin that served the HTML page — no localhost
+ *     confusion, no CORS issues, no port mismatches.
+ */
+const CAPACITOR_API_BASE = 'https://gmc-kalar.com/api';
+const BROWSER_API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+
+const API_BASE: string = (() => {
+  try {
+    // @ts-ignore — Capacitor is injected at runtime by the native bridge
+    if (typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.()) {
+      return CAPACITOR_API_BASE;
+    }
+  } catch {/* ignore */}
+  return BROWSER_API_BASE;
+})();
+
+
 // ─────────────────────────────────────────────────
 // Global Fetch Interceptor
 // ─────────────────────────────────────────────────
+export function getStoredAuthToken(): string | null {
+  try {
+    return localStorage.getItem('auth_token') || sessionStorage.getItem('auth_token');
+  } catch {
+    return null;
+  }
+}
+
+export function clearStoredAuthToken(): void {
+  try {
+    localStorage.removeItem('auth_token');
+    sessionStorage.removeItem('auth_token');
+  } catch {
+    /* non-fatal */
+  }
+}
+
 const originalFetch = window.fetch;
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   let urlStr = '';
@@ -23,8 +69,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   else if (input instanceof Request) urlStr = input.url;
 
   // Intercept requests to our API or relative paths
-  if (urlStr.startsWith('http') ? (urlStr.includes(window.location.hostname) || urlStr.includes('localhost')) : true) {
-    const token = localStorage.getItem('auth_token');
+  if (urlStr.startsWith('http') ? (urlStr.includes(window.location.hostname) || urlStr.includes('localhost') || (API_BASE && urlStr.startsWith(API_BASE))) : true) {
+    const token = getStoredAuthToken();
     const newHeaders = new Headers(init?.headers || (input instanceof Request ? input.headers : {}));
     
     if (token && !newHeaders.has('Authorization')) {
@@ -50,11 +96,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return originalFetch(input, init);
 };
 
-// Dynamically use the environment variable if provided, otherwise default to a relative path
-// A relative path ('/api') is the BEST practice for a unified server, as it avoids all CORS issues
-// and automatically sends requests to whatever domain the user is visiting (e.g. gmc-kalar.com).
-// Hardcoded for adb reverse (port forwarding from device to dev machine)
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
 const CSRF_LS_KEY = '__csrf_token__'; // localStorage fallback for Capacitor native WebView
@@ -90,8 +131,16 @@ function readCookie(name: string): string | null {
     .map(c => c.trim())
     .find(c => c.startsWith(`${name}=`));
   if (match) return decodeURIComponent(match.slice(name.length + 1));
-  // Fallback for Capacitor native WebView where cookies may not be visible
+  // Fallback for Capacitor native WebView where cookies may not be visible.
+  // Only trust the localStorage copy when we have no real cookie; callers
+  // that detect a CSRF mismatch should call clearStaleCsrfToken() first.
   return localStorage.getItem(CSRF_LS_KEY);
+}
+
+/** Evict a stale/mismatched CSRF token so the next mutationHeaders() call
+ *  will fetch a fresh one from /api/csrf-token. */
+function clearStaleCsrfToken(): void {
+  try { localStorage.removeItem(CSRF_LS_KEY); } catch { /* noop */ }
 }
 
 /**
@@ -103,7 +152,7 @@ let csrfPrimePromise: Promise<void> | null = null;
 export async function primeCsrfToken(): Promise<void> {
   if (readCookie(CSRF_COOKIE_NAME)) return;
   if (csrfPrimePromise) return csrfPrimePromise;
-  const token = localStorage.getItem('auth_token');
+  const token = getStoredAuthToken();
   const headers: Record<string, string> = { 'Bypass-Tunnel-Reminder': 'true', 'X-App-Client': 'Capacitor' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -137,7 +186,13 @@ export async function primeCsrfToken(): Promise<void> {
 async function mutationHeaders(): Promise<Record<string, string>> {
   await primeCsrfToken();
   const csrf = readCookie(CSRF_COOKIE_NAME);
-  return csrf ? { [CSRF_HEADER_NAME]: csrf } : {};
+  if (!csrf) {
+    // No token available even after priming — nothing to attach.
+    // The server will respond 403 CSRF_MISSING and the retry logic in
+    // request() will handle it.
+    return {};
+  }
+  return { [CSRF_HEADER_NAME]: csrf };
 }
 
 // ─────────────────────────────────────────────────
@@ -300,12 +355,17 @@ export class ApiError extends Error {
   }
 }
 
-async function buildApiError(res: Response): Promise<ApiError> {
+/** Response body shape for CSRF errors (code field from csrf.ts). */
+type CsrfErrorCode = 'CSRF_MISSING' | 'CSRF_INVALID';
+
+async function buildApiError(res: Response): Promise<ApiError & { csrfError?: CsrfErrorCode }> {
   let raw = '';
+  let code: string | undefined;
   let details: ApiFieldIssue[] = [];
   try {
     const body = await res.json();
     raw = body?.error || '';
+    code = body?.code;
     if (Array.isArray(body?.details)) details = body.details;
   } catch {
     /* non-JSON body */
@@ -316,9 +376,18 @@ async function buildApiError(res: Response): Promise<ApiError> {
   if (res.status === 401) {
     sessionStore.signalExpired();
   } else if (res.status === 403) {
-    sessionStore.signalForbidden();
+    // CSRF errors are recoverable (stale token) — do NOT treat them as a
+    // permission-denied event. The retry logic in request() handles them.
+    const isCsrfError = code === 'CSRF_MISSING' || code === 'CSRF_INVALID';
+    if (!isCsrfError) {
+      sessionStore.signalForbidden();
+    }
   }
-  return new ApiError(translateError(raw, res.status), res.status, details, raw || `HTTP ${res.status}`);
+  const err = new ApiError(translateError(raw, res.status), res.status, details, raw || `HTTP ${res.status}`) as ApiError & { csrfError?: CsrfErrorCode };
+  if (code === 'CSRF_MISSING' || code === 'CSRF_INVALID') {
+    err.csrfError = code as CsrfErrorCode;
+  }
+  return err;
 }
 
 // ─────────────────────────────────────────────────
@@ -326,12 +395,14 @@ async function buildApiError(res: Response): Promise<ApiError> {
 // ─────────────────────────────────────────────────
 export async function request<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  /** @internal — set to true on the automatic CSRF-retry to prevent infinite loops */
+  _isRetry = false
 ): Promise<T> {
   const url = `${API_BASE}${path}`;
   const method = (options.method || 'GET').toUpperCase();
 
-  const token = localStorage.getItem('auth_token');
+  const token = getStoredAuthToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -364,7 +435,20 @@ export async function request<T>(
 
   if (!res.ok) {
     await detectMaintenance(res);
-    throw await buildApiError(res);
+    const err = await buildApiError(res);
+
+    // ── CSRF auto-recovery ─────────────────────────────────────────────────
+    // If the server rejected the request due to a stale/missing CSRF token
+    // and we haven't already retried, evict the cached token, fetch a fresh
+    // one, then replay the original request exactly once.
+    if ((err as any).csrfError && !_isRetry && MUTATING_METHODS.has(method)) {
+      clearStaleCsrfToken();
+      csrfPrimePromise = null; // force a real network fetch on the next call
+      await primeCsrfToken();
+      return request<T>(path, options, true /* _isRetry */);
+    }
+
+    throw err;
   }
 
   return res.json();
@@ -378,14 +462,16 @@ export async function request<T>(
 export async function requestFormData<T>(
   path: string,
   formData: FormData,
-  method: 'POST' | 'PUT' | 'PATCH' = 'POST'
+  method: 'POST' | 'PUT' | 'PATCH' = 'POST',
+  /** @internal — set to true on the automatic CSRF-retry to prevent infinite loops */
+  _isRetry = false
 ): Promise<T> {
-  const token = localStorage.getItem('auth_token');
+  const token = getStoredAuthToken();
   const headers: Record<string, string> = {
     'Bypass-Tunnel-Reminder': 'true',
     'X-App-Client': 'Capacitor',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-    ...(await mutationHeaders())
+    ...(await mutationHeaders()),
   };
   let res: Response;
   try {
@@ -400,7 +486,17 @@ export async function requestFormData<T>(
   }
   if (!res.ok) {
     await detectMaintenance(res);
-    throw await buildApiError(res);
+    const err = await buildApiError(res);
+
+    // ── CSRF auto-recovery ─────────────────────────────────────────────────
+    if ((err as any).csrfError && !_isRetry) {
+      clearStaleCsrfToken();
+      csrfPrimePromise = null;
+      await primeCsrfToken();
+      return requestFormData<T>(path, formData, method, true /* _isRetry */);
+    }
+
+    throw err;
   }
   return res.json();
 }
@@ -462,13 +558,17 @@ export const rolesApi = {
 // Employees
 // ─────────────────────────────────────────────────
 export const employeesApi = {
-  getAll: (params?: { search?: string; department?: string; status?: string; role?: string; archived?: string }) => {
-    const qs = new URLSearchParams(params as any).toString();
-    return request<any[]>(`/employees${qs ? `?${qs}` : ''}`);
+  getAll: (params?: { search?: string; department?: string; status?: string; role?: string; archived?: string; limit?: number | string; take?: number | string; all?: boolean }) => {
+    const cleanParams: any = {};
+    if (params) Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== '') cleanParams[k] = v; });
+    const qs = new URLSearchParams(cleanParams).toString();
+    return request<any>(`/employees${qs ? `?${qs}` : ''}`);
   },
-  getAllPaginated: (params?: { search?: string; department?: string; status?: string; role?: string; archived?: string; limit?: number; offset?: number }) => {
-    const qs = new URLSearchParams({ ...params, format: 'paginated' } as any).toString();
-    return request<{ data: any[]; totalCount: number }>(`/employees${qs ? `?${qs}` : ''}`);
+  getAllPaginated: (params?: { search?: string; department?: string; status?: string; role?: string; archived?: string; limit?: number; offset?: number; page?: number }) => {
+    const cleanParams: any = { format: 'paginated' };
+    if (params) Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== '') cleanParams[k] = v; });
+    const qs = new URLSearchParams(cleanParams).toString();
+    return request<any>(`/employees${qs ? `?${qs}` : ''}`);
   },
   getById: (id: string) => request<any>(`/employees/${id}`),
   create: (data: any) => request<any>('/employees', { method: 'POST', body: JSON.stringify(data) }),
@@ -677,7 +777,7 @@ export type LoginResponse =
   | { user?: undefined; requires2Fa?: false; requirePasswordChange: true; tempToken: string };
 
 export const authApi = {
-  login: (credentials: { identifier?: string; email?: string; phone?: string; password: string; tenantSlug?: string }) =>
+  login: (credentials: { identifier?: string; email?: string; phone?: string; password: string; tenantSlug?: string; rememberMe?: boolean }) =>
     request<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: any }>('/auth/me'),
@@ -811,7 +911,7 @@ export const shiftsApi = {
     request<any | null>(`/shifts/upcoming?employeeId=${encodeURIComponent(employeeId)}`),
   getColleagues: (departmentId: string, excludeEmployeeId: string) =>
     request<any[]>(`/shifts/colleagues?departmentId=${encodeURIComponent(departmentId)}&excludeEmployeeId=${encodeURIComponent(excludeEmployeeId)}`),
-  getAll: (params?: { weekStart?: string; startDate?: string; endDate?: string; employeeId?: string; departmentId?: string; approvalStatus?: string }) => {
+  getAll: (params?: { weekStart?: string; startDate?: string; endDate?: string; employeeId?: string; departmentId?: string; approvalStatus?: string; page?: number; limit?: number; skip?: number; offset?: number; format?: string }) => {
     const qs = new URLSearchParams(
       Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined))
     ).toString();
@@ -819,12 +919,14 @@ export const shiftsApi = {
   },
   create: (data: { employeeId: string; date: string; type: string; status?: string; approvalStatus?: string }) =>
     request<any>('/shifts', { method: 'POST', body: JSON.stringify(data) }),
-  bulkCreate: (data: { startDate: string; endDate: string; departmentIds?: string[]; type: string }) =>
+  bulkCreate: (data: { startDate: string; endDate: string; departmentIds?: string[]; employeeIds?: string[]; excludedDays?: number[]; type: string }) =>
     request<any>('/shifts/bulk', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: { type?: string; status?: string; approvalStatus?: string }) =>
     request<any>(`/shifts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   approve: (id: string) =>
     request<any>(`/shifts/${id}/approve`, { method: 'PUT' }),
+  bulkApprove: (shiftIds: string[]) =>
+    request<any>('/shifts/requests/bulk-approve', { method: 'POST', body: JSON.stringify({ shiftIds }) }),
   reject: (id: string) =>
     request<any>(`/shifts/${id}/reject`, { method: 'PUT' }),
   delete: (id: string) => request<any>(`/shifts/${id}`, { method: 'DELETE' }),

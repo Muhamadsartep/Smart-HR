@@ -40,15 +40,9 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── CREATE ────────────────────────────────────────────────────────────────────
-// POST /api/project-sites   (admin / HR only)
-router.post('/', async (req: Request, res: Response) => {
+// POST /api/project-sites   (admin only or with page:project-sites permission)
+router.post('/', requirePermissionOrAdmin('page:project-sites'), async (req: Request, res: Response) => {
   try {
-    console.log('DEBUG [POST /api/project-sites]: Incoming user details:', {
-      id: req.user?.id,
-      roleName: req.user?.roleName,
-      role: req.user?.role,
-      isTenantAdmin: req.user?.isTenantAdmin
-    });
     const { name, latitude, longitude, radius } = req.body as {
       name?: string;
       latitude?: number;
@@ -84,8 +78,8 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // ── UPDATE ────────────────────────────────────────────────────────────────────
-// PUT /api/project-sites/:id   (admin / HR only)
-router.put('/:id', async (req: Request, res: Response) => {
+// PUT /api/project-sites/:id   (admin only or with page:project-sites permission)
+router.put('/:id', requirePermissionOrAdmin('page:project-sites'), async (req: Request, res: Response) => {
   try {
     const siteId = req.params.id as string;
     const { name, latitude, longitude, radius, isActive } = req.body as {
@@ -128,8 +122,8 @@ router.put('/:id', async (req: Request, res: Response) => {
 });
 
 // ── DELETE (soft) ─────────────────────────────────────────────────────────────
-// DELETE /api/project-sites/:id   (admin only)
-router.delete('/:id', async (req: Request, res: Response) => {
+// DELETE /api/project-sites/:id   (admin only or with page:project-sites permission)
+router.delete('/:id', requirePermissionOrAdmin('page:project-sites'), async (req: Request, res: Response) => {
   try {
     const siteId = req.params.id as string;
 

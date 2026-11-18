@@ -7,7 +7,8 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { FIXTURE } from './fixtureNames.js';
+// @ts-ignore
+import { FIXTURE } from './fixtureNames';
 
 export function fixtureClient(): PrismaClient {
   const adapter = new PrismaPg({

@@ -3,22 +3,21 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import basicSsl from '@vitejs/plugin-basic-ssl';
+// Note: basicSsl removed — self-signed certs break mobile browser fetch requests
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
   return {
     plugins: [
-      basicSsl(),
       react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon-192.png', 'icon-512.png'],
+        includeAssets: ['icon-192.png', 'icon-512.png', 'logo.png'],
         manifest: {
-          name: 'Field Worker Tracker',
-          short_name: 'FieldTrack',
-          description: 'GPS-based attendance and clock-in/out for road construction field workers',
+          name: 'Shahd HR',
+          short_name: 'Shahd HR',
+          description: 'Shahd HR - Employee and Attendance Management System',
           theme_color: '#0f172a',
           background_color: '#ffffff',
           display: 'standalone',
@@ -28,9 +27,12 @@ export default defineConfig(({ mode }) => {
           icons: [
             { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
             { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+            { src: 'logo.png', sizes: '512x512', type: 'image/png' },
           ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024, // Increased to 15MB for large images
         },
@@ -50,6 +52,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      // Target ES2017 + Chrome 64 so Android 7-10 WebViews (Chrome 53-75 era)
+      // can parse the bundle without crashing on unsupported syntax.
+      target: ['es2017', 'chrome64'],
       rollupOptions: {
         output: {
           manualChunks(id) {
@@ -85,6 +90,7 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         '/api': {
+          // Port 1414 — matches PORT= in server/.env
           target: 'http://localhost:1414',
           changeOrigin: true,
           secure: false,
@@ -117,4 +123,4 @@ export default defineConfig(({ mode }) => {
       },
     },
   };
-});
+});

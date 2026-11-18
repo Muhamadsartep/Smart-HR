@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { getDefaultPagesForRole } from '../config/pages';
 import AccessDenied from '../pages/AccessDenied';
 
 interface ProtectedRouteProps {
@@ -42,13 +43,30 @@ interface ProtectedRouteProps {
 // Mirrors requirePermission() bypass logic on the backend exactly.
 function isSuperUser(user: any): boolean {
   if (!user) return false;
-  if (user.isPlatformAdmin || user.isTenantAdmin) return true;
   const role = (
-    typeof user.role === 'string' ? user.role : user?.role?.name ?? ''
+    typeof user.role === 'string' ? user.role : user?.role?.name ?? user?.roleName ?? ''
   ).toUpperCase();
   const roleName = (user?.roleName ?? '').toUpperCase();
-  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR'];
-  return superRoles.includes(role) || superRoles.includes(roleName);
+  const origRole = (user?.roleName ?? '') || (typeof user.role === 'string' ? user.role : user?.role?.name ?? '');
+
+  // HR roles are strictly excluded from superuser privileges
+  const isHr =
+    role === 'HR_MANAGER' ||
+    role === 'HR' ||
+    roleName === 'HR_MANAGER' ||
+    roleName === 'HR' ||
+    origRole === 'سەرچاوە مرۆییەکان' ||
+    origRole === 'بەڕێوەبەری سەرچاوە مرۆییەکان';
+  if (isHr) return false;
+
+  if (user.isPlatformAdmin || user.isTenantAdmin) return true;
+  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'بەڕێوەبەری گشتی', 'سەرپەرشتیار'];
+  return (
+    superRoles.includes(role) ||
+    superRoles.includes(roleName) ||
+    origRole === 'بەڕێوەبەری گشتی' ||
+    origRole === 'سەرپەرشتیار'
+  );
 }
 
 /**
@@ -105,13 +123,24 @@ export default function ProtectedRoute({
 
   // ── 5. Explicit unified permissionKey ────────────────────────────────────────
   if (permissionKey) {
-    return perms[permissionKey] === true ? <>{children}</> : <AccessDenied />;
+    if (perms[permissionKey] === true) return <>{children}</>;
+    if (perms[permissionKey] === false) return <AccessDenied />;
+    if (permissionKey.startsWith('page:')) {
+      const pageKeyFromPerm = permissionKey.replace('page:', '');
+      const defaultPages = getDefaultPagesForRole(user.role);
+      if (defaultPages.includes(pageKeyFromPerm)) return <>{children}</>;
+    }
+    return <AccessDenied />;
   }
 
   // ── 6. Legacy pageKey → maps to 'page:<pageKey>' ─────────────────────────────
   if (pageKey) {
-    const hasPage = perms[`page:${pageKey}`] === true;
-    return hasPage ? <>{children}</> : <AccessDenied />;
+    const key = `page:${pageKey}`;
+    if (perms[key] === true) return <>{children}</>;
+    if (perms[key] === false) return <AccessDenied />;
+    const defaultPages = getDefaultPagesForRole(user.role);
+    if (defaultPages.includes(pageKey)) return <>{children}</>;
+    return <AccessDenied />;
   }
 
   // ── 7. No guard prop — open authenticated route ───────────────────────────────

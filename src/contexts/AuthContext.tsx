@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { User, UserRole } from '../types';
+import { getDefaultPagesForRole } from '../config/pages';
 import { authApi, primeCsrfToken } from '../services/api';
 import { sessionStore } from '../services/sessionStore';
 import { setCurrentUser } from '../services/syncService';
@@ -18,21 +19,29 @@ function mapRoleNameToEnum(roleName: string): UserRole {
     ADMIN: UserRole.SUPER_ADMIN,
     SUPER_ADMIN: UserRole.SUPER_ADMIN,
     'سەرپەرشتیار': UserRole.SUPER_ADMIN,
+    'بەڕێوەبەری گشتی': UserRole.SUPER_ADMIN,
     'SUPER ADMIN': UserRole.SUPER_ADMIN,
     HR_MANAGER: UserRole.HR_MANAGER,
     'HR MANAGER': UserRole.HR_MANAGER,
     HR: UserRole.HR_MANAGER,
+    'بەڕێوەبەری سەرچاوە مرۆییەکان': UserRole.HR_MANAGER,
+    'سەرچاوە مرۆییەکان': UserRole.HR_MANAGER,
     DEPT_HEAD: UserRole.DEPT_HEAD,
     STAFF: UserRole.STAFF,
     ACCOUNTING: UserRole.ACCOUNTING,
   };
-  return mapping[roleName.toUpperCase()] ?? UserRole.STAFF;
+  return mapping[roleName.toUpperCase()] ?? mapping[roleName] ?? UserRole.STAFF;
 }
 
 function userFromPayload(u: any): User {
   const roleName = u.roleName ?? u.role ?? '';
   const upperRole = roleName.toUpperCase();
-  const isHRManager = upperRole === 'HR_MANAGER' || upperRole === 'HR MANAGER' || upperRole === 'HR';
+  const isHRManager =
+    upperRole === 'HR_MANAGER' ||
+    upperRole === 'HR MANAGER' ||
+    upperRole === 'HR' ||
+    roleName === 'بەڕێوەبەری سەرچاوە مرۆییەکان' ||
+    roleName === 'سەرچاوە مرۆییەکان';
   return {
     id: u.id,
 
@@ -45,10 +54,10 @@ function userFromPayload(u: any): User {
     annualLeaveBalance: u.annualLeaveBalance,
     sickLeaveBalance: u.sickLeaveBalance,
     allowedPages: u.allowedPages ?? [],
-    permissions: isHRManager ? ['all'] : (u.permissions ?? []),
+    permissions: u.permissions ?? [],
     twoFactorEnabled: !!u.twoFactorEnabled,
-    isTenantAdmin: !!u.isTenantAdmin || isHRManager,
-    isPlatformAdmin: !!u.isPlatformAdmin || isHRManager,
+    isTenantAdmin: isHRManager ? false : !!u.isTenantAdmin,
+    isPlatformAdmin: isHRManager ? false : !!u.isPlatformAdmin,
     customPermissions: u.customPermissions || {},
     canDriveFleet: !!u.canDriveFleet,
   } as User;
@@ -57,13 +66,45 @@ function userFromPayload(u: any): User {
 // ── Shared role-detection helper ─────────────────────────────────────────────
 function isSuperUser(u: User | null): boolean {
   if (!u) return false;
-  if (u.isPlatformAdmin || u.isTenantAdmin) return true;
   const role = (
-    typeof u.role === 'string' ? u.role : u.roleName ?? ''
+    typeof u.role === 'string' ? u.role : u?.role?.name ?? u?.roleName ?? ''
   ).toUpperCase();
-  const roleName = (u.roleName ?? '').toUpperCase();
-  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR'];
-  return superRoles.includes(role) || superRoles.includes(roleName);
+  const roleName = (u?.roleName ?? '').toUpperCase();
+  const origRole = (u?.roleName ?? '') || (typeof u.role === 'string' ? u.role : u?.role?.name ?? '');
+
+  // HR roles are strictly excluded from superuser privileges
+  const isHr =
+    role === 'HR_MANAGER' ||
+    role === 'HR' ||
+    roleName === 'HR_MANAGER' ||
+    roleName === 'HR' ||
+    origRole === 'سەرچاوە مرۆییەکان' ||
+    origRole === 'بەڕێوەبەری سەرچاوە مرۆییەکان';
+  if (isHr) return false;
+
+  if (u.isPlatformAdmin || u.isTenantAdmin) return true;
+  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'بەڕێوەبەری گشتی', 'سەرپەرشتیار'];
+  return (
+    superRoles.includes(role) ||
+    superRoles.includes(roleName) ||
+    origRole === 'بەڕێوەبەری گشتی' ||
+    origRole === 'سەرپەرشتیار'
+  );
+}
+
+function persistToken(token: string, rememberMe: boolean) {
+  if (rememberMe) {
+    localStorage.setItem('auth_token', token);
+    sessionStorage.removeItem('auth_token');
+  } else {
+    sessionStorage.setItem('auth_token', token);
+    localStorage.removeItem('auth_token');
+  }
+}
+
+function clearPersistedTokens() {
+  localStorage.removeItem('auth_token');
+  sessionStorage.removeItem('auth_token');
 }
 
 /** Outcome of step 1 of login. */
@@ -77,11 +118,11 @@ interface AuthContextType {
   /** Kept for compatibility — always null. JWT is now an httpOnly cookie. */
   token: string | null;
   /**
-   * Step 1: email + password. Resolves with `{ ok: true }` on full sign-in,
+   * Step 1: email + password + rememberMe. Resolves with `{ ok: true }` on full sign-in,
    * or `{ ok: false, requires2Fa: true, tempToken }` if the account has
    * 2FA enabled — caller must then invoke `verify2Fa(tempToken, code)`.
    */
-  login: (identifier: string, password: string) => Promise<LoginStepResult>;
+  login: (identifier: string, password: string, rememberMe?: boolean) => Promise<LoginStepResult>;
   /** Step 2 (only when login returned requires2Fa). */
   verify2Fa: (tempToken: string, code: string) => Promise<void>;
   /**
@@ -108,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const navigate = useNavigate();
+  const rememberMeRef = useRef(false);
 
   // Keep a ref in sync so the sessionStore subscriber (registered once) can
   // always read the latest user value without stale-closure issues.
@@ -121,33 +163,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   // Boot: prime the CSRF cookie, then attempt to restore the session.
+  // A 4-second hard timeout ensures that when the network is unreachable
+  // (common on Android before the backend responds), `ready` is still set
+  // and the user sees the Login page instead of a blank white screen.
   useEffect(() => {
-    (async () => {
-      try {
-        await primeCsrfToken();
-      } catch {/* non-fatal */}
-      try {
-        const { user: u } = await authApi.me();
-        setUser(userFromPayload(u));
-      } catch {
-        // 401 / no cookie → user is not logged in. Silent.
-        localStorage.removeItem('auth_token');
-        setUser(null);
-      } finally {
-        setReady(true);
-      }
-    })();
+    let cancelled = false;
+    const BOOT_TIMEOUT_MS = 4000;
+
+    const boot = async () => {
+      const timeout = new Promise<void>((resolve) =>
+        setTimeout(() => resolve(), BOOT_TIMEOUT_MS)
+      );
+
+      const attempt = (async () => {
+        try {
+          await primeCsrfToken();
+        } catch {/* non-fatal */}
+        try {
+          const { user: u } = await authApi.me();
+          if (!cancelled) setUser(userFromPayload(u));
+        } catch {
+          // 401 / no cookie / invalid token → clear both storages
+          if (!cancelled) clearPersistedTokens();
+          if (!cancelled) setUser(null);
+        }
+      })();
+
+      // Wait for whichever finishes first — the boot attempt or the timeout.
+      await Promise.race([attempt, timeout]);
+      if (!cancelled) setReady(true);
+    };
+
+    boot();
+    return () => { cancelled = true; };
   }, []);
+
 
   // Global 401 interceptor: when any API call returns 401 and there is an
   // active session (userRef.current !== null), the session has expired on
   // the server. Clear local state and hard-navigate to /login so the user
   // cannot remain on a protected page with a stale session.
-  // The boot-time GET /api/auth/me 401 is intentionally ignored because
-  // userRef.current is still null at that point.
   useEffect(() => {
     const unsub = sessionStore.subscribe(() => {
-      localStorage.removeItem('auth_token');
+      clearPersistedTokens();
       setUser(null);
       if (window.location.pathname !== '/login') {
         navigate('/login', { replace: true });
@@ -171,8 +229,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { unsub(); };
   }, []);
 
-  const login = async (identifier: string, password: string): Promise<LoginStepResult> => {
-    const res: any = await authApi.login({ identifier, email: identifier, phone: identifier, password });
+  const login = async (identifier: string, password: string, rememberMe = false): Promise<LoginStepResult> => {
+    rememberMeRef.current = rememberMe;
+    const res: any = await authApi.login({ identifier, email: identifier, phone: identifier, password, rememberMe });
     // Order matters: password-change gate runs BEFORE 2FA on the server, so
     // a flagged user can never see a 2FA prompt until they have rotated
     // their password. Mirror that ordering here.
@@ -183,7 +242,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: false, requires2Fa: true, tempToken: res.tempToken };
     }
     sessionStore.reset(); // clear de-bounce so future 401s are caught after re-login
-    if (res?.token) localStorage.setItem('auth_token', res.token);
+    if (res?.token) {
+      persistToken(res.token, rememberMe);
+    }
     setUser(userFromPayload(res.user));
     return { ok: true };
   };
@@ -191,7 +252,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const verify2Fa = async (tempToken: string, code: string) => {
     const res: any = await authApi.verify2Fa({ tempToken, code });
     sessionStore.reset();
-    if (res?.token) localStorage.setItem('auth_token', res.token);
+    if (res?.token) {
+      persistToken(res.token, rememberMeRef.current);
+    }
     setUser(userFromPayload(res.user));
   };
 
@@ -207,7 +270,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: false, requires2Fa: true, tempToken: res.tempToken };
     }
     sessionStore.reset();
-    if (res?.token) localStorage.setItem('auth_token', res.token);
+    if (res?.token) {
+      persistToken(res.token, rememberMeRef.current);
+    }
     setUser(userFromPayload(res.user));
     return { ok: true };
   };
@@ -218,7 +283,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* even if the server call fails, drop local state */
     }
-    localStorage.removeItem('auth_token');
+    clearPersistedTokens();
     setUser(null);
     // Re-prime CSRF for the post-logout login screen
     try { await primeCsrfToken(); } catch {/* noop */}
@@ -240,9 +305,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // resolved server-side. Check it first, then fall back to the permissions array.
     const perms = user.customPermissions || {};
     if (perms[key] === true) return true;
+    if (perms[key] === false) return false;
     // Also honour the legacy flat `permissions` array (e.g. ['page:attendance', 'page:staff'])
     const permArray: string[] = (user as any).permissions ?? [];
-    return permArray.includes(key);
+    if (permArray.includes('*') || permArray.includes('all')) return true;
+    if (permArray.includes(key)) return true;
+
+    // Granular shift management permissions (MANAGE_SHIFTS / APPROVE_SHIFTS)
+    if (key === 'MANAGE_SHIFTS' || key === 'APPROVE_SHIFTS') {
+      if (perms['MANAGE_SHIFTS'] === false || perms['APPROVE_SHIFTS'] === false || perms['shifts:manage'] === false || perms['action:shifts:approve'] === false) return false;
+      if (perms['MANAGE_SHIFTS'] === true || perms['APPROVE_SHIFTS'] === true || perms['shifts:manage'] === true || perms['action:shifts:approve'] === true) return true;
+      if (permArray.includes('MANAGE_SHIFTS') || permArray.includes('APPROVE_SHIFTS') || permArray.includes('shifts:manage') || permArray.includes('action:shifts:approve')) return true;
+      const roleUpper = (user.role || (user as any).roleName || '').toUpperCase();
+      const isHr = roleUpper === 'HR' || roleUpper === 'HR_MANAGER' || roleUpper === 'HR MANAGER' || roleUpper.includes('سەرچاوە');
+      if (isHr) return true;
+    }
+    // Fall back to default pages registered for this user's role
+    if (key.startsWith('page:')) {
+      const pageKey = key.replace('page:', '');
+      const defaultPages = getDefaultPagesForRole(user.role);
+      return defaultPages.includes(pageKey);
+    }
+    return false;
   };
 
   const canSeeMenu = (key: string): boolean => {

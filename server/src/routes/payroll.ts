@@ -120,6 +120,7 @@ router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, r
         otherAllowances: true, overtimePay: true, nightShiftAllowance: true,
         hazardAllowance: true, totalLateMinutes: true, latePenalty: true,
         absentDays: true, absencePenalty: true,
+        isDeductionForgiven: true, originalAbsencePenalty: true, originalLatePenalty: true,
         status: true, processedAt: true, notes: true,
         createdAt: true, employeeId: true,
         employee: {

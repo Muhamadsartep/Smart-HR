@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import prisma from '../prisma.js';
+import { HR_DEFAULT_PERMISSIONS } from './rbac.js';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -88,7 +89,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
 // ── Guard: only the tenant admin (first user / owner) ────────────────────────
 export function requireTenantAdmin(req: Request, res: Response, next: NextFunction) {
-  if (!req.user?.isTenantAdmin) {
+  const roleUpper = (req.user?.roleName || req.user?.role || '').toUpperCase();
+  const origRole = req.user?.roleName || req.user?.role || '';
+  const isHr = ['HR_MANAGER', 'HR MANAGER', 'HR', 'سەرچاوە مرۆییەکان', 'بەڕێوەبەری سەرچاوە مرۆییەکان'].includes(roleUpper) ||
+    ['سەرچاوە مرۆییەکان', 'بەڕێوەبەری سەرچاوە مرۆییەکان'].includes(origRole);
+  if (isHr || !req.user?.isTenantAdmin) {
     console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing tenant administrator privileges`);
     return res.status(403).json({
       error: 'Forbidden: this action requires tenant administrator privileges.' });
@@ -104,7 +109,7 @@ export function requireTenantAdmin(req: Request, res: Response, next: NextFuncti
 //   3. isPlatformAdmin flag    → bypass (cross-tenant platform admin)
 //   4. permissions includes(p) → pass
 //   5. everything else         → 403 Forbidden, no exceptions
-export function requirePermission(requiredPermission: string) {
+export function requirePermission(requiredPermission: string | string[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
     const u = req.user;
     if (!u) return res.status(401).json({ error: 'Not authenticated.' });
@@ -117,6 +122,7 @@ export function requirePermission(requiredPermission: string) {
           isActive: true,
           permissions: true,
           customPermissions: true,
+          permissionGroup: { select: { permissions: true } },
           role: { select: { name: true, isTenantAdmin: true } }
         }
       });
@@ -125,40 +131,70 @@ export function requirePermission(requiredPermission: string) {
         return res.status(401).json({ error: 'User is inactive or not found.' });
       }
 
-      // 1. SUPER_ADMIN / ADMIN role -> bypass
+      // 1. SUPER_ADMIN / ADMIN role -> bypass (HR never bypasses)
       const roleName = (employee.role?.name || '').toUpperCase();
       const originalRoleName = employee.role?.name || '';
-      if (
+      const isSuperAdmin =
         roleName === 'SUPER_ADMIN' ||
         roleName === 'ADMIN' ||
         roleName === 'SUPER ADMIN' ||
         originalRoleName === 'سەرپەرشتیار' ||
-        originalRoleName === 'بەڕێوەبەری گشتی'
-      ) {
+        originalRoleName === 'بەڕێوەبەری گشتی';
+
+      const isHr = [
+        'HR_MANAGER', 'HR MANAGER', 'HR',
+        'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان',
+      ].includes(roleName) || [
+        'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان',
+      ].includes(originalRoleName);
+
+      if (isSuperAdmin && !isHr) {
         return next();
       }
 
-      // 2. Tenant/Platform Admin flag -> bypass
-      if (employee.role?.isTenantAdmin || u.isPlatformAdmin) {
+      // 2. Tenant/Platform Admin flag -> bypass (HR never bypasses via isTenantAdmin)
+      if ((employee.role?.isTenantAdmin && !isHr) || (u.isPlatformAdmin && !isHr)) {
         return next();
       }
 
-      // 3. customPermissions object -> pass
-      const customPerms = (employee.customPermissions as Record<string, boolean>) || {};
-      if (customPerms[requiredPermission] === true) {
+      const defaultRolePerms: Record<string, boolean> = isHr ? { ...HR_DEFAULT_PERMISSIONS } : {};
+      const groupPerms = (employee.permissionGroup?.permissions as Record<string, boolean>) || {};
+      const directPerms = (employee.customPermissions as Record<string, boolean>) || {};
+      const mergedPerms: Record<string, boolean> = { ...defaultRolePerms, ...groupPerms, ...directPerms };
+
+      const keys = Array.isArray(requiredPermission) ? [...requiredPermission] : [requiredPermission];
+      if (keys.includes('MANAGE_SHIFTS')) {
+        keys.push('APPROVE_SHIFTS', 'shifts:manage', 'action:shifts:approve');
+      } else if (keys.includes('APPROVE_SHIFTS')) {
+        keys.push('MANAGE_SHIFTS', 'shifts:manage', 'action:shifts:approve');
+      }
+
+      // If explicitly disabled (false) in custom permissions, deny
+      if (keys.some(k => mergedPerms[k] === false)) {
+        console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Explicitly denied permission: ${keys.join(', ')}`);
+        return res.status(403).json({
+          error: `Forbidden: '${keys[0]}' permission denied.`,
+          code:  'PERMISSION_DENIED' });
+      }
+
+      // 3. customPermissions / merged object -> pass
+      if (keys.some(k => mergedPerms[k] === true)) {
         return next();
       }
 
       // 4. standard permissions array -> pass
       const permissions = (employee.permissions as string[]) || [];
-      if (permissions.includes(requiredPermission) || permissions.includes('*') || permissions.includes('all')) {
+      if (!isHr && (permissions.includes('*') || permissions.includes('all'))) {
+        return next();
+      }
+      if (keys.some(k => permissions.includes(k) && mergedPerms[k] !== false)) {
         return next();
       }
 
       // 5. Everything else -> 403 Forbidden
-      console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing required permission: ${requiredPermission}`);
+      console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 Missing required permission: ${keys.join(', ')}`);
       return res.status(403).json({
-        error: `Forbidden: '${requiredPermission}' permission required.`,
+        error: `Forbidden: '${keys[0]}' permission required.`,
         code:  'PERMISSION_DENIED' });
     } catch (err) {
       console.error('requirePermission db check error:', err);

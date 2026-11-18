@@ -21,16 +21,36 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { useLanguage } from '../contexts/LanguageContext';
 import { UserRole } from '../types';
+import { getDefaultPagesForRole } from '../config/pages';
 import InstallAppButton from './InstallAppButton';
 
 // ─── Permission helpers ────────────────────────────────────────────────────────
 function isSuperUser(user: any): boolean {
   if (!user) return false;
-  if (user.isPlatformAdmin || user.isTenantAdmin) return true;
-  const role = (typeof user.role === 'string' ? user.role : user?.role?.name ?? '').toUpperCase();
+  const role = (
+    typeof user.role === 'string' ? user.role : user?.role?.name ?? user?.roleName ?? ''
+  ).toUpperCase();
   const roleName = (user?.roleName ?? '').toUpperCase();
-  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR'];
-  return superRoles.includes(role) || superRoles.includes(roleName);
+  const origRole = (user?.roleName ?? '') || (typeof user.role === 'string' ? user.role : user?.role?.name ?? '');
+
+  // HR roles are strictly excluded from superuser privileges
+  const isHr =
+    role === 'HR_MANAGER' ||
+    role === 'HR' ||
+    roleName === 'HR_MANAGER' ||
+    roleName === 'HR' ||
+    origRole === 'سەرچاوە مرۆییەکان' ||
+    origRole === 'بەڕێوەبەری سەرچاوە مرۆییەکان';
+  if (isHr) return false;
+
+  if (user.isPlatformAdmin || user.isTenantAdmin) return true;
+  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'بەڕێوەبەری گشتی', 'سەرپەرشتیار'];
+  return (
+    superRoles.includes(role) ||
+    superRoles.includes(roleName) ||
+    origRole === 'بەڕێوەبەری گشتی' ||
+    origRole === 'سەرپەرشتیار'
+  );
 }
 
 interface SubItem {
@@ -56,9 +76,19 @@ function canSeeItem(user: any, item: SubItem): boolean {
     // customPermissions is pre-merged (group perms + direct perms) on the backend
     const permsMap: Record<string, boolean> = user?.customPermissions || {};
     if (permsMap[item.permissionKey] === true) return true;
+    if (permsMap[item.permissionKey] === false) return false;
     // Fallback: legacy flat permissions array
     const permsArr: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
-    return permsArr.includes(item.permissionKey);
+    if (permsArr.includes('*') || permsArr.includes('all') || permsArr.includes(item.permissionKey)) {
+      return true;
+    }
+    // Fallback to role default pages
+    if (item.permissionKey.startsWith('page:')) {
+      const pageKey = item.permissionKey.replace('page:', '');
+      const defaultPages = getDefaultPagesForRole(user.role);
+      return defaultPages.includes(pageKey);
+    }
+    return false;
   }
   return true;
 }
@@ -101,7 +131,7 @@ const ADMIN_CATEGORIES: NavCategory[] = [
       { label: 'خشتەی کارمەندان',       path: '/roster',                icon: <LayoutList size={15} />,     permissionKey: 'page:roster' },
       { label: 'ئۆتۆماتیکی ئامادەبوون', path: '/attendance/automation', icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance-automation' },
       { label: 'بەڕێوەبردنی ئۆتۆمبێلەکان', path: '/fleet',               icon: <Car size={15} />,            permissionKey: 'page:fleet' },
-      { label: 'شوێنەکانی پرۆژە',       path: '/project-sites',         icon: <MapPin size={15} />,         adminOnly: true },
+      { label: 'شوێنەکانی پرۆژە',       path: '/project-sites',         icon: <MapPin size={15} />,         permissionKey: 'page:project-sites' },
       { label: 'ئاگادارییەکان',         path: '/announcements',         icon: <Megaphone size={15} />,      permissionKey: 'page:announcements' },
     ],
   },

@@ -11,6 +11,7 @@ import { validate } from '../middleware/validate.js';
 import { loginSchema, changePasswordSchema } from '../schemas/index.js';
 import { requireAuth, AUTH_COOKIE_NAME } from '../middleware/auth.js';
 import { issueCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions } from '../middleware/csrf.js';
+import { HR_DEFAULT_PERMISSIONS } from '../middleware/rbac.js';
 import rateLimit from 'express-rate-limit';
 
 // ── Brute-force protection — max 5 attempts per 15 min per IP ─────────────────
@@ -34,11 +35,14 @@ const router = Router();
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error('FATAL: JWT_SECRET is not set');
-const JWT_EXPIRES_IN = '8h';
-const AUTH_COOKIE_MAX_AGE_MS = 8 * 60 * 60 * 1000; // mirrors JWT_EXPIRES_IN
+const JWT_EXPIRES_IN = '24h';
+const JWT_EXPIRES_IN_DEFAULT = '24h';
+const JWT_EXPIRES_IN_REMEMBER = '30d';
+const AUTH_COOKIE_MAX_AGE_DEFAULT_MS = 24 * 60 * 60 * 1000; // 24 hours
+const AUTH_COOKIE_MAX_AGE_REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 /** Build httpOnly cookie options for the auth_token. */
-function authCookieOptions() {
+function authCookieOptions(rememberMe = false) {
   const isProd = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
@@ -52,7 +56,7 @@ function authCookieOptions() {
     // together provide full CSRF protection without the over-restriction.
     sameSite: 'lax' as const,
     path: '/',
-    maxAge: AUTH_COOKIE_MAX_AGE_MS };
+    maxAge: rememberMe ? AUTH_COOKIE_MAX_AGE_REMEMBER_MS : AUTH_COOKIE_MAX_AGE_DEFAULT_MS };
 }
 
 
@@ -77,26 +81,35 @@ const PLATFORM_ADMIN_EMAILS = (process.env.PLATFORM_ADMIN_EMAILS || '')
 // This lets per-employee overrides take precedence over group defaults while
 // still exposing all group-level grants to the frontend.
 function resolvePermissions(employee: any): Record<string, boolean> {
+  const roleName = (employee.role?.name || '').toUpperCase();
+  const originalRoleName = employee.role?.name || '';
+  const isHr = [
+    'HR_MANAGER', 'HR MANAGER', 'HR',
+    'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'
+  ].includes(roleName) || [
+    'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'
+  ].includes(originalRoleName);
+
+  const defaultRolePerms: Record<string, boolean> = {};
+  if (isHr) {
+    Object.assign(defaultRolePerms, HR_DEFAULT_PERMISSIONS);
+  } else if (roleName === 'DEPT_HEAD' || roleName === 'DEPARTMENT_HEAD' || roleName === 'سەرۆک بەش' || originalRoleName === 'سەرۆک بەش') {
+    defaultRolePerms['page:staff'] = true;
+    defaultRolePerms['page:attendance'] = true;
+    defaultRolePerms['view:attendance'] = true;
+    defaultRolePerms['page:dashboard'] = true;
+    defaultRolePerms['action:attendance:view_team'] = true;
+    defaultRolePerms['action:leave:view_department'] = true;
+    defaultRolePerms['action:leave:approve_head'] = true;
+  }
+
   const groupPerms: Record<string, boolean> =
     (employee.permissionGroup?.permissions as Record<string, boolean> | null) ?? {};
   const directPerms: Record<string, boolean> =
     (employee.customPermissions as Record<string, boolean> | null) ?? {};
-  // Merge: direct per-employee keys override group defaults.
-  const resolved = { ...groupPerms, ...directPerms };
 
-  const roleName = (employee.role?.name || '').toUpperCase();
-  if (roleName === 'DEPT_HEAD' || roleName === 'DEPARTMENT_HEAD' || roleName === 'سەرۆک بەش') {
-    resolved['page:staff'] = resolved['page:staff'] ?? true;
-    resolved['page:attendance'] = resolved['page:attendance'] ?? true;
-    resolved['view:attendance'] = resolved['view:attendance'] ?? true;
-    resolved['page:dashboard'] = resolved['page:dashboard'] ?? true;
-  }
-
-  const isSuperOrHr = ['SUPER_ADMIN', 'HR_MANAGER', 'HR MANAGER', 'سەرپەرشتیار', 'بەڕێوەبەری گشتی'].includes(roleName);
-  if (isSuperOrHr) {
-    resolved['view:attendance'] = resolved['view:attendance'] ?? true;
-  }
-
+  // Precedence order: role defaults -> group perms -> direct perms
+  const resolved = { ...defaultRolePerms, ...groupPerms, ...directPerms };
   return resolved;
 }
 
@@ -105,7 +118,14 @@ function buildPayload(employee: any) {
     (employee.email ?? '').toLowerCase()
   );
   const roleName = employee.role?.name ?? '';
-  const isSuperAdminRole = roleName.toUpperCase() === 'SUPER_ADMIN' || roleName === 'سەرپەرشتیار' || roleName.toUpperCase() === 'SUPER ADMIN';
+  const upperRole = roleName.toUpperCase();
+  const isHr = [
+    'HR_MANAGER', 'HR MANAGER', 'HR',
+    'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'
+  ].includes(upperRole) || [
+    'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'
+  ].includes(roleName);
+  const isSuperAdminRole = upperRole === 'SUPER_ADMIN' || roleName === 'سەرپەرشتیار' || upperRole === 'SUPER ADMIN';
   return {
     sub: employee.id,
     
@@ -113,7 +133,7 @@ function buildPayload(employee: any) {
     name: `${employee.firstName} ${employee.lastName}`,
     roleName: roleName,
     roleId: employee.role?.id ?? '',
-    isTenantAdmin: employee.role?.isTenantAdmin || isSuperAdminRole,
+    isTenantAdmin: isHr ? false : (employee.role?.isTenantAdmin || isSuperAdminRole),
     isPlatformAdmin,
     departmentId: employee.departmentId,
     avatar: (typeof employee.avatar === 'string' && employee.avatar.length < 256 && !employee.avatar.startsWith('data:')) ? employee.avatar : null,
@@ -124,9 +144,12 @@ function buildPayload(employee: any) {
     canDriveFleet: employee.canDriveFleet ?? false };
 }
 
+// ── DEPRECATED / INACTIVE: Previously restricted web logins for non-management roles.
+// Web login is now open to all employee roles (STAFF, DRIVER, etc.) across mobile web and native app.
+// Role-based UI restrictions are enforced solely by frontend ProtectedRoute / FeatureGuard.
 const WEB_ALLOWED_ROLES = [
-  'SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'HR', 'ACCOUNTING',
-  'سەرپەرشتیار', 'بەڕێوەبەری گشتی'
+  'SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR', 'ACCOUNTING',
+  'سەرپەرشتیار', 'بەڕێوەبەری گشتی', 'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'
 ];
 
 // ── POST /api/auth/login ───────────────────────────────────────────────────────
@@ -178,15 +201,9 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    // ── Web Login Block for Regular Employees ───────────────────────────────
-    const appClient = req.headers['x-app-client'];
-    if (appClient !== 'Capacitor') {
-      const roleName = (employee.role?.name || '').toUpperCase();
-      const originalRoleName = employee.role?.name || '';
-      if (!WEB_ALLOWED_ROLES.includes(roleName) && !WEB_ALLOWED_ROLES.includes(originalRoleName)) {
-        return res.status(403).json({ error: 'Employees must use the official mobile app to log in.' });
-      }
-    }
+    // Web Login Block removed: all employee roles are allowed from any client
+    // (mobile browser, Android WebView, Capacitor native, or desktop browser).
+    // Role-based UI restrictions are enforced by the frontend ProtectedRoute / FeatureGuard.
 
     // ── Forced password change gate ─────────────────────────────────────────
     // If the account was created/reset by an admin, the user MUST set a new
@@ -195,9 +212,11 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
     // must POST to the password-change endpoint. No auth cookies, no 2FA
     // bypass, no session — the user is not authenticated until the password
     // has actually been changed.
+    const rememberMe = Boolean(req.body.rememberMe);
+
     if (employee.mustChangePassword) {
       const tempToken = jwt.sign(
-        { userId: employee.id, purpose: 'password-change' },
+        { userId: employee.id, purpose: 'password-change', rememberMe },
         JWT_SECRET!,
         { expiresIn: '15m' },
       );
@@ -212,14 +231,14 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
     // set. This guarantees that step 2 cannot be bypassed by network replay.
     if (employee.twoFactorEnabled && employee.twoFactorSecret) {
       const tempToken = jwt.sign(
-        { sub: employee.id,  purpose: '2fa-pending' },
+        { sub: employee.id,  purpose: '2fa-pending', rememberMe },
         JWT_SECRET!,
         { expiresIn: TWOFA_PENDING_EXPIRES_IN },
       );
       return res.json({ requires2Fa: true, tempToken });
     }
 
-    issueSession(res, employee);
+    issueSession(res, employee, rememberMe);
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Login failed. Please try again.' });
@@ -229,11 +248,12 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
 // ── Helper: actually issue the auth + CSRF cookies and return the user ────────
 // Used by both the 1-step login path (no 2FA) and the 2-step /2fa/verify path,
 // so the response shape stays identical and clients have a single success path.
-function issueSession(res: Response, employee: any) {
+function issueSession(res: Response, employee: any, rememberMe = false) {
   const payload = buildPayload(employee);
-  const token = jwt.sign(payload, JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN });
+  const expiresIn = rememberMe ? JWT_EXPIRES_IN_REMEMBER : JWT_EXPIRES_IN_DEFAULT;
+  const token = jwt.sign(payload, JWT_SECRET!, { expiresIn });
 
-  res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions());
+  res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions(rememberMe));
   issueCsrfToken(res);
 
   res.json({
@@ -273,9 +293,6 @@ router.post('/change-initial-password', authLimiter, async (req: Request, res: R
 
     if (!tempToken || !newPassword) {
       return res.status(400).json({ error: 'tempToken and newPassword are required' });
-    }
-    if (newPassword.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters' });
     }
 
     let decoded: any;
@@ -323,7 +340,7 @@ router.post('/change-initial-password', authLimiter, async (req: Request, res: R
     // 2fa-pending token, mirroring the regular /login response shape.
     if (updated.twoFactorEnabled && updated.twoFactorSecret) {
       const twoFaTempToken = jwt.sign(
-        { sub: updated.id, purpose: '2fa-pending' },
+        { sub: updated.id, purpose: '2fa-pending', rememberMe: Boolean(decoded?.rememberMe) },
         JWT_SECRET!,
         { expiresIn: TWOFA_PENDING_EXPIRES_IN },
       );
@@ -331,7 +348,7 @@ router.post('/change-initial-password', authLimiter, async (req: Request, res: R
     }
 
     // No 2FA — only NOW do we open a session.
-    issueSession(res, updated);
+    issueSession(res, updated, Boolean(decoded?.rememberMe));
   } catch (error) {
     console.error('change-initial-password error:', error);
     res.status(500).json({ error: 'Failed to change password' });
@@ -385,7 +402,7 @@ router.post('/2fa/verify', authLimiter, async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Invalid verification code' });
     }
 
-    issueSession(res, employee);
+    issueSession(res, employee, Boolean(decoded?.rememberMe));
   } catch (error) {
     console.error('2FA verify error:', error);
     res.status(500).json({ error: 'Two-factor verification failed' });
@@ -482,8 +499,10 @@ router.post('/refresh', async (req: Request, res: Response) => {
     if (!employee) return res.status(401).json({ error: 'User not found' });
 
     const payload = buildPayload(employee);
-    const newToken = jwt.sign(payload, JWT_SECRET!, { expiresIn: JWT_EXPIRES_IN });
-    res.cookie(AUTH_COOKIE_NAME, newToken, authCookieOptions());
+    const isRememberMe = Boolean(decoded?.exp && decoded?.iat && (decoded.exp - decoded.iat) > 25 * 3600);
+    const expiresIn = isRememberMe ? JWT_EXPIRES_IN_REMEMBER : JWT_EXPIRES_IN_DEFAULT;
+    const newToken = jwt.sign(payload, JWT_SECRET!, { expiresIn });
+    res.cookie(AUTH_COOKIE_NAME, newToken, authCookieOptions(isRememberMe));
     issueCsrfToken(res);
 
     res.json({
@@ -719,9 +738,9 @@ router.post('/super-admin-recovery', async (req: Request, res: Response) => {
     //    response (which could be captured by proxies or browser history).
     //    The password travels in the request body over TLS and is never echoed back.
     const newPassword = (req.body?.newPassword ?? '').toString();
-    if (!newPassword || newPassword.length < 12) {
+    if (!newPassword) {
       return res.status(400).json({
-        error: 'newPassword is required and must be at least 12 characters.' });
+        error: 'newPassword is required.' });
     }
     const passwordHash = await bcrypt.hash(newPassword, 12);
 

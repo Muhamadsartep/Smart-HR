@@ -192,7 +192,14 @@ const ProgressRow = ({ name, rate, color }: { name: string; rate: number; color:
 );
 
 // ─── Status badge helper ──────────────────────────────────────────────────────
-const StatusBadge = ({ status }: { status: string }) => {
+const StatusBadge = ({ status, notes }: { status: string; notes?: string | null }) => {
+  if (typeof notes === 'string' && notes.includes('Auto-checkout applied based on shift schedule')) {
+    return (
+      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+        بەسمەی کۆتایی نەکردووە
+      </span>
+    );
+  }
   const cfg = STATUS_CONFIG[status] ?? { label: status, cls: "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700" };
   return (
     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${cfg.cls}`}>
@@ -577,7 +584,7 @@ export default function Dashboard() {
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-0.5">
-                  <StatusBadge status={row.status} />
+                  <StatusBadge status={row.status} notes={row.notes} />
                   {row.checkIn && (
                     <span className="text-[10px] text-gray-400 tabular-nums">
                       {new Date(row.checkIn).toLocaleTimeString("en-GB", { timeZone: "Asia/Baghdad", hour: "2-digit", minute: "2-digit" })}

@@ -9,6 +9,8 @@ import {
   resolveTemplateWindow,
   baghdadWallMinutes,
   baghdadDayStart,
+  baghdadDateKey,
+  addBaghdadDays,
   rosterDayFilter,
   isBaghdadFriday,
   isOffShiftType,
@@ -17,6 +19,14 @@ import {
 import { distanceMetres } from '../lib/haversine.js';
 import { ensureAttendanceSettingColumns } from '../lib/ensureAttendanceSettings.js';
 import { serverNow, stripClientTimestamps, resolvePunchTime } from '../lib/serverClock.js';
+import {
+  getEmployeeShiftSchedule,
+  getShiftCutoffTime,
+  autoCloseAttendanceRecord,
+  closeIfOverdue,
+  AUTO_CHECKOUT_SCHEDULE_NOTE,
+  DEFAULT_GRACE_PERIOD_HOURS,
+} from '../services/attendanceAutomation.js';
 
 const router = Router();
 
@@ -97,7 +107,7 @@ function attendanceShiftType(templateName?: string | null, requested?: string): 
 
 const DEFAULT_AUTOMATION_SETTINGS = {
   autoCheckOut: true,
-  autoCheckOutHours: 12,
+  autoCheckOutHours: 1,
   overtimeRules: true,
   overtimeThresholdHours: 8,
   lateGracePeriod: GRACE_PERIOD_MINUTES,
@@ -128,7 +138,7 @@ function parseIntClamped(value: unknown, fallback: number, min: number, max: num
 function toAutomationPayload(data: any) {
   return {
     autoCheckOut: parseBool(data.autoCheckOut, true),
-    autoCheckOutHours: parseIntClamped(data.autoCheckOutHours, 12, 1, 24),
+    autoCheckOutHours: parseIntClamped(data.autoCheckOutHours, 1, 1, 24),
     overtimeRules: parseBool(data.overtimeRules, true),
     overtimeThresholdHours: parseIntClamped(data.overtimeThresholdHours, 8, 1, 24),
     lateGracePeriod: parseIntClamped(data.lateGracePeriod, GRACE_PERIOD_MINUTES, 0, 180),
@@ -223,29 +233,44 @@ router.get('/active-session', async (req: Request, res: Response) => {
       return res.status(403).json({ error: 'Forbidden: you may only view your own active session' });
     }
 
-    const today    = baghdadDayStart(serverNow());
-    const todayEnd = new Date(today.getTime() + 24 * 60 * 60 * 1000);
-
+    // Query the user's currently active/open attendance record, regardless of date
     const record = await prisma.attendance.findFirst({
       where: {
         employeeId,
-        date:     { gte: today, lt: todayEnd },
         checkIn:  { not: null },
         checkOut: null,
       },
+      orderBy: { checkIn: 'desc' },
       select: {
-        id:        true,
-        checkIn:   true,
-        checkOut:  true,
-        status:    true,
-        shiftType: true,
+        id:           true,
+        employeeId:   true,
+        date:         true,
+        checkIn:      true,
+        checkOut:     true,
+        status:       true,
+        shiftType:    true,
+        breakMinutes: true,
+        notes:        true,
+        employee: {
+          select: { departmentId: true },
+        },
         breaks: {
           select: { id: true, startTime: true, endTime: true },
         },
       },
     });
 
-    return res.json({ record: record ?? null });
+    if (!record || !record.checkIn) {
+      return res.json({ record: null });
+    }
+
+    const result = await closeIfOverdue(record, serverNow());
+    if (result.closed) {
+      // Overdue shift from yesterday/past: auto-close immediately and return { record: null }
+      return res.json({ record: null });
+    }
+
+    return res.json({ record });
   } catch (error) {
     console.error('GET /attendance/active-session error:', error);
     res.status(500).json({ error: 'Failed to fetch active session' });
@@ -274,33 +299,97 @@ router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request
     const offset = req.query.offset ? Math.max(parseInt(req.query.offset as string, 10), 0)   : 0;
 
     const where: any = {};
-
     if (employeeId) where.employeeId = employeeId;
-    if (status)     where.status = status.toUpperCase();
 
-    // Audit view. Filtering here rather than in the browser matters because the
-    // list is paginated: a client-side toggle would only sift the loaded page.
-    if (parseBool(offlineOnly, false)) where.isOfflineRecord = true;
-
-    if (date) {
-      const d = new Date(date);
-      const dayStart = baghdadDayStart(d);
-      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-      where.date = { gte: dayStart, lt: dayEnd };
-    } else if (startDate || endDate) {
-      where.date = {};
-      if (startDate) where.date.gte = new Date(startDate);
-      if (endDate)   where.date.lte = new Date(endDate);
+    const upperStatus = status ? status.toUpperCase() : null;
+    if (upperStatus) {
+      if (upperStatus === 'ON_LEAVE') {
+        // 'ON_LEAVE' is not an AttendanceStatus Prisma enum. Real attendance rows never have 'ON_LEAVE',
+        // so query with an impossible condition so Prisma safely returns 0 rows without failing.
+        where.id = '__no_db_attendance_has_on_leave__';
+      } else {
+        where.status = upperStatus;
+      }
     }
 
-    // Filter by department via the employee relation
+    const isOffline = parseBool(offlineOnly, false);
+    if (isOffline) where.isOfflineRecord = true;
+
+    // Filter by department via employee relation
+    let deptFilter: string | undefined = undefined;
     if (isDeptHead(req)) {
-      where.employee = { departmentId: req.user.departmentId };
+      deptFilter = req.user.departmentId;
+      where.employee = { departmentId: deptFilter };
     } else if (department) {
-      where.employee = { departmentId: department };
+      deptFilter = department;
+      where.employee = { departmentId: deptFilter };
     }
 
-    const [records, total] = await Promise.all([
+    // Resolve date bounds
+    let targetDays: Date[] = [];
+    if (date) {
+      const dayStart = baghdadDayStart(new Date(date));
+      const dayEnd = addBaghdadDays(dayStart, 1);
+      where.date = { gte: dayStart, lt: dayEnd };
+      targetDays = [dayStart];
+    } else if (startDate || endDate) {
+      const sDay = startDate ? baghdadDayStart(new Date(startDate)) : null;
+      const eDay = endDate ? baghdadDayStart(new Date(endDate)) : null;
+
+      if (sDay && eDay) {
+        const [startDay, endDay] = sDay <= eDay ? [sDay, eDay] : [eDay, sDay];
+        where.date = { gte: startDay, lt: addBaghdadDays(endDay, 1) };
+        const diffDays = Math.round((endDay.getTime() - startDay.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+        if (diffDays <= 31) {
+          for (let d = new Date(startDay); d <= endDay; d = addBaghdadDays(d, 1)) {
+            targetDays.push(new Date(d));
+          }
+        }
+      } else if (sDay) {
+        where.date = { gte: sDay };
+        targetDays = [sDay];
+      } else if (eDay) {
+        where.date = { lt: addBaghdadDays(eDay, 1) };
+        targetDays = [eDay];
+      }
+    }
+
+    // If targetDays is empty (e.g. unbounded date query across all history) or offlineOnly is true:
+    // Fallback to standard DB pagination.
+    if (targetDays.length === 0 || isOffline) {
+      const [records, total] = await Promise.all([
+        prisma.attendance.findMany({
+          where,
+          include: {
+            employee: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                employeeId: true,
+                jobTitle: true,
+                avatar: true,
+                department: { select: { id: true, name: true } },
+              },
+            },
+            breaks: true,
+            projectSite: { select: { id: true, name: true } },
+          },
+          orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+          take: limit,
+          skip: offset,
+        }),
+        prisma.attendance.count({ where }),
+      ]);
+
+      res.setHeader('X-Total-Count', String(total));
+      res.setHeader('X-Limit',       String(limit));
+      res.setHeader('X-Offset',      String(offset));
+      return res.json(records);
+    }
+
+    // ── Generate Virtual Rows for Unclocked Active Employees ───────────────
+    const [realRecords, activeEmployees, existingAttendances, rangeShifts, rangeLeaves] = await Promise.all([
       prisma.attendance.findMany({
         where,
         include: {
@@ -312,19 +401,162 @@ router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request
               employeeId: true,
               jobTitle: true,
               avatar: true,
-              department: { select: { id: true, name: true } } } },
+              department: { select: { id: true, name: true } },
+            },
+          },
           breaks: true,
-          projectSite: { select: { id: true, name: true } } },
+          projectSite: { select: { id: true, name: true } },
+        },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
-        take: limit,
-        skip: offset }),
-      prisma.attendance.count({ where }),
+      }),
+      prisma.employee.findMany({
+        where: {
+          isActive: true,
+          status: { not: 'SUSPENDED' },
+          ...(employeeId ? { id: employeeId } : {}),
+          ...(deptFilter ? { departmentId: deptFilter } : {}),
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          employeeId: true,
+          jobTitle: true,
+          avatar: true,
+          departmentId: true,
+          department: { select: { id: true, name: true } },
+        },
+      }),
+      // Find all employees who have an attendance record on any day in targetDays
+      // (regardless of status filter, so we know they were present / clocked in)
+      prisma.attendance.findMany({
+        where: {
+          date: { gte: targetDays[0], lt: addBaghdadDays(targetDays[targetDays.length - 1], 1) },
+          ...(employeeId ? { employeeId } : {}),
+          ...(deptFilter ? { employee: { departmentId: deptFilter } } : {}),
+        },
+        select: { employeeId: true, date: true },
+      }),
+      prisma.shift.findMany({
+        where: {
+          date: { gte: targetDays[0], lt: addBaghdadDays(targetDays[targetDays.length - 1], 1) },
+          approvalStatus: 'APPROVED',
+          ...(employeeId ? { employeeId } : {}),
+          ...(deptFilter ? { employee: { departmentId: deptFilter } } : {}),
+        },
+        select: { employeeId: true, date: true, type: true },
+      }),
+      prisma.leave.findMany({
+        where: {
+          status: 'APPROVED',
+          startDate: { lte: targetDays[targetDays.length - 1] },
+          endDate: { gte: targetDays[0] },
+          ...(employeeId ? { employeeId } : {}),
+          ...(deptFilter ? { employee: { departmentId: deptFilter } } : {}),
+        },
+        select: { id: true, employeeId: true, startDate: true, endDate: true, type: true, reason: true },
+      }),
     ]);
+
+    const existingKeySet = new Set(
+      existingAttendances.map(a => `${a.employeeId}_${baghdadDateKey(a.date)}`)
+    );
+
+    const shiftMap = new Map<string, string>();
+    for (const s of rangeShifts) {
+      shiftMap.set(`${s.employeeId}_${baghdadDateKey(s.date)}`, s.type);
+    }
+
+    const virtualRows: any[] = [];
+
+    for (const day of targetDays) {
+      const dayKey = baghdadDateKey(day);
+      const isFriday = isBaghdadFriday(day);
+
+      for (const emp of activeEmployees) {
+        // Skip if employee already clocked in / has attendance on this day
+        if (existingKeySet.has(`${emp.id}_${dayKey}`)) {
+          continue;
+        }
+
+        const rosterShiftType = shiftMap.get(`${emp.id}_${dayKey}`);
+        const hasRosterShift = rosterShiftType !== undefined;
+
+        // If explicitly rostered OFF, this is their scheduled rest day, not absent
+        if (hasRosterShift && isOffShiftType(rosterShiftType)) {
+          continue;
+        }
+
+        // If no shift in roster and it's Friday, Friday is rest day by default
+        if (!hasRosterShift && isFriday) {
+          continue;
+        }
+
+        // Check if employee has an approved leave for this date
+        const hasApprovedLeave = rangeLeaves.some(l => {
+          if (l.employeeId !== emp.id) return false;
+          const startKey = baghdadDateKey(l.startDate);
+          const endKey = baghdadDateKey(l.endDate);
+          return startKey <= dayKey && endKey >= dayKey;
+        });
+
+        const virtualStatus = hasApprovedLeave ? 'ON_LEAVE' : 'ABSENT';
+
+        // Filter by status if specified in query
+        if (upperStatus && upperStatus !== 'ALL' && upperStatus !== virtualStatus) {
+          continue;
+        }
+
+        virtualRows.push({
+          id: `virtual-${virtualStatus.toLowerCase()}-${emp.id}-${dayKey}`,
+          employeeId: emp.id,
+          date: day,
+          checkIn: null,
+          checkOut: null,
+          shiftType: rosterShiftType || 'DAY',
+          status: virtualStatus,
+          hoursWorked: null,
+          breakMinutes: 0,
+          lateMinutes: 0,
+          earlyLeaveMinutes: 0,
+          notes: virtualStatus === 'ON_LEAVE' ? 'مۆڵەتی پەسەندکراو' : null,
+          isOfflineRecord: false,
+          createdAt: day,
+          updatedAt: day,
+          employee: {
+            id: emp.id,
+            firstName: emp.firstName,
+            lastName: emp.lastName,
+            employeeId: emp.employeeId,
+            jobTitle: emp.jobTitle,
+            avatar: emp.avatar,
+            department: emp.department ? { id: emp.department.id, name: emp.department.name } : null,
+          },
+          breaks: [],
+          projectSite: null,
+        });
+      }
+    }
+
+    // Combine real and virtual records
+    const combined = [...realRecords, ...virtualRows];
+
+    // Sort by date descending, then employee name
+    combined.sort((a, b) => {
+      const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
+      if (dateDiff !== 0) return dateDiff;
+      const nameA = a.employee?.firstName || '';
+      const nameB = b.employee?.firstName || '';
+      return nameA.localeCompare(nameB);
+    });
+
+    const total = combined.length;
+    const pagedRecords = combined.slice(offset, offset + limit);
 
     res.setHeader('X-Total-Count', String(total));
     res.setHeader('X-Limit',       String(limit));
     res.setHeader('X-Offset',      String(offset));
-    res.json(records);
+    return res.json(pagedRecords);
   } catch (error) {
     console.error('GET /attendance error:', error);
     res.status(500).json({ error: 'Failed to fetch attendance records' });
@@ -384,18 +616,35 @@ router.get('/history', async (req: Request, res: Response) => {
 // GET /api/attendance/stats/today
 router.get('/stats/today', async (req: Request, res: Response) => {
   try {
-
     const today = baghdadDayStart(serverNow());
+    const isFriday = isBaghdadFriday(today);
 
-    const [records, onLeaveCount] = await Promise.all([
+    const [records, onLeaveCount, activeEmployees, todayShifts] = await Promise.all([
       prisma.attendance.findMany({
         where: { date: today },
-        select: { status: true } }),
+        select: { status: true, employeeId: true } }),
       prisma.leave.count({
         where: { status: 'APPROVED',
           startDate: { lte: today },
           endDate:   { gte: today } } }),
+      prisma.employee.findMany({
+        where: { isActive: true, status: { not: 'SUSPENDED' } },
+        select: { id: true } }),
+      prisma.shift.findMany({
+        where: { date: today, approvalStatus: 'APPROVED' },
+        select: { employeeId: true, type: true } }),
     ]);
+
+    const shiftMap = new Map(todayShifts.map(s => [s.employeeId, s.type]));
+    let scheduledToWorkCount = 0;
+    for (const emp of activeEmployees) {
+      const shiftType = shiftMap.get(emp.id);
+      if (shiftType !== undefined) {
+        if (!isOffShiftType(shiftType)) scheduledToWorkCount++;
+      } else if (!isFriday) {
+        scheduledToWorkCount++;
+      }
+    }
 
     const stats = { present: 0, late: 0, absent: 0, onLeave: onLeaveCount };
     for (const r of records) {
@@ -404,6 +653,10 @@ router.get('/stats/today', async (req: Request, res: Response) => {
       if (r.status === 'LATE' || r.status === 'LATE_AND_EARLY_LEAVE') { stats.late++; stats.present++; }
       else                          { stats.present++; }
     }
+
+    // Unclocked employees who are scheduled to work and not on approved leave count as absent
+    const unclockedAbsent = Math.max(0, scheduledToWorkCount - stats.present - onLeaveCount);
+    stats.absent += unclockedAbsent;
 
     res.json(stats);
   } catch (error) {
@@ -661,6 +914,24 @@ router.post('/clock-in', stripClientTimestamps, async (req: Request, res: Respon
     const siteData = geo.projectSiteId ? { projectSiteId: geo.projectSiteId } : {};
     const mergedNotes = noteParts.join('; ') || null;
 
+    // If the employee has an unclosed shift from a previous day, auto-close it before starting a new one
+    const openPastShift = await prisma.attendance.findFirst({
+      where: {
+        employeeId,
+        date: { lt: today },
+        checkIn: { not: null },
+        checkOut: null,
+      },
+      orderBy: { checkIn: 'desc' },
+      include: {
+        breaks: true,
+        employee: { select: { departmentId: true } },
+      },
+    });
+    if (openPastShift && openPastShift.checkIn) {
+      await closeIfOverdue(openPastShift, now);
+    }
+
     // The first punch of the day stands. A later flush cannot rewrite it.
     if (existing?.checkIn) {
       return res.status(409).json({ error: 'Already clocked in today', record: existing });
@@ -719,15 +990,70 @@ router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Req
     const now = punch.at;
     const today = baghdadDayStart(now);
 
-    const existing = await prisma.attendance.findFirst({
-      where: { employeeId, date: today },
-      include: { breaks: true }
-    });
-    if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
+    // Query the user's currently active/open attendance record, regardless of creation date
+    let existing = null;
+    if (req.body?.attendanceId) {
+      existing = await prisma.attendance.findFirst({
+        where: { id: String(req.body.attendanceId), employeeId },
+        include: { breaks: true, employee: { select: { departmentId: true } } }
+      });
+    }
 
-    // A repeat flush of an already-closed day must not re-stamp the checkout.
+    if (!existing || existing.checkOut !== null) {
+      existing = await prisma.attendance.findFirst({
+        where: {
+          employeeId,
+          checkIn: { not: null },
+          checkOut: null,
+        },
+        orderBy: { checkIn: 'desc' },
+        include: { breaks: true, employee: { select: { departmentId: true } } }
+      });
+    }
+
+    if (!existing) {
+      // Check if there is an already closed record for today or recent (repeat flush / duplicate click / auto-closed)
+      const recentClosed = req.body?.attendanceId
+        ? await prisma.attendance.findFirst({
+            where: { id: String(req.body.attendanceId), employeeId, checkOut: { not: null } },
+          })
+        : await prisma.attendance.findFirst({
+            where: { employeeId, checkOut: { not: null } },
+            orderBy: { checkIn: 'desc' },
+          });
+
+      if (recentClosed?.notes?.includes(AUTO_CHECKOUT_SCHEDULE_NOTE)) {
+        return res.status(400).json({
+          error: 'Your previous shift was already closed based on schedule. Please clock in for today.',
+          autoClosed: true,
+          record: recentClosed,
+        });
+      }
+
+      if (recentClosed && recentClosed.date.getTime() === today.getTime()) {
+        return res.json({ message: 'Clock-out already recorded.', record: recentClosed, conflict: 'kept-earlier' });
+      }
+      return res.status(400).json({ error: 'No active clock-in record found' });
+    }
+
+    if (!existing.checkIn) {
+      return res.status(400).json({ error: 'No clock-in record' });
+    }
+
+    // A repeat flush of an already-closed record must not re-stamp the checkout.
     if (existing.checkOut) {
       return res.json({ message: 'Clock-out already recorded.', record: existing, conflict: 'kept-earlier' });
+    }
+
+    // Check if the open record has already expired past its shift schedule cutoff
+    const result = await closeIfOverdue(existing, now);
+    if (result.closed) {
+      // Shift is expired past its scheduled end + grace period. Auto-close it cleanly at scheduledEnd!
+      return res.status(400).json({
+        error: 'Your previous shift was already closed based on schedule. Please clock in for today.',
+        autoClosed: true,
+        record: result.record,
+      });
     }
 
     let finalBreakMinutes = existing.breakMinutes;
@@ -742,8 +1068,10 @@ router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Req
       });
     }
 
-    const window = await resolveShiftWindow(employeeId, today);
-    const friday = isBaghdadFriday(now);
+    // Resolve shift window based on the date the shift actually started (existing.date)
+    const shiftDate = existing.date || today;
+    const window = await resolveShiftWindow(employeeId, shiftDate);
+    const friday = isBaghdadFriday(shiftDate);
     const fridayRestDay = friday && window.excludeFridays && !window.weekendOverride;
     const restDay = window.restDayRoster || window.unscheduled || fridayRestDay;
     const scheduledStart = restDay ? null : window.startMins;
@@ -821,12 +1149,27 @@ router.post('/pause', stripClientTimestamps, async (req: Request, res: Response)
     const today = baghdadDayStart(now);
 
     const existing = await prisma.attendance.findFirst({ 
-      where: { employeeId, date: today },
+      where: {
+        employeeId,
+        checkIn: { not: null },
+        checkOut: null,
+      },
+      orderBy: { checkIn: 'desc' },
       include: { breaks: true } 
     });
     
     if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
     if (existing.checkOut) return res.status(400).json({ error: 'Already clocked out' });
+
+    // Reject and auto-close if shift grace cutoff has already passed
+    const pauseResult = await closeIfOverdue(existing, now);
+    if (pauseResult.closed) {
+      return res.status(400).json({
+        error: 'Your previous shift was already closed based on schedule. Please clock in for today.',
+        autoClosed: true,
+        record: pauseResult.record,
+      });
+    }
 
     const activeBreak = existing.breaks.find(b => b.endTime === null);
     if (activeBreak) return res.status(409).json({ error: 'Already on a break' });
@@ -872,11 +1215,26 @@ router.post('/resume', stripClientTimestamps, async (req: Request, res: Response
     const today = baghdadDayStart(now);
 
     const existing = await prisma.attendance.findFirst({ 
-      where: { employeeId, date: today },
+      where: {
+        employeeId,
+        checkIn: { not: null },
+        checkOut: null,
+      },
+      orderBy: { checkIn: 'desc' },
       include: { breaks: true } 
     });
     
     if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
+
+    // Reject and auto-close if shift grace cutoff has already passed
+    const resumeResult = await closeIfOverdue(existing, now);
+    if (resumeResult.closed) {
+      return res.status(400).json({
+        error: 'Your previous shift was already closed based on schedule. Please clock in for today.',
+        autoClosed: true,
+        record: resumeResult.record,
+      });
+    }
     
     const activeBreak = existing.breaks.find(b => b.endTime === null);
     if (!activeBreak) return res.status(400).json({ error: 'Not currently on a break' });

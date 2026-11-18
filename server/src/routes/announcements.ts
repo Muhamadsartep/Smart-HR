@@ -13,7 +13,7 @@ const __dirname = dirname(__filename);
 const router = Router();
 
 // ── Multer config ──────────────────────────────────────────────────────────────
-const uploadsDir = path.join(process.cwd(), 'uploads/announcements');
+const uploadsDir = path.join(__dirname, '../../uploads/announcements');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
 const upload = multer({
@@ -321,7 +321,7 @@ router.post('/', requirePermissionOrAdmin('page:announcements'), upload.single('
       return res.status(400).json({ error: 'Title and content are required' });
     }
 
-    const imageUrl = req.file ? `/uploads/announcements/${req.file.filename}` : null;
+    const imageUrl = req.file ? `/api/uploads/announcements/${req.file.filename}` : null;
 
     const announcement = await prisma.announcement.create({
       data: {
@@ -357,7 +357,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
     }
     const existing = await prisma.announcement.findFirst({ where: { id: String(req.params.id) } });
     if (existing?.imageUrl) {
-      const filePath = path.join(process.cwd(), existing.imageUrl);
+      const filePath = path.join(__dirname, '../../uploads', existing.imageUrl.replace('/api/uploads/', ''));
       fs.unlink(filePath, () => {});
     }
 

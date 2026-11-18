@@ -44,6 +44,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useEffectiveUser } from '../contexts/ViewAsContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { TranslationKey } from '../i18n/translations';
+import { getDefaultPagesForRole } from '../config/pages';
 
 // ── MenuItem definition ───────────────────────────────────────────────────────
 interface MenuItem {
@@ -65,13 +66,30 @@ interface MenuItem {
 // ── Access check — mirrors ProtectedRoute.isSuperUser() exactly ───────────────
 function isSuperUser(user: any): boolean {
   if (!user) return false;
-  if (user.isPlatformAdmin || user.isTenantAdmin) return true;
   const role = (
-    typeof user.role === 'string' ? user.role : user?.role?.name ?? ''
+    typeof user.role === 'string' ? user.role : user?.role?.name ?? user?.roleName ?? ''
   ).toUpperCase();
   const roleName = (user?.roleName ?? '').toUpperCase();
-  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR MANAGER', 'HR', 'بەڕێوەبەری گشتی', 'سەرپەرشتیار'];
-  return superRoles.includes(role) || superRoles.includes(roleName);
+  const origRole = (user?.roleName ?? '') || (typeof user.role === 'string' ? user.role : user?.role?.name ?? '');
+
+  // HR roles are strictly excluded from superuser privileges
+  const isHr =
+    role === 'HR_MANAGER' ||
+    role === 'HR' ||
+    roleName === 'HR_MANAGER' ||
+    roleName === 'HR' ||
+    origRole === 'سەرچاوە مرۆییەکان' ||
+    origRole === 'بەڕێوەبەری سەرچاوە مرۆییەکان';
+  if (isHr) return false;
+
+  if (user.isPlatformAdmin || user.isTenantAdmin) return true;
+  const superRoles = ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'بەڕێوەبەری گشتی', 'سەرپەرشتیار'];
+  return (
+    superRoles.includes(role) ||
+    superRoles.includes(roleName) ||
+    origRole === 'بەڕێوەبەری گشتی' ||
+    origRole === 'سەرپەرشتیار'
+  );
 }
 
 /**
@@ -93,9 +111,19 @@ function userCanSeeItem(user: any, item: MenuItem): boolean {
     // customPermissions is pre-merged (group perms + direct perms) by the backend
     const perms: Record<string, boolean> = user?.customPermissions || {};
     if (perms[item.permissionKey] === true) return true;
+    if (perms[item.permissionKey] === false) return false;
     // Fallback: legacy flat permissions array
     const permArray: string[] = user?.permissions ?? [];
-    return permArray.includes(item.permissionKey);
+    if (permArray.includes('*') || permArray.includes('all') || permArray.includes(item.permissionKey)) {
+      return true;
+    }
+    // Fallback to role default pages
+    if (item.permissionKey.startsWith('page:')) {
+      const pageKey = item.permissionKey.replace('page:', '');
+      const defaultPages = getDefaultPagesForRole(user.role);
+      return defaultPages.includes(pageKey);
+    }
+    return false;
   }
   return true;
 }
@@ -127,7 +155,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         {
           text: 'داشبۆردی بەڕێوەبردن',
           key: 'managementDashboard',
-          adminOnly: true,
+          permissionKey: 'page:dashboard',
           icon: <PieChart size={18} />,
           path: '/',
           iconColor: '#F59E0B',
@@ -208,7 +236,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         {
           text: 'شوێنەکانی پرۆژە',
           key: 'projectSites',
-          adminOnly: true,
+          permissionKey: 'page:project-sites',
           icon: <MapPin size={18} />,
           path: '/project-sites',
           iconColor: '#10B981',
@@ -383,7 +411,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         {
           text: 'تۆماری چالاکی',
           key: 'auditLogs',
-          adminOnly: true,
+          permissionKey: 'page:audit-logs',
           icon: <ScrollText size={18} />,
           path: '/audit-logs',
           iconColor: '#6366F1',

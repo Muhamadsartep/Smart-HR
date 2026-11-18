@@ -52,7 +52,8 @@ export default function Inventory() {
   const role = typeof (user as any)?.role === 'string' ? (user as any).role : (user as any)?.role?.name ?? '';
   const roleName = (user as any)?.roleName ?? '';
   const currentRole = (role || roleName).toUpperCase();
-  const isSuperUser = ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR'].includes(currentRole) || (user as any)?.isTenantAdmin;
+  const isHr = ['HR_MANAGER', 'HR', 'HR MANAGER', 'سەرچاوە مرۆییەکان', 'بەڕێوەبەری سەرچاوە مرۆییەکان'].includes(currentRole) || ['سەرچاوە مرۆییەکان', 'بەڕێوەبەری سەرچاوە مرۆییەکان'].includes(roleName);
+  const isSuperUser = !isHr && (['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'بەڕێوەبەری گشتی', 'سەرپەرشتیار'].includes(currentRole) || (user as any)?.isTenantAdmin);
 
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);

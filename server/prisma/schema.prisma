@@ -450,7 +450,7 @@ model AttendanceSetting {
   biometricSync              Boolean    @default(true)
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
-  autoCheckOutHours          Int        @default(12)
+  autoCheckOutHours          Int        @default(1)
   overtimeThresholdHours     Int        @default(8)
   departmentId               String     @unique
   absentAlertDays            Int        @default(3)

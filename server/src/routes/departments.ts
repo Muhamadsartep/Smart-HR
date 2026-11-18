@@ -1,6 +1,6 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../prisma.js';
-import { requireAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { isStrictAdmin, isHrManager, requireAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import cache, { CacheKeys, CacheTTL } from '../lib/cache.js';
 import { auditMiddleware } from '../middleware/audit.js';
 
@@ -12,7 +12,13 @@ const SHARED_MANAGEMENT_PAGES = [
   'page:recruitment', 'page:compliance', 'page:reports', 'page:accounting'
 ];
 
-router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: Request, res: Response) => {
+router.get(
+  '/',
+  (req: Request, res: Response, next: NextFunction) => {
+    if (isStrictAdmin(req) || isHrManager(req)) return next();
+    return requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES)(req, res, next);
+  },
+  async (req: Request, res: Response) => {
   try {
     const cacheKey = CacheKeys.departments();
 
@@ -33,7 +39,13 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
   }
 });
 
-router.get('/:id', requirePermissionOrAdmin('page:departments'), async (req: Request, res: Response) => {
+router.get(
+  '/:id',
+  (req: Request, res: Response, next: NextFunction) => {
+    if (isStrictAdmin(req) || isHrManager(req)) return next();
+    return requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES)(req, res, next);
+  },
+  async (req: Request, res: Response) => {
   try {
     const dept = await prisma.department.findFirst({
       where: { id: String(req.params.id) },

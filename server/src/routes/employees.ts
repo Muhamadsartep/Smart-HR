@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
@@ -12,7 +12,7 @@ const __dirname = path.dirname(__filename);
 import cache, { CacheKeys } from '../lib/cache.js';
 import prisma from '../prisma.js';
 import { filterAllowedPages } from '../config/featurePermissions.js';
-import { requireAdmin, requireSelfOrAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { isStrictAdmin, isHrManager, requireAdmin, requireSelfOrAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 import { auditMiddleware } from '../middleware/audit.js';
 import { createEmployeeSchema, updateEmployeeSchema } from '../schemas/index.js';
@@ -24,7 +24,7 @@ const router = Router();
 // without altering existing handler logic.
 router.use(auditMiddleware('Employee'));
 // ── Avatar upload ─────────────────────────────────────────────────────────────
-const avatarsDir = path.join(process.cwd(), 'uploads/avatars');
+const avatarsDir = path.join(__dirname, '../../uploads/avatars');
 if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true });
 
 const ALLOWED_AVATAR_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -52,8 +52,17 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
   try {
     const { search, department, status, roleId, archived } = req.query;
 
-    const limit  = req.query.limit ? Math.min(parseInt(req.query.limit as string), 200) : undefined;
-    const offset = req.query.offset ? Math.max(parseInt(req.query.offset as string), 0) : 0;
+    const page = req.query.page ? Math.max(1, parseInt(String(req.query.page), 10) || 1) : undefined;
+    const rawLimit = req.query.limit ?? req.query.take;
+    const isAll = req.query.all === 'true' || rawLimit === 'all' || rawLimit === '-1';
+    const limit = isAll
+      ? undefined
+      : rawLimit !== undefined
+        ? Math.min(Math.max(1, parseInt(String(rawLimit), 10) || 20), 5000)
+        : (page !== undefined ? 12 : undefined);
+    const offset = page !== undefined && limit !== undefined
+      ? (page - 1) * limit
+      : (req.query.skip ? Math.max(0, parseInt(String(req.query.skip), 10) || 0) : (req.query.offset ? Math.max(0, parseInt(String(req.query.offset), 10) || 0) : undefined));
 
     const where: any = {
       isActive: archived === 'true' ? false : { not: false } };
@@ -90,14 +99,14 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
           role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
           department: { select: { id: true, name: true } } },
         orderBy: { firstName: 'asc' },
-        take: limit,
-        skip: offset }),
+        ...(limit !== undefined ? { take: limit } : {}),
+        ...(offset !== undefined ? { skip: offset } : {}) }),
       prisma.employee.count({ where }),
     ]);
 
     res.setHeader('X-Total-Count', String(total));
     res.setHeader('X-Limit',       String(limit || 0));
-    res.setHeader('X-Offset',      String(offset));
+    res.setHeader('X-Offset',      String(offset ?? 0));
     
     if (req.query.format === 'paginated') {
       res.json({ data: employees, totalCount: total });
@@ -129,7 +138,14 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── POST create employee ──────────────────────────────────────────────────────
-router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(createEmployeeSchema), async (req: Request, res: Response) => {
+router.post(
+  '/',
+  (req: Request, res: Response, next: NextFunction) => {
+    if (isStrictAdmin(req) || isHrManager(req)) return next();
+    return requirePermissionOrAdmin('action:staff:create')(req, res, next);
+  },
+  validate(createEmployeeSchema),
+  async (req: Request, res: Response) => {
   try {
     const {
       firstName, lastName, email, phone, gender, address,
@@ -255,7 +271,15 @@ router.post('/', requirePermissionOrAdmin('action:staff:create'), validate(creat
 });
 
 // ── PUT update employee ───────────────────────────────────────────────────────
-router.put('/:id', requireSelfOrAdmin('id'), requirePermissionOrAdmin('page:staff'), validate(updateEmployeeSchema), async (req: Request, res: Response) => {
+router.put(
+  '/:id',
+  requireSelfOrAdmin('id'),
+  (req: Request, res: Response, next: NextFunction) => {
+    if (isStrictAdmin(req) || isHrManager(req)) return next();
+    return requirePermissionOrAdmin('page:staff')(req, res, next);
+  },
+  validate(updateEmployeeSchema),
+  async (req: Request, res: Response) => {
   try {
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead) {
@@ -271,10 +295,7 @@ router.put('/:id', requireSelfOrAdmin('id'), requirePermissionOrAdmin('page:staf
 
     // Privilege-escalation guard: non-admins editing their own profile may NOT
     // change role, status, department, salary, jobTitle, employmentType, or experience.
-    const u = req.user;
-    const role = (u.roleName || '').toUpperCase();
-    const isAdmin = u.isTenantAdmin || u.isPlatformAdmin
-      || role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TENANT_ADMIN';
+    const isAdmin = isStrictAdmin(req) || isHrManager(req);
 
     let {
       firstName, lastName, email, phone, gender, address,
@@ -407,7 +428,7 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
     }
 
     const isOwner = req.user.id === id;
-    const isAuthorized = req.user.isTenantAdmin || ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER'].includes((req.user.roleName || '').toUpperCase());
+    const isAuthorized = req.user.isTenantAdmin || ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER', 'HR', 'HR MANAGER', 'سەرپەرشتیار', 'بەڕێوەبەری گشتی', 'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'].includes((req.user.roleName || '').toUpperCase()) || ['سەرپەرشتیار', 'بەڕێوەبەری گشتی', 'بەڕێوەبەری سەرچاوە مرۆییەکان', 'سەرچاوە مرۆییەکان'].includes(req.user.roleName || '');
     if (!isOwner && !isAuthorized && !isDeptHead) {
       if (req.file) fs.unlink(req.file.path, () => {});
       return res.status(403).json({ error: 'Forbidden: You do not have permission to change this avatar' });
@@ -417,7 +438,7 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
       return res.status(400).json({ error: 'No image file provided' });
     }
 
-    const avatarUrl = `/uploads/avatars/${req.file.filename}`;
+    const avatarUrl = `/api/uploads/avatars/${req.file.filename}`;
 
     await prisma.employee.update({
       where: { id },
@@ -436,8 +457,12 @@ router.patch('/:id/avatar', uploadAvatar.single('avatar'), async (req: Request, 
 router.patch('/:id/role', requirePermissionOrAdmin('action:roles:manage'), async (req: Request, res: Response) => {
   try {
     const isAuthorized =
+      isStrictAdmin(req) ||
       req.user.isTenantAdmin ||
-      ['SUPER_ADMIN', 'ADMIN', 'HR_MANAGER'].includes(req.user.roleName);
+      req.user.isPlatformAdmin ||
+      ['SUPER_ADMIN', 'ADMIN', 'TENANT_ADMIN', 'سەرپەرشتیار', 'بەڕێوەبەری گشتی'].includes((req.user.roleName || '').toUpperCase()) ||
+      ['سەرپەرشتیار', 'بەڕێوەبەری گشتی'].includes(req.user.roleName || '') ||
+      req.user.customPermissions?.['action:roles:manage'] === true;
 
     if (!isAuthorized) {
       return res.status(403).json({ error: 'Forbidden: only administrators may change roles' });
@@ -474,6 +499,18 @@ router.patch('/:id/role', requirePermissionOrAdmin('action:roles:manage'), async
           : `Role "${roleNameInput}" not found in this organisation` });
     }
 
+    const upperName = (role.name || '').toUpperCase();
+    const isHrRole = ['HR_MANAGER', 'HR MANAGER', 'HR', 'سەرچاوە مرۆییەکان', 'بەڕێوەبەری سەرچاوە مرۆییەکان'].includes(upperName) ||
+      ['سەرچاوە مرۆییەکان', 'بەڕێوەبەری سەرچاوە مرۆییەکان'].includes(role.name || '');
+
+    if (isHrRole && role.isTenantAdmin) {
+      await prisma.role.update({
+        where: { id: role.id },
+        data: { isTenantAdmin: false }
+      });
+      role.isTenantAdmin = false;
+    }
+
     const employee = await (prisma.employee as any).update({
       where: { id: String(req.params.id) },
       data:  { role: { connect: { id: role.id } } },
@@ -495,8 +532,14 @@ router.patch('/:id/role', requirePermissionOrAdmin('action:roles:manage'), async
 // ── PUT permissions — tenant admin only ───────────────────────────────────────
 router.put('/:id/permissions', requirePermissionOrAdmin('action:roles:manage'), async (req: Request, res: Response) => {
   try {
-    if (!req.user.isTenantAdmin) {
-      return res.status(403).json({ error: 'Forbidden: only tenant administrators may update permissions' });
+    const canUpdatePerms =
+      isStrictAdmin(req) ||
+      req.user.isTenantAdmin ||
+      req.user.isPlatformAdmin ||
+      req.user.customPermissions?.['action:roles:manage'] === true;
+
+    if (!canUpdatePerms) {
+      return res.status(403).json({ error: 'Forbidden: only administrators may update permissions' });
     }
 
     const { customPermissions } = req.body as { customPermissions: Record<string, boolean> };

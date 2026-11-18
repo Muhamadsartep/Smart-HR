@@ -17,6 +17,8 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [rememberMe, setRememberMe] = useState(false);
+
   // ── 2FA step state ───────────────────────────────────────────────────────
   const [step, setStep] = useState<'credentials' | 'totp' | 'password-change'>('credentials');
   const [tempToken, setTempToken] = useState<string>('');
@@ -53,7 +55,7 @@ export default function Login() {
     setError('');
     loadingStore.show();
     try {
-      const result: any = await login(identifier.trim(), password);
+      const result: any = await login(identifier.trim(), password, rememberMe);
       if (!result.ok && result.requirePasswordChange) {
         setTempToken(result.tempToken);
         setStep('password-change');
@@ -252,10 +254,21 @@ export default function Login() {
                 </div>
               </div>
 
-
+              {/* Remember Me */}
+              <div className="flex items-center justify-between px-2">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-orange-500 focus:ring-orange-500/30 cursor-pointer accent-orange-500"
+                  />
+                  <span className="text-sm font-medium text-slate-700">بیرمهێنەرەوە</span>
+                </label>
+              </div>
 
               {/* Submit */}
-              <div className="pt-4">
+              <div className="pt-2">
                 <button type="submit" disabled={loading} className="w-full bg-gradient-to-r from-orange-500 to-pink-500 hover:from-orange-600 hover:to-pink-600 text-white font-bold rounded-full py-4 px-6 flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all duration-200 hover:-translate-y-px disabled:opacity-50 disabled:cursor-not-allowed">
                   {loading
                     ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />

@@ -1,8 +1,20 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Capacitor } from '@capacitor/core';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import App from './App.tsx';
 import './index.css';
+
+// Initialize Capgo live auto-updater on startup
+if (Capacitor.isNativePlatform()) {
+  CapacitorUpdater.notifyAppReady().catch((err) => {
+    console.warn('[Capgo] notifyAppReady failed:', err);
+  });
+  CapacitorUpdater.triggerUpdateCheck().catch((err) => {
+    console.warn('[Capgo] triggerUpdateCheck failed:', err);
+  });
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

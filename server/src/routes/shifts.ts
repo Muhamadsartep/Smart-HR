@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import { requirePermissionOrAdmin, isDeptHead, isStrictAdmin, isHrManager } from '../middleware/rbac.js';
+import { requirePermission } from '../middleware/auth.js';
 import { isBaghdadFriday, isOffShiftType, attendanceRulesFromSetting, baghdadDayStart, addBaghdadDays } from '../businessLogic.js';
 
 const router = Router();
@@ -49,16 +50,45 @@ router.get('/', async (req: Request, res: Response) => {
     }
     if (approvalStatus) where.approvalStatus = approvalStatus;
 
-    const shifts = await prisma.shift.findMany({
-      where,
-      include: { employee: { select: EMPLOYEE_SELECT } },
-      orderBy: { date: 'asc' } });
+    // Pagination query parameters
+    const page = req.query.page ? Math.max(1, parseInt(String(req.query.page), 10) || 1) : undefined;
+    const limit = req.query.limit
+      ? Math.min(Math.max(1, parseInt(String(req.query.limit), 10) || 20), 200)
+      : (page !== undefined ? 20 : undefined);
+    const offset = page !== undefined && limit !== undefined
+      ? (page - 1) * limit
+      : (req.query.skip ? Math.max(0, parseInt(String(req.query.skip), 10) || 0) : (req.query.offset ? Math.max(0, parseInt(String(req.query.offset), 10) || 0) : undefined));
+
+    const [shifts, total] = await Promise.all([
+      prisma.shift.findMany({
+        where,
+        include: { employee: { select: EMPLOYEE_SELECT } },
+        orderBy: { date: 'asc' },
+        ...(limit !== undefined ? { take: limit, skip: offset ?? 0 } : {}),
+      }),
+      prisma.shift.count({ where }),
+    ]);
 
     const uniqueTypes = [...new Set(shifts.map((s: any) => s.type))];
     const templates = await prisma.shiftTemplate.findMany({ where: { name: { in: uniqueTypes } } });
     const templateMap: Record<string, any> = {};
     for (const tpl of templates) templateMap[tpl.name] = tpl;
     const enriched = shifts.map((s: any) => ({ ...s, template: templateMap[s.type] ?? null }));
+
+    res.setHeader('X-Total-Count', String(total));
+    if (limit !== undefined) {
+      res.setHeader('X-Limit', String(limit));
+      res.setHeader('X-Offset', String(offset ?? 0));
+    }
+
+    if (req.query.format === 'paginated') {
+      return res.json({
+        data: enriched,
+        totalCount: total,
+        page: page || 1,
+        totalPages: limit ? Math.ceil(total / limit) : 1,
+      });
+    }
 
     res.json(enriched);
   } catch (error) {
@@ -215,7 +245,7 @@ router.post('/', requirePermissionOrAdmin('page:shifts'), async (req: Request, r
 // ── POST /api/shifts/bulk ─────────────────────────────────────────────────────────
 router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
   try {
-    const { startDate, endDate, departmentId, departmentIds, type, includeFridays } = req.body;
+    const { startDate, endDate, departmentId, departmentIds, type, includeFridays, employeeIds, excludedDays } = req.body;
     if (!startDate || !endDate || !type) {
       return res.status(400).json({ error: 'startDate, endDate, and type are required' });
     }
@@ -228,18 +258,25 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
 
     const empWhere: any = { isActive: true };
 
-    if (isDeptHead(req)) {
-      empWhere.departmentId = req.user.departmentId;
-    } else if (departmentIds && Array.isArray(departmentIds) && departmentIds.length > 0) {
-      empWhere.departmentId = { in: departmentIds };
-    } else if (departmentId) {
-      empWhere.departmentId = departmentId;
+    if (employeeIds && Array.isArray(employeeIds) && employeeIds.length > 0) {
+      empWhere.id = { in: employeeIds };
+      if (isDeptHead(req)) {
+        empWhere.departmentId = req.user.departmentId;
+      }
+    } else {
+      if (isDeptHead(req)) {
+        empWhere.departmentId = req.user.departmentId;
+      } else if (departmentIds && Array.isArray(departmentIds) && departmentIds.length > 0) {
+        empWhere.departmentId = { in: departmentIds };
+      } else if (departmentId) {
+        empWhere.departmentId = departmentId;
+      }
     }
 
     const employees = await prisma.employee.findMany({ where: empWhere, select: { id: true } });
-    const employeeIds = employees.map((e: any) => e.id);
+    const targetEmployeeIds = employees.map((e: any) => e.id);
 
-    if (employeeIds.length === 0) {
+    if (targetEmployeeIds.length === 0) {
       return res.status(404).json({ error: 'No active employees found for the given criteria.' });
     }
 
@@ -261,9 +298,14 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
     const excludeFridays = attendanceRulesFromSetting(deptSetting).fridayRestDayExclusion;
 
     while (currentDate <= endDateOnly) {
+      if (Array.isArray(excludedDays) && excludedDays.includes(currentDate.getDay())) {
+        currentDate = addBaghdadDays(currentDate, 1);
+        continue;
+      }
+
       const friday = isBaghdadFriday(currentDate);
       const dayType = (excludeFridays && friday && !includeFridays && !isOffShiftType(type)) ? 'OFF' : type;
-      for (const empId of employeeIds) {
+      for (const empId of targetEmployeeIds) {
         const shiftDate = new Date(currentDate);
         upsertOperations.push(
           prisma.shift.upsert({
@@ -296,8 +338,40 @@ router.post('/bulk', requirePermissionOrAdmin('page:shifts'), async (req: Reques
   }
 });
 
+// ── POST /api/shifts/requests/bulk-approve ─────────────────────────────────────────────────────────
+router.post(['/requests/bulk-approve', '/bulk-approve'], requirePermission('MANAGE_SHIFTS'), async (req: Request, res: Response) => {
+  try {
+    const { shiftIds } = req.body;
+    if (!Array.isArray(shiftIds) || shiftIds.length === 0) {
+      return res.status(400).json({ error: 'shiftIds array is required' });
+    }
+
+    if (isDeptHead(req)) {
+      // Find all shifts and check if they belong to the dept head's department
+      const targetShifts = await prisma.shift.findMany({
+        where: { id: { in: shiftIds } },
+        include: { employee: true }
+      });
+      const invalidShifts = targetShifts.filter(s => s.employee.departmentId !== req.user.departmentId);
+      if (invalidShifts.length > 0) {
+        return res.status(403).json({ error: 'Forbidden: Some shifts belong to a different department.' });
+      }
+    }
+
+    await prisma.shift.updateMany({
+      where: { id: { in: shiftIds } },
+      data: { approvalStatus: 'APPROVED' }
+    });
+
+    res.json({ success: true, count: shiftIds.length });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to bulk approve shifts' });
+  }
+});
+
 // ── PUT /api/shifts/:id/approve ────────────────────────────────────────────────
-router.put('/:id/approve', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
+router.put('/:id/approve', requirePermission('MANAGE_SHIFTS'), async (req: Request, res: Response) => {
   try {
     if (isDeptHead(req)) {
       const targetShift = await prisma.shift.findUnique({
@@ -321,7 +395,7 @@ router.put('/:id/approve', requirePermissionOrAdmin('page:shifts'), async (req: 
 });
 
 // ── PUT /api/shifts/:id/reject ────────────────────────────────────────────────────
-router.put('/:id/reject', requirePermissionOrAdmin('page:shifts'), async (req: Request, res: Response) => {
+router.put('/:id/reject', requirePermission('MANAGE_SHIFTS'), async (req: Request, res: Response) => {
   try {
     if (isDeptHead(req)) {
       const targetShift = await prisma.shift.findUnique({

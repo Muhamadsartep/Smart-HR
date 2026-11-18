@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Box, Typography, Grid, Card, Button, Chip, IconButton,
-  CircularProgress, Tooltip, Alert, FormControl, Select, MenuItem, TextField, Dialog, DialogTitle, DialogContent, DialogActions
+  CircularProgress, Tooltip, Alert, FormControl, Select, MenuItem, TextField, Dialog, DialogTitle, DialogContent, DialogActions,
+  Checkbox, InputLabel
 } from '@mui/material';
 import { ChevronLeft, ChevronRight, Plus, CalendarX, Building2, Filter, Umbrella, Users, CalendarDays, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -11,10 +12,13 @@ import {
 } from 'date-fns';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
-import { shiftsApi, shiftTypesApi, departmentsApi, leavesApi } from '../services/api';
+import { shiftsApi, shiftTypesApi, departmentsApi, leavesApi, employeesApi } from '../services/api';
 
 const FALLBACK_COLOR = '#6366f1';
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+const DAY_KU = ['یەکشەممە', 'دووشەممە', 'سێشەممە', 'چوارشەممە', 'پێنجشەممە', 'هەینی', 'شەممە'];
+const DAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 interface ShiftRecord {
   id: string;
@@ -47,7 +51,8 @@ interface TemplateRecord {
 }
 
 export default function ShiftRoster() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const isRTL = language === 'ku';
   const { mode } = useThemeMode();
   const navigate = useNavigate();
   const isDark = mode === 'dark';
@@ -56,6 +61,7 @@ export default function ShiftRoster() {
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [templates, setTemplates] = useState<TemplateRecord[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [employees, setEmployees] = useState<any[]>([]);
   const [leaves, setLeaves] = useState<{ employeeId: string; startDate: string; endDate: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,22 +74,38 @@ export default function ShiftRoster() {
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [bulkStart, setBulkStart] = useState('');
   const [bulkEnd, setBulkEnd] = useState('');
-  const [bulkDept, setBulkDept] = useState('');
+  const [bulkDept, setBulkDept] = useState<string[]>([]);
+  const [bulkEmp, setBulkEmp] = useState<string[]>([]);
   const [bulkType, setBulkType] = useState('');
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const [bulkExcludedDays, setBulkExcludedDays] = useState<number[]>([]);
 
   const handleBulkAssign = async () => {
     if (!bulkStart || !bulkEnd || !bulkType) return;
     setBulkSubmitting(true);
-    // Placeholder API call
-    setTimeout(() => {
-      setBulkSubmitting(false);
+    try {
+      await shiftsApi.bulkCreate({
+        startDate: bulkStart,
+        endDate: bulkEnd,
+        departmentIds: bulkDept.length === 0 || bulkDept.includes('ALL') ? undefined : bulkDept,
+        employeeIds: bulkEmp.length === 0 || bulkEmp.includes('ALL') ? undefined : bulkEmp,
+        type: bulkType,
+        excludedDays: bulkExcludedDays.length > 0 ? bulkExcludedDays : undefined,
+      });
       setBulkModalOpen(false);
       setBulkStart('');
       setBulkEnd('');
-      setBulkDept('');
+      setBulkDept([]);
+      setBulkEmp([]);
       setBulkType('');
-    }, 1500);
+      setBulkExcludedDays([]);
+      // Force refresh data
+      setRangeTouched(prev => !prev);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to bulk assign shifts');
+    } finally {
+      setBulkSubmitting(false);
+    }
   };
 
   // Date-range filter — defaults to current month, syncs when user navigates
@@ -120,6 +142,12 @@ export default function ShiftRoster() {
     departmentsApi.getAll()
       .then(data => setDepartments(Array.isArray(data) ? data as any[] : []))
       .catch(() => setDepartments([]));
+    employeesApi.getAll({ limit: 1000 })
+      .then((res: any) => {
+        const empArray = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : (Array.isArray(res?.data?.data) ? res.data.data : []));
+        setEmployees(empArray);
+      })
+      .catch(() => setEmployees([]));
   }, []);
 
   // Load shifts + approved leaves whenever range or department filter changes
@@ -670,13 +698,95 @@ export default function ShiftRoster() {
             <Grid size={{ xs: 12 }}>
               <FormControl fullWidth>
                 <Select
+                  multiple
                   displayEmpty
                   value={bulkDept}
-                  onChange={e => setBulkDept(e.target.value)}
+                  onChange={e => {
+                    const val = typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value;
+                    if (val[val.length - 1] === 'ALL') {
+                      setBulkDept(['ALL']);
+                    } else {
+                      setBulkDept(val.filter((v: string) => v !== 'ALL'));
+                    }
+                  }}
+                  renderValue={(selected) => {
+                    if (selected.length === 0 || selected.includes('ALL')) {
+                      return <em>هەموو کارمەندان (All Employees)</em>;
+                    }
+                    return (
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                        {selected.map((val) => (
+                          <Chip key={val} label={departments.find(d => d.id === val)?.name || val} size="small" />
+                        ))}
+                      </Box>
+                    );
+                  }}
+                  MenuProps={{
+                    PaperProps: {
+                      sx: { maxHeight: 360 }
+                    }
+                  }}
                 >
-                  <MenuItem value=""><em>هەموو کارمەندان (All Employees)</em></MenuItem>
+                  <MenuItem value="ALL">
+                    <Checkbox checked={bulkDept.length === 0 || bulkDept.includes('ALL')} />
+                    <em>هەموو کارمەندان (All Employees)</em>
+                  </MenuItem>
                   {departments.map(d => (
-                    <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+                    <MenuItem key={d.id} value={d.id}>
+                      <Checkbox checked={bulkDept.indexOf(d.id) > -1} />
+                      {d.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <FormControl fullWidth>
+                <Select
+                  multiple
+                  displayEmpty
+                  value={bulkEmp}
+                  onChange={e => {
+                    const val = typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value;
+                    if (val[val.length - 1] === 'ALL') {
+                      setBulkEmp(['ALL']);
+                    } else {
+                      setBulkEmp(val.filter((v: string) => v !== 'ALL'));
+                    }
+                  }}
+                  renderValue={(selected) => {
+                    if (selected.length === 0 || selected.includes('ALL')) {
+                      return <em>هەموو کارمەندان (All Employees)</em>;
+                    }
+                    return (
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                        {selected.map((val) => {
+                          const emp = employees.find((e: any) => e.id === val);
+                          return <Chip key={val} label={emp ? `${emp.firstName} ${emp.lastName}` : val} size="small" />;
+                        })}
+                      </Box>
+                    );
+                  }}
+                  MenuProps={{
+                    PaperProps: {
+                      sx: { maxHeight: 360 }
+                    }
+                  }}
+                >
+                  <MenuItem value="ALL">
+                    <Checkbox checked={bulkEmp.length === 0 || bulkEmp.includes('ALL')} />
+                    <em>هەموو کارمەندان (All Employees)</em>
+                  </MenuItem>
+                  {employees
+                    .filter(e => {
+                      if (bulkDept.length === 0 || bulkDept.includes('ALL')) return true;
+                      return bulkDept.includes(e.departmentId);
+                    })
+                    .map(e => (
+                    <MenuItem key={e.id} value={e.id}>
+                      <Checkbox checked={bulkEmp.indexOf(e.id) > -1} />
+                      {e.firstName} {e.lastName}
+                    </MenuItem>
                   ))}
                 </Select>
               </FormControl>
@@ -695,6 +805,40 @@ export default function ShiftRoster() {
                         <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: t.color }} />
                         {t.label}
                       </Box>
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <FormControl fullWidth>
+                <InputLabel shrink id="roster-bulk-excluded-days-label">ڕۆژە قەدەغەکراوەکان (Days to Exclude)</InputLabel>
+                <Select
+                  labelId="roster-bulk-excluded-days-label"
+                  multiple
+                  displayEmpty
+                  value={bulkExcludedDays}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setBulkExcludedDays(typeof val === 'string' ? val.split(',').map(Number) : val as number[]);
+                  }}
+                  renderValue={(selected) => {
+                    if (selected.length === 0) {
+                      return <em>هیچ ڕۆژێک دیارینەکراوە (None)</em>;
+                    }
+                    return (
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                        {selected.map((val) => (
+                          <Chip key={val} label={isRTL ? DAY_KU[val] : DAY_EN[val]} size="small" />
+                        ))}
+                      </Box>
+                    );
+                  }}
+                >
+                  {[0, 1, 2, 3, 4, 5, 6].map(dayIdx => (
+                    <MenuItem key={dayIdx} value={dayIdx}>
+                      <Checkbox checked={bulkExcludedDays.indexOf(dayIdx) > -1} />
+                      {isRTL ? DAY_KU[dayIdx] : DAY_EN[dayIdx]}
                     </MenuItem>
                   ))}
                 </Select>

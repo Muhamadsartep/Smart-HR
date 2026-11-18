@@ -211,6 +211,20 @@ export const PAGE_REGISTRY: PageEntry[] = [
     roles: [UserRole.SUPER_ADMIN],
     group: 'سیستەم',
   },
+  {
+    key: 'audit-logs',
+    labelKu: 'تۆماری چالاکی',
+    paths: ['/audit-logs'],
+    roles: [UserRole.SUPER_ADMIN],
+    group: 'سیستەم',
+  },
+  {
+    key: 'project-sites',
+    labelKu: 'شوێنەکانی پرۆژە',
+    paths: ['/project-sites'],
+    roles: [UserRole.SUPER_ADMIN],
+    group: 'کارپێکردنەکان',
+  },
 ];
 
 export const PAGE_GROUPS = Array.from(new Set(PAGE_REGISTRY.map(p => p.group)));

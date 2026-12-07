@@ -302,11 +302,17 @@ router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request
     if (employeeId) where.employeeId = employeeId;
 
     const upperStatus = status ? status.toUpperCase() : null;
-    if (upperStatus) {
+    if (upperStatus && upperStatus !== 'ALL') {
       if (upperStatus === 'ON_LEAVE') {
         // 'ON_LEAVE' is not an AttendanceStatus Prisma enum. Real attendance rows never have 'ON_LEAVE',
         // so query with an impossible condition so Prisma safely returns 0 rows without failing.
         where.id = '__no_db_attendance_has_on_leave__';
+      } else if (upperStatus === 'PRESENT') {
+        // 'PRESENT' is a virtual aggregate matching every physical clock-in status (isPresentStatus).
+        // Do NOT pass 'PRESENT' directly to Prisma since it is not an AttendanceStatus enum value.
+        where.status = {
+          in: ['EARLY', 'ON_TIME', 'LATE', 'EARLY_LEAVE', 'LATE_AND_EARLY_LEAVE', 'COMPLETED', 'OVERTIME'],
+        };
       } else {
         where.status = upperStatus;
       }
@@ -354,9 +360,10 @@ router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request
       }
     }
 
-    // If targetDays is empty (e.g. unbounded date query across all history) or offlineOnly is true:
-    // Fallback to standard DB pagination.
-    if (targetDays.length === 0 || isOffline) {
+    // If targetDays is empty (e.g. unbounded date query across all history), offlineOnly is true,
+    // or filtering for PRESENT (which excludes virtual ABSENT/ON_LEAVE rows):
+    // Return DB records directly with standard DB pagination.
+    if (targetDays.length === 0 || isOffline || upperStatus === 'PRESENT') {
       const [records, total] = await Promise.all([
         prisma.attendance.findMany({
           where,

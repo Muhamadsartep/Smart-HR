@@ -64,6 +64,7 @@ function formatHours(raw: string | number | null | undefined): string {
 
 // ── Attendance status → Kurdish label mapping ─────────────────────────────────
 const STATUS_MAP: Record<string, string> = {
+  PRESENT:     'هاتوو',
   EARLY:       'زوو هاتووە',
   ON_TIME:     'لە کاتی خۆیەتی',
   LATE:        'درەنگ هاتووە',
@@ -504,10 +505,10 @@ export default function Attendance() {
   }, [attendanceData]);
 
   const statCards = [
-    { label: t('presentToday'),  value: computedStats.present,  icon: CheckCircle2,   color: '#10b981', bg: '#d1fae5' },
-    { label: t('lateArrival'),   value: computedStats.late,      icon: AlertTriangle,  color: '#f59e0b', bg: '#fef3c7' },
-    { label: t('absent'),        value: computedStats.absent,    icon: XCircle,        color: '#ef4444', bg: '#fee2e2' },
-    { label: t('onLeave'),       value: computedStats.onLeave,   icon: Clock,          color: '#8b5cf6', bg: '#ede9fe' },
+    { label: t('presentToday'),  value: computedStats.present,  icon: CheckCircle2,   color: '#10b981', bg: '#d1fae5', filterValue: 'PRESENT' },
+    { label: t('lateArrival'),   value: computedStats.late,     icon: AlertTriangle,  color: '#f59e0b', bg: '#fef3c7', filterValue: 'LATE' },
+    { label: t('absent'),        value: computedStats.absent,   icon: XCircle,        color: '#ef4444', bg: '#fee2e2', filterValue: 'ABSENT' },
+    { label: t('onLeave'),       value: computedStats.onLeave,  icon: Clock,          color: '#8b5cf6', bg: '#ede9fe', filterValue: 'ON_LEAVE' },
   ];
 
   // ── Client-side search filter ──────────────────────────────────────────────
@@ -788,23 +789,40 @@ export default function Attendance() {
       {/* ── Summary Cards (compact horizontal grid) ──────────────────────── */}
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {statCards.map((stat) => (
-            <div
-              key={stat.label}
-              className="bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 flex items-center gap-3 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
-            >
+          {statCards.map((stat) => {
+            const isSelected = statusFilter === stat.filterValue;
+            return (
               <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={{ backgroundColor: stat.bg, color: stat.color }}
+                key={stat.label}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setStatusFilter(prev => prev === stat.filterValue ? 'All' : stat.filterValue);
+                  setAttPage(1);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setStatusFilter(prev => prev === stat.filterValue ? 'All' : stat.filterValue);
+                    setAttPage(1);
+                  }
+                }}
+                style={isSelected ? { borderColor: stat.color, boxShadow: `0 0 0 2px ${stat.color}30` } : undefined}
+                className="cursor-pointer bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 flex items-center gap-3 shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 select-none"
               >
-                <stat.icon size={20} />
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                  style={{ backgroundColor: stat.bg, color: stat.color }}
+                >
+                  <stat.icon size={20} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xl font-bold text-slate-800 dark:text-slate-200 leading-none">{stat.value}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{stat.label}</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-xl font-bold text-slate-800 dark:text-slate-200 leading-none">{stat.value}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{stat.label}</p>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </motion.div>
 
@@ -932,13 +950,14 @@ export default function Attendance() {
                 sx={{ fontSize: '0.85rem' }}
               >
                 <MenuItem value="All">هەموو بارودۆخەکان</MenuItem>
+                <MenuItem value="PRESENT">هاتوو</MenuItem>
+                <MenuItem value="ABSENT">نەهاتوو</MenuItem>
+                <MenuItem value="ON_LEAVE">لە مۆڵەتدایە</MenuItem>
                 <MenuItem value="ON_TIME">لە کاتی خۆیەتی</MenuItem>
                 <MenuItem value="LATE">درەنگ هاتووە</MenuItem>
                 <MenuItem value="EARLY_LEAVE">زوو ڕۆیشتووە</MenuItem>
                 <MenuItem value="LATE_AND_EARLY_LEAVE">درەنگ هاتووە - زوو ڕۆیشتووە</MenuItem>
                 <MenuItem value="COMPLETED">کاتەکەی تەواو کردووە</MenuItem>
-                <MenuItem value="ABSENT">نەهاتوو</MenuItem>
-                <MenuItem value="ON_LEAVE">لە مۆڵەتدایە</MenuItem>
                 <MenuItem value="DAY_OFF">ڕۆژی پشوو</MenuItem>
                 <MenuItem value="OVERTIME">کاری زیادە</MenuItem>
               </Select>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Geolocation } from '@capacitor/geolocation';
+import { getPositionWithFallback } from '../utils/getPosition';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
@@ -271,9 +271,9 @@ export default function FleetManagement() {
     let isMounted = true;
     const updateLoc = async () => {
       try {
-        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
+        const pos = await getPositionWithFallback();
         if (!isMounted) return;
-        await vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude);
+        await vehiclesApi.updateLocation(activeDrivingVehicleId, pos.latitude, pos.longitude);
       } catch (err) {
         console.warn('Geolocation Error:', err);
       }

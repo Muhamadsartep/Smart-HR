@@ -15,15 +15,8 @@ import { attendanceApi, projectSitesApi } from '../../services/api';
 import { useOfflineClock } from '../../hooks/useOfflineClock';
 import { getAuthEpoch } from '../../services/syncService';
 import { Users } from 'lucide-react';
-import { Capacitor, registerPlugin } from '@capacitor/core';
-import { Geolocation } from '@capacitor/geolocation';
 import { getPositionWithFallback } from '../../utils/getPosition';
 import { calculateDistance, HOSPITAL_LAT, HOSPITAL_LNG, MAX_DISTANCE_METERS } from '../../utils/geo';
-
-export interface SecurityPluginInfo {
-  checkMockLocation(): Promise<{ isMock: boolean }>;
-}
-const SecurityNative = registerPlugin<SecurityPluginInfo>('SecurityPlugin');
 
 // ── Glass card style ───────────────────────────────────────────
 const glass = {
@@ -443,15 +436,6 @@ export default function StaffAttendance() {
       };
       const coordsWrapper = { coords: coordsObj };
       
-      if (Capacitor.isNativePlatform()) {
-        const security = await SecurityNative.checkMockLocation();
-        if (security.isMock) {
-          toast('بەداخەوە، بەکارهێنانی Fake GPS قەدەغەیە! (Spoofing Detected)', 'error');
-          setActionLoading(false);
-          return;
-        }
-      }
-      
       const lat = coordsWrapper.coords.latitude;
       const lng = coordsWrapper.coords.longitude;
       
@@ -534,15 +518,6 @@ export default function StaffAttendance() {
         return { coords: { latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy ?? 0 } };
       })();
       
-      if (Capacitor.isNativePlatform()) {
-        const security = await SecurityNative.checkMockLocation();
-        if (security.isMock) {
-          toast('بەداخەوە، بەکارهێنانی Fake GPS قەدەغەیە! (Spoofing Detected)', 'error');
-          setActionLoading(false);
-          return;
-        }
-      }
-
       const lat = coords.latitude;
       const lng = coords.longitude;
 
@@ -631,19 +606,7 @@ export default function StaffAttendance() {
     setGpsPromptOpen(true);
 
     try {
-      const { coords } = await Geolocation.getCurrentPosition({
-        enableHighAccuracy: true, timeout: 15_000, maximumAge: 0
-      });
-      
-      if (Capacitor.isNativePlatform()) {
-        const security = await SecurityNative.checkMockLocation();
-        if (security.isMock) {
-          toast('بەداخەوە، بەکارهێنانی Fake GPS قەدەغەیە! (Spoofing Detected)', 'error');
-          setActionLoading(false);
-          setGpsPromptOpen(false);
-          return;
-        }
-      }
+      const coords = await getPositionWithFallback();
 
       if (getAuthEpoch() !== epochAtStart) {
         toast('بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');
@@ -683,19 +646,7 @@ export default function StaffAttendance() {
     setGpsPromptOpen(true);
 
     try {
-      const { coords } = await Geolocation.getCurrentPosition({
-        enableHighAccuracy: true, timeout: 15_000, maximumAge: 0
-      });
-      
-      if (Capacitor.isNativePlatform()) {
-        const security = await SecurityNative.checkMockLocation();
-        if (security.isMock) {
-          toast('بەداخەوە، بەکارهێنانی Fake GPS قەدەغەیە! (Spoofing Detected)', 'error');
-          setActionLoading(false);
-          setGpsPromptOpen(false);
-          return;
-        }
-      }
+      const coords = await getPositionWithFallback();
 
       if (getAuthEpoch() !== epochAtStart) {
         toast('بەتاڵ کرا — داخلبوون نوێ کراوەتەوە.', 'error');

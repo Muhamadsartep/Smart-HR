@@ -1,6 +1,4 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Geolocation } from '@capacitor/geolocation';
-import { Capacitor } from '@capacitor/core';
 import { Box, Typography, Button, CircularProgress } from '@mui/material';
 import { MapPinOff } from 'lucide-react';
 import { getPositionWithFallback } from '../utils/getPosition';
@@ -42,23 +40,8 @@ export default function GpsGuard({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // 1. On native Android/iOS, explicitly check/request the OS permission
-      //    before trying to get a position, so we get a clean error code.
-      if (Capacitor.isNativePlatform()) {
-        let perm = await Geolocation.checkPermissions();
-        if (perm.location !== 'granted') {
-          perm = await Geolocation.requestPermissions();
-        }
-        if (perm.location !== 'granted') {
-          console.warn('[GpsGuard] Native permission denied.');
-          setHasGps(false);
-          setChecking(false);
-          return;
-        }
-      }
-
-      // 2. Try high-accuracy → low-accuracy fallback.
-      //    Only PERMISSION_DENIED sets hasGps = false.
+      // Try high-accuracy → low-accuracy fallback.
+      // Only PERMISSION_DENIED sets hasGps = false.
       try {
         const coords = await getPositionWithFallback();
         lastKnownRef.current = { lat: coords.latitude, lng: coords.longitude };

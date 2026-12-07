@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Geolocation, CallbackID } from '@capacitor/geolocation';
 import { getPositionWithFallback } from '../utils/getPosition';
 import {
   Box, Typography, Grid, Card, CardContent, Button, Avatar, Chip,
@@ -268,42 +267,38 @@ export default function Attendance() {
   // PERMISSION_DENIED (code 1) should do that. Transient drops are ignored;
   // the last known good coords stay in geoCoords for check-in/out use.
   useEffect(() => {
-    let watchId: CallbackID;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    let watchId: number | null = null;
 
-    const setupWatch = async () => {
-      try {
-        watchId = await Geolocation.watchPosition(
-          { enableHighAccuracy: true, maximumAge: 30_000 },
-          (position, err) => {
-            if (position) {
-              setGeoCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
-              setGeoState('granted');
-            } else if (err) {
-              const code = (err as any).code;
-              const msg = (err.message || '').toLowerCase();
-              const isPermDenied =
-                code === 1 ||
-                msg.includes('permission denied') ||
-                msg.includes('denied');
-              if (isPermDenied) {
-                // Hard deny — user revoked permission.
-                setGeoState('denied');
-              }
-              // TIMEOUT (3) or POSITION_UNAVAILABLE (2) → keep current state.
-              // geoCoords already holds the last known good fix.
-            }
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (position) => {
+          setGeoCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
+          setGeoState('granted');
+        },
+        (err) => {
+          const code = err?.code;
+          const msg = (err?.message || '').toLowerCase();
+          const isPermDenied =
+            code === 1 ||
+            msg.includes('permission denied') ||
+            msg.includes('denied');
+          if (isPermDenied) {
+            // Hard deny — user revoked permission.
+            setGeoState('denied');
           }
-        );
-      } catch (setupErr) {
-        console.warn('[Attendance] watchPosition setup failed:', setupErr);
-      }
-    };
-
-    setupWatch();
+          // TIMEOUT (3) or POSITION_UNAVAILABLE (2) → keep current state.
+          // geoCoords already holds the last known good fix.
+        },
+        { enableHighAccuracy: true, maximumAge: 30_000 }
+      );
+    } catch (setupErr) {
+      console.warn('[Attendance] watchPosition setup failed:', setupErr);
+    }
 
     return () => {
       if (watchId != null) {
-        Geolocation.clearWatch({ id: watchId });
+        navigator.geolocation.clearWatch(watchId);
       }
     };
   }, []);

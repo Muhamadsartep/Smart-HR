@@ -14,31 +14,11 @@ import { sessionStore } from './sessionStore';
 
 /**
  * Resolve the API base URL at runtime:
- *
- *  ① Capacitor native APK (Android/iOS):
- *     `window.Capacitor?.isNativePlatform()` returns true.  Any URL containing
- *     "localhost" would resolve to the DEVICE itself, not the backend server.
- *     Override with the absolute remote server URL so network calls always reach
- *     the real backend regardless of where the phone is.
- *
- *  ② Browser (desktop dev, mobile LAN, production domain):
- *     Use the value baked in at build time via VITE_API_BASE_URL (= '/api').
- *     A relative path lets every device (phone on Wi-Fi, desktop, domain) hit
- *     the server on the same origin that served the HTML page — no localhost
- *     confusion, no CORS issues, no port mismatches.
+ * Use the value baked in at build time via VITE_API_BASE_URL (= '/api').
+ * A relative path lets every device hit the server on the same origin that
+ * served the HTML page — no localhost confusion, no CORS issues, no port mismatches.
  */
-const CAPACITOR_API_BASE = 'https://gmc-kalar.com/api';
-const BROWSER_API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
-
-const API_BASE: string = (() => {
-  try {
-    // @ts-ignore — Capacitor is injected at runtime by the native bridge
-    if (typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.()) {
-      return CAPACITOR_API_BASE;
-    }
-  } catch {/* ignore */}
-  return BROWSER_API_BASE;
-})();
+const API_BASE: string = import.meta.env.VITE_API_BASE_URL || '/api';
 
 
 // ─────────────────────────────────────────────────
@@ -98,7 +78,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
-const CSRF_LS_KEY = '__csrf_token__'; // localStorage fallback for Capacitor native WebView
+const CSRF_LS_KEY = '__csrf_token__';
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
@@ -131,9 +111,6 @@ function readCookie(name: string): string | null {
     .map(c => c.trim())
     .find(c => c.startsWith(`${name}=`));
   if (match) return decodeURIComponent(match.slice(name.length + 1));
-  // Fallback for Capacitor native WebView where cookies may not be visible.
-  // Only trust the localStorage copy when we have no real cookie; callers
-  // that detect a CSRF mismatch should call clearStaleCsrfToken() first.
   return localStorage.getItem(CSRF_LS_KEY);
 }
 
@@ -153,7 +130,7 @@ export async function primeCsrfToken(): Promise<void> {
   if (readCookie(CSRF_COOKIE_NAME)) return;
   if (csrfPrimePromise) return csrfPrimePromise;
   const token = getStoredAuthToken();
-  const headers: Record<string, string> = { 'Bypass-Tunnel-Reminder': 'true', 'X-App-Client': 'Capacitor' };
+  const headers: Record<string, string> = { 'Bypass-Tunnel-Reminder': 'true' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   csrfPrimePromise = fetch(`${API_BASE}/csrf-token`, {
@@ -409,7 +386,6 @@ export async function request<T>(
     'Pragma': 'no-cache',
     'Expires': '0',
     'Bypass-Tunnel-Reminder': 'true',
-    'X-App-Client': 'Capacitor',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     ...((options.headers as Record<string, string>) || {}),
   };
@@ -469,7 +445,6 @@ export async function requestFormData<T>(
   const token = getStoredAuthToken();
   const headers: Record<string, string> = {
     'Bypass-Tunnel-Reminder': 'true',
-    'X-App-Client': 'Capacitor',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     ...(await mutationHeaders()),
   };

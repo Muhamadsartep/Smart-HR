@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { Geolocation } from '@capacitor/geolocation';
 import { calculateDistance, HOSPITAL_LAT, HOSPITAL_LNG, MAX_DISTANCE_METERS } from '../utils/geo';
 
 interface GeofenceState {
@@ -22,10 +21,16 @@ export function useGeofence() {
     
     const checkPosition = async () => {
       try {
-        const position = await Geolocation.getCurrentPosition({
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 0,
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          if (typeof navigator === 'undefined' || !navigator.geolocation) {
+            reject(new Error('Geolocation is not supported'));
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0,
+          });
         });
 
         if (!isMounted) return;

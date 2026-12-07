@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { BarcodeScanner } from '@capacitor-community/barcode-scanner';
 import { inventoryApi, employeesApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { PermissionGate } from '../components/PermissionGate';
@@ -111,9 +109,7 @@ export default function Inventory() {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
 
-  // Native Scanning State
-  const [isScanning, setIsScanning] = useState(false);
-  const isNative = Capacitor.isNativePlatform();
+  // Web Scanning State
   const [isWebScanning, setIsWebScanning] = useState(false);
 
   // QR Modal State
@@ -385,58 +381,6 @@ export default function Inventory() {
     setIsWebScanning(true);
   };
 
-  const startNativeScan = async (mode: 'FORM' | 'SEARCH' = 'FORM') => {
-    try {
-      setScanMode(mode);
-      const status = await BarcodeScanner.checkPermission({ force: true });
-      if (!status.granted) {
-        toast.error('مۆڵەتی کامێرا ڕەتکرایەوە');
-        return;
-      }
-      BarcodeScanner.hideBackground();
-      document.body.style.opacity = '0';
-      document.body.style.background = 'transparent';
-      setIsScanning(true);
-      const result = await BarcodeScanner.startScan();
-      if (result.hasContent) {
-        if (mode === 'FORM') {
-          const sanitizedText = result.content.trim();
-          setBarcode(sanitizedText);
-          toast.success('بارکۆدەکە بە سەرکەوتوویی سکان کرا');
-        } else {
-          // SEARCH mode
-          const rawContent = result.content || '';
-          const extractedId = rawContent.includes('/') ? rawContent.split('/').pop()?.trim().toLowerCase() || '' : rawContent.trim().toLowerCase();
-          
-          const match = items.find(i => {
-            const fields = [i.id, i.barcode, i.receiptNumber, i.itemNumber, i.serialNumber];
-            return fields.some(field => field && (field.trim().toLowerCase().includes(extractedId) || extractedId.includes(field.trim().toLowerCase())));
-          });
-          console.log('Native Scanner Match Result:', match);
-          if (match) {
-            setScannedAsset(match);
-            toast.success('کاڵاکە دۆزرایەوە');
-          } else {
-            toast.error('هیچ کاڵایەک نەدۆزرایەوە بەم بارکۆدە');
-          }
-        }
-      }
-    } catch (error) {
-      toast.error('سەرنەکەوت لە کارپێکردنی سکانەر');
-      console.error(error);
-    } finally {
-      stopNativeScan();
-    }
-  };
-
-  const stopNativeScan = () => {
-    BarcodeScanner.showBackground();
-    BarcodeScanner.stopScan();
-    document.body.style.opacity = '1';
-    document.body.style.background = '';
-    setIsScanning(false);
-  };
-
   const openAddForm = () => {
     setEditItemId(null);
     setName(''); setCategory(''); setReceiptNumber(''); setBarcode('');
@@ -569,19 +513,6 @@ export default function Inventory() {
     return filteredItems.reduce((acc, item) => item.currency === 'IQD' ? acc + (Number(item.estimatedTotal) || 0) : acc, 0);
   }, [filteredItems]);
 
-  if (isScanning) {
-    return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-transparent">
-        <button
-          onClick={stopNativeScan}
-          className="absolute bottom-10 px-6 py-3 bg-red-600 text-white font-bold rounded-full shadow-lg flex items-center gap-2"
-        >
-          <X size={24} /> ڕاگرتنی سکانکردن
-        </button>
-      </div>
-    );
-  }
-
   return (
     <PermissionGate permission="action:inventory:read">
       <div className="p-4 md:p-6 w-full space-y-8 font-sans print:p-0 print:m-0 print:space-y-0" dir="rtl">
@@ -598,7 +529,7 @@ export default function Inventory() {
         </div>
         <div className="flex flex-col sm:flex-row flex-wrap gap-3 w-full md:w-auto mt-4 md:mt-0">
           <button 
-            onClick={() => isNative ? startNativeScan('SEARCH') : openWebScan('SEARCH')}
+            onClick={() => openWebScan('SEARCH')}
             className="px-5 py-3 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-200 dark:hover:bg-indigo-900/50 font-bold rounded-xl shadow-sm flex items-center justify-center gap-2 transition-colors w-full sm:w-auto"
           >
             <ScanLine size={20} />
@@ -705,7 +636,7 @@ export default function Inventory() {
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">بارکۆد / ناسنامە *</label>
                 <div className="flex gap-2">
                   <input type="text" value={barcode} onChange={(e) => setBarcode(e.target.value)} required className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-3 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 font-mono text-sm" placeholder="سکان بکە..." />
-                  <button type="button" onClick={() => isNative ? startNativeScan('FORM') : openWebScan('FORM')} className="p-3 bg-indigo-100 text-indigo-700 rounded-xl hover:bg-indigo-200 shrink-0"><Camera size={20} /></button>
+                  <button type="button" onClick={() => openWebScan('FORM')} className="p-3 bg-indigo-100 text-indigo-700 rounded-xl hover:bg-indigo-200 shrink-0"><Camera size={20} /></button>
                 </div>
               </div>
 

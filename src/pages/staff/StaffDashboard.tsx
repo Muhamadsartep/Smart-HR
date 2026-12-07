@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Geolocation } from '@capacitor/geolocation';
+import { getPositionWithFallback } from '../../utils/getPosition';
 import { Box, Typography, Chip, Skeleton, Grid } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useThemeMode } from '../../contexts/ThemeContext';
@@ -112,9 +112,9 @@ export default function StaffDashboard() {
     let isMounted = true;
     const updateLoc = async () => {
       try {
-        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
+        const pos = await getPositionWithFallback();
         if (!isMounted) return;
-        await vehiclesApi.updateLocation(activeDrivingVehicleId, pos.coords.latitude, pos.coords.longitude);
+        await vehiclesApi.updateLocation(activeDrivingVehicleId, pos.latitude, pos.longitude);
       } catch (e: any) {
         console.error('[Background GPS] API Error:', e.response?.data || e.message);
       }

@@ -1,7 +1,7 @@
 /**
  * getPositionWithFallback
  *
- * Wraps Capacitor Geolocation.getCurrentPosition with a two-tier fallback:
+ * Wraps the browser Geolocation API with a two-tier fallback:
  *  1. Try high-accuracy (GPS chip, short timeout).
  *  2. On TIMEOUT (code 3) or POSITION_UNAVAILABLE (code 2), retry with
  *     low-accuracy + maximumAge so the OS can serve a cached fix.
@@ -10,7 +10,6 @@
  * This prevents desktop browsers — where GPS hardware is absent but WiFi /
  * IP geolocation is available — from constantly throwing and locking the UI.
  */
-import { Geolocation, Position } from '@capacitor/geolocation';
 
 export interface GpsCoords {
   latitude: number;
@@ -18,12 +17,24 @@ export interface GpsCoords {
   accuracy?: number;
 }
 
-/** Geolocation error codes (matches both Web Geolocation API and Capacitor). */
+/** Geolocation error codes (standard Web Geolocation API). */
 const PERMISSION_DENIED = 1;
+
+function getBrowserPosition(options: PositionOptions): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      const err = new Error('Geolocation is not supported by this browser');
+      (err as any).code = 2; // POSITION_UNAVAILABLE
+      reject(err);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
 
 export async function getPositionWithFallback(): Promise<GpsCoords> {
   try {
-    const pos: Position = await Geolocation.getCurrentPosition({
+    const pos = await getBrowserPosition({
       enableHighAccuracy: true,
       timeout: 10_000,
       maximumAge: 0,
@@ -42,7 +53,7 @@ export async function getPositionWithFallback(): Promise<GpsCoords> {
     // TIMEOUT (3) or POSITION_UNAVAILABLE (2) — retry with lower accuracy
     // and accept a recently cached fix (up to 60 s old).
     try {
-      const pos: Position = await Geolocation.getCurrentPosition({
+      const pos = await getBrowserPosition({
         enableHighAccuracy: false,
         timeout: 15_000,
         maximumAge: 60_000,

@@ -39,7 +39,7 @@ export async function recalculatePayrollMonth(
   // cycleStartDay/cycleEndDay are still forwarded to calculatePayroll() below
   // so the daily-rate denominator and mid-month today-cap use the right window.
   const queryStart = new Date(`${periodYear}-${String(periodMonth).padStart(2, '0')}-01T00:00:00.000Z`);
-  const lastDayOfMonth = new Date(periodYear, periodMonth, 0).getDate();
+  const lastDayOfMonth = new Date(Date.UTC(periodYear, periodMonth, 0)).getUTCDate();
   const queryEnd = new Date(
     `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}T23:59:59.999Z`,
   );
@@ -111,6 +111,8 @@ export async function recalculatePayrollMonth(
     prisma.leave.findMany({
       where: {
         status: 'APPROVED',
+        isHourly: false,
+        type: { not: 'UNPAID' },
         startDate: { lte: queryEnd },
         endDate:   { gte: queryStart },
       },
@@ -123,7 +125,7 @@ export async function recalculatePayrollMonth(
     prisma.shiftTemplate.findMany({ select: { name: true, startTime: true, endTime: true } }),
     prisma.payroll.findMany({
       where: { periodMonth, periodYear },
-      select: { employeeId: true, otherAllowances: true, otherDeductions: true, isDeductionForgiven: true },
+      select: { employeeId: true, status: true, otherAllowances: true, otherDeductions: true, isDeductionForgiven: true },
     }),
   ]);
 
@@ -153,7 +155,10 @@ export async function recalculatePayrollMonth(
   const CHUNK = 50;
 
   for (let i = 0; i < employees.length; i += CHUNK) {
-    const chunk = employees.slice(i, i + CHUNK);
+    const chunk = employees
+      .slice(i, i + CHUNK)
+      .filter(employee => existingPayrollsByEmp.get(employee.id)?.status !== 'PROCESSED');
+    if (chunk.length === 0) continue;
 
     const ops = chunk.map(employee => {
       const baseSalary       = Number(employee.baseSalary) || 0;
@@ -192,10 +197,10 @@ export async function recalculatePayrollMonth(
                                                .reduce((s, d) => s + Number(d.amount), 0);
       const cleanDeductionTotal = deductionTotal;
 
-      // Approved leaves (full-day only)
+      // Approved paid leaves (full-day only; UNPAID leaves must never credit +dailyRate)
       const restDaySet = new Set(summary.restDayKeys);
       let approvedFullDayLeaves = 0;
-      for (const l of allLeaves.filter(l => l.employeeId === employee.id && !l.isHourly)) {
+      for (const l of allLeaves.filter(l => l.employeeId === employee.id && !l.isHourly && l.type !== 'UNPAID')) {
         const start = new Date(Math.max(l.startDate.getTime(), startDate.getTime()));
         const end   = new Date(Math.min(l.endDate.getTime(),   endDate.getTime()));
         if (start <= end) {

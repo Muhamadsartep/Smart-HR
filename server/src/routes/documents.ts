@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
-import { requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { isStrictAdmin, isHrManager, isDeptHead, requirePermissionOrAdmin } from '../middleware/rbac.js';
 
 const router = Router();
 
@@ -13,10 +13,22 @@ router.get('/expiring', async (req: Request, res: Response) => {
     today.setHours(0, 0, 0, 0);
     const cutoff = new Date(today.getTime() + days * 24 * 60 * 60 * 1000);
 
+    const where: Prisma.EmployeeWhereInput = {
+      licenseExpiryDate: { gte: today, lte: cutoff },
+      status: 'ACTIVE',
+    };
+
+    if (!isStrictAdmin(req) && !isHrManager(req)) {
+      if (isDeptHead(req)) {
+        if (!req.user.departmentId) return res.json([]);
+        where.departmentId = req.user.departmentId;
+      } else {
+        where.id = req.user.id;
+      }
+    }
+
     const expiring = await prisma.employee.findMany({
-      where: {
-        licenseExpiryDate: { gte: today, lte: cutoff },
-        status: 'ACTIVE' },
+      where,
       select: {
         id: true, firstName: true, lastName: true,
         jobTitle: true, email: true, avatar: true,
@@ -40,9 +52,34 @@ router.get('/expiring', async (req: Request, res: Response) => {
 // ── GET /api/documents?employeeId=... ─────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { employeeId } = req.query;
+    const requestedEmployeeId = req.query.employeeId ? String(req.query.employeeId) : undefined;
+    const where: Prisma.DocumentWhereInput = {};
+
+    if (isStrictAdmin(req) || isHrManager(req)) {
+      if (requestedEmployeeId) where.employeeId = requestedEmployeeId;
+    } else if (isDeptHead(req)) {
+      if (!req.user.departmentId) return res.json([]);
+      if (requestedEmployeeId) {
+        const targetEmp = await prisma.employee.findUnique({
+          where: { id: requestedEmployeeId },
+          select: { departmentId: true },
+        });
+        if (!targetEmp || targetEmp.departmentId !== req.user.departmentId) {
+          return res.status(403).json({ error: 'Forbidden: you may only view documents for your department' });
+        }
+        where.employeeId = requestedEmployeeId;
+      } else {
+        where.employee = { departmentId: req.user.departmentId };
+      }
+    } else {
+      if (requestedEmployeeId && requestedEmployeeId !== req.user.id) {
+        return res.status(403).json({ error: 'Forbidden: you may only view your own documents' });
+      }
+      where.employeeId = req.user.id;
+    }
+
     const docs = await prisma.document.findMany({
-      where: employeeId ? { employeeId: employeeId as string } : undefined,
+      where,
       orderBy: { uploadedAt: 'desc' } });
     res.json(docs);
   } catch (error) {

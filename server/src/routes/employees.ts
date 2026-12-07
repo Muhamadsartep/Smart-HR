@@ -12,7 +12,7 @@ const __dirname = path.dirname(__filename);
 import cache, { CacheKeys } from '../lib/cache.js';
 import prisma from '../prisma.js';
 import { filterAllowedPages } from '../config/featurePermissions.js';
-import { isStrictAdmin, isHrManager, requireAdmin, requireSelfOrAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { isStrictAdmin, isHrManager, isDeptHead, requireAdmin, requireSelfOrAdmin, requirePermissionOrAdmin } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 import { auditMiddleware } from '../middleware/audit.js';
 import { createEmployeeSchema, updateEmployeeSchema } from '../schemas/index.js';
@@ -119,23 +119,80 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
 });
 
 // ── GET single employee ───────────────────────────────────────────────────────
-router.get('/:id', async (req: Request, res: Response) => {
-  try {
-    const employee = await prisma.employee.findFirst({
-      where: { id: String(req.params.id) },
-      include: {
-        role:       { select: { id: true, name: true, permissions: true } },
-        department: true } });
-    if (!employee) return res.status(404).json({ error: 'Employee not found' });
-    const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
-    if (isDeptHead && employee.departmentId !== req.user.departmentId) {
-      return res.status(403).json({ error: 'Forbidden: You only have access to your own department.' });
+const SAFE_EMPLOYEE_SELECT = {
+  id: true,
+  employeeId: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  phone: true,
+  gender: true,
+  address: true,
+  avatar: true,
+  roleId: true,
+  jobTitle: true,
+  employmentType: true,
+  status: true,
+  departmentId: true,
+  joiningDate: true,
+  baseSalary: true,
+  licenseNumber: true,
+  issuingAuthority: true,
+  licenseExpiryDate: true,
+  experience: true,
+  annualLeaveBalance: true,
+  sickLeaveBalance: true,
+  isActive: true,
+  isAttendanceExempt: true,
+  canDriveFleet: true,
+  mustChangePassword: true,
+  twoFactorEnabled: true,
+  permissions: true,
+  customPermissions: true,
+  permissionGroupId: true,
+  createdAt: true,
+  updatedAt: true,
+  role:       { select: { id: true, name: true, permissions: true, isTenantAdmin: true } },
+  department: { select: { id: true, name: true } },
+} as const;
+
+router.get(
+  '/:id',
+  (req: Request, res: Response, next: NextFunction) => {
+    if (
+      req.user.id === String(req.params.id) ||
+      isStrictAdmin(req) ||
+      isHrManager(req) ||
+      isDeptHead(req)
+    ) {
+      return next();
     }
-    res.json(employee);
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch employee' });
+    return requirePermissionOrAdmin('page:staff')(req, res, next);
+  },
+  async (req: Request, res: Response) => {
+    try {
+      const targetId = String(req.params.id);
+      const employee = await prisma.employee.findFirst({
+        where: { id: targetId },
+        select: SAFE_EMPLOYEE_SELECT,
+      });
+      if (!employee) return res.status(404).json({ error: 'Employee not found' });
+
+      if (
+        req.user.id !== employee.id &&
+        !isStrictAdmin(req) &&
+        !isHrManager(req) &&
+        isDeptHead(req) &&
+        employee.departmentId !== req.user.departmentId
+      ) {
+        return res.status(403).json({ error: 'Forbidden: You only have access to your own department.' });
+      }
+      res.json(employee);
+    } catch (error) {
+      res.status(500).json({ error: 'Failed to fetch employee' });
+    }
   }
-});
+);
 
 // ── POST create employee ──────────────────────────────────────────────────────
 router.post(

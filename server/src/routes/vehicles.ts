@@ -115,16 +115,34 @@ router.post('/location', async (req: Request, res: Response) => {
     }
 
     const { vehicleId, latitude, longitude } = req.body;
-    
-    if (!vehicleId || latitude == null || longitude == null) {
+
+    if (typeof vehicleId !== 'string' || !vehicleId.trim() || latitude == null || longitude == null) {
       return res.status(400).json({ error: 'vehicleId, latitude, and longitude are required' });
     }
 
-    const vehicle = await prisma.vehicle.update({
-      where: { id: vehicleId },
+    const lat = typeof latitude === 'boolean' ? NaN : Number(latitude);
+    const lon = typeof longitude === 'boolean' ? NaN : Number(longitude);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) {
+      return res.status(400).json({ error: 'Invalid latitude (-90..90) or longitude (-180..180)' });
+    }
+
+    const activeAssignment = await prisma.vehicleAssignment.findFirst({
+      where: {
+        vehicleId: vehicleId.trim(),
+        employeeId: user.id,
+        checkInTime: null,
+      },
+      select: { id: true },
+    });
+    if (!activeAssignment) {
+      return res.status(403).json({ error: 'Forbidden: you do not hold an open assignment for this vehicle' });
+    }
+
+    await prisma.vehicle.update({
+      where: { id: vehicleId.trim() },
       data: {
-        currentLatitude: latitude,
-        currentLongitude: longitude,
+        currentLatitude: lat,
+        currentLongitude: lon,
         lastLocationUpdate: new Date()
       }
     });

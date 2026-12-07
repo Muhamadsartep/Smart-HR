@@ -25,6 +25,17 @@ function baghdadYmd(d = new Date()) {
   return { year, month, day };
 }
 
+const LOCKED_PAYROLL_ERROR = 'مووچەی ئەم مانگە داخراوە و ناتوانرێت دەستکاری بکرێت';
+
+function baghdadMonthBounds(periodYear: number, periodMonth: number): { periodStart: Date; periodEnd: Date } {
+  const mm = String(periodMonth).padStart(2, '0');
+  const lastDay = new Date(Date.UTC(periodYear, periodMonth, 0)).getUTCDate();
+  return {
+    periodStart: new Date(`${periodYear}-${mm}-01T00:00:00.000Z`),
+    periodEnd:   new Date(`${periodYear}-${mm}-${String(lastDay).padStart(2, '0')}T23:59:59.999Z`),
+  };
+}
+
 /** Payroll may be saved/processed only on or after the last day of the target month. */
 function isPayrollWindowOpen(periodMonth: number, periodYear: number, now = new Date()): boolean {
   const { year, month, day } = baghdadYmd(now);
@@ -32,13 +43,13 @@ function isPayrollWindowOpen(periodMonth: number, periodYear: number, now = new 
   if (year < periodYear) return false;
   if (month > periodMonth) return true;
   if (month < periodMonth) return false;
-  const lastDay = new Date(periodYear, periodMonth, 0).getDate();
+  const lastDay = new Date(Date.UTC(periodYear, periodMonth, 0)).getUTCDate();
   return day >= lastDay;
 }
 
 function rejectIfPayrollTooEarly(res: Response, periodMonth: number, periodYear: number) {
   if (isPayrollWindowOpen(periodMonth, periodYear)) return false;
-  const lastDay = new Date(periodYear, periodMonth, 0).getDate();
+  const lastDay = new Date(Date.UTC(periodYear, periodMonth, 0)).getUTCDate();
   res.status(400).json({
     error: `Payroll cannot be processed before the ${lastDay}th of the selected month.`,
     code: 'PAYROLL_TOO_EARLY',
@@ -173,15 +184,17 @@ router.get('/', requirePermissionOrAdmin('page:payroll'), async (req: Request, r
       }
     }
 
-    const startMonth = new Date(where.periodYear as number, (where.periodMonth as number) - 1, 1);
-    const endMonth = new Date(where.periodYear as number, where.periodMonth as number, 1);
-    
+    const { periodStart: startMonth, periodEnd: endMonth } = baghdadMonthBounds(
+      where.periodYear as number,
+      where.periodMonth as number,
+    );
+
     const hourlyLeaves = await prisma.leave.groupBy({
       by: ['employeeId'],
       where: {
         type: 'HOURLY',
         status: 'APPROVED',
-        startDate: { gte: startMonth, lt: endMonth }
+        startDate: { gte: startMonth, lte: endMonth }
       },
       _sum: { durationHours: true }
     });
@@ -343,10 +356,9 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
     const baseSalary = toNum(employee.baseSalary);
     const includeHazardPay = departmentGetsHazardPay((employee.department as any)?.name || '');
 
-    const periodStart = new Date(periodYear, periodMonth - 1, 1);
-    const periodEnd   = new Date(periodYear, periodMonth, 0, 23, 59, 59, 999);
+    const { periodStart, periodEnd } = baghdadMonthBounds(periodYear, periodMonth);
 
-    const [attendanceRecords, leaveRecords, shiftRecords, templates, deptSetting, bonusRecords, existingPayroll] = await Promise.all([
+    const [attendanceRecords, leaveRecords, shiftRecords, templates, deptSetting, bonusRecords, deductionRecords, existingPayroll] = await Promise.all([
       prisma.attendance.findMany({
         where: { employeeId, date: { gte: periodStart, lte: periodEnd } },
         select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true, isEarlyLeaveApproved: true } }),
@@ -355,9 +367,10 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
           employeeId,
           status: 'APPROVED',
           isHourly: false,
+          type: { not: 'UNPAID' },
           startDate: { lte: periodEnd },
           endDate: { gte: periodStart } },
-        select: { startDate: true, endDate: true } }),
+        select: { startDate: true, endDate: true, type: true } }),
       prisma.shift.findMany({
         where: { employeeId, date: { gte: periodStart, lte: periodEnd } },
         select: { date: true, type: true } }),
@@ -369,10 +382,16 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
       // Using a date range would allow a Sep-30 bonus to leak into October's payroll.
       prisma.bonus.findMany({
         where: { employeeId, periodMonth, periodYear } }),
+      prisma.recurringDeduction.findMany({
+        where: { employeeId, active: true, periodMonth, periodYear } }),
       prisma.payroll.findFirst({
         where: { employeeId, periodMonth, periodYear },
-        select: { otherAllowances: true, otherDeductions: true } }),
+        select: { status: true, otherAllowances: true, otherDeductions: true } }),
     ]);
+
+    if (existingPayroll?.status === 'PROCESSED') {
+      return res.status(400).json({ error: LOCKED_PAYROLL_ERROR });
+    }
 
     const rules = attendanceRulesFromSetting(deptSetting);
     const templatesByName = Object.fromEntries(templates.map(t => [t.name, t]));
@@ -401,11 +420,12 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
     const storedBonusTotal = bonusRecords.reduce((sum, b) => sum + Number(b.amount), 0);
     const resolvedOtherAllowances = req.body.otherAllowances !== undefined
       ? toNum(req.body.otherAllowances)
-      : (storedBonusTotal > 0 ? storedBonusTotal : (existingPayroll ? Number(existingPayroll.otherAllowances) || 0 : 0));
+      : storedBonusTotal;
 
+    const storedDeductionTotal = deductionRecords.reduce((sum, d) => sum + Number(d.amount), 0);
     const resolvedOtherDeductions = req.body.otherDeductions !== undefined
       ? toNum(req.body.otherDeductions)
-      : (existingPayroll ? Number(existingPayroll.otherDeductions) || 0 : 0);
+      : storedDeductionTotal;
 
     // ── In-progress shift params ────────────────────────────────────────────────────────────
     // Detect whether today already has a clock-in so businessLogic can decide
@@ -487,8 +507,7 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
     const periodYear  = year  || now.getFullYear();
     if (rejectIfPayrollTooEarly(res, periodMonth, periodYear)) return;
 
-    const startDate = new Date(periodYear, periodMonth - 1, 1);
-    const endDate   = new Date(periodYear, periodMonth, 0);
+    const { periodStart: startDate, periodEnd: endDate } = baghdadMonthBounds(periodYear, periodMonth);
 
     const [employees, allAttendance, allSettings, allBonuses, allDeductions, allLeaves, allShifts, templates, existingPayrolls] = await Promise.all([
       prisma.employee.findMany({
@@ -520,6 +539,8 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
       prisma.leave.findMany({
         where: { 
           status: 'APPROVED',
+          isHourly: false,
+          type: { not: 'UNPAID' },
           startDate: { lte: endDate },
           endDate: { gte: startDate }
         } }),
@@ -529,7 +550,7 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
       prisma.shiftTemplate.findMany({ select: { name: true, startTime: true, endTime: true } }),
       prisma.payroll.findMany({
         where: { periodMonth, periodYear },
-        select: { employeeId: true, otherAllowances: true, otherDeductions: true } }),
+        select: { employeeId: true, status: true, otherAllowances: true, otherDeductions: true } }),
     ]);
 
     const existingPayrollsByEmp = new Map(existingPayrolls.map(p => [p.employeeId, p]));
@@ -552,11 +573,18 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
     
     const settingsByDept = new Map(allSettings.map(s => [s.departmentId, s]));
 
+    const unprocessedEmployees = employees.filter(
+      e => existingPayrollsByEmp.get(e.id)?.status !== 'PROCESSED'
+    );
+    if (unprocessedEmployees.length === 0 && existingPayrolls.some(p => p.status === 'PROCESSED')) {
+      return res.status(400).json({ error: LOCKED_PAYROLL_ERROR });
+    }
+
     // Process in chunks of 50 to prevent DB connection pool exhaustion
     const CHUNK_SIZE = 50;
     const results: any[] = [];
-    for (let i = 0; i < employees.length; i += CHUNK_SIZE) {
-      const chunk = employees.slice(i, i + CHUNK_SIZE);
+    for (let i = 0; i < unprocessedEmployees.length; i += CHUNK_SIZE) {
+      const chunk = unprocessedEmployees.slice(i, i + CHUNK_SIZE);
       const operations = chunk.map((employee) => {
         const baseSalary       = Number(employee.baseSalary);
         const includeHazardPay = departmentGetsHazardPay((employee.department as any)?.name);
@@ -581,22 +609,16 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
         const nightShiftDays = summary.nightShiftDays;
         const totalLateMinutes = summary.totalPenalizableLateMinutes;
 
-        // 2. Dynamic Bonuses & Deductions: strictly take explicit manual or stored bonuses,
-        // without automatically injecting fractional calculated overtime or unauthorized additions.
-        const existingRecord = existingPayrollsByEmp.get(employee.id);
-        const storedManualBonus = existingRecord ? Number(existingRecord.otherAllowances) || 0 : 0;
-        const storedManualDedn = existingRecord ? Number(existingRecord.otherDeductions) || 0 : 0;
-
+        // 2. Dynamic Bonuses & Deductions: strictly assign computed period totals
+        // (including 0 when the last bonus or deduction has been removed/disabled).
         const employeeBonuses = allBonuses.filter(b => b.employeeId === employee.id);
-        const bonusTotal = employeeBonuses.reduce((sum, b) => sum + Number(b.amount), 0);
-        const otherAllowances = bonusTotal > 0 ? bonusTotal : storedManualBonus;
+        const otherAllowances = employeeBonuses.reduce((sum, b) => sum + Number(b.amount), 0);
 
         const employeeDeductions = allDeductions.filter(d => d.employeeId === employee.id);
-        const deductionTotal = employeeDeductions.reduce((sum, d) => sum + Number(d.amount), 0);
-        const otherDeductions = deductionTotal > 0 ? deductionTotal : storedManualDedn;
+        const otherDeductions = employeeDeductions.reduce((sum, d) => sum + Number(d.amount), 0);
 
-        // 3. Absence & Leave — Fridays and rostered days off excluded
-        const employeeLeaves = allLeaves.filter(l => l.employeeId === employee.id && !l.isHourly);
+        // 3. Absence & Leave — Fridays, rostered days off, and UNPAID leaves excluded
+        const employeeLeaves = allLeaves.filter(l => l.employeeId === employee.id && !l.isHourly && l.type !== 'UNPAID');
         const restDaySet = new Set(summary.restDayKeys);
         let approvedFullDayLeaves = 0;
         
@@ -696,6 +718,10 @@ router.post('/forgive', requirePermissionOrAdmin('action:payroll:edit'), validat
 
     if (recordsToUpdate.length === 0) {
       return res.json({ message: 'No eligible records found to forgive.', count: 0 });
+    }
+
+    if (recordsToUpdate.some(r => r.status === 'PROCESSED')) {
+      return res.status(400).json({ error: LOCKED_PAYROLL_ERROR });
     }
 
     // 3. Perform an explicit UPDATE query on the database for the selected departments (or all) 
@@ -824,18 +850,30 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
       where: { id: String(req.params.id) },
       include: { employee: { include: { department: true } } } });
     if (!existing) return res.status(404).json({ error: 'Record not found' });
+    if (existing.status === 'PROCESSED') {
+      return res.status(400).json({ error: LOCKED_PAYROLL_ERROR });
+    }
 
     const baseSalary       = Number(existing.baseSalary);
     const includeHazardPay = departmentGetsHazardPay((existing.employee as any).department.name);
 
-    // Re-query attendance late minutes for the same period so a manual
-    // recalculation always reflects the latest attendance data.
-    const periodStart = new Date(existing.periodYear, existing.periodMonth - 1, 1);
-    const periodEnd   = new Date(existing.periodYear, existing.periodMonth, 0);
-    const [lateRecords, shiftRecords, templates, deptSetting] = await Promise.all([
+    // Re-query attendance late minutes and paid leaves for the same Baghdad calendar month.
+    const { periodStart, periodEnd } = baghdadMonthBounds(existing.periodYear, existing.periodMonth);
+    const [lateRecords, leaveRecords, shiftRecords, templates, deptSetting] = await Promise.all([
       prisma.attendance.findMany({
         where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
         select: { lateMinutes: true, earlyLeaveMinutes: true, date: true, hoursWorked: true, shiftType: true, checkIn: true, checkOut: true, breakMinutes: true, status: true, isEarlyLeaveApproved: true } }),
+      prisma.leave.findMany({
+        where: {
+          employeeId: existing.employeeId,
+          status: 'APPROVED',
+          isHourly: false,
+          type: { not: 'UNPAID' },
+          startDate: { lte: periodEnd },
+          endDate: { gte: periodStart },
+        },
+        select: { startDate: true, endDate: true },
+      }),
       prisma.shift.findMany({
         where: { employeeId: existing.employeeId, date: { gte: periodStart, lte: periodEnd } },
         select: { date: true, type: true } }),
@@ -859,6 +897,16 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
     const totalLateMinutes = summary.totalPenalizableLateMinutes;
     const uniqueAttendanceDays = summary.uniqueAttendanceDays;
 
+    const restDaySet = new Set(summary.restDayKeys);
+    let approvedFullDayLeaves = 0;
+    for (const l of leaveRecords) {
+      const start = new Date(Math.max(l.startDate.getTime(), periodStart.getTime()));
+      const end = new Date(Math.min(l.endDate.getTime(), periodEnd.getTime()));
+      if (start <= end) {
+        approvedFullDayLeaves += countLeaveWeekdays(start, end, rules.fridayRestDayExclusion, restDaySet);
+      }
+    }
+
     const calc = calculatePayroll({
       baseSalary,
       overtimeHours:    overtimeHours   !== undefined ? parseFloat(overtimeHours)   : Number(existing.overtimeHours),
@@ -871,10 +919,12 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
       periodMonth: existing.periodMonth,
       periodYear: existing.periodYear,
       uniqueAttendanceDays,
+      approvedFullDayLeaves,
       fridayOverrideDays: summary.fridayOverrideCount,
       fridayOverrideDateKeys: summary.fridayOverrideKeys,
       restDayKeys: summary.restDayKeys,
-      excludeFridays: rules.fridayRestDayExclusion });
+      excludeFridays: rules.fridayRestDayExclusion,
+      isAttendanceExempt: existing.employee.isAttendanceExempt });
 
     // When nightShiftDays is omitted, preserve the existing allowance rather than
     // letting the 0-default silently erase it. Adjust grossPay/netPay by the delta.

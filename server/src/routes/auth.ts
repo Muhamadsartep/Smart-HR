@@ -489,14 +489,18 @@ router.post('/refresh', async (req: Request, res: Response) => {
       where: { id: decoded.sub },
       select: {
         id: true,  email: true, firstName: true, lastName: true,
-        isActive: true, twoFactorEnabled: true,
+        isActive: true, status: true, twoFactorEnabled: true,
         departmentId: true, avatar: true,
         annualLeaveBalance: true, sickLeaveBalance: true,
         permissions: true, customPermissions: true,
         permissionGroup: { select: { permissions: true } },
         role: { select: { id: true, name: true, isTenantAdmin: true } },
         department: { select: { id: true, name: true } } } });
-    if (!employee) return res.status(401).json({ error: 'User not found' });
+    if (!employee || !employee.isActive || employee.status === 'SUSPENDED') {
+      res.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
+      res.clearCookie(CSRF_COOKIE_NAME, { path: '/' });
+      return res.status(401).json({ error: 'Account inactive or suspended' });
+    }
 
     const payload = buildPayload(employee);
     const isRememberMe = Boolean(decoded?.exp && decoded?.iat && (decoded.exp - decoded.iat) > 25 * 3600);

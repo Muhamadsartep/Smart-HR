@@ -15,6 +15,7 @@ import {
   isBaghdadFriday,
   isOffShiftType,
   attendanceRulesFromSetting,
+  computeDeductibleBreakMinutes,
 } from '../businessLogic.js';
 import { distanceMetres } from '../lib/haversine.js';
 import { ensureAttendanceSettingColumns } from '../lib/ensureAttendanceSettings.js';
@@ -49,6 +50,8 @@ async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
   graceMinutes: number;
   weekendOverride: boolean;
   excludeFridays: boolean;
+  allowedBreakMinutes: number;
+  deductExcessBreakOnly: boolean;
 }> {
   await ensureAttendanceSettingColumns();
   // Match the Baghdad calendar day, not a single Date instant. The Shifts page
@@ -90,6 +93,8 @@ async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
     graceMinutes: rules.graceMinutes,
     weekendOverride,
     excludeFridays: rules.fridayRestDayExclusion,
+    allowedBreakMinutes: rules.allowedBreakMinutes,
+    deductExcessBreakOnly: rules.deductExcessBreakOnly,
   };
 }
 
@@ -120,6 +125,8 @@ const DEFAULT_AUTOMATION_SETTINGS = {
   lateDeductionsEnabled: true,
   earlyLeavePenaltiesEnabled: true,
   fridayRestDayExclusion: true,
+  allowedBreakMinutes: 0,
+  deductExcessBreakOnly: false,
 };
 
 function parseBool(value: unknown, fallback: boolean): boolean {
@@ -151,6 +158,8 @@ function toAutomationPayload(data: any) {
     lateDeductionsEnabled: parseBool(data.lateDeductionsEnabled, true),
     earlyLeavePenaltiesEnabled: parseBool(data.earlyLeavePenaltiesEnabled, true),
     fridayRestDayExclusion: parseBool(data.fridayRestDayExclusion, true),
+    allowedBreakMinutes: parseIntClamped(data.allowedBreakMinutes, 0, 0, 240),
+    deductExcessBreakOnly: parseBool(data.deductExcessBreakOnly, false),
   };
 }
 
@@ -223,6 +232,7 @@ router.put('/automation-settings', requirePermissionOrAdmin(['page:attendance-au
 // full paginated attendance list.
 router.get('/active-session', async (req: Request, res: Response) => {
   try {
+    await ensureAttendanceSettingColumns();
     const { employeeId } = req.query as Record<string, string>;
     if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
 
@@ -281,6 +291,7 @@ router.get('/active-session', async (req: Request, res: Response) => {
 // GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&offlineOnly=&limit=&offset=]
 router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request, res: Response) => {
   try {
+    await ensureAttendanceSettingColumns();
     const { employeeId, date, startDate, endDate, status, department, offlineOnly } = req.query as Record<string, string>;
 
     // Validate date range parameters before passing them to Prisma
@@ -952,23 +963,36 @@ router.post('/clock-in', stripClientTimestamps, async (req: Request, res: Respon
           checkIn: now,
           status,
           lateMinutes,
+          breakMinutes: 0,
+          excessBreakMinutes: 0,
           notes: mergedNotes,
           shiftType: resolvedShiftType,
           isOfflineRecord: punch.isOfflineRecord,
           ...siteData } });
     } else {
-      record = await prisma.attendance.create({
-        data: {
-          employeeId,
-          date: today,
-          checkIn: now,
-          shiftType: resolvedShiftType,
-          status,
-          lateMinutes,
-          breakMinutes: resolvedShiftType === 'NIGHT' ? 60 : 0,
-          notes: mergedNotes,
-          isOfflineRecord: punch.isOfflineRecord,
-          ...siteData } as any });
+      try {
+        record = await prisma.attendance.create({
+          data: {
+            employeeId,
+            date: today,
+            checkIn: now,
+            shiftType: resolvedShiftType,
+            status,
+            lateMinutes,
+            breakMinutes: 0,
+            excessBreakMinutes: 0,
+            notes: mergedNotes,
+            isOfflineRecord: punch.isOfflineRecord,
+            ...siteData } as any });
+      } catch (createErr: any) {
+        if (createErr?.code === 'P2002') {
+          const dup = await prisma.attendance.findUnique({
+            where: { employeeId_date: { employeeId, date: today } },
+          });
+          return res.status(409).json({ error: 'Already clocked in today', record: dup });
+        }
+        throw createErr;
+      }
     }
 
     res.status(201).json({ message: 'Clock-in recorded.', record });
@@ -1078,6 +1102,7 @@ router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Req
     // Resolve shift window based on the date the shift actually started (existing.date)
     const shiftDate = existing.date || today;
     const window = await resolveShiftWindow(employeeId, shiftDate);
+    const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(finalBreakMinutes, window);
     const friday = isBaghdadFriday(shiftDate);
     const fridayRestDay = friday && window.excludeFridays && !window.weekendOverride;
     const restDay = window.restDayRoster || window.unscheduled || fridayRestDay;
@@ -1092,7 +1117,7 @@ router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Req
 
     const closing = scheduledStart == null
       ? {
-          hoursWorked: overtimeHours(existing.checkIn, now, finalBreakMinutes),
+          hoursWorked: overtimeHours(existing.checkIn, now, deductibleBreakMinutes),
           status: 'OVERTIME' as const,
           lateMinutes: preservedLate,
           earlyLeaveMinutes: 0,
@@ -1106,7 +1131,7 @@ router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Req
             existing.shiftType as 'DAY' | 'NIGHT',
             Math.floor(startMins / 60),
             startMins % 60,
-            finalBreakMinutes,
+            deductibleBreakMinutes,
             endMins != null ? Math.floor(endMins / 60) : undefined,
             endMins != null ? endMins % 60 : undefined,
             window.graceMinutes,
@@ -1126,6 +1151,7 @@ router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Req
         checkOut: now,
         ...closing,
         breakMinutes: finalBreakMinutes,
+        excessBreakMinutes,
         ...(punch.isOfflineRecord ? { isOfflineRecord: true } : {}),
       } as any
     });
@@ -1274,61 +1300,111 @@ router.post('/resume', stripClientTimestamps, async (req: Request, res: Response
 // POST /api/attendance
 router.post('/', requirePermissionOrAdmin('action:attendance:edit'), async (req: Request, res: Response) => {
   try {
+    await ensureAttendanceSettingColumns();
     const { employeeId, date, checkIn, checkOut, shiftType, status, hoursWorked, lateMinutes, breakMinutes, notes } = req.body;
 
     if (!employeeId || !date) {
       return res.status(400).json({ error: 'employeeId and date are required' });
     }
 
-    const parsedDate = new Date(date);
+    const parsedRaw = new Date(date);
+    if (isNaN(parsedRaw.getTime())) {
+      return res.status(400).json({ error: 'Invalid date' });
+    }
+    const parsedDate = baghdadDayStart(parsedRaw);
+
+    const [existing, emp] = await Promise.all([
+      prisma.attendance.findFirst({
+        where: { employeeId, date: rosterDayFilter(parsedDate) },
+      }),
+      prisma.employee.findUnique({
+        where: { id: employeeId },
+        select: { departmentId: true },
+      }),
+    ]);
+
+    const setting = emp?.departmentId
+      ? await prisma.attendanceSetting.findUnique({ where: { departmentId: emp.departmentId } })
+      : null;
+
+    const parsedBreakMinutes = breakMinutes !== undefined && breakMinutes !== null
+      ? Math.max(0, Math.round(Number(breakMinutes) || 0))
+      : undefined;
+    const effectiveBreakMinutes = parsedBreakMinutes ?? existing?.breakMinutes ?? 0;
+    const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(
+      effectiveBreakMinutes,
+      setting,
+    );
 
     // Derive hoursWorked from timestamps when both are present — this is always
     // more accurate than a manually-entered value and prevents data corruption.
     // Fall back to the provided hoursWorked, clamped to a realistic [0, 24] range.
-    const ciDate = checkIn  ? new Date(checkIn)  : null;
-    const coDate = checkOut ? new Date(checkOut) : null;
+    const ciDate = checkIn  ? new Date(checkIn)  : (existing?.checkIn  ?? null);
+    const coDate = checkOut ? new Date(checkOut) : (existing?.checkOut ?? null);
     let resolvedHoursWorked: number | null = null;
     if (ciDate && coDate && coDate > ciDate) {
       const rawHours = (coDate.getTime() - ciDate.getTime()) / (1000 * 60 * 60);
-      resolvedHoursWorked = parseFloat(Math.min(rawHours, 24).toFixed(2));
+      resolvedHoursWorked = parseFloat(Math.min(Math.max(0, rawHours - deductibleBreakMinutes / 60), 24).toFixed(2));
     } else if (hoursWorked !== undefined && hoursWorked !== null) {
       const parsed = parseFloat(String(hoursWorked));
       resolvedHoursWorked = isFinite(parsed) ? parseFloat(Math.min(Math.max(parsed, 0), 24).toFixed(2)) : null;
     }
 
-    const existing = await prisma.attendance.findFirst({
-      where: { employeeId, date: parsedDate } });
+    const updatePayload = {
+      checkIn:            checkIn  ? new Date(checkIn)  : undefined,
+      checkOut:           checkOut ? new Date(checkOut) : undefined,
+      shiftType:          shiftType    || undefined,
+      status:             status       || undefined,
+      hoursWorked:        resolvedHoursWorked ?? undefined,
+      lateMinutes:        lateMinutes  ?? undefined,
+      breakMinutes:       parsedBreakMinutes,
+      excessBreakMinutes,
+      notes:              notes        ?? undefined,
+    };
 
     let record;
     if (existing) {
       record = await prisma.attendance.update({
         where: { id: existing.id },
-        data: {
-          checkIn:      ciDate ?? undefined,
-          checkOut:     coDate ?? undefined,
-          shiftType:    shiftType    || undefined,
-          status:       status       || undefined,
-          hoursWorked:  resolvedHoursWorked ?? undefined,
-          lateMinutes:  lateMinutes  ?? undefined,
-          breakMinutes: breakMinutes ?? undefined,
-          notes:        notes        ?? undefined },
+        data: updatePayload,
         include: {
           employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } } });
     } else {
-      record = await prisma.attendance.create({
-        data: {
-          employeeId,
-          date:         parsedDate,
-          checkIn:      ciDate,
-          checkOut:     coDate,
-          shiftType:    shiftType    || 'DAY',
-          status:       status       || 'ON_TIME',
-          hoursWorked:  resolvedHoursWorked,
-          lateMinutes:  lateMinutes  ?? 0,
-          breakMinutes: breakMinutes ?? 0,
-          notes:        notes        ?? null } as any,
-        include: {
-          employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } } });
+      try {
+        record = await prisma.attendance.create({
+          data: {
+            employeeId,
+            date:               parsedDate,
+            checkIn:            ciDate,
+            checkOut:           coDate,
+            shiftType:          shiftType    || 'DAY',
+            status:             status       || 'ON_TIME',
+            hoursWorked:        resolvedHoursWorked,
+            lateMinutes:        lateMinutes  ?? 0,
+            breakMinutes:       effectiveBreakMinutes,
+            excessBreakMinutes,
+            notes:              notes        ?? null } as any,
+          include: {
+            employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } } });
+      } catch (createErr: any) {
+        if (createErr?.code === 'P2002') {
+          const dup = await prisma.attendance.findUnique({
+            where: { employeeId_date: { employeeId, date: parsedDate } },
+          });
+          if (dup) {
+            record = await prisma.attendance.update({
+              where: { id: dup.id },
+              data: updatePayload,
+              include: {
+                employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } },
+            });
+          } else {
+            throw createErr;
+          }
+        } else {
+          throw createErr;
+        }
+      }
     }
 
     res.status(201).json(record);
@@ -1342,14 +1418,30 @@ router.post('/', requirePermissionOrAdmin('action:attendance:edit'), async (req:
 // PUT /api/attendance/:id
 router.put('/:id', requirePermissionOrAdmin('action:attendance:edit'), async (req: Request, res: Response) => {
   try {
+    await ensureAttendanceSettingColumns();
     const { id } = req.params;
 
     // Ensure the record belongs to this tenant before mutating
     const existing = await prisma.attendance.findFirst({
-      where: { id: String(id) } });
+      where: { id: String(id) },
+      include: { employee: { select: { departmentId: true } } },
+    });
     if (!existing) return res.status(404).json({ error: 'Attendance record not found' });
 
     const { checkIn, checkOut, shiftType, status, hoursWorked, lateMinutes, breakMinutes, notes } = req.body;
+
+    const setting = existing.employee?.departmentId
+      ? await prisma.attendanceSetting.findUnique({ where: { departmentId: existing.employee.departmentId } })
+      : null;
+
+    const parsedBreakMinutes = breakMinutes !== undefined && breakMinutes !== null
+      ? Math.max(0, Math.round(Number(breakMinutes) || 0))
+      : undefined;
+    const effectiveBreakMinutes = parsedBreakMinutes ?? existing.breakMinutes ?? 0;
+    const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(
+      effectiveBreakMinutes,
+      setting,
+    );
 
     // If both checkIn and checkOut are provided, always recalculate hoursWorked
     // from the actual timestamps so manual edits can't introduce absurd values.
@@ -1360,26 +1452,27 @@ router.put('/:id', requirePermissionOrAdmin('action:attendance:edit'), async (re
       resolvedHoursWorked = isFinite(parsed) ? Math.min(Math.max(parsed, 0), 24) : undefined;
     }
 
-    // If the caller is updating timestamps, re-derive hoursWorked from them
-    // so the stored value always matches reality.
+    // If the caller is updating timestamps (or breaks on a completed punch),
+    // re-derive hoursWorked from them so the stored value always matches reality.
     const ciDate = checkIn  ? new Date(checkIn)  : (existing.checkIn  ?? undefined);
     const coDate = checkOut ? new Date(checkOut) : (existing.checkOut ?? undefined);
     if (ciDate && coDate && coDate > ciDate) {
       const rawHours = (coDate.getTime() - ciDate.getTime()) / (1000 * 60 * 60);
-      resolvedHoursWorked = parseFloat(Math.min(rawHours, 24).toFixed(2));
+      resolvedHoursWorked = parseFloat(Math.min(Math.max(0, rawHours - deductibleBreakMinutes / 60), 24).toFixed(2));
     }
 
     const updated = await prisma.attendance.update({
       where: { id: String(id) },
       data: {
-        checkIn:      checkIn  ? new Date(checkIn)  : undefined,
-        checkOut:     checkOut ? new Date(checkOut) : undefined,
-        shiftType:    shiftType    || undefined,
-        status:       status       || undefined,
-        hoursWorked:  resolvedHoursWorked ?? undefined,
-        lateMinutes:  lateMinutes  ?? undefined,
-        breakMinutes: breakMinutes ?? undefined,
-        notes:        notes        ?? undefined },
+        checkIn:            checkIn  ? new Date(checkIn)  : undefined,
+        checkOut:           checkOut ? new Date(checkOut) : undefined,
+        shiftType:          shiftType    || undefined,
+        status:             status       || undefined,
+        hoursWorked:        resolvedHoursWorked ?? undefined,
+        lateMinutes:        lateMinutes  ?? undefined,
+        breakMinutes:       parsedBreakMinutes,
+        excessBreakMinutes,
+        notes:              notes        ?? undefined },
       include: {
         employee: { select: { id: true, firstName: true, lastName: true, employeeId: true } } } });
 

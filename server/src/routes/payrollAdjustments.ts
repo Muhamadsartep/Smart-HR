@@ -89,6 +89,8 @@ async function syncActivePayroll(employeeId: string, dateStr?: string | Date, tx
     lateDeductionsEnabled: rules.lateDeductionsEnabled,
     earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
     fridayRestDayExclusion: rules.fridayRestDayExclusion,
+    allowedBreakMinutes: rules.allowedBreakMinutes,
+    deductExcessBreakOnly: rules.deductExcessBreakOnly,
   });
 
   const baseSalary = Number(payroll.employee.baseSalary);

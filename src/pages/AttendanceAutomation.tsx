@@ -43,6 +43,8 @@ const DEFAULT_SETTINGS = {
   lateDeductionsEnabled: true,
   earlyLeavePenaltiesEnabled: true,
   fridayRestDayExclusion: true,
+  allowedBreakMinutes: 0,
+  deductExcessBreakOnly: false,
 };
 
 type AutomationSettings = typeof DEFAULT_SETTINGS;
@@ -357,6 +359,49 @@ export default function AttendanceAutomation() {
                           />
                         </Box>
                       )}
+                    </Box>
+                  </Grid>
+
+                  <Grid size={{ xs: 12 }}>
+                    <Box sx={{ p: 2.5, border: '1px solid #f1f5f9', borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2, bgcolor: '#fafafa' }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+                        <Box>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1e293b' }}>
+                            بڕینی تەنها کاتی زیادەی پشوو (برەیک)
+                          </Typography>
+                          <Typography variant="caption" sx={{ color: '#64748b' }}>
+                            ئەگەر چالاک بێت، تەنها کاتی زیادەی پشوو لە سەرووی ماوەی ڕێگەپێدراو لە کاتی کارکردن دەبڕدرێت.
+                          </Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                          <Chip
+                            label={`${settings.allowedBreakMinutes} خولەک`}
+                            sx={{ bgcolor: '#e0e7ff', color: '#4f46e5', fontWeight: 700 }}
+                            size="small"
+                          />
+                          <Switch
+                            disabled={saving}
+                            checked={settings.deductExcessBreakOnly}
+                            onChange={(e) => handleChange('deductExcessBreakOnly', e.target.checked, true)}
+                          />
+                        </Box>
+                      </Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', pl: 1 }}>
+                        <TextField
+                          type="number"
+                          size="small"
+                          label="کاتی پشووی ڕێگەپێدراو (خولەک)"
+                          value={settings.allowedBreakMinutes}
+                          disabled={saving}
+                          onChange={(e) => {
+                            const n = parseInt(e.target.value, 10);
+                            handleChange('allowedBreakMinutes', Number.isFinite(n) ? Math.min(240, Math.max(0, n)) : 0);
+                          }}
+                          InputProps={{ inputProps: { min: 0, max: 240 } }}
+                          helperText="٠–٢٤٠ خولەک"
+                          sx={{ minWidth: 220, '& .MuiOutlinedInput-root': { borderRadius: 2, bgcolor: 'white' } }}
+                        />
+                      </Box>
                     </Box>
                   </Grid>
                 </Grid>

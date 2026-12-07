@@ -1,4 +1,5 @@
 import prisma from '../prisma.js';
+import { ensureAttendanceSettingColumns } from './ensureAttendanceSettings.js';
 import {
   calculatePayroll,
   departmentGetsHazardPay,
@@ -23,6 +24,7 @@ export async function recalculatePayrollMonth(
   year: number,
   options: { cycleStartDay?: number; cycleEndDay?: number; includeFridays?: boolean } = {},
 ) {
+  await ensureAttendanceSettingColumns();
   const periodMonth = month;
   const periodYear  = year;
 
@@ -182,6 +184,8 @@ export async function recalculatePayrollMonth(
         lateDeductionsEnabled:     rules.lateDeductionsEnabled,
         earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
         fridayRestDayExclusion:    excludeFridays,
+        allowedBreakMinutes:       rules.allowedBreakMinutes,
+        deductExcessBreakOnly:     rules.deductExcessBreakOnly,
       });
 
       // Bonuses & deductions for the period: take ONLY period-scoped DB records.

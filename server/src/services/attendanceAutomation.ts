@@ -8,7 +8,9 @@ import {
   parseTimeOfDay,
   isOffShiftType,
   resolveTemplateWindow,
+  computeDeductibleBreakMinutes,
 } from '../businessLogic.js';
+import { ensureAttendanceSettingColumns } from '../lib/ensureAttendanceSettings.js';
 
 export const DEFAULT_GRACE_PERIOD_HOURS = 1;
 
@@ -273,9 +275,11 @@ export async function autoCloseAttendanceRecord(
     breakMinutes?: number | null;
     notes?: string | null;
     breaks?: Array<{ id: string; startTime: Date; endTime: Date | null }>;
+    employee?: { departmentId: string | null } | null;
   },
   schedule?: ShiftScheduleWindow
 ): Promise<any> {
+  await ensureAttendanceSettingColumns();
   const checkInTime = record.checkIn ? new Date(record.checkIn) : new Date(record.date);
 
   const resolvedSchedule = schedule ?? await getEmployeeShiftSchedule({
@@ -315,9 +319,25 @@ export async function autoCloseAttendanceRecord(
     }
   }
 
-  // Calculate hours worked strictly up to scheduled end time, minus breaks
+  let deptId = record.employee?.departmentId;
+  if (!deptId) {
+    const emp = await prisma.employee.findUnique({
+      where: { id: record.employeeId },
+      select: { departmentId: true },
+    });
+    deptId = emp?.departmentId;
+  }
+  const setting = deptId
+    ? await prisma.attendanceSetting.findUnique({ where: { departmentId: deptId } })
+    : null;
+  const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(
+    finalBreakMinutes,
+    setting,
+  );
+
+  // Calculate hours worked strictly up to scheduled end time, minus deductible breaks
   const rawHours = Math.max(0, (checkOutTime.getTime() - checkInTime.getTime()) / (1000 * 60 * 60));
-  const worked = Math.max(0, rawHours - finalBreakMinutes / 60);
+  const worked = Math.max(0, rawHours - deductibleBreakMinutes / 60);
   const hoursWorked = parseFloat(worked.toFixed(2));
 
   // Resolve final status: preserve LATE arrival if applicable, otherwise COMPLETED
@@ -338,6 +358,7 @@ export async function autoCloseAttendanceRecord(
       checkOut: checkOutTime,
       hoursWorked,
       breakMinutes: finalBreakMinutes,
+      excessBreakMinutes,
       earlyLeaveMinutes: 0,
       status: finalStatus,
       notes: updatedNotes,
@@ -426,6 +447,7 @@ export async function closeIfOverdue(
  */
 export async function runAutoCheckOutCheck(options?: AutoCheckOutOptions): Promise<number> {
   try {
+    await ensureAttendanceSettingColumns();
     const openAttendances = await prisma.attendance.findMany({
       where: {
         checkIn: { not: null },

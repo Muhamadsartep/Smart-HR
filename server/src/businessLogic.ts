@@ -380,11 +380,32 @@ export type AttendanceCalcStatus =
   | 'LATE_AND_EARLY_LEAVE'
   | 'COMPLETED';
 
+export type BreakAllowanceSetting = {
+  allowedBreakMinutes?: number | null;
+  deductExcessBreakOnly?: boolean | null;
+};
+
+/**
+ * Computes excess break minutes beyond the department allowance and the
+ * break minutes that should actually be deducted from worked hours.
+ */
+export function computeDeductibleBreakMinutes(
+  totalBreakMinutes: number,
+  setting?: BreakAllowanceSetting | null,
+): { excessBreakMinutes: number; deductibleBreakMinutes: number } {
+  const safeTotal = Math.max(0, Number.isFinite(totalBreakMinutes) ? totalBreakMinutes : 0);
+  const allowed = Math.max(0, Number(setting?.allowedBreakMinutes ?? 0) || 0);
+  const excessBreakMinutes = Math.max(0, safeTotal - allowed);
+  const deductibleBreakMinutes = setting?.deductExcessBreakOnly ? excessBreakMinutes : safeTotal;
+  return { excessBreakMinutes, deductibleBreakMinutes };
+}
+
 export type AttendanceCalc = {
   status: AttendanceCalcStatus;
   hoursWorked: number;
   lateMinutes: number;
   breakMinutes: number;
+  excessBreakMinutes: number;
   earlyLeaveMinutes: number;
   penalizableLateMinutes: number;
 };
@@ -436,7 +457,9 @@ export function calculateAttendance(
   shiftEndHour?: number,
   shiftEndMinute?: number,
   graceMinutes: number = GRACE_PERIOD_MINUTES,
+  breakSetting?: BreakAllowanceSetting | null,
 ): AttendanceCalc {
+  const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(breakMinutes, breakSetting);
   const startMins = shiftStartHour * 60 + shiftStartMinute;
   const defaultDurationH = shiftType === 'NIGHT' ? 10 : 8;
   const endMins = (shiftEndHour != null && shiftEndMinute != null)
@@ -460,14 +483,14 @@ export function calculateAttendance(
 
   if (checkOut) {
     const rawHours = (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60);
-    const actualHours = Math.min(Math.max(0, rawHours - (breakMinutes / 60)), 24);
+    const actualHours = Math.min(Math.max(0, rawHours - (deductibleBreakMinutes / 60)), 24);
 
     const { start: shiftStartAbs, end: shiftEndAbs } = shiftWindowAbs(
       checkIn, shiftStartHour, shiftStartMinute, resolvedEndHour, resolvedEndMinute,
     );
     const scheduledHours = Math.min(
       24,
-      Math.max(0, (shiftEndAbs.getTime() - shiftStartAbs.getTime()) / (1000 * 60 * 60) - (breakMinutes / 60)),
+      Math.max(0, (shiftEndAbs.getTime() - shiftStartAbs.getTime()) / (1000 * 60 * 60) - (deductibleBreakMinutes / 60)),
     );
 
     const minutesBeforeEnd = Math.round((shiftEndAbs.getTime() - checkOut.getTime()) / 60000);
@@ -486,6 +509,7 @@ export function calculateAttendance(
     hoursWorked: parseFloat(hoursWorked.toFixed(2)),
     lateMinutes,
     breakMinutes,
+    excessBreakMinutes,
     earlyLeaveMinutes,
     penalizableLateMinutes: penalizableLate,
   };
@@ -901,6 +925,8 @@ export type AttendanceSettingRules = {
   lateDeductionsEnabled: boolean;
   earlyLeavePenaltiesEnabled: boolean;
   fridayRestDayExclusion: boolean;
+  allowedBreakMinutes: number;
+  deductExcessBreakOnly: boolean;
 };
 
 export function attendanceRulesFromSetting(setting?: {
@@ -910,11 +936,17 @@ export function attendanceRulesFromSetting(setting?: {
   lateDeductionsEnabled?: boolean | null;
   earlyLeavePenaltiesEnabled?: boolean | null;
   fridayRestDayExclusion?: boolean | null;
+  allowedBreakMinutes?: number | null;
+  deductExcessBreakOnly?: boolean | null;
 } | null): AttendanceSettingRules {
   const graceRaw = setting?.lateGracePeriod;
   const graceMinutes = graceRaw != null && Number.isFinite(Number(graceRaw))
     ? Math.max(0, Math.min(180, Number(graceRaw)))
     : GRACE_PERIOD_MINUTES;
+  const breakRaw = setting?.allowedBreakMinutes;
+  const allowedBreakMinutes = breakRaw != null && Number.isFinite(Number(breakRaw))
+    ? Math.max(0, Math.min(240, Math.round(Number(breakRaw))))
+    : 0;
   return {
     graceMinutes,
     overtimeRulesEnabled: setting?.overtimeRules !== false,
@@ -922,6 +954,8 @@ export function attendanceRulesFromSetting(setting?: {
     lateDeductionsEnabled: setting?.lateDeductionsEnabled !== false,
     earlyLeavePenaltiesEnabled: setting?.earlyLeavePenaltiesEnabled !== false,
     fridayRestDayExclusion: setting?.fridayRestDayExclusion !== false,
+    allowedBreakMinutes,
+    deductExcessBreakOnly: setting?.deductExcessBreakOnly === true,
   };
 }
 
@@ -949,6 +983,8 @@ export function summarizeAttendanceForPayroll(params: {
   fridayRestDayExclusion?: boolean;
   /** When set with Friday exclusion, Fridays never count as presence or expected work. */
   strictFridayExclusion?: boolean;
+  allowedBreakMinutes?: number;
+  deductExcessBreakOnly?: boolean;
 }): {
   uniqueAttendanceDays: number;
   fridayOverrideCount: number;
@@ -994,7 +1030,15 @@ export function summarizeAttendanceForPayroll(params: {
     const rosterType = shiftByDate.get(key);
     const friday = isBaghdadFriday(a.date);
     const override = fridayOverrideKeys.has(key);
-    const hours = Number(a.hoursWorked || 0);
+    const { deductibleBreakMinutes } = computeDeductibleBreakMinutes(a.breakMinutes ?? 0, {
+      allowedBreakMinutes: params.allowedBreakMinutes,
+      deductExcessBreakOnly: params.deductExcessBreakOnly,
+    });
+    const hours = a.hoursWorked != null
+      ? Number(a.hoursWorked || 0)
+      : (a.checkIn && a.checkOut
+          ? Math.max(0, (a.checkOut.getTime() - a.checkIn.getTime()) / 3600000 - deductibleBreakMinutes / 60)
+          : 0);
     const present = Boolean(a.checkIn) || (hours > 0 && a.status !== 'ABSENT' && a.status !== 'DAY_OFF');
 
     const template = rosterType ? params.templatesByName[rosterType] : undefined;
@@ -1046,7 +1090,7 @@ export function summarizeAttendanceForPayroll(params: {
             (a.shiftType === 'NIGHT' ? 'NIGHT' : 'DAY'),
             Math.floor(startMins / 60),
             startMins % 60,
-            a.breakMinutes ?? 0,
+            deductibleBreakMinutes,
             Math.floor(endMins / 60),
             endMins % 60,
             grace,
@@ -1058,7 +1102,7 @@ export function summarizeAttendanceForPayroll(params: {
 
     // Actual worked minutes on this day
     const actualWorkedMinutes = a.checkIn && a.checkOut
-      ? Math.max(0, Math.round((a.checkOut.getTime() - a.checkIn.getTime()) / 60000) - (a.breakMinutes ?? 0))
+      ? Math.max(0, Math.round((a.checkOut.getTime() - a.checkIn.getTime()) / 60000) - deductibleBreakMinutes)
       : (hours > 0 ? Math.round(hours * 60) : 0);
 
     // For any single attended day, total unworked minutes (lateMinutes + earlyLeaveMinutes)

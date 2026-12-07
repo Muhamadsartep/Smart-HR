@@ -405,6 +405,8 @@ router.post('/calculate', requirePermissionOrAdmin('action:payroll:edit'), valid
       lateDeductionsEnabled: rules.lateDeductionsEnabled,
       earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
       fridayRestDayExclusion: rules.fridayRestDayExclusion,
+      allowedBreakMinutes: rules.allowedBreakMinutes,
+      deductExcessBreakOnly: rules.deductExcessBreakOnly,
     });
 
     const restDaySet = new Set(summary.restDayKeys);
@@ -603,6 +605,8 @@ router.post(['/process-all', '/submit-for-approval'], requirePermissionOrAdmin('
           lateDeductionsEnabled: rules.lateDeductionsEnabled,
           earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
           fridayRestDayExclusion: rules.fridayRestDayExclusion,
+          allowedBreakMinutes: rules.allowedBreakMinutes,
+          deductExcessBreakOnly: rules.deductExcessBreakOnly,
         });
 
         const overtimeHours = summary.overtimeHours;
@@ -893,6 +897,8 @@ router.put('/:id', requirePermissionOrAdmin('action:payroll:edit'), validate(upd
       lateDeductionsEnabled: rules.lateDeductionsEnabled,
       earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
       fridayRestDayExclusion: rules.fridayRestDayExclusion,
+      allowedBreakMinutes: rules.allowedBreakMinutes,
+      deductExcessBreakOnly: rules.deductExcessBreakOnly,
     });
     const totalLateMinutes = summary.totalPenalizableLateMinutes;
     const uniqueAttendanceDays = summary.uniqueAttendanceDays;

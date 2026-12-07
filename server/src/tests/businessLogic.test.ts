@@ -9,7 +9,7 @@
  *   latePenalty   = Math.round(totalLateMinutes * perMinuteWage)
  */
 
-import { calculatePayroll, countExpectedWorkingDays, countExpectedWorkingDaysBetween, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes, parseTimeOfDay, resolveTemplateWindow, baghdadWallMinutes, baghdadDayStart, rosterDayFilter, addBaghdadDays, ATTENDANCE_TIMEZONE, DEFAULT_SHIFT_START_MINUTES, summarizeAttendanceForPayroll, resolvePayrollCycleBounds, clampDayOfMonth } from '../businessLogic.js';
+import { calculatePayroll, countExpectedWorkingDays, countExpectedWorkingDaysBetween, calculateAttendance, GRACE_PERIOD_MINUTES, isBaghdadFriday, penalizableLateMinutes, parseTimeOfDay, resolveTemplateWindow, baghdadWallMinutes, baghdadDayStart, rosterDayFilter, addBaghdadDays, ATTENDANCE_TIMEZONE, DEFAULT_SHIFT_START_MINUTES, summarizeAttendanceForPayroll, resolvePayrollCycleBounds, clampDayOfMonth, computeDeductibleBreakMinutes, attendanceRulesFromSetting } from '../businessLogic.js';
 
 const TEST_MONTH = 9;
 const TEST_YEAR = 2026;
@@ -907,6 +907,79 @@ describe('configurable payroll cycle and Friday exclusion', () => {
         asOfDate: new Date('2026-09-30T15:41:40+03:00'),
       });
       expect(payroll.absentDays).toBe(26);
+    });
+  });
+
+  describe('Per-department break allowance & excess-only break deduction', () => {
+    it('computeDeductibleBreakMinutes deducts full break when deductExcessBreakOnly is false', () => {
+      const res = computeDeductibleBreakMinutes(80, {
+        allowedBreakMinutes: 60,
+        deductExcessBreakOnly: false,
+      });
+      expect(res).toEqual({ excessBreakMinutes: 20, deductibleBreakMinutes: 80 });
+    });
+
+    it('computeDeductibleBreakMinutes deducts only excess break when deductExcessBreakOnly is true', () => {
+      expect(
+        computeDeductibleBreakMinutes(45, { allowedBreakMinutes: 60, deductExcessBreakOnly: true }),
+      ).toEqual({ excessBreakMinutes: 0, deductibleBreakMinutes: 0 });
+
+      expect(
+        computeDeductibleBreakMinutes(80, { allowedBreakMinutes: 60, deductExcessBreakOnly: true }),
+      ).toEqual({ excessBreakMinutes: 20, deductibleBreakMinutes: 20 });
+    });
+
+    it('attendanceRulesFromSetting clamps allowedBreakMinutes to 0–240 and defaults deductExcessBreakOnly to false', () => {
+      expect(attendanceRulesFromSetting(null)).toMatchObject({
+        allowedBreakMinutes: 0,
+        deductExcessBreakOnly: false,
+      });
+      expect(attendanceRulesFromSetting({ allowedBreakMinutes: 300, deductExcessBreakOnly: true })).toMatchObject({
+        allowedBreakMinutes: 240,
+        deductExcessBreakOnly: true,
+      });
+      expect(attendanceRulesFromSetting({ allowedBreakMinutes: -10 })).toMatchObject({
+        allowedBreakMinutes: 0,
+        deductExcessBreakOnly: false,
+      });
+    });
+
+    it('calculateAttendance deducts only excess break minutes when deductExcessBreakOnly is enabled', () => {
+      const checkIn = new Date('2026-09-02T08:00:00.000+03:00');
+      const checkOut = new Date('2026-09-02T16:00:00.000+03:00');
+      // 8h shift, 80m total break, 60m allowed, excess-only => deduct 20m = 7.67h
+      const calc = calculateAttendance(checkIn, checkOut, 'DAY', 8, 0, 80, 16, 0, 15, {
+        allowedBreakMinutes: 60,
+        deductExcessBreakOnly: true,
+      });
+      expect(calc.breakMinutes).toBe(80);
+      expect(calc.excessBreakMinutes).toBe(20);
+      expect(calc.hoursWorked).toBe(7.67);
+    });
+
+    it('summarizeAttendanceForPayroll uses deductibleBreakMinutes for worked minutes cap', () => {
+      const wed = new Date('2026-09-02T00:00:00.000Z');
+      const summary = summarizeAttendanceForPayroll({
+        attendances: [{
+          date: wed,
+          hoursWorked: 7.67,
+          shiftType: 'DAY',
+          lateMinutes: 10,
+          earlyLeaveMinutes: null,
+          checkIn: new Date('2026-09-02T08:00:00.000+03:00'),
+          checkOut: new Date('2026-09-02T16:00:00.000+03:00'),
+          breakMinutes: 80,
+          status: 'COMPLETED',
+        }],
+        shifts: [{ date: wed, type: 'DAY' }],
+        templatesByName: { DAY: { startTime: '08:00', endTime: '16:00' } },
+        overtimeThreshold: 8,
+        overtimeRulesEnabled: true,
+        allowedBreakMinutes: 60,
+        deductExcessBreakOnly: true,
+      });
+      // Only 20m excess deducted -> actualWorkedMinutes = 460 -> maxUnworked = 20
+      expect(summary.totalEarlyLeaveMinutes).toBe(0);
     });
   });
 });

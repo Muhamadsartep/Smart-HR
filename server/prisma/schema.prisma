@@ -123,6 +123,7 @@ model Attendance {
   status               AttendanceStatus  @default(ABSENT)
   hoursWorked          Decimal?          @db.Decimal(5, 2)
   breakMinutes         Int               @default(0)
+  excessBreakMinutes   Int               @default(0)
   lateMinutes          Int               @default(0)
   /// Minutes left before the rostered end, after the early-leave grace.
   /// Stored separately from lateMinutes so a clock-out cannot wipe a late arrival.
@@ -139,6 +140,7 @@ model Attendance {
   projectSite          ProjectSite?      @relation(fields: [projectSiteId], references: [id])
   breaks               AttendanceBreak[]
 
+  @@unique([employeeId, date])
   @@index([employeeId, date])
   @@index([date])
   @@index([employeeId])
@@ -459,6 +461,8 @@ model AttendanceSetting {
   lateDeductionsEnabled      Boolean    @default(true)
   earlyLeavePenaltiesEnabled Boolean    @default(true)
   fridayRestDayExclusion     Boolean    @default(true)
+  allowedBreakMinutes        Int        @default(0)
+  deductExcessBreakOnly      Boolean    @default(false)
   department                 Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
 }
 

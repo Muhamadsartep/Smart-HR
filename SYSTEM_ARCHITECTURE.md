@@ -131,9 +131,9 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `BiometricRawPunch` | Raw biometric punch log | `deviceSn`, `enrollId`, `punchTime`, `inOutState`, `verifyMode`, `processed`, `employeeId`, `error`. `@@unique([deviceSn, enrollId, punchTime])`, `@@index([deviceSn, createdAt])`. |
 | `Payroll` & `PayrollHistory` | Monthly pay & snapshots | `Payroll` (`@@unique([employeeId, periodMonth, periodYear])`) stores `baseSalary`, `absentDays`, `absencePenalty`, `latePenalty`, `totalLateMinutes`, `overtimeHours`, `overtimePay`, `nightShiftAllowance`, `hazardAllowance`, `otherAllowances`, `otherDeductions`, `grossPay`, `netPay`, `status` (`DRAFT` \| `READY` \| `REVIEW_NEEDED` \| `PROCESSED`), plus `isDeductionForgiven` + `originalLatePenalty` / `originalAbsencePenalty`. `PayrollHistory` + `PayrollHistoryItem` hold immutable processed period snapshots. |
 | `Bonus`, `RecurringDeduction`, `SalaryIncrease` | Period payroll adjustments | All tagged with `periodMonth` + `periodYear` for strict period scoping. `RecurringDeduction` uses `active` toggle. |
-| `SystemSettings` | Global singleton (`id="global"`) | `isMaintenanceMode` (kill-switch), `backupDirectoryPath`, `backupTime` (default `"00:00"` Baghdad), `retentionDays`. |
+| `SystemSettings` | Global singleton (`id="global"`) | `isMaintenanceMode` (kill-switch), `enabledFeatures` (`String[]`, DB-backed `FeatureGuard` & `requireFeature` flags), `backupDirectoryPath`, `backupTime` (default `"00:00"` Baghdad), `retentionDays`. |
 | `AuditLog` | Immutable mutation trail | `userId`, `action` (`CREATE`/`UPDATE`/`DELETE`), `entityName`, `entityId`, `oldValues`, `newValues`, `ipAddress`, `path`, `statusCode`. |
-| Domain Modules | Hospital & Ops models | `Candidate`, `Document`, `Announcement`, `PerformanceReview`, `License`, `Vehicle`, `VehicleAssignment`, `VehicleExpense`, `Material`, `InventoryCategory`, `InventoryItem`, `InventoryMovement`. |
+| Domain Modules | Hospital & Ops models | `Candidate`, `Document`, `Announcement`, `PerformanceReview`, `License`, `Vehicle`, `VehicleAssignment`, `VehicleExpense`, `Material`, `InventoryCategory`, `InventoryItem`, `InventoryMovement`, `SchoolRoute`, `BusStop`, `StudentPassenger`, `TransportTrip`, `TransportLocationLog`, `TransportBoardingLog`, `DriverReward`. |
 
 ### Prisma Enums to Respect
 - `AttendanceStatus`: `ON_TIME`, `LATE`, `ABSENT`, `EARLY_LEAVE`, `LATE_AND_EARLY_LEAVE`, `DAY_OFF`, `EARLY`, `COMPLETED`, `OVERTIME`. *(Note: `ON_LEAVE` is an `EmployeeStatus` enum value, NOT an `AttendanceStatus` enum value).*
@@ -191,6 +191,7 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `/api/announcements` | `announcements.ts` | Department/company announcements & read status |
 | `/api/project-sites` | `projectSites.ts` | GPS geofence sites (`latitude`, `longitude`, `radius`) |
 | `/api/vehicles` | `vehicles.ts` | Fleet vehicles, QR check-in/out assignments, expenses |
+| `/api/school-transport` | `schoolTransport.ts` | `requireFeature('school-transport')`: school routes, bus stops, students, active trip GPS tracking, exact Baghdad history, driver rewards |
 | `/api/inventory` | `inventory.ts` | Warehouse items, categories, stock movements (`controllers/inventoryController.ts`) |
 | `/api/backup` | `backup.ts` | Manual ZIP export, backup list/download (`page:system-backup`) |
 | `/api/audit-logs` | `audit-logs.ts` | Read-only audit trail (`page:audit-logs`) |
@@ -326,6 +327,7 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `/leave-dashboard`, `/leave-analytics` | `LeaveDashboard`, `LeaveAnalytics` | `FeatureGuard("leave")` + `permission="leave:view"` |
 | `/compliance`, `/recruitment`, `/reports`, `/org-chart`, `/performance`, `/announcements`, `/accounting-messages` | Matching pages | Respective `FeatureGuard` + `ProtectedRoute` permission |
 | `/fleet`, `/inventory`, `/inventory/view/:id`, `/yard-inventory`, `/add-material` | `FleetManagement`, `Inventory`, `InventoryItemView`, `YardInventory`, `AddMaterial` | `ProtectedRoute` role/page guards (`add-material` is `adminOnly`) |
+| `/school-transport` | `SchoolTransport` | `FeatureGuard("school-transport")` + `ProtectedRoute pageKey="school-transport"` (Admin/HR/Drivers) |
 | `/project-sites`, `/user-management`, `/audit-logs`, `/system-backup`, `/settings/print`, `/settings` | Matching admin/settings pages | `permissionKey` / `pageKey` guards |
 
 ---

@@ -4,6 +4,7 @@ import app from './app.js';
 import { startBackupScheduler } from './services/backupScheduler.js';
 import { startAttendanceAutomation } from './services/attendanceAutomation.js';
 import { ensureAttendanceSettingColumns } from './lib/ensureAttendanceSettings.js';
+import { ensureSchoolTransportSchema } from './lib/ensureSchoolTransport.js';
 import prisma from './prisma.js';
 
 if (!process.env.PLATFORM_ADMIN_EMAILS) {
@@ -17,6 +18,7 @@ const server = http.createServer({ maxHeaderSize: 65536 }, app);
 server.listen(PORT, '0.0.0.0', async () => {
   console.log(`✅ HRIS API server running on http://0.0.0.0:${PORT}`);
   await ensureAttendanceSettingColumns();
+  await ensureSchoolTransportSchema();
   startBackupScheduler();
   startAttendanceAutomation();
   try {

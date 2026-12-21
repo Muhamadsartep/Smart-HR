@@ -95,6 +95,8 @@ export const PAGE_FEATURE_MAP: Record<string, string | null> = {
   // Payroll
   'payroll':                 'payroll',
   'payroll-adjustments':     'payroll',
+  'fleet':                   'fleet',
+  'school-transport':        'school-transport',
 };
 
 /**

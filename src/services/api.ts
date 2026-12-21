@@ -1205,3 +1205,61 @@ export const biometricApi = {
   },
 };
 
+// ─────────────────────────────────────────────────
+// School Transport (Isolated Module)
+// ─────────────────────────────────────────────────
+export const schoolTransportApi = {
+  getBuses: () => request<any[]>('/school-transport/buses'),
+  getDrivers: () => request<any[]>('/school-transport/drivers'),
+  getRoutes: () => request<any[]>('/school-transport/routes'),
+  createRoute: (data: {
+    name: string;
+    code: string;
+    vehicleId?: string | null;
+    driverEmployeeId?: string | null;
+    driverName?: string | null;
+    driverPhone?: string | null;
+    isActive?: boolean;
+  }) => request<any>('/school-transport/routes', { method: 'POST', body: JSON.stringify(data) }),
+  updateRoute: (id: string, data: any) =>
+    request<any>(`/school-transport/routes/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteRoute: (id: string) =>
+    request<any>(`/school-transport/routes/${id}`, { method: 'DELETE' }),
+  addStop: (routeId: string, data: { name: string; latitude: number; longitude: number; orderIndex?: number; scheduledTime?: string }) =>
+    request<any>(`/school-transport/routes/${routeId}/stops`, { method: 'POST', body: JSON.stringify(data) }),
+  deleteStop: (id: string) =>
+    request<any>(`/school-transport/stops/${id}`, { method: 'DELETE' }),
+  getStudents: (routeId?: string) =>
+    request<any[]>(`/school-transport/students${routeId ? `?routeId=${encodeURIComponent(routeId)}` : ''}`),
+  createStudent: (data: { routeId: string; stopId?: string | null; studentName: string; guardianName?: string; guardianPhone?: string }) =>
+    request<any>('/school-transport/students', { method: 'POST', body: JSON.stringify(data) }),
+  updateStudent: (id: string, data: any) =>
+    request<any>(`/school-transport/students/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteStudent: (id: string) =>
+    request<any>(`/school-transport/students/${id}`, { method: 'DELETE' }),
+  startTrip: (data: { vehicleId: string; routeId?: string | null; driverEmployeeId?: string | null; startLat?: number; startLng?: number; notes?: string }) =>
+    request<any>('/school-transport/trips/start', { method: 'POST', body: JSON.stringify(data) }),
+  logLocation: (tripId: string, data: { latitude: number; longitude: number; speed?: number }) =>
+    request<any>(`/school-transport/trips/${tripId}/location`, { method: 'POST', body: JSON.stringify(data) }),
+  logBoarding: (tripId: string, data: { studentId: string; eventType: 'BOARDED' | 'DROPPED' }) =>
+    request<any>(`/school-transport/trips/${tripId}/boarding`, { method: 'POST', body: JSON.stringify(data) }),
+  endTrip: (tripId: string, data?: { endLat?: number; endLng?: number; notes?: string }) =>
+    request<any>(`/school-transport/trips/${tripId}/end`, { method: 'POST', body: JSON.stringify(data || {}) }),
+  getHistory: (params?: { routeId?: string; vehicleId?: string; driverEmployeeId?: string; status?: string; from?: string; to?: string }) => {
+    const clean: Record<string, string> = {};
+    if (params) {
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== '') clean[k] = v;
+      });
+    }
+    const qs = new URLSearchParams(clean).toString();
+    return request<{ trips: any[]; summary: any }>(`/school-transport/history${qs ? `?${qs}` : ''}`);
+  },
+  getRewards: (driverEmployeeId?: string) =>
+    request<{ rewards: any[]; driverSummaries: any[] }>(
+      `/school-transport/rewards${driverEmployeeId ? `?driverEmployeeId=${encodeURIComponent(driverEmployeeId)}` : ''}`,
+    ),
+  awardReward: (data: { driverEmployeeId?: string | null; driverName?: string; tripId?: string | null; amount: number; reason: string; syncToPayrollBonus?: boolean }) =>
+    request<any>('/school-transport/rewards', { method: 'POST', body: JSON.stringify(data) }),
+};
+

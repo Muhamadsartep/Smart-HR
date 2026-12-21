@@ -3,13 +3,60 @@ import fs from 'fs';
 import path from 'path';
 import prisma from '../prisma.js';
 import { reloadBackupScheduler } from '../services/backupScheduler.js';
-import { requirePermissionOrAdmin } from '../middleware/rbac.js';
+import { requirePermissionOrAdmin, requireStrictAdmin } from '../middleware/rbac.js';
+import { getEnabledFeatures, invalidateFeatureCache } from '../middleware/requireFeature.js';
+import { ensureSchoolTransportSchema } from '../lib/ensureSchoolTransport.js';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const router = Router();
+
+/**
+ * GET /api/settings
+ * Returns system-level feature flags and safe configuration for authenticated users.
+ */
+router.get('/', async (_req: Request, res: Response) => {
+  try {
+    const enabledFeatures = await getEnabledFeatures();
+    return res.json({ enabledFeatures });
+  } catch (err) {
+    console.error('[settings/getRoot]', err);
+    return res.status(500).json({ error: 'Failed to fetch settings' });
+  }
+});
+
+router.get('/features', async (_req: Request, res: Response) => {
+  try {
+    const enabledFeatures = await getEnabledFeatures();
+    return res.json({ enabledFeatures });
+  } catch (err) {
+    console.error('[settings/getFeatures]', err);
+    return res.status(500).json({ error: 'Failed to fetch enabled features' });
+  }
+});
+
+router.put('/features', requireStrictAdmin, async (req: Request, res: Response) => {
+  try {
+    await ensureSchoolTransportSchema();
+    const { enabledFeatures } = req.body as { enabledFeatures?: unknown };
+    if (!Array.isArray(enabledFeatures) || !enabledFeatures.every(f => typeof f === 'string')) {
+      return res.status(400).json({ error: 'enabledFeatures must be an array of feature keys' });
+    }
+    const clean = Array.from(new Set(enabledFeatures.map(f => f.trim()).filter(Boolean)));
+    const row = await prisma.systemSettings.upsert({
+      where: { id: 'global' },
+      update: { enabledFeatures: clean, updatedBy: req.user?.email || req.user?.id },
+      create: { id: 'global', enabledFeatures: clean, updatedBy: req.user?.email || req.user?.id },
+    });
+    invalidateFeatureCache();
+    return res.json({ enabledFeatures: row.enabledFeatures });
+  } catch (err) {
+    console.error('[settings/putFeatures]', err);
+    return res.status(500).json({ error: 'Failed to update enabled features' });
+  }
+});
 
 /**
  * GET /api/settings/backup-config

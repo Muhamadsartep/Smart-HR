@@ -200,6 +200,7 @@ export const HR_DEFAULT_PERMISSIONS: Record<string, boolean> = {
   'page:fleet': true,
   'action:fleet:create': true,
   'action:fleet:edit': true,
+  'page:school-transport': true,
   'page:leave': true,
   'page:leave-dashboard': true,
   'page:leave-analytics': true,

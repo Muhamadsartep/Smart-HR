@@ -135,6 +135,9 @@ export default function ProtectedRoute({
 
   // ── 6. Legacy pageKey → maps to 'page:<pageKey>' ─────────────────────────────
   if (pageKey) {
+    if (pageKey === 'school-transport' && (user as any).canDriveFleet === true) {
+      return <>{children}</>;
+    }
     const key = `page:${pageKey}`;
     if (perms[key] === true) return <>{children}</>;
     if (perms[key] === false) return <AccessDenied />;

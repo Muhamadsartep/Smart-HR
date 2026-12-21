@@ -60,6 +60,7 @@ function userFromPayload(u: any): User {
     isPlatformAdmin: isHRManager ? false : !!u.isPlatformAdmin,
     customPermissions: u.customPermissions || {},
     canDriveFleet: !!u.canDriveFleet,
+    enabledFeatures: Array.isArray(u.enabledFeatures) ? u.enabledFeatures : undefined,
   } as User;
 }
 

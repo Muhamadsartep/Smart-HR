@@ -63,6 +63,7 @@ const AuditLogs           = lazyWithRetry(() => import('./pages/AuditLogs'));
 const SystemBackup        = lazyWithRetry(() => import('./pages/SystemBackup'));
 const ProjectSites        = lazyWithRetry(() => import('./pages/ProjectSites'));
 const FleetManagement     = lazyWithRetry(() => import('./pages/FleetManagement'));
+const SchoolTransport     = lazyWithRetry(() => import('./pages/SchoolTransport'));
 const YardInventory       = lazyWithRetry(() => import('./pages/YardInventory'));
 const AddMaterial         = lazyWithRetry(() => import('./pages/AddMaterial'));
 const Inventory           = lazyWithRetry(() => import('./pages/Inventory'));
@@ -170,7 +171,10 @@ function AppRoutes() {
                 <Route path="not-subscribed" element={<NotSubscribed />} />
                 
                 <Route path="fleet" element={
-                  <ProtectedRoute pageKey="fleet"><FleetManagement /></ProtectedRoute>
+                  <FeatureGuard feature="fleet"><ProtectedRoute pageKey="fleet"><FleetManagement /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="school-transport" element={
+                  <FeatureGuard feature="school-transport"><ProtectedRoute pageKey="school-transport"><SchoolTransport /></ProtectedRoute></FeatureGuard>
                 } />
 
                 <Route path="staff" element={

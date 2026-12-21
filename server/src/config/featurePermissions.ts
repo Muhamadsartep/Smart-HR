@@ -89,7 +89,9 @@ export const PAGE_FEATURE_MAP: Record<string, string | null> = {
   'leave-analytics':         'leave_dashboard',
   // Payroll
   'payroll':                 'payroll',
-  'payroll-adjustments':     'payroll' };
+  'payroll-adjustments':     'payroll',
+  'fleet':                   'fleet',
+  'school-transport':        'school-transport' };
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 

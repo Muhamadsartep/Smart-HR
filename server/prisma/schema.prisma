@@ -9,6 +9,7 @@ datasource db {
 model SystemSettings {
   id                  String   @id @default("global")
   isMaintenanceMode   Boolean  @default(false)
+  enabledFeatures     String[] @default(["dashboard", "staff", "departments", "attendance", "payroll", "compliance", "recruitment", "leave", "reports", "orgchart", "performance", "announcements", "accounting", "inventory", "fleet", "school-transport"])
   updatedAt           DateTime @updatedAt
   updatedBy           String?
   backupDirectoryPath String?
@@ -481,6 +482,8 @@ model Vehicle {
   updatedAt          DateTime            @updatedAt
   assignments        VehicleAssignment[]
   expenses           VehicleExpense[]
+  schoolRoutes       SchoolRoute[]
+  transportTrips     TransportTrip[]
 
   @@index([status])
 }
@@ -730,6 +733,137 @@ model BiometricRawPunch {
 
   @@unique([deviceSn, enrollId, punchTime])
   @@index([deviceSn, createdAt])
+}
+
+// ── School Transport (Isolated Module) ───────────────────────────────────────
+
+enum TransportTripStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum BoardingEventType {
+  BOARDED
+  DROPPED
+}
+
+model SchoolRoute {
+  id               String             @id @default(cuid())
+  name             String
+  code             String             @unique
+  vehicleId        String?
+  driverEmployeeId String?
+  driverName       String?
+  driverPhone      String?
+  isActive         Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  vehicle          Vehicle?           @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  stops            BusStop[]
+  passengers       StudentPassenger[]
+  trips            TransportTrip[]
+
+  @@index([vehicleId])
+  @@index([driverEmployeeId])
+}
+
+model BusStop {
+  id            String             @id @default(cuid())
+  routeId       String
+  name          String
+  latitude      Float
+  longitude     Float
+  orderIndex    Int                @default(0)
+  scheduledTime String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  route         SchoolRoute        @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  passengers    StudentPassenger[]
+
+  @@index([routeId, orderIndex])
+}
+
+model StudentPassenger {
+  id            String                 @id @default(cuid())
+  routeId       String
+  stopId        String?
+  studentName   String
+  guardianName  String?
+  guardianPhone String?
+  isActive      Boolean                @default(true)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  route         SchoolRoute            @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  stop          BusStop?               @relation(fields: [stopId], references: [id], onDelete: SetNull)
+  boardingLogs  TransportBoardingLog[]
+
+  @@index([routeId])
+  @@index([stopId])
+}
+
+model TransportTrip {
+  id               String                 @id @default(cuid())
+  routeId          String?
+  vehicleId        String
+  driverEmployeeId String?
+  status           TransportTripStatus    @default(ACTIVE)
+  startedAt        DateTime               @default(now())
+  endedAt          DateTime?
+  startLat         Float?
+  startLng         Float?
+  endLat           Float?
+  endLng           Float?
+  distanceKm       Float                  @default(0)
+  notes            String?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  route            SchoolRoute?           @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  vehicle          Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  locationLogs     TransportLocationLog[]
+  boardingLogs     TransportBoardingLog[]
+
+  @@index([vehicleId, status])
+  @@index([routeId, startedAt])
+  @@index([driverEmployeeId, startedAt])
+}
+
+model TransportLocationLog {
+  id         String        @id @default(cuid())
+  tripId     String
+  vehicleId  String
+  latitude   Float
+  longitude  Float
+  speed      Float?
+  recordedAt DateTime      @default(now())
+  trip       TransportTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, recordedAt])
+}
+
+model TransportBoardingLog {
+  id         String            @id @default(cuid())
+  tripId     String
+  studentId  String
+  eventType  BoardingEventType
+  recordedAt DateTime          @default(now())
+  trip       TransportTrip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  student    StudentPassenger  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, recordedAt])
+}
+
+model DriverReward {
+  id               String   @id @default(cuid())
+  driverEmployeeId String?
+  driverName       String
+  tripId           String?
+  amount           Decimal  @db.Decimal(12, 2)
+  reason           String
+  awardedBy        String?
+  awardedAt        DateTime @default(now())
+
+  @@index([driverEmployeeId, awardedAt])
 }
 
 model InventoryMovement {

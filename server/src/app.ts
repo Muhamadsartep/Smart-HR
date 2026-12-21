@@ -39,6 +39,8 @@ import vehiclesRoutes from './routes/vehicles.js';
 import inventoryRoutes from './routes/inventory.js';
 import iclockRoutes from './routes/iclock.js';
 import biometricRoutes from './routes/biometric.js';
+import schoolTransportRoutes from './routes/schoolTransport.js';
+import { requireFeature } from './middleware/requireFeature.js';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
@@ -185,6 +187,7 @@ app.use('/api/permission-groups', permissionGroupsRoutes);
 app.use('/api/vehicles', vehiclesRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/biometric', biometricRoutes);
+app.use('/api/school-transport', requireFeature('school-transport'), schoolTransportRoutes);
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `API Route ${req.method} ${req.path} not found` });

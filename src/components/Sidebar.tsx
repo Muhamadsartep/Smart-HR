@@ -36,6 +36,7 @@ import {
   ShieldAlert,
   ScrollText,
   Car,
+  Bus,
   Package,
   Fingerprint,
 } from 'lucide-react';
@@ -59,6 +60,8 @@ interface MenuItem {
   permissionKey?: string;
   /** When true, the link is only ever shown to admin-role users. */
   adminOnly?: boolean;
+  /** Optional subscription feature key required to display this item. */
+  featureKey?: string;
   icon: React.ReactNode;
   path: string;
   iconColor: string;
@@ -106,8 +109,12 @@ function isSuperUser(user: any): boolean {
  */
 function userCanSeeItem(user: any, item: MenuItem): boolean {
   if (!user) return false;
+  if (item.featureKey && Array.isArray(user.enabledFeatures) && !user.enabledFeatures.includes(item.featureKey)) {
+    return false;
+  }
   if (item.adminOnly) return isSuperUser(user);
   if (isSuperUser(user)) return true;
+  if (item.key === 'schoolTransport' && user.canDriveFleet === true) return true;
   if (item.permissionKey) {
     // customPermissions is pre-merged (group perms + direct perms) by the backend
     const perms: Record<string, boolean> = user?.customPermissions || {};
@@ -169,6 +176,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
         {
           text: 'ئامادەبوونی من',
           key: 'attendance',
+          featureKey: 'attendance',
           icon: <Clock size={18} />,
           path: '/attendance',
           iconColor: '#2DD4BF',
@@ -177,6 +185,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'بەڕێوەبردنی ئۆتۆمبێلەکان',
           key: 'fleet',
           permissionKey: 'page:fleet',
+          featureKey: 'fleet',
           icon: <Car size={18} />,
           path: '/fleet',
           iconColor: '#F43F5E',
@@ -185,6 +194,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'شەفتەکان',
           key: 'roster',
           permissionKey: 'page:roster',
+          featureKey: 'attendance',
           icon: <CalendarDays size={18} />,
           path: '/roster',
           iconColor: '#8B5CF6',
@@ -193,6 +203,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'داواکاری مۆڵەت',
           key: 'applyLeave',
           permissionKey: 'page:leave',
+          featureKey: 'leave',
           icon: <Umbrella size={18} />,
           path: '/leave',
           iconColor: '#F59E0B',
@@ -206,6 +217,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'زیادکردنی کارمەند',
           key: 'addEmployee',
           permissionKey: 'page:staff',
+          featureKey: 'staff',
           icon: <PlusCircle size={18} />,
           path: '/staff/add',
           iconColor: '#10B981',
@@ -214,6 +226,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'لیستی کارمەندان',
           key: 'employeeList',
           permissionKey: 'page:staff',
+          featureKey: 'staff',
           icon: <Users size={18} />,
           path: '/staff',
           iconColor: '#3B82F6',
@@ -222,6 +235,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'چاوپێکەوتنەکان',
           key: 'recruitment',
           permissionKey: 'page:recruitment',
+          featureKey: 'recruitment',
           icon: <Briefcase size={18} />,
           path: '/recruitment',
           iconColor: '#8B5CF6',
@@ -230,6 +244,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'پابەندبوون و مۆڵەتنامەکان',
           key: 'compliance',
           permissionKey: 'page:compliance',
+          featureKey: 'compliance',
           icon: <ClipboardList size={18} />,
           path: '/compliance',
           iconColor: '#EF4444',
@@ -246,6 +261,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'بەشەکان',
           key: 'departments',
           permissionKey: 'page:departments',
+          featureKey: 'departments',
           icon: <Building2 size={18} />,
           path: '/departments',
           iconColor: '#8B5CF6',
@@ -254,6 +270,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'ڕاپۆرتەکان',
           key: 'reports',
           permissionKey: 'page:reports',
+          featureKey: 'reports',
           icon: <BarChart3 size={18} />,
           path: '/reports',
           iconColor: '#06B6D4',
@@ -262,6 +279,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'هێڵکاری کارگێڕی',
           key: 'orgChart',
           permissionKey: 'page:orgchart',
+          featureKey: 'orgchart',
           icon: <Network size={18} />,
           path: '/org-chart',
           iconColor: '#6366F1',
@@ -270,6 +288,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'هەڵسەنگاندن و پاداشت',
           key: 'performance',
           permissionKey: 'page:performance',
+          featureKey: 'performance',
           icon: <Star size={18} />,
           path: '/performance',
           iconColor: '#F59E0B',
@@ -278,6 +297,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'ئاگادارییەکان',
           key: 'announcements',
           permissionKey: 'page:announcements',
+          featureKey: 'announcements',
           icon: <Megaphone size={18} />,
           path: '/announcements',
           iconColor: '#EC4899',
@@ -294,6 +314,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'سەنتەری ژمێریاری',
           key: 'accountingCenter',
           permissionKey: 'page:accounting',
+          featureKey: 'accounting',
           icon: <Calculator size={18} />,
           path: '/accounting-messages',
           iconColor: '#10B981',
@@ -307,6 +328,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'بەڕێوەبردنی شفتەکان',
           key: 'shiftManagement',
           permissionKey: 'page:shifts',
+          featureKey: 'attendance',
           icon: <Clock size={18} />,
           path: '/shifts',
           iconColor: '#F59E0B',
@@ -315,6 +337,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'گۆڕینەوەی شفتەکان',
           key: 'shiftSwaps',
           permissionKey: 'page:shift-swaps',
+          featureKey: 'attendance',
           icon: <ArrowLeftRight size={18} />,
           path: '/shift-swaps',
           iconColor: '#8B5CF6',
@@ -323,6 +346,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'ئامادەبوونی تیم',
           key: 'attendance',
           permissionKey: 'view:attendance',
+          featureKey: 'attendance',
           icon: <ClipboardCheck size={18} />,
           path: '/attendance?view=team',
           iconColor: '#10B981',
@@ -331,6 +355,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'ئۆتۆماتیک',
           key: 'attendanceAutomation',
           permissionKey: 'page:attendance-automation',
+          featureKey: 'attendance',
           icon: <Bot size={18} />,
           path: '/attendance/automation',
           iconColor: '#6366F1',
@@ -339,14 +364,25 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'ئامێرەکانی پەنجەمۆر',
           key: 'biometric',
           permissionKey: 'page:biometric',
+          featureKey: 'attendance',
           icon: <Fingerprint size={18} />,
           path: '/biometric',
           iconColor: '#0EA5E9',
         },
         {
+          text: 'پاسی مەکتەب',
+          key: 'schoolTransport',
+          permissionKey: 'page:school-transport',
+          featureKey: 'school-transport',
+          icon: <Bus size={18} />,
+          path: '/school-transport',
+          iconColor: '#F59E0B',
+        },
+        {
           text: 'خشتەی گشتی',
           key: 'schedules',
           permissionKey: 'page:roster',
+          featureKey: 'attendance',
           icon: <CalendarDays size={18} />,
           path: '/roster?view=team',
           iconColor: '#3B82F6',
@@ -355,6 +391,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'داشبۆردی مۆڵەت',
           key: 'leaveDashboard',
           permissionKey: 'page:leave-dashboard',
+          featureKey: 'leave',
           icon: <PieChart size={18} />,
           path: '/leave-dashboard',
           iconColor: '#8B5CF6',
@@ -368,6 +405,7 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           text: 'مووچە',
           key: 'payroll',
           permissionKey: 'page:payroll',
+          featureKey: 'payroll',
           icon: <CreditCard size={18} />,
           path: '/payroll',
           iconColor: '#10B981',

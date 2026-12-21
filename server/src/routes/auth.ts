@@ -12,6 +12,7 @@ import { loginSchema, changePasswordSchema } from '../schemas/index.js';
 import { requireAuth, AUTH_COOKIE_NAME } from '../middleware/auth.js';
 import { issueCsrfToken, CSRF_COOKIE_NAME, csrfCookieOptions } from '../middleware/csrf.js';
 import { HR_DEFAULT_PERMISSIONS } from '../middleware/rbac.js';
+import { getEnabledFeatures } from '../middleware/requireFeature.js';
 import rateLimit from 'express-rate-limit';
 
 // ── Brute-force protection — max 5 attempts per 15 min per IP ─────────────────
@@ -238,7 +239,7 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
       return res.json({ requires2Fa: true, tempToken });
     }
 
-    issueSession(res, employee, rememberMe);
+    await issueSession(res, employee, rememberMe);
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Login failed. Please try again.' });
@@ -248,16 +249,18 @@ router.post('/login', authLimiter, validate(loginSchema), async (req: Request, r
 // ── Helper: actually issue the auth + CSRF cookies and return the user ────────
 // Used by both the 1-step login path (no 2FA) and the 2-step /2fa/verify path,
 // so the response shape stays identical and clients have a single success path.
-function issueSession(res: Response, employee: any, rememberMe = false) {
+async function issueSession(res: Response, employee: any, rememberMe = false) {
   const payload = buildPayload(employee);
   const expiresIn = rememberMe ? JWT_EXPIRES_IN_REMEMBER : JWT_EXPIRES_IN_DEFAULT;
   const token = jwt.sign(payload, JWT_SECRET!, { expiresIn });
+  const enabledFeatures = await getEnabledFeatures();
 
   res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions(rememberMe));
   issueCsrfToken(res);
 
   res.json({
     token,
+    enabledFeatures,
     user: {
       id: employee.id,
       
@@ -274,6 +277,7 @@ function issueSession(res: Response, employee: any, rememberMe = false) {
       permissions: employee.permissions ?? [],
       customPermissions: employee.customPermissions ?? {},
       canDriveFleet: employee.canDriveFleet ?? false,
+      enabledFeatures,
       twoFactorEnabled: employee.twoFactorEnabled } });
 }
 
@@ -348,7 +352,7 @@ router.post('/change-initial-password', authLimiter, async (req: Request, res: R
     }
 
     // No 2FA — only NOW do we open a session.
-    issueSession(res, updated, Boolean(decoded?.rememberMe));
+    await issueSession(res, updated, Boolean(decoded?.rememberMe));
   } catch (error) {
     console.error('change-initial-password error:', error);
     res.status(500).json({ error: 'Failed to change password' });
@@ -402,7 +406,7 @@ router.post('/2fa/verify', authLimiter, async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Invalid verification code' });
     }
 
-    issueSession(res, employee, Boolean(decoded?.rememberMe));
+    await issueSession(res, employee, Boolean(decoded?.rememberMe));
   } catch (error) {
     console.error('2FA verify error:', error);
     res.status(500).json({ error: 'Two-factor verification failed' });
@@ -503,6 +507,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
     }
 
     const payload = buildPayload(employee);
+    const enabledFeatures = await getEnabledFeatures();
     const isRememberMe = Boolean(decoded?.exp && decoded?.iat && (decoded.exp - decoded.iat) > 25 * 3600);
     const expiresIn = isRememberMe ? JWT_EXPIRES_IN_REMEMBER : JWT_EXPIRES_IN_DEFAULT;
     const newToken = jwt.sign(payload, JWT_SECRET!, { expiresIn });
@@ -511,6 +516,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
 
     res.json({
       token: newToken,
+      enabledFeatures,
       user: {
         id: employee.id,
         email: employee.email,
@@ -525,6 +531,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
         sickLeaveBalance: employee.sickLeaveBalance,
         permissions: employee.permissions ?? [],
         customPermissions: employee.customPermissions ?? {},
+        enabledFeatures,
         twoFactorEnabled: employee.twoFactorEnabled } });
   } catch {
     res.status(401).json({ error: 'Invalid or expired session' });
@@ -550,8 +557,10 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
     if (!employee) return res.status(404).json({ error: 'User not found' });
 
     const payload = buildPayload(employee);
+    const enabledFeatures = await getEnabledFeatures();
 
     res.json({
+      enabledFeatures,
       user: {
         id: employee.id,
         email: employee.email,
@@ -567,6 +576,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
         permissions: employee.permissions ?? [],
         customPermissions: employee.customPermissions ?? {},
         canDriveFleet: (employee as any).canDriveFleet ?? false,
+        enabledFeatures,
         twoFactorEnabled: employee.twoFactorEnabled } });
   } catch (error) {
     console.error('GET /me error:', error);

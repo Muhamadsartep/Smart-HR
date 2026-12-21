@@ -24,6 +24,7 @@ export interface User {
   isPlatformAdmin?: boolean;
   isTenantAdmin?: boolean;
   canDriveFleet?: boolean;
+  enabledFeatures?: string[];
 }
 
 export interface Permission {

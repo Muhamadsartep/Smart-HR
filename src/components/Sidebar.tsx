@@ -37,6 +37,7 @@ import {
   ScrollText,
   Car,
   Package,
+  Fingerprint,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -333,6 +334,14 @@ export default function Sidebar({ onMobileClose }: { onMobileClose?: () => void 
           icon: <Bot size={18} />,
           path: '/attendance/automation',
           iconColor: '#6366F1',
+        },
+        {
+          text: 'ئامێرەکانی پەنجەمۆر',
+          key: 'biometric',
+          permissionKey: 'page:biometric',
+          icon: <Fingerprint size={18} />,
+          path: '/biometric',
+          iconColor: '#0EA5E9',
         },
         {
           text: 'خشتەی گشتی',

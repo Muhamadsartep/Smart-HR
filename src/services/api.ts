@@ -287,6 +287,8 @@ const KU_ERROR_MAP: Record<string, string> = {
     'نوێکردنەوەی تۆماری ئامادەبوون سەرکەوتوو نەبوو',
   'Failed to delete attendance record':
     'سڕینەوەی تۆماری ئامادەبوون سەرکەوتوو نەبوو',
+  'Biometric Enroll ID already in use — please use a different ID':
+    'ئەم ژمارەی پەنجەمۆرە پێشتر بۆ کارمەندێکی تر تۆمارکراوە',
 };
 
 function translateError(raw: string | undefined, status: number): string {
@@ -1150,5 +1152,56 @@ export const inventoryApi = {
     return res.json();
   },
   addMaterial: (data: any) => request<any>('/inventory', { method: 'POST', body: JSON.stringify(data) }),
+};
+
+// ─────────────────────────────────────────────────
+// Biometric (ZKTeco ADMS)
+// ─────────────────────────────────────────────────
+export interface BiometricDeviceRow {
+  id: string;
+  serialNumber: string;
+  name: string;
+  location: string | null;
+  isActive: boolean;
+  lastSeenAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BiometricPunchRow {
+  id: string;
+  deviceSn: string;
+  enrollId: string;
+  punchTime: string;
+  inOutState: number | null;
+  verifyMode: number | null;
+  processed: boolean;
+  employeeId: string | null;
+  error: string | null;
+  createdAt: string;
+  employee: {
+    id: string;
+    employeeId: string;
+    firstName: string;
+    lastName: string;
+    biometricEnrollId: string | null;
+    department?: { id: string; name: string } | null;
+  } | null;
+}
+
+export const biometricApi = {
+  getDevices: () => request<BiometricDeviceRow[]>('/biometric/devices'),
+  updateDevice: (id: string, data: { name?: string; location?: string | null; isActive?: boolean }) =>
+    request<BiometricDeviceRow>(`/biometric/devices/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  getPunches: (params?: { deviceSn?: string; processed?: string }) => {
+    const clean: Record<string, string> = {};
+    if (params?.deviceSn) clean.deviceSn = params.deviceSn;
+    if (params?.processed !== undefined && params.processed !== '') clean.processed = params.processed;
+    const qs = new URLSearchParams(clean).toString();
+    return request<BiometricPunchRow[]>(`/biometric/punches${qs ? `?${qs}` : ''}`);
+  },
 };
 

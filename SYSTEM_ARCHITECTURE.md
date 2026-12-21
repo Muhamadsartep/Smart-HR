@@ -117,7 +117,7 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 ### Key Models & Relationships
 | Model | Purpose | Critical Fields & Relations |
 |---|---|---|
-| `Employee` | Core user/staff entity | `employeeId` (unique), `email` (unique), `baseSalary`, `status` (`EmployeeStatus`), `isActive`, `isAttendanceExempt`, `canDriveFleet`, `twoFactorEnabled`, `customPermissions` (Json), `permissions` (`String[]`). Belongs to `Department`, `Role`, `PermissionGroup`. Owns `attendances`, `shifts`, `leaveRequests`, `payrolls`, `bonuses`, `recurringDeductions`, `salaryIncreases`, `licenses`, `documents`, `vehicleAssignments`. |
+| `Employee` | Core user/staff entity | `employeeId` (unique), `biometricEnrollId` (unique, optional ZKTeco PIN), `email` (unique), `baseSalary`, `status` (`EmployeeStatus`), `isActive`, `isAttendanceExempt`, `canDriveFleet`, `twoFactorEnabled`, `customPermissions` (Json), `permissions` (`String[]`). Belongs to `Department`, `Role`, `PermissionGroup`. Owns `attendances`, `shifts`, `leaveRequests`, `payrolls`, `bonuses`, `recurringDeductions`, `salaryIncreases`, `licenses`, `documents`, `vehicleAssignments`. |
 | `Department` | Org units / sites | `name`, `code`, `headId`. Has many `Employee`s and a 1:1 optional `AttendanceSetting`. |
 | `Role` & `PermissionGroup` | Access control | `Role.isTenantAdmin` (automatically stripped from HR roles at server boot in `server/src/index.ts`). `PermissionGroup.permissions` holds reusable `Json` permission maps. |
 | `Attendance` | Daily work & punch record | `employeeId`, `date` (`@db.Date`, midnight UTC representing Baghdad date, `@@unique([employeeId, date])`), `checkIn`, `checkOut`, `shiftType` (`DAY` \| `NIGHT`), `status` (`AttendanceStatus`), `hoursWorked`, `breakMinutes`, `excessBreakMinutes`, `lateMinutes`, `earlyLeaveMinutes`, `isOfflineRecord`, `isEarlyLeaveApproved`, `projectSiteId`, `notes`. Has many `AttendanceBreak` rows (`onDelete: Cascade`). Indexed on `[employeeId, date]`, `[date]`, `[isOfflineRecord]`. |
@@ -127,6 +127,8 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `ShiftSwap` | Multi-step shift exchanges | Links `requester`, `targetEmployee`, `requestedShift`, `targetShift`. Workflow: `PENDING_COLLEAGUE` → `PENDING_DEPT_HEAD` → `PENDING_HR` → `APPROVED` \| `REJECTED`. |
 | `Leave` | Time-off requests | `employeeId`, `type` (`ANNUAL`, `SICK`, `MATERNITY`, `EMERGENCY`, `UNPAID`, `HOURLY`), `startDate`, `endDate` (`@db.Date`), `isHourly`, `startTime`, `endTime`, `durationHours`, `status` (`PENDING_HEAD` → `PENDING_HR` → `APPROVED` \| `REJECTED`). |
 | `AttendanceSetting` | Per-department rules | 1:1 with `Department` (`departmentId` unique). Controls `autoCheckOut` (default `true`), `autoCheckOutHours` (default `1`), `overtimeRules`, `overtimeThresholdHours` (default `8`), `lateGracePeriod` (default `15`), `lateDeductionsEnabled`, `earlyLeavePenaltiesEnabled`, `fridayRestDayExclusion` (default `true`), `allowedBreakMinutes` (default `0`, `0–240`), `deductExcessBreakOnly` (default `false`). |
+| `BiometricDevice` | ZKTeco ADMS hardware | `serialNumber` (unique), `name`, `location`, `isActive`, `lastSeenAt`. Auto-registered on `/iclock/cdata` handshake. |
+| `BiometricRawPunch` | Raw biometric punch log | `deviceSn`, `enrollId`, `punchTime`, `inOutState`, `verifyMode`, `processed`, `employeeId`, `error`. `@@unique([deviceSn, enrollId, punchTime])`, `@@index([deviceSn, createdAt])`. |
 | `Payroll` & `PayrollHistory` | Monthly pay & snapshots | `Payroll` (`@@unique([employeeId, periodMonth, periodYear])`) stores `baseSalary`, `absentDays`, `absencePenalty`, `latePenalty`, `totalLateMinutes`, `overtimeHours`, `overtimePay`, `nightShiftAllowance`, `hazardAllowance`, `otherAllowances`, `otherDeductions`, `grossPay`, `netPay`, `status` (`DRAFT` \| `READY` \| `REVIEW_NEEDED` \| `PROCESSED`), plus `isDeductionForgiven` + `originalLatePenalty` / `originalAbsencePenalty`. `PayrollHistory` + `PayrollHistoryItem` hold immutable processed period snapshots. |
 | `Bonus`, `RecurringDeduction`, `SalaryIncrease` | Period payroll adjustments | All tagged with `periodMonth` + `periodYear` for strict period scoping. `RecurringDeduction` uses `active` toggle. |
 | `SystemSettings` | Global singleton (`id="global"`) | `isMaintenanceMode` (kill-switch), `backupDirectoryPath`, `backupTime` (default `"00:00"` Baghdad), `retentionDays`. |
@@ -172,6 +174,8 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `/api/departments` | `departments.ts` | Department CRUD & per-department settings |
 | `/api/employees` | `employees.ts` | Staff CRUD, `?all=true` / `?limit=` up to 5000 (never truncate active roster lists), avatar upload, `isAttendanceExempt` |
 | `/api/attendance` | `attendance.ts` | `GET /` (`view:attendance`), `GET /active-session`, `GET /history`, `GET /stats/today`, `GET/PUT /automation-settings`, `POST /clock-in`, `POST /clock-out` (`/check-out`), `POST /pause`, `POST /resume`, manual HR CRUD (`action:attendance:edit`), early-leave approval |
+| `/iclock` | `iclock.ts` | Unauthenticated ZKTeco ADMS Push router (mounted before CSRF & `requireAuth`): `GET /cdata` (handshake), `GET /getrequest` (heartbeat), `POST /cdata` (live `ATTLOG` Baghdad `+03:00` punch pairing) |
+| `/api/biometric` | `biometric.ts` | Admin/HR (`requireAdmin`): `GET /devices`, `PATCH /devices/:id`, `GET /punches` |
 | `/api/shifts` | `shifts.ts` | Roster queries, single/bulk shift assignment (`?all=true` employee lists), team colleagues |
 | `/api/shift-types` | `shiftTypes.ts` | `ShiftTemplate` CRUD (DAY, NIGHT, 24h, OFF, custom) |
 | `/api/shift-swaps` | `shiftSwaps.ts` | Colleague → Dept Head → HR shift swap workflow |
@@ -314,6 +318,7 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `/roster` | `ScheduleRouter` → `StaffSchedule` / `ShiftRoster` | `permission="roster:view"` (`?view=team` shows team roster) |
 | `/attendance` | `AttendanceRouter` → `Attendance` / `StaffAttendance` | Admin/HR/DeptHead or `view:attendance` → `Attendance`, else `StaffAttendance` |
 | `/attendance/automation` | `AttendanceAutomation` | `FeatureGuard("attendance")` + `permission="attendance:manage"` |
+| `/biometric` | `BiometricDevices` | `ProtectedRoute pageKey="biometric"` (Admin/HR) |
 | `/payroll` | `Payroll` | `FeatureGuard("payroll")` + `permission="payroll:view"` |
 | `/payroll/adjustments` | `PayrollAdjustments` | `FeatureGuard("payroll")` + `permission="payroll:manage"` |
 | `/bonuses`, `/deductions` | `Bonuses`, `Deductions` | `FeatureGuard("payroll")` + `permission="payroll:manage"` |

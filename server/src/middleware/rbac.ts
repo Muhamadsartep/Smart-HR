@@ -188,6 +188,7 @@ export const HR_DEFAULT_PERMISSIONS: Record<string, boolean> = {
   'action:attendance:view_team': true,
   'action:attendance:edit': true,
   'page:attendance-automation': true,
+  'page:biometric': true,
   'page:shifts': true,
   'shifts:view': true,
   'shifts:manage': true,

@@ -72,6 +72,7 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
         { lastName:  { contains: search as string, mode: 'insensitive' } },
         { email:     { contains: search as string, mode: 'insensitive' } },
         { employeeId:{ contains: search as string, mode: 'insensitive' } },
+        { biometricEnrollId: { contains: search as string, mode: 'insensitive' } },
       ];
     }
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
@@ -91,7 +92,7 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
           phone: true, gender: true, jobTitle: true,
           employmentType: true, status: true, isActive: true,
           departmentId: true, joiningDate: true, baseSalary: true,
-          employeeId: true, experience: true, avatar: true,
+          employeeId: true, biometricEnrollId: true, experience: true, avatar: true,
           annualLeaveBalance: true, sickLeaveBalance: true,
           permissions: true,
           permissionGroupId: true, customPermissions: true,
@@ -122,6 +123,7 @@ router.get('/', requirePermissionOrAdmin(SHARED_MANAGEMENT_PAGES), async (req: R
 const SAFE_EMPLOYEE_SELECT = {
   id: true,
   employeeId: true,
+  biometricEnrollId: true,
   firstName: true,
   lastName: true,
   email: true,
@@ -211,7 +213,7 @@ router.post(
       licenseNumber, issuingAuthority, licenseExpiryDate,
       employeeId, experience,
       annualLeaveBalance, sickLeaveBalance,
-      avatar, isAttendanceExempt, canDriveFleet } = req.body;
+      avatar, isAttendanceExempt, canDriveFleet, biometricEnrollId } = req.body;
 
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead && departmentId !== req.user.departmentId) {
@@ -267,6 +269,11 @@ router.post(
       return res.status(400).json({ error: 'Invalid baseSalary — must be a number' });
     }
 
+    const cleanBiometricEnrollId =
+      typeof biometricEnrollId === 'string' && biometricEnrollId.trim() !== ''
+        ? biometricEnrollId.trim()
+        : null;
+
     const employee = await (prisma.employee as any).create({
       data: {
 
@@ -283,6 +290,7 @@ router.post(
         licenseNumber, issuingAuthority,
         licenseExpiryDate: parsedLicenseExpiry,
         employeeId:    empId,
+        biometricEnrollId: cleanBiometricEnrollId,
         experience:    experience ?? 0,
         annualLeaveBalance: annualLeaveBalance !== undefined ? parseInt(annualLeaveBalance) : 14,
         sickLeaveBalance:   sickLeaveBalance   !== undefined ? parseInt(sickLeaveBalance)   : 7,
@@ -310,6 +318,9 @@ router.post(
       }
       if (fields.some(f => f.toLowerCase().includes('employeeid'))) {
         return res.status(409).json({ error: 'Employee ID already in use — please use a different employee ID' });
+      }
+      if (fields.some(f => f.toLowerCase().includes('biometricenrollid'))) {
+        return res.status(409).json({ error: 'Biometric Enroll ID already in use — please use a different ID' });
       }
       return res.status(409).json({ error: 'A field conflicts with an existing record — check email or employee ID' });
     }
@@ -358,7 +369,7 @@ router.put(
       firstName, lastName, email, phone, gender, address,
       roleId, jobTitle, employmentType, status,
       departmentId, baseSalary, experience, password, permissionGroupId,
-      isAttendanceExempt, canDriveFleet
+      isAttendanceExempt, canDriveFleet, biometricEnrollId
     } = req.body;
 
     if (!isAdmin) {
@@ -372,7 +383,15 @@ router.put(
       permissionGroupId = undefined;
       isAttendanceExempt = undefined; // only admins may change exemption status
       canDriveFleet = undefined;
+      biometricEnrollId = undefined;
     }
+
+    const cleanBiometricEnrollId =
+      biometricEnrollId === undefined
+        ? undefined
+        : (typeof biometricEnrollId === 'string' && biometricEnrollId.trim() !== ''
+            ? biometricEnrollId.trim()
+            : null);
 
     // Hash the password if provided (10 rounds as per security requirement)
     let passwordHash: string | undefined = undefined;
@@ -395,6 +414,7 @@ router.put(
         ...(permissionGroupId === null && { customPermissions: {} }), // Reset custom permissions when group is removed
         ...(isAttendanceExempt !== undefined && { isAttendanceExempt: Boolean(isAttendanceExempt) }),
         ...(canDriveFleet !== undefined && { canDriveFleet: Boolean(canDriveFleet) }),
+        ...(cleanBiometricEnrollId !== undefined && { biometricEnrollId: cleanBiometricEnrollId }),
       },
       include: {
         role:       { select: { id: true, name: true, permissions: true } },
@@ -411,6 +431,9 @@ router.put(
         const fields: string[] = (error.meta?.target as string[] | undefined) ?? [];
         if (fields.some(f => f.toLowerCase().includes('email'))) {
           return res.status(409).json({ error: 'Email already in use — please use a different email address' });
+        }
+        if (fields.some(f => f.toLowerCase().includes('biometricenrollid'))) {
+          return res.status(409).json({ error: 'Biometric Enroll ID already in use — please use a different ID' });
         }
         return res.status(409).json({ error: 'A field conflicts with an existing record' });
       }

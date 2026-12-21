@@ -37,6 +37,8 @@ import permissionGroupsRoutes from './routes/permissionGroups.js';
 import settingsRoutes from './routes/settings.js';
 import vehiclesRoutes from './routes/vehicles.js';
 import inventoryRoutes from './routes/inventory.js';
+import iclockRoutes from './routes/iclock.js';
+import biometricRoutes from './routes/biometric.js';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
@@ -103,6 +105,9 @@ app.use(compression());
 app.use(cookieParser()); // populates req.cookies — required by auth + CSRF
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
+
+// ── ZKTeco ADMS Push Endpoints (unauthenticated, no CSRF) ────────────────────
+app.use('/iclock', iclockRoutes);
 
 app.use('/api/uploads', express.static(path.join(__dirname, '../uploads')));
 
@@ -179,6 +184,7 @@ app.use('/api/project-sites', projectSitesRoutes);
 app.use('/api/permission-groups', permissionGroupsRoutes);
 app.use('/api/vehicles', vehiclesRoutes);
 app.use('/api/inventory', inventoryRoutes);
+app.use('/api/biometric', biometricRoutes);
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `API Route ${req.method} ${req.path} not found` });

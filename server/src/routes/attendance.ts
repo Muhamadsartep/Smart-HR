@@ -2,113 +2,29 @@ import { Router, Request, Response } from 'express';
 import prisma from '../prisma.js';
 import { requirePermissionOrAdmin, isDeptHead, isStrictAdmin } from '../middleware/rbac.js';
 import {
-  calculateAttendance,
-  resolveCombinedAttendanceStatus,
-  graceThresholdMinutes,
   GRACE_PERIOD_MINUTES,
-  resolveTemplateWindow,
-  baghdadWallMinutes,
   baghdadDayStart,
   baghdadDateKey,
   addBaghdadDays,
   rosterDayFilter,
   isBaghdadFriday,
   isOffShiftType,
-  attendanceRulesFromSetting,
   computeDeductibleBreakMinutes,
 } from '../businessLogic.js';
+import {
+  closeAttendancePunch,
+  computeClockInDetails,
+  resolveShiftWindow,
+} from '../lib/attendancePunch.js';
 import { distanceMetres } from '../lib/haversine.js';
 import { ensureAttendanceSettingColumns } from '../lib/ensureAttendanceSettings.js';
 import { serverNow, stripClientTimestamps, resolvePunchTime } from '../lib/serverClock.js';
 import {
-  getEmployeeShiftSchedule,
-  getShiftCutoffTime,
-  autoCloseAttendanceRecord,
   closeIfOverdue,
   AUTO_CHECKOUT_SCHEDULE_NOTE,
-  DEFAULT_GRACE_PERIOD_HOURS,
 } from '../services/attendanceAutomation.js';
 
 const router = Router();
-
-type ShiftTemplateRow = { name: string; startTime: string; endTime: string };
-
-async function resolveShiftWindow(employeeId: string, day: Date): Promise<{
-  assignedShift: { type: string } | null;
-  template: ShiftTemplateRow | null;
-  /** The roster assigns a rest day (OFF, or a template whose start equals its end). */
-  restDayRoster: boolean;
-  /**
-   * No working window could be read for this day: no roster row at all, a row
-   * pointing at a template that no longer exists, or unreadable times. There is
-   * no schedule to be late against, so the day cannot be scored for lateness.
-   */
-  unscheduled: boolean;
-  /** The rostered start/end, in minutes past local midnight. Null when unscheduled or a rest day. */
-  startMins: number | null;
-  endMins: number | null;
-  graceMinutes: number;
-  weekendOverride: boolean;
-  excludeFridays: boolean;
-  allowedBreakMinutes: number;
-  deductExcessBreakOnly: boolean;
-}> {
-  await ensureAttendanceSettingColumns();
-  // Match the Baghdad calendar day, not a single Date instant. The Shifts page
-  // used to persist local midnight (`YYYY-MM-DDT00:00+03:00` → 21:00 UTC the
-  // previous day); an equality check against `baghdadDayStart` then missed the
-  // working template and the punch fell through to overtime.
-  const assignedShift = await prisma.shift.findFirst({
-    where: { employeeId, date: rosterDayFilter(day) },
-  });
-  const template = assignedShift
-    ? await prisma.shiftTemplate.findFirst({ where: { name: assignedShift.type } })
-    : null;
-
-  const employee = await prisma.employee.findUnique({
-    where: { id: employeeId },
-    select: { departmentId: true },
-  });
-  let setting = null;
-  if (employee?.departmentId) {
-    setting = await prisma.attendanceSetting.findUnique({
-      where: { departmentId: employee.departmentId },
-    });
-  }
-  const rules = attendanceRulesFromSetting(setting);
-
-  const resolution = resolveTemplateWindow(template, assignedShift?.type);
-  const weekendOverride = rules.fridayRestDayExclusion
-    && isBaghdadFriday(day)
-    && !!assignedShift
-    && !isOffShiftType(assignedShift.type);
-
-  return {
-    assignedShift,
-    template: template as ShiftTemplateRow | null,
-    restDayRoster: resolution.kind === 'rest',
-    unscheduled: resolution.kind === 'none',
-    startMins: resolution.kind === 'window' ? resolution.startMins : null,
-    endMins: resolution.kind === 'window' ? resolution.endMins : null,
-    graceMinutes: rules.graceMinutes,
-    weekendOverride,
-    excludeFridays: rules.fridayRestDayExclusion,
-    allowedBreakMinutes: rules.allowedBreakMinutes,
-    deductExcessBreakOnly: rules.deductExcessBreakOnly,
-  };
-}
-
-/** Paid time on a rest day: everything between the punches, minus breaks. */
-function overtimeHours(checkIn: Date, checkOut: Date, breakMinutes: number): number {
-  const rawHours = (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60);
-  const worked = Math.min(Math.max(0, rawHours - breakMinutes / 60), 24);
-  return parseFloat(worked.toFixed(2));
-}
-
-function attendanceShiftType(templateName?: string | null, requested?: string): 'DAY' | 'NIGHT' {
-  const name = (templateName || requested || 'DAY').toUpperCase();
-  return name.includes('NIGHT') ? 'NIGHT' : 'DAY';
-}
 
 const DEFAULT_AUTOMATION_SETTINGS = {
   autoCheckOut: true,
@@ -894,43 +810,17 @@ router.post('/clock-in', stripClientTimestamps, async (req: Request, res: Respon
       resolveShiftWindow(employeeId, today),
     ]);
 
-    const friday = isBaghdadFriday(now);
-    const treatAsWeekendOt = window.excludeFridays && friday && !window.weekendOverride;
-    // Turning up on an assigned day off is voluntary work, never lateness. So is
-    // turning up on a day the roster says nothing about — inventing a default
-    // start time there would bill the worker for lateness against a shift that
-    // was never scheduled.
-    const restDay = window.restDayRoster || window.unscheduled || treatAsWeekendOt;
+    const baseNotes = [notes].filter(Boolean) as string[];
+    if (punch.isOfflineRecord) baseNotes.push('offline-sync');
 
-    const resolvedShiftType = attendanceShiftType(window.template?.name, shiftType);
-
-    let status: any = 'ON_TIME';
-    let lateMinutes = 0;
-    let noteParts = [notes].filter(Boolean) as string[];
-    if (punch.isOfflineRecord) noteParts.push('offline-sync');
-    if (treatAsWeekendOt) noteParts.push('friday-overtime-override');
-    if (window.restDayRoster) noteParts.push('rest-day-overtime');
-    if (window.unscheduled) noteParts.push('no-roster-overtime');
-
-    // Lateness is only ever measured against the start time the roster actually
-    // carries for today, so editing the shift changes the rule immediately.
-    const scheduledStart = restDay ? null : window.startMins;
-
-    if (scheduledStart == null) {
-      status = 'OVERTIME';
-      lateMinutes = 0;
-    } else {
-      const diff = baghdadWallMinutes(now) - scheduledStart;
-      // Grace is a gate: arrive inside it and lateness is 0; miss it and the
-      // billed minutes are the full gap from shift start, not gap − grace.
-      lateMinutes = graceThresholdMinutes(diff, window.graceMinutes);
-      if (diff < 0) status = 'EARLY';
-      else if (lateMinutes > 0) status = 'LATE';
-      else status = 'ON_TIME';
-    }
+    const { resolvedShiftType, status, lateMinutes, mergedNotes } = computeClockInDetails({
+      now,
+      window,
+      requestedShiftType: shiftType,
+      baseNotes,
+    });
 
     const siteData = geo.projectSiteId ? { projectSiteId: geo.projectSiteId } : {};
-    const mergedNotes = noteParts.join('; ') || null;
 
     // If the employee has an unclosed shift from a previous day, auto-close it before starting a new one
     const openPastShift = await prisma.attendance.findFirst({
@@ -1087,73 +977,14 @@ router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Req
       });
     }
 
-    let finalBreakMinutes = existing.breakMinutes;
-
-    const activeBreak = existing.breaks.find(b => b.endTime === null);
-    if (activeBreak) {
-      const elapsed = Math.floor((now.getTime() - activeBreak.startTime.getTime()) / 60000);
-      finalBreakMinutes += Math.max(0, elapsed);
-      await prisma.attendanceBreak.update({
-        where: { id: activeBreak.id },
-        data: { endTime: now }
-      });
-    }
-
-    // Resolve shift window based on the date the shift actually started (existing.date)
-    const shiftDate = existing.date || today;
-    const window = await resolveShiftWindow(employeeId, shiftDate);
-    const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(finalBreakMinutes, window);
-    const friday = isBaghdadFriday(shiftDate);
-    const fridayRestDay = friday && window.excludeFridays && !window.weekendOverride;
-    const restDay = window.restDayRoster || window.unscheduled || fridayRestDay;
-    const scheduledStart = restDay ? null : window.startMins;
-
-    // With no scheduled window there is nothing to measure against, so hours are
-    // simply the time on site and neither lateness nor early leave can apply.
-    // Clock-in already scored arrival. Re-using that lateMinutes value is the
-    // only way a late punch survives an early clock-out — calculateAttendance
-    // used to replace the whole row with EARLY_LEAVE and a fresh late score.
-    const preservedLate = existing.lateMinutes ?? 0;
-
-    const closing = scheduledStart == null
-      ? {
-          hoursWorked: overtimeHours(existing.checkIn, now, deductibleBreakMinutes),
-          status: 'OVERTIME' as const,
-          lateMinutes: preservedLate,
-          earlyLeaveMinutes: 0,
-        }
-      : (() => {
-          const startMins = scheduledStart;
-          const endMins = window.endMins;
-          const calc = calculateAttendance(
-            existing.checkIn,
-            now,
-            existing.shiftType as 'DAY' | 'NIGHT',
-            Math.floor(startMins / 60),
-            startMins % 60,
-            deductibleBreakMinutes,
-            endMins != null ? Math.floor(endMins / 60) : undefined,
-            endMins != null ? endMins % 60 : undefined,
-            window.graceMinutes,
-          );
-          const earlyLeaveMinutes = calc.earlyLeaveMinutes;
-          return {
-            hoursWorked: calc.hoursWorked,
-            earlyLeaveMinutes,
-            lateMinutes: preservedLate,
-            status: resolveCombinedAttendanceStatus(preservedLate, earlyLeaveMinutes, existing.status),
-          };
-        })();
-
-    const record = await prisma.attendance.update({
-      where: { id: existing.id },
-      data: {
-        checkOut: now,
-        ...closing,
-        breakMinutes: finalBreakMinutes,
-        excessBreakMinutes,
-        ...(punch.isOfflineRecord ? { isOfflineRecord: true } : {}),
-      } as any
+    const record = await closeAttendancePunch({
+      existing: {
+        ...existing,
+        checkIn: existing.checkIn,
+        date: existing.date || today,
+      },
+      now,
+      extraUpdateData: punch.isOfflineRecord ? { isOfflineRecord: true } : {},
     });
 
     res.json({ message: 'Clock-out recorded.', record });

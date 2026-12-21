@@ -35,6 +35,7 @@ const AddEmployee         = lazyWithRetry(() => import('./pages/AddEmployee'));
 const Departments         = lazyWithRetry(() => import('./pages/Departments'));
 const Attendance          = lazyWithRetry(() => import('./pages/Attendance'));
 const AttendanceAutomation= lazyWithRetry(() => import('./pages/AttendanceAutomation'));
+const BiometricDevices    = lazyWithRetry(() => import('./pages/BiometricDevices'));
 const StaffAttendance     = lazyWithRetry(() => import('./pages/staff/StaffAttendance'));
 const Payroll             = lazyWithRetry(() => import('./pages/Payroll'));
 const PayrollAdjustments  = lazyWithRetry(() => import('./pages/PayrollAdjustments'));
@@ -213,6 +214,9 @@ function AppRoutes() {
                 } />
                 <Route path="attendance/automation" element={
                   <FeatureGuard feature="attendance"><ProtectedRoute permission="attendance:manage" pageKey="attendance-automation"><AttendanceAutomation /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="biometric" element={
+                  <ProtectedRoute pageKey="biometric"><BiometricDevices /></ProtectedRoute>
                 } />
                 <Route path="payroll" element={
                   <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:view" pageKey="payroll"><PayrollRouter /></ProtectedRoute></FeatureGuard>

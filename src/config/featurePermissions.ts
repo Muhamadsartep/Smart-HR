@@ -69,6 +69,7 @@ export const PAGE_FEATURE_MAP: Record<string, string | null> = {
   'settings':            null,   // legacy — featureKey 'settings' controls sidebar item
   'permissions':         null,
   'access-control':      null,
+  'biometric':           null,
 
   // ── Gated by individual module key ──────────────────────────────────────
   'dashboard':               'dashboard',

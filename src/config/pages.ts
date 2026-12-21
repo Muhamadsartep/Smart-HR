@@ -92,6 +92,13 @@ export const PAGE_REGISTRY: PageEntry[] = [
     group: 'کارپێکردنەکان',
   },
   {
+    key: 'biometric',
+    labelKu: 'ئامێرەکانی پەنجەمۆر',
+    paths: ['/biometric'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'کارپێکردنەکان',
+  },
+  {
     key: 'shifts',
     labelKu: 'بەڕێوەبردنی شەفتەکان',
     paths: ['/shifts'],

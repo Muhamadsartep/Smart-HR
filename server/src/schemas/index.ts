@@ -44,7 +44,8 @@ export const createEmployeeSchema = z.object({
   avatar:       z.string().max(2_000_000).optional().nullable(),
   isAttendanceExempt: z.boolean().optional(),
   canDriveFleet: z.boolean().optional(),
-  permissionGroupId: z.string().optional().nullable() }).strict();
+  permissionGroupId: z.string().optional().nullable(),
+  biometricEnrollId: z.string().trim().max(64).optional().nullable() }).strict();
 
 export const updateEmployeeSchema = createEmployeeSchema.partial().extend({
   email: z.string().trim().toLowerCase().email().max(254).optional() });

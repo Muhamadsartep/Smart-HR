@@ -63,6 +63,7 @@ export const PAGE_FEATURE_MAP: Record<string, string | null> = {
   'settings':            null,
   'permissions':         null,
   'access-control':      null,
+  'biometric':           null,
 
   // ── Gated by feature key ──────────────────────────────────────────────────
   'dashboard':               'dashboard',

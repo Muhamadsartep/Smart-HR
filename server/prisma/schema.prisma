@@ -52,6 +52,7 @@ model Department {
 model Employee {
   id                         String               @id @default(cuid())
   employeeId                 String               @unique
+  biometricEnrollId          String?              @unique
   firstName                  String
   lastName                   String
   email                      String               @unique
@@ -702,6 +703,33 @@ model InventoryItem {
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
   movements      InventoryMovement[]
+}
+
+model BiometricDevice {
+  id           String    @id @default(cuid())
+  serialNumber String    @unique
+  name         String
+  location     String?
+  isActive     Boolean   @default(true)
+  lastSeenAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model BiometricRawPunch {
+  id         String   @id @default(cuid())
+  deviceSn   String
+  enrollId   String
+  punchTime  DateTime
+  inOutState Int?
+  verifyMode Int?
+  processed  Boolean  @default(false)
+  employeeId String?
+  error      String?
+  createdAt  DateTime @default(now())
+
+  @@unique([deviceSn, enrollId, punchTime])
+  @@index([deviceSn, createdAt])
 }
 
 model InventoryMovement {

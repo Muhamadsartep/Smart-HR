@@ -84,6 +84,7 @@ export default function StaffProfile() {
   /* ── Form state ── */
   const [form, setForm] = useState({
     firstName: '', lastName: '', email: '', phone: '', address: '',
+    biometricEnrollId: '',
     contactName: '', relationship: '', emergencyPhone: '',
     isAttendanceExempt: false,
     canDriveFleet: false,
@@ -108,6 +109,7 @@ export default function StaffProfile() {
         email:          emp.email       ?? '',
         phone:          emp.phone       ?? '',
         address:        emp.address     ?? '',
+        biometricEnrollId: emp.biometricEnrollId ?? '',
         contactName:    '',
         relationship:   '',
         emergencyPhone: '',
@@ -137,6 +139,7 @@ export default function StaffProfile() {
         email:     form.email,
         phone:     form.phone,
         address:   form.address,
+        biometricEnrollId: form.biometricEnrollId.trim() || null,
         permissionGroupId: form.permissionGroupId || null,
         isAttendanceExempt: form.isAttendanceExempt,
         canDriveFleet: form.canDriveFleet,
@@ -420,12 +423,23 @@ export default function StaffProfile() {
                         }}
                       />
                     </Grid>
-                    <Grid size={{ xs: 12 }}>
+                    <Grid size={{ xs: 12, sm: 6 }}>
                       <TextField
                         fullWidth
                         label={t('homeAddress')}
                         value={form.address}
                         onChange={e => setForm(f => ({ ...f, address: e.target.value }))}
+                        disabled={!canEditCore}
+                        InputProps={{ readOnly: !canEditCore }}
+                      />
+                    </Grid>
+                    <Grid size={{ xs: 12, sm: 6 }}>
+                      <TextField
+                        fullWidth
+                        label="ژمارەی پەنجەمۆر / ID"
+                        placeholder="PIN لە ئامێری ZKTeco"
+                        value={form.biometricEnrollId}
+                        onChange={e => setForm(f => ({ ...f, biometricEnrollId: e.target.value }))}
                         disabled={!canEditCore}
                         InputProps={{ readOnly: !canEditCore }}
                       />

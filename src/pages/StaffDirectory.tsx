@@ -184,7 +184,7 @@ export default function StaffDirectory() {
   const [archiveTarget, setArchiveTarget] = useState<any | null>(null);
   const [editTarget,  setEditTarget]      = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
-    departmentId: '', jobTitle: '', status: '', employmentType: '', phone: '', gender: '',
+    departmentId: '', jobTitle: '', status: '', employmentType: '', phone: '', gender: '', biometricEnrollId: '',
   });
 
   const isHR =
@@ -247,6 +247,7 @@ export default function StaffDirectory() {
       avatar:         e.avatar || null,
       firstName:      e.firstName || '',
       employeeId:     e.employeeId,
+      biometricEnrollId: e.biometricEnrollId || '',
       email:          e.email || '',
       isActive:       e.isActive,
       departmentId:   e.departmentId   || '',
@@ -291,6 +292,7 @@ export default function StaffDirectory() {
       employmentType: person.employmentType || '',
       phone:          person.phone !== '—' ? person.phone : '',
       gender:         person.gender         || '',
+      biometricEnrollId: person.biometricEnrollId || '',
     });
     setEditTarget(person);
   };
@@ -306,6 +308,7 @@ export default function StaffDirectory() {
         employmentType: editForm.employmentType  || undefined,
         phone:          editForm.phone           || undefined,
         gender:         editForm.gender          || undefined,
+        biometricEnrollId: editForm.biometricEnrollId.trim() || null,
       },
     });
   };
@@ -785,6 +788,17 @@ export default function StaffDirectory() {
             <Box sx={{ gridColumn: '1 / -1' }}>
               <TextField fullWidth label="ژمارەی تەلەفۆن" value={editForm.phone}
                 onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))} size="small" />
+            </Box>
+            <Box sx={{ gridColumn: '1 / -1' }}>
+              <TextField
+                fullWidth
+                label="ژمارەی پەنجەمۆر / ID"
+                placeholder="بۆ نموونە: 101"
+                value={editForm.biometricEnrollId}
+                onChange={e => setEditForm(f => ({ ...f, biometricEnrollId: e.target.value }))}
+                size="small"
+                helperText="هەمان ژمارەی PIN لە ناو ئامێری ZKTeco"
+              />
             </Box>
           </Box>
         </DialogContent>

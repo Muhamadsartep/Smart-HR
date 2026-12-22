@@ -17,6 +17,8 @@ import ProtectedRoute from './components/ProtectedRoute';
 import FeatureGuard from './components/FeatureGuard';
 import { RouteErrorBoundary } from './components/ErrorBoundary';
 import MainLayout from './layouts/MainLayout';
+import DriverLayout from './layouts/DriverLayout';
+import { UserRole } from './types';
 import { useAuth } from './contexts/AuthContext';
 import lazyWithRetry from './utils/lazyWithRetry';
 import SplashScreen from './components/SplashScreen';
@@ -64,6 +66,7 @@ const SystemBackup        = lazyWithRetry(() => import('./pages/SystemBackup'));
 const ProjectSites        = lazyWithRetry(() => import('./pages/ProjectSites'));
 const FleetManagement     = lazyWithRetry(() => import('./pages/FleetManagement'));
 const SchoolTransport     = lazyWithRetry(() => import('./pages/SchoolTransport'));
+const DriverPortal        = lazyWithRetry(() => import('./pages/driver/DriverPortal'));
 const YardInventory       = lazyWithRetry(() => import('./pages/YardInventory'));
 const AddMaterial         = lazyWithRetry(() => import('./pages/AddMaterial'));
 const Inventory           = lazyWithRetry(() => import('./pages/Inventory'));
@@ -139,7 +142,11 @@ function RouteWatcher() {
 }
 
 function AppRoutes() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const isDriver =
+    user?.role === UserRole.DRIVER ||
+    (user?.roleName || '').toUpperCase() === 'DRIVER' ||
+    user?.roleName === 'شۆفێر';
 
   if (!isAuthenticated) {
     return (
@@ -149,6 +156,22 @@ function AppRoutes() {
             <Route path="/login" element={<Login />} />
             <Route path="/super-admin" element={<SuperAdminLogin />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
+    );
+  }
+
+  // Strictly isolated Driver Portal — drivers never mount MainLayout, Header, or HR pages
+  if (isDriver) {
+    return (
+      <RouteErrorBoundary>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/driver" element={<DriverLayout />}>
+              <Route index element={<DriverPortal />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/driver" replace />} />
           </Routes>
         </Suspense>
       </RouteErrorBoundary>

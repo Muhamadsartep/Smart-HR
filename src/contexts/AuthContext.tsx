@@ -29,6 +29,8 @@ function mapRoleNameToEnum(roleName: string): UserRole {
     DEPT_HEAD: UserRole.DEPT_HEAD,
     STAFF: UserRole.STAFF,
     ACCOUNTING: UserRole.ACCOUNTING,
+    DRIVER: UserRole.DRIVER,
+    'شۆفێر': UserRole.DRIVER,
   };
   return mapping[roleName.toUpperCase()] ?? mapping[roleName] ?? UserRole.STAFF;
 }

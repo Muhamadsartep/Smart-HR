@@ -7,6 +7,7 @@ import 'dotenv/config';
 import path from 'path';
 
 import { requireAuth } from './middleware/auth.js';
+import { enforceDriverIsolation } from './middleware/rbac.js';
 import { csrfProtection, issueCsrfToken } from './middleware/csrf.js';
 import { apiLimiter, loginLimiter, sensitiveAuthLimiter, recoveryLimiter } from './middleware/rateLimit.js';
 
@@ -159,6 +160,7 @@ app.use('/api/auth', authRoutes);
 // ── All routes below require a valid JWT with tenantId ────────────────────────
 app.use('/api', apiLimiter);
 app.use('/api', requireAuth);
+app.use('/api', enforceDriverIsolation);
 
 app.use('/api/settings', settingsRoutes);
 

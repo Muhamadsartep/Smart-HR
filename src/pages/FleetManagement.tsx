@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { getPositionWithFallback } from '../utils/getPosition';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -9,10 +10,11 @@ import {
   Car, Plus, Search, X, CheckCircle2, KeyRound, Wrench,
   CornerDownLeft, Receipt, RefreshCw, Sun, Moon, Gauge,
   User, ShieldAlert, Sparkles, AlertCircle, History,
-  Calendar, ChevronLeft, ChevronRight, QrCode, ScanLine, MapPin
+  Calendar, ChevronLeft, ChevronRight, QrCode, ScanLine, MapPin, Bus
 } from 'lucide-react';
 import { vehiclesApi, Vehicle } from '../services/vehiclesApi';
-import { employeesApi } from '../services/api';
+import { employeesApi, schoolTransportApi } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import VehicleDetailsModal from '../components/VehicleDetailsModal';
 import { toast } from 'sonner';
 import { Html5QrcodeScanner } from 'html5-qrcode';
@@ -51,7 +53,11 @@ function MapBoundsFit({ locations }: { locations: Vehicle[] }) {
 }
 
 export default function FleetManagement() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const schoolTransportEnabled = !user?.enabledFeatures || user.enabledFeatures.includes('school-transport');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [schoolRoutes, setSchoolRoutes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [employees, setEmployees] = useState<any[]>([]);
 
@@ -104,12 +110,14 @@ export default function FleetManagement() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [vData, eData] = await Promise.all([
+      const [vData, eData, rData] = await Promise.all([
         vehiclesApi.getAll(),
-        employeesApi.getAll()
+        employeesApi.getAll(),
+        schoolTransportEnabled ? schoolTransportApi.getRoutes().catch(() => []) : Promise.resolve([]),
       ]);
       setVehicles(vData);
       setEmployees(eData);
+      setSchoolRoutes(Array.isArray(rData) ? rData : []);
     } catch (error) {
       toast.error('هەڵەیەک ڕوویدا لە هێنانی زانیارییەکانی ئۆتۆمبێلەکان');
     } finally {
@@ -392,6 +400,17 @@ export default function FleetManagement() {
       toast.error('هەڵە لە دروستکردنی کۆدی QR');
     }
   };
+  const schoolRoutesByVehicle = useMemo(() => {
+    const map = new Map<string, any[]>();
+    for (const r of schoolRoutes) {
+      if (!r?.vehicleId) continue;
+      const list = map.get(r.vehicleId) ?? [];
+      list.push(r);
+      map.set(r.vehicleId, list);
+    }
+    return map;
+  }, [schoolRoutes]);
+
   const totalPages = Math.max(1, Math.ceil(totalFiltered / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
   const pageStart = (safePage - 1) * ITEMS_PER_PAGE;
@@ -680,7 +699,7 @@ export default function FleetManagement() {
                       
                       {/* Plate Number (Clickable for History & Details) */}
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-col items-start gap-1.5">
                           <button
                             type="button"
                             onClick={() => { setDetailsVehicleId(v.id); setDetailsOpen(true); }}
@@ -690,6 +709,17 @@ export default function FleetManagement() {
                             <Car className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 group-hover:text-blue-600 transition-colors" />
                             <span dir="ltr">{v.plateNumber}</span>
                           </button>
+                          {schoolTransportEnabled && (schoolRoutesByVehicle.get(v.id)?.length ?? 0) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => navigate('/school-transport')}
+                              title={`هێڵی پاسی مەکتەب: ${schoolRoutesByVehicle.get(v.id)!.map((r: any) => r.name).join('، ')}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200/80 dark:border-amber-700/50 hover:bg-amber-100 transition-colors cursor-pointer"
+                            >
+                              <Bus className="w-3 h-3" />
+                              <span>پاسی مەکتەب</span>
+                            </button>
+                          )}
                         </div>
                       </td>
 

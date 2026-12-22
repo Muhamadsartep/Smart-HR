@@ -3,7 +3,8 @@ export enum UserRole {
   HR_MANAGER = 'HR_MANAGER',
   DEPT_HEAD = 'DEPT_HEAD',
   STAFF = 'STAFF',
-  ACCOUNTING = 'ACCOUNTING'
+  ACCOUNTING = 'ACCOUNTING',
+  DRIVER = 'DRIVER'
 }
 
 export interface User {
@@ -60,5 +61,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'view_payroll',
     'manage_payroll',
     'send_department_messages'
+  ],
+  [UserRole.DRIVER]: [
+    'page:school-transport'
   ]
 };

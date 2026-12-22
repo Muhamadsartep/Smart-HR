@@ -33,9 +33,15 @@ export async function ensureSchoolTransportSchema(): Promise<void> {
     END $$`,
     `DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'BoardingEventType') THEN
-        CREATE TYPE "BoardingEventType" AS ENUM ('BOARDED', 'DROPPED');
+        CREATE TYPE "BoardingEventType" AS ENUM ('BOARDED', 'DROPPED', 'DROPPED_OFF', 'ABSENT');
       END IF;
     END $$`,
+    `ALTER TYPE "BoardingEventType" ADD VALUE IF NOT EXISTS 'DROPPED_OFF'`,
+    `ALTER TYPE "BoardingEventType" ADD VALUE IF NOT EXISTS 'ABSENT'`,
+    // Ensure isolated DRIVER role row exists in Role table (no HR permissions)
+    `INSERT INTO "Role" ("id", "name", "permissions", "isDefault", "isTenantAdmin", "updatedAt")
+     VALUES ('role-driver-default', 'DRIVER', ARRAY['page:school-transport']::TEXT[], false, false, CURRENT_TIMESTAMP)
+     ON CONFLICT ("name") DO NOTHING`,
     `CREATE TABLE IF NOT EXISTS "SchoolRoute" (
       "id" TEXT NOT NULL,
       "name" TEXT NOT NULL,
@@ -67,6 +73,7 @@ export async function ensureSchoolTransportSchema(): Promise<void> {
       CONSTRAINT "BusStop_routeId_fkey" FOREIGN KEY ("routeId") REFERENCES "SchoolRoute"("id") ON DELETE CASCADE ON UPDATE CASCADE
     )`,
     `CREATE INDEX IF NOT EXISTS "BusStop_routeId_orderIndex_idx" ON "BusStop"("routeId", "orderIndex")`,
+    `ALTER TABLE "BusStop" ADD COLUMN IF NOT EXISTS "radiusMeters" INTEGER NOT NULL DEFAULT 150`,
     `CREATE TABLE IF NOT EXISTS "StudentPassenger" (
       "id" TEXT NOT NULL,
       "routeId" TEXT NOT NULL,
@@ -141,6 +148,63 @@ export async function ensureSchoolTransportSchema(): Promise<void> {
       CONSTRAINT "DriverReward_pkey" PRIMARY KEY ("id")
     )`,
     `CREATE INDEX IF NOT EXISTS "DriverReward_driverEmployeeId_awardedAt_idx" ON "DriverReward"("driverEmployeeId", "awardedAt")`,
+    `CREATE TABLE IF NOT EXISTS "TransportAlert" (
+      "id" TEXT NOT NULL,
+      "tripId" TEXT NOT NULL,
+      "routeId" TEXT,
+      "vehicleId" TEXT NOT NULL,
+      "driverEmployeeId" TEXT,
+      "driverName" TEXT,
+      "type" TEXT NOT NULL,
+      "severity" TEXT NOT NULL DEFAULT 'WARNING',
+      "message" TEXT NOT NULL,
+      "latitude" DOUBLE PRECISION,
+      "longitude" DOUBLE PRECISION,
+      "isRead" BOOLEAN NOT NULL DEFAULT false,
+      "resolvedAt" TIMESTAMP(3),
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "TransportAlert_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE INDEX IF NOT EXISTS "TransportAlert_tripId_type_createdAt_idx" ON "TransportAlert"("tripId", "type", "createdAt")`,
+    `CREATE INDEX IF NOT EXISTS "TransportAlert_tripId_type_resolvedAt_idx" ON "TransportAlert"("tripId", "type", "resolvedAt")`,
+    `CREATE INDEX IF NOT EXISTS "TransportAlert_isRead_createdAt_idx" ON "TransportAlert"("isRead", "createdAt")`,
+    // Phase 5: nullable TransportAlert.routeId, SchoolRoute auto-start, TransportTrip.startedVia, TransportLocationLog.accuracy & partial unique active-trip index
+    `ALTER TABLE "TransportAlert" ALTER COLUMN "routeId" DROP NOT NULL`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "autoStartEnabled" BOOLEAN NOT NULL DEFAULT false`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "shiftStart" TEXT`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "shiftEnd" TEXT`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "shiftDays" INTEGER[] NOT NULL DEFAULT ARRAY[0, 1, 2, 3, 4, 6]::INTEGER[]`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "startMinDistanceMeters" INTEGER NOT NULL DEFAULT 40`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "startMinSpeedKmh" DOUBLE PRECISION NOT NULL DEFAULT 8`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "anchorLat" DOUBLE PRECISION`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "anchorLng" DOUBLE PRECISION`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "anchorAt" TIMESTAMP(3)`,
+    `ALTER TABLE "SchoolRoute" ADD COLUMN IF NOT EXISTS "motionHits" INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE "TransportTrip" ADD COLUMN IF NOT EXISTS "startedVia" TEXT NOT NULL DEFAULT 'MANUAL'`,
+    `ALTER TABLE "TransportLocationLog" ADD COLUMN IF NOT EXISTS "accuracy" DOUBLE PRECISION`,
+    // Safely deduplicate any legacy concurrent ACTIVE trips per vehicle before creating partial unique index
+    `UPDATE "TransportTrip" SET status = 'CANCELLED', "endedAt" = COALESCE("endedAt", CURRENT_TIMESTAMP), notes = COALESCE(notes, '') || ' [Auto-cancelled duplicate active trip on boot]'
+     WHERE id IN (
+       SELECT id FROM (
+         SELECT id, ROW_NUMBER() OVER (PARTITION BY "vehicleId" ORDER BY "startedAt" DESC, "createdAt" DESC) AS rn
+         FROM "TransportTrip"
+         WHERE status = 'ACTIVE'
+       ) dup
+       WHERE dup.rn > 1
+     )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS transport_trip_one_active_per_vehicle ON "TransportTrip" ("vehicleId") WHERE status = 'ACTIVE'`,
+    // Phase 6: DRIVER portal boarding upsert support (busStopId, note, updatedAt, unique tripId+studentId)
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "busStopId" TEXT`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "note" TEXT`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
+    `DELETE FROM "TransportBoardingLog" WHERE id IN (
+       SELECT id FROM (
+         SELECT id, ROW_NUMBER() OVER (PARTITION BY "tripId", "studentId" ORDER BY "recordedAt" DESC, id DESC) AS rn
+         FROM "TransportBoardingLog"
+       ) dup
+       WHERE dup.rn > 1
+     )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "TransportBoardingLog_tripId_studentId_key" ON "TransportBoardingLog"("tripId", "studentId")`,
   ];
 
   for (const sql of statements) {

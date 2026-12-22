@@ -5,6 +5,7 @@ import { startBackupScheduler } from './services/backupScheduler.js';
 import { startAttendanceAutomation } from './services/attendanceAutomation.js';
 import { ensureAttendanceSettingColumns } from './lib/ensureAttendanceSettings.js';
 import { ensureSchoolTransportSchema } from './lib/ensureSchoolTransport.js';
+import { startSchoolTransportAlertsMonitor } from './routes/schoolTransport.js';
 import prisma from './prisma.js';
 
 if (!process.env.PLATFORM_ADMIN_EMAILS) {
@@ -21,6 +22,7 @@ server.listen(PORT, '0.0.0.0', async () => {
   await ensureSchoolTransportSchema();
   startBackupScheduler();
   startAttendanceAutomation();
+  startSchoolTransportAlertsMonitor();
   try {
     const res = await prisma.role.updateMany({
       where: {

@@ -68,6 +68,46 @@ export function isDeptHead(req: Request): boolean {
   return r === 'DEPT_HEAD' || r === 'DEPARTMENT_HEAD';
 }
 
+/**
+ * Returns true when the authenticated user has the isolated DRIVER role.
+ * Drivers are strictly restricted to /driver portal & scoped /api/school-transport endpoints.
+ */
+export function isDriverRole(req: Request): boolean {
+  const u = req.user;
+  if (!u || isStrictAdmin(req) || isHrManager(req)) return false;
+  const r = getRoleName(req);
+  const orig = u.roleName || u.role || '';
+  return r === 'DRIVER' || orig === 'شۆفێر';
+}
+
+/**
+ * Strict RBAC firewall for DRIVER accounts mounted globally right after requireAuth.
+ * Allows ONLY:
+ *   - /api/auth/* & /api/csrf-token
+ *   - GET /api/settings/features (read-only)
+ *   - /api/school-transport/* (further scoped inside schoolTransport.ts)
+ */
+export function enforceDriverIsolation(req: Request, res: Response, next: NextFunction) {
+  if (!isDriverRole(req)) return next();
+
+  const cleanUrl = req.originalUrl.split('?')[0];
+  if (
+    cleanUrl.startsWith('/api/auth') ||
+    cleanUrl === '/api/csrf-token' ||
+    cleanUrl === '/api/health' ||
+    (cleanUrl === '/api/settings/features' && req.method === 'GET') ||
+    cleanUrl.startsWith('/api/school-transport')
+  ) {
+    return next();
+  }
+
+  console.warn(`BLOCKED [${req.method} ${req.originalUrl}]: 403 DRIVER role isolated from HR/admin route`);
+  return res.status(403).json({
+    error: 'Forbidden: DRIVER accounts are restricted to the Driver Portal.',
+    code: 'DRIVER_RESTRICTED',
+  });
+}
+
 // ── Middleware ────────────────────────────────────────────────────────────────
 
 /**

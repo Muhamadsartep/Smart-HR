@@ -23,6 +23,7 @@ const ROLE_KU: Record<string, string> = {
   DEPT_HEAD: 'سەرۆک بەش',
   STAFF: 'کارمەندی ئاسایی',
   ACCOUNTING: 'ژمێرداری',
+  DRIVER: 'شۆفێر',
 };
 
 // ── Role badge colours ────────────────────────────────────────────────────────
@@ -32,6 +33,7 @@ const ROLE_COLOR: Record<string, { bg: string; text: string; border: string }> =
   DEPT_HEAD: { bg: '#FFFBEB', text: '#D97706', border: '#FDE68A' },
   STAFF: { bg: '#F3F4F6', text: '#6B7280', border: '#E5E7EB' },
   ACCOUNTING: { bg: '#FFF7ED', text: '#EA580C', border: '#FED7AA' },
+  DRIVER: { bg: '#ECFDF5', text: '#047857', border: '#A7F3D0' },
 };
 
 const ROLE_DARK: Record<string, { bg: string; text: string }> = {
@@ -40,6 +42,7 @@ const ROLE_DARK: Record<string, { bg: string; text: string }> = {
   DEPT_HEAD: { bg: 'rgba(245,158,11,0.12)', text: '#FBBF24' },
   STAFF: { bg: 'rgba(107,114,128,0.12)', text: '#9CA3AF' },
   ACCOUNTING: { bg: 'rgba(234,88,12,0.12)', text: '#FB923C' },
+  DRIVER: { bg: 'rgba(16,185,129,0.14)', text: '#34D399' },
 };
 
 interface EmpRow {

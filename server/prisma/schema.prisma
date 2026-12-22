@@ -746,23 +746,35 @@ enum TransportTripStatus {
 enum BoardingEventType {
   BOARDED
   DROPPED
+  DROPPED_OFF
+  ABSENT
 }
 
 model SchoolRoute {
-  id               String             @id @default(cuid())
-  name             String
-  code             String             @unique
-  vehicleId        String?
-  driverEmployeeId String?
-  driverName       String?
-  driverPhone      String?
-  isActive         Boolean            @default(true)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  vehicle          Vehicle?           @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
-  stops            BusStop[]
-  passengers       StudentPassenger[]
-  trips            TransportTrip[]
+  id                     String             @id @default(cuid())
+  name                   String
+  code                   String             @unique
+  vehicleId              String?
+  driverEmployeeId       String?
+  driverName             String?
+  driverPhone            String?
+  isActive               Boolean            @default(true)
+  autoStartEnabled       Boolean            @default(false)
+  shiftStart             String?
+  shiftEnd               String?
+  shiftDays              Int[]              @default([0, 1, 2, 3, 4, 6])
+  startMinDistanceMeters Int                @default(40)
+  startMinSpeedKmh       Float              @default(8)
+  anchorLat              Float?
+  anchorLng              Float?
+  anchorAt               DateTime?
+  motionHits             Int                @default(0)
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  vehicle                Vehicle?           @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  stops                  BusStop[]
+  passengers             StudentPassenger[]
+  trips                  TransportTrip[]
 
   @@index([vehicleId])
   @@index([driverEmployeeId])
@@ -774,6 +786,7 @@ model BusStop {
   name          String
   latitude      Float
   longitude     Float
+  radiusMeters  Int                @default(150)
   orderIndex    Int                @default(0)
   scheduledTime String?
   createdAt     DateTime           @default(now())
@@ -815,6 +828,7 @@ model TransportTrip {
   endLat           Float?
   endLng           Float?
   distanceKm       Float                  @default(0)
+  startedVia       String                 @default("MANUAL")
   notes            String?
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
@@ -835,6 +849,7 @@ model TransportLocationLog {
   latitude   Float
   longitude  Float
   speed      Float?
+  accuracy   Float?
   recordedAt DateTime      @default(now())
   trip       TransportTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
 
@@ -846,10 +861,14 @@ model TransportBoardingLog {
   tripId     String
   studentId  String
   eventType  BoardingEventType
+  busStopId  String?
+  note       String?
   recordedAt DateTime          @default(now())
+  updatedAt  DateTime          @default(now()) @updatedAt
   trip       TransportTrip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
   student    StudentPassenger  @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
+  @@unique([tripId, studentId])
   @@index([tripId, recordedAt])
 }
 
@@ -864,6 +883,27 @@ model DriverReward {
   awardedAt        DateTime @default(now())
 
   @@index([driverEmployeeId, awardedAt])
+}
+
+model TransportAlert {
+  id               String    @id @default(cuid())
+  tripId           String
+  routeId          String?
+  vehicleId        String
+  driverEmployeeId String?
+  driverName       String?
+  type             String
+  severity         String    @default("WARNING")
+  message          String
+  latitude         Float?
+  longitude        Float?
+  isRead           Boolean   @default(false)
+  resolvedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([tripId, type, createdAt])
+  @@index([tripId, type, resolvedAt])
+  @@index([isRead, createdAt])
 }
 
 model InventoryMovement {

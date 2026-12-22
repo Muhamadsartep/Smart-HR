@@ -1209,6 +1209,8 @@ export const biometricApi = {
 // School Transport (Isolated Module)
 // ─────────────────────────────────────────────────
 export const schoolTransportApi = {
+  getDriverMe: (routeId?: string) =>
+    request<any>(`/school-transport/driver/me${routeId ? `?routeId=${encodeURIComponent(routeId)}` : ''}`),
   getBuses: () => request<any[]>('/school-transport/buses'),
   getDrivers: () => request<any[]>('/school-transport/drivers'),
   getRoutes: () => request<any[]>('/school-transport/routes'),
@@ -1220,13 +1222,21 @@ export const schoolTransportApi = {
     driverName?: string | null;
     driverPhone?: string | null;
     isActive?: boolean;
+    autoStartEnabled?: boolean;
+    shiftStart?: string | null;
+    shiftEnd?: string | null;
+    shiftDays?: number[];
+    startMinDistanceMeters?: number;
+    startMinSpeedKmh?: number;
   }) => request<any>('/school-transport/routes', { method: 'POST', body: JSON.stringify(data) }),
   updateRoute: (id: string, data: any) =>
     request<any>(`/school-transport/routes/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteRoute: (id: string) =>
     request<any>(`/school-transport/routes/${id}`, { method: 'DELETE' }),
-  addStop: (routeId: string, data: { name: string; latitude: number; longitude: number; orderIndex?: number; scheduledTime?: string }) =>
+  addStop: (routeId: string, data: { name: string; latitude: number; longitude: number; radiusMeters?: number; orderIndex?: number; scheduledTime?: string }) =>
     request<any>(`/school-transport/routes/${routeId}/stops`, { method: 'POST', body: JSON.stringify(data) }),
+  updateStop: (id: string, data: { name?: string; latitude?: number; longitude?: number; radiusMeters?: number; orderIndex?: number; scheduledTime?: string }) =>
+    request<any>(`/school-transport/stops/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteStop: (id: string) =>
     request<any>(`/school-transport/stops/${id}`, { method: 'DELETE' }),
   getStudents: (routeId?: string) =>
@@ -1239,9 +1249,23 @@ export const schoolTransportApi = {
     request<any>(`/school-transport/students/${id}`, { method: 'DELETE' }),
   startTrip: (data: { vehicleId: string; routeId?: string | null; driverEmployeeId?: string | null; startLat?: number; startLng?: number; notes?: string }) =>
     request<any>('/school-transport/trips/start', { method: 'POST', body: JSON.stringify(data) }),
-  logLocation: (tripId: string, data: { latitude: number; longitude: number; speed?: number }) =>
+  logLocation: (tripId: string, data: { latitude: number; longitude: number; speed?: number; speedKmh?: number; accuracy?: number; timestamp?: string }) =>
     request<any>(`/school-transport/trips/${tripId}/location`, { method: 'POST', body: JSON.stringify(data) }),
-  logBoarding: (tripId: string, data: { studentId: string; eventType: 'BOARDED' | 'DROPPED' }) =>
+  driverPing: (data: { routeId?: string; vehicleId?: string; latitude: number; longitude: number; accuracy?: number; speedKmh?: number; timestamp?: string }) =>
+    request<{ status: string; tripId?: string; log?: any; motionHits?: number; movedMeters?: number; accuracy?: number }>(
+      '/school-transport/driver/ping',
+      { method: 'POST', body: JSON.stringify(data) },
+    ),
+  logBoarding: (
+    tripId: string,
+    data: {
+      studentId: string;
+      status?: 'BOARDED' | 'DROPPED_OFF' | 'ABSENT' | 'DROPPED';
+      eventType?: 'BOARDED' | 'DROPPED_OFF' | 'ABSENT' | 'DROPPED';
+      busStopId?: string | null;
+      note?: string;
+    },
+  ) =>
     request<any>(`/school-transport/trips/${tripId}/boarding`, { method: 'POST', body: JSON.stringify(data) }),
   endTrip: (tripId: string, data?: { endLat?: number; endLng?: number; notes?: string }) =>
     request<any>(`/school-transport/trips/${tripId}/end`, { method: 'POST', body: JSON.stringify(data || {}) }),
@@ -1261,5 +1285,22 @@ export const schoolTransportApi = {
     ),
   awardReward: (data: { driverEmployeeId?: string | null; driverName?: string; tripId?: string | null; amount: number; reason: string; syncToPayrollBonus?: boolean }) =>
     request<any>('/school-transport/rewards', { method: 'POST', body: JSON.stringify(data) }),
+  getAlerts: (params?: { type?: string; routeId?: string; vehicleId?: string; unreadOnly?: boolean; from?: string; to?: string }) => {
+    const clean: Record<string, string> = {};
+    if (params) {
+      if (params.type) clean.type = params.type;
+      if (params.routeId) clean.routeId = params.routeId;
+      if (params.vehicleId) clean.vehicleId = params.vehicleId;
+      if (params.unreadOnly) clean.unreadOnly = 'true';
+      if (params.from) clean.from = params.from;
+      if (params.to) clean.to = params.to;
+    }
+    const qs = new URLSearchParams(clean).toString();
+    return request<{ alerts: any[]; unreadCount: number }>(`/school-transport/alerts${qs ? `?${qs}` : ''}`);
+  },
+  markAlertRead: (id: string) =>
+    request<any>(`/school-transport/alerts/${id}/read`, { method: 'PATCH' }),
+  markAllAlertsRead: () =>
+    request<any>('/school-transport/alerts/read-all', { method: 'PATCH' }),
 };
 

@@ -64,12 +64,15 @@ GMC-HR/
 │   │   └── vehiclesApi.ts          # Fleet API helpers
 │   ├── hooks/
 │   │   ├── useOfflineClock.ts      # Online-first / offline-fallback clock-in, clock-out, pause, resume
+│   │   ├── useDriverLiveTracking.ts # Shared watchPosition (10s/20m), Wake Lock & localStorage GPS queue
 │   │   ├── useGeofence.ts          # Geofence check helper hook
 │   │   ├── useLeavesData.ts        # Leave data fetching hook
 │   │   └── usePermission.tsx       # usePermission(), useCanSeeMenu(), <PermissionGate>
-│   ├── components/                 # ProtectedRoute, FeatureGuard, GpsGuard, Header, Sidebar, PayslipModal, etc.
-│   ├── layouts/MainLayout.tsx      # App shell (Sidebar + Header + Outlet)
-│   ├── pages/                      # Admin/HR/Ops pages + pages/staff/* + pages/super-admin/*
+│   ├── components/                 # ProtectedRoute, FeatureGuard, GpsGuard, Header (active nav), BottomNav, Legacy Sidebar (unmounted), PayslipModal, etc.
+│   ├── layouts/
+│   │   ├── MainLayout.tsx          # App shell (Header + Outlet + mobile staff BottomNav; does NOT mount Sidebar.tsx)
+│   │   └── DriverLayout.tsx        # Isolated mobile-first shell for DRIVER role (/driver)
+│   ├── pages/                      # Admin/HR/Ops pages + pages/driver/DriverPortal.tsx + pages/staff/* + pages/super-admin/*
 │   └── utils/
 │       ├── attendanceStatus.ts     # Canonical status predicates & Kurdish label map
 │       ├── getPosition.ts          # GPS helper with high-accuracy fallback
@@ -82,7 +85,7 @@ GMC-HR/
 ├── server/                         # Backend Express + TypeScript + Prisma server
 │   ├── package.json                # Backend build (tsc), Jest ESM test runner, tsx scripts
 │   ├── prisma.config.ts            # Server Prisma datasource config
-│   ├── prisma/schema.prisma        # PostgreSQL schema (22 models, 12 enums)
+│   ├── prisma/schema.prisma        # PostgreSQL schema (42 models, 15 enums)
 │   ├── uploads/                    # Static uploads served under /api/uploads
 │   ├── scripts/                    # Operational/simulation scripts (e.g. fix-corrupted-shifts.ts)
 │   └── src/
@@ -91,8 +94,8 @@ GMC-HR/
 │       ├── prisma.ts               # Singleton PrismaClient using @prisma/adapter-pg Pool
 │       ├── businessLogic.ts        # ★ Core Baghdad time, attendance scoring, overtime & payroll engine
 │       ├── config/featurePermissions.ts
-│       ├── middleware/             # auth.ts, rbac.ts, csrf.ts, audit.ts, maintenance.ts, rateLimit.ts, validate.ts, superAdmin.ts
-│       ├── routes/                 # 26 Express route modules mounted under /api/*
+│       ├── middleware/             # auth.ts, rbac.ts, requireFeature.ts, csrf.ts, audit.ts, maintenance.ts, rateLimit.ts, validate.ts, superAdmin.ts
+│       ├── routes/                 # 29 Express route modules mounted under /api/* (and /iclock)
 │       ├── services/
 │       │   ├── attendanceAutomation.ts # ★ Shift schedule cutoff, closeIfOverdue(), */2 auto-checkout cron
 │       │   └── backupScheduler.ts  # Daily Baghdad-time ZIP backup + retention cleanup cron
@@ -101,11 +104,13 @@ GMC-HR/
 │       │   ├── recalculatePayrollMonth.ts # Monthly payroll recalculation service
 │       │   ├── snapshotPayrollHistory.ts  # Immutable PayrollHistory snapshot writer
 │       │   ├── ensureAttendanceSettings.ts# Safe column check for AttendanceSetting
+│       │   ├── ensureSchoolTransport.ts   # Idempotent DDL for enabledFeatures, school-transport & TransportAlert
+│       │   ├── attendancePunch.ts  # Shared clock-in/out punch pairing helper
 │       │   ├── haversine.ts        # Server-side geofence distanceMetres()
 │       │   └── backupCore.ts       # Full DB JSON export helper
 │       ├── utils/payrollCalculator.ts     # Clean separation of bonuses (otherAllowances) vs overtimePay
 │       ├── schemas/index.ts        # Zod validation schemas
-│       └── tests/                  # Jest E2E & unit suites (shift24h.test.ts, overdueShift.test.ts, etc.)
+│       └── tests/                  # Jest E2E & unit suites (schoolTransport.test.ts, iclock.test.ts, shift24h.test.ts, overdueShift.test.ts, etc.)
 ```
 
 ---
@@ -133,7 +138,7 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `Bonus`, `RecurringDeduction`, `SalaryIncrease` | Period payroll adjustments | All tagged with `periodMonth` + `periodYear` for strict period scoping. `RecurringDeduction` uses `active` toggle. |
 | `SystemSettings` | Global singleton (`id="global"`) | `isMaintenanceMode` (kill-switch), `enabledFeatures` (`String[]`, DB-backed `FeatureGuard` & `requireFeature` flags), `backupDirectoryPath`, `backupTime` (default `"00:00"` Baghdad), `retentionDays`. |
 | `AuditLog` | Immutable mutation trail | `userId`, `action` (`CREATE`/`UPDATE`/`DELETE`), `entityName`, `entityId`, `oldValues`, `newValues`, `ipAddress`, `path`, `statusCode`. |
-| Domain Modules | Hospital & Ops models | `Candidate`, `Document`, `Announcement`, `PerformanceReview`, `License`, `Vehicle`, `VehicleAssignment`, `VehicleExpense`, `Material`, `InventoryCategory`, `InventoryItem`, `InventoryMovement`, `SchoolRoute`, `BusStop`, `StudentPassenger`, `TransportTrip`, `TransportLocationLog`, `TransportBoardingLog`, `DriverReward`. |
+| Domain Modules | Hospital & Ops models | `Candidate`, `Document`, `Announcement`, `PerformanceReview`, `License`, `Vehicle`, `VehicleAssignment`, `VehicleExpense`, `Material`, `InventoryCategory`, `InventoryItem`, `InventoryMovement`, `SchoolRoute` (incl. `autoStartEnabled`, `shiftStart`, `shiftEnd`, `shiftDays`, `startMinDistanceMeters`, `startMinSpeedKmh`, `anchorLat`/`Lng`/`At`, `motionHits`), `BusStop` (incl. `radiusMeters` default `150`), `StudentPassenger`, `TransportTrip` (incl. `startedVia` `'MANUAL' \| 'AUTO_GPS'` + partial unique index `transport_trip_one_active_per_vehicle` via `ensureSchoolTransport.ts`), `TransportLocationLog` (incl. `accuracy`), `TransportBoardingLog` (`BoardingEventType`: `BOARDED` \| `DROPPED` \| `DROPPED_OFF` \| `ABSENT`, `busStopId`, `note`, `updatedAt`, `@@unique([tripId, studentId])` upsert), `DriverReward`, `TransportAlert` (nullable `routeId`, `OFF_ROUTE` \| `SIGNAL_LOST`, `WARNING` \| `CRITICAL`, `isRead`, `resolvedAt`, indexed on `[tripId, type, createdAt]`, `[tripId, type, resolvedAt]`, `[isRead, createdAt]`). |
 
 ### Prisma Enums to Respect
 - `AttendanceStatus`: `ON_TIME`, `LATE`, `ABSENT`, `EARLY_LEAVE`, `LATE_AND_EARLY_LEAVE`, `DAY_OFF`, `EARLY`, `COMPLETED`, `OVERTIME`. *(Note: `ON_LEAVE` is an `EmployeeStatus` enum value, NOT an `AttendanceStatus` enum value).*
@@ -156,6 +161,7 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 - **`rbac.ts`**:
   - `isStrictAdmin(req)` — `true` for `isTenantAdmin`/`isPlatformAdmin` or `ADMIN`/`SUPER_ADMIN` roles, **explicitly excluding HR roles**.
   - `isHrManager(req)` / `isDeptHead(req)` — role helpers (`DEPT_HEAD` controllers must scope queries by `req.user.departmentId`).
+  - `isDriverRole(req)` / `enforceDriverIsolation` — mounted globally after `requireAuth` in `server/src/app.ts`; isolates `DRIVER` accounts strictly to `/api/auth/*`, `/api/csrf-token`, `GET /api/settings/features`, and scoped `/api/school-transport/*` (`403 DRIVER_RESTRICTED` on all HR/admin routes). `ensureSchoolTransportSchema()` seeds the `DRIVER` row in the `Role` table.
   - `requirePermissionOrAdmin(keys)` — real-time DB lookup merging `HR_DEFAULT_PERMISSIONS` (for HR roles) + `PermissionGroup.permissions` + `Employee.customPermissions`.
   - `requireAdmin`, `requireStrictAdmin`, `requireSelfOrAdmin`, `requireAdminOrDeptHead`.
 - **`auth.ts`**: `requirePermission(keys)` — real-time DB permission check (checks explicit `false` denials before grants).
@@ -191,7 +197,7 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `/api/announcements` | `announcements.ts` | Department/company announcements & read status |
 | `/api/project-sites` | `projectSites.ts` | GPS geofence sites (`latitude`, `longitude`, `radius`) |
 | `/api/vehicles` | `vehicles.ts` | Fleet vehicles, QR check-in/out assignments, expenses |
-| `/api/school-transport` | `schoolTransport.ts` | `requireFeature('school-transport')`: school routes, bus stops, students, active trip GPS tracking, exact Baghdad history, driver rewards |
+| `/api/school-transport` | `schoolTransport.ts` | `requireFeature('school-transport')`: `GET /driver/me` (assigned route/stops/students/activeTrip/boardingStatuses/recentTrips/rewards), school routes (incl. auto-start schedule fields), bus stops (incl. `radiusMeters` & `PUT /stops/:id`), students, `POST /driver/ping` (anchor + 2-hit Baghdad-window auto-start), idempotent upsert `POST /trips/:id/boarding` (`BOARDED` \| `DROPPED_OFF` \| `ABSENT`), active trip GPS tracking (`accuracy <= 65`, speed km/h, newer-timestamp guard), 2-hit `OFF_ROUTE` (3m cooldown, >=2 stops, `accuracy <= 50`, 200m min corridor) & 3m `SIGNAL_LOST` alerts (`GET /alerts`, `PATCH /alerts/read-all`, `PATCH /alerts/:id/read`), exact Baghdad history (with `boardingCounts`), driver rewards |
 | `/api/inventory` | `inventory.ts` | Warehouse items, categories, stock movements (`controllers/inventoryController.ts`) |
 | `/api/backup` | `backup.ts` | Manual ZIP export, backup list/download (`page:system-backup`) |
 | `/api/audit-logs` | `audit-logs.ts` | Read-only audit trail (`page:audit-logs`) |
@@ -201,6 +207,8 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 - **`server/src/services/attendanceAutomation.ts`**: `startAttendanceAutomation()` runs on server boot (`runAutoCheckOutCheck()`) and every 2 minutes (`*/2 * * * *`) via `node-cron`. Exports `closeIfOverdue()`, `getShiftCutoffTime()`, `getEmployeeShiftSchedule()`, `autoCloseAttendanceRecord()`, and `resolveShiftWindowAbsolute()`.
 - **`server/src/services/backupScheduler.ts`**: `startBackupScheduler()` runs daily at `SystemSettings.backupTime` in `timezone: 'Asia/Baghdad'`, archives `database.json` + `uploads/` into ZIP, and prunes archives older than `retentionDays`.
 - **`server/src/lib/serverClock.ts`**: Punch-time authority (`serverNow()`, `stripClientTimestamps()`, `resolvePunchTime()`).
+- **`server/src/routes/schoolTransport.ts` alert & retention monitor**: `checkStaleActiveTrips()` flags any `ACTIVE` trip with no GPS update for > **3 minutes** as `CRITICAL` `SIGNAL_LOST` (runs **only** on the 60s `setInterval` with `.unref()` started via `startSchoolTransportAlertsMonitor()` in `server/src/index.ts`, guarded by `isCheckingStale` mutex and batched employee name lookups — no longer called inside `GET /buses` or `GET /alerts`). `cleanupOldTransportLogs()` runs daily (24h `setInterval` with `.unref()`), deleting `TransportLocationLog` older than 45 days and resolved `TransportAlert` older than 90 days. `recordTripLocation()` filters `accuracy > 65`, standardizes speed in **km/h**, guards `Vehicle` live position against older offline timestamps, auto-resolves open `SIGNAL_LOST`, and runs 2-consecutive-hit `OFF_ROUTE` detection (`>= 2` stops, `accuracy <= 50`, corridor tolerance `Math.max(radiusMeters, 200)` m, 3m cooldown). Boot DDL (`ensureSchoolTransport.ts`) auto-cancels any legacy duplicate `ACTIVE` trips per vehicle before creating `transport_trip_one_active_per_vehicle`.
+- **`server/src/index.ts` boot tasks**: Runs `ensureAttendanceSettingColumns()`, `ensureSchoolTransportSchema()`, `startBackupScheduler()`, `startAttendanceAutomation()`, `startSchoolTransportAlertsMonitor()`, and sanitizes `isTenantAdmin` from HR roles.
 
 ---
 
@@ -289,6 +297,16 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
    - `<KillSwitchGate>` polls `/api/system/maintenance` every 30s and renders `<MaintenanceScreen>` (keeping `/super-admin` reachable).
    - `<ForceUpdateGate>` checks `/version.json` hourly against `CLIENT_VERSION` and unregisters service workers + clears caches on mismatch.
 
+### Navigation & Theme Styling Gotchas (`Header.tsx`, `ThemeContext.tsx`, `index.css`)
+- **Active Navigation**: `MainLayout.tsx` renders **`Header.tsx`** (top dropdown navigation bar for all users) and **`BottomNav.tsx`** (mobile staff only). `Sidebar.tsx` is NOT mounted. `Header.tsx` filters links by `enabledFeatures`, RBAC permissions, and `canDriveFleet === true` (for `/school-transport`), and mounts `/biometric`, `/fleet`, and `/school-transport` in the nav menu and `STAFF_LINKS`.
+- **MUI vs Tailwind Styling Rules**:
+  - `src/contexts/ThemeContext.tsx` overrides `MuiPaper.rounded` → `borderRadius: 20`, `elevation2` → `24`, `elevation3` → `28`, `MuiDialog.paper` → `28`, and `MuiTableCell.head` → `0.7rem`, muted `#94A3B8`/`#64748B`, `backgroundColor: 'transparent'`.
+  - `src/index.css` forces `border-radius: 20px !important` on `.rounded-lg.shadow`, `.rounded-lg.shadow-sm`, `.rounded-xl.shadow`, `.rounded-xl.shadow-sm`, and softens `.border-slate-200` / `.border-gray-200` to `rgba(15,23,42,0.06) !important`.
+  - Pages matching `FleetManagement.tsx` and `StaffDirectory.tsx` (including the rebuilt `SchoolTransport.tsx`) use pure Tailwind HTML tables (`#F8FAFC` header, `#0F172A` text, `border-[#E2E8F0]`, explicit `rounded-[12px]` without pairing `rounded-xl` + `shadow-sm`) and override MUI `Dialog` `PaperProps.sx.borderRadius` to `'12px'`.
+- **`/fleet` ↔ `/school-transport` Integration**:
+  - `FleetManagement.tsx` fetches `schoolTransportApi.getRoutes()` when `school-transport` is enabled and renders a clickable `پاسی مەکتەب` chip on vehicles linked to a `SchoolRoute` navigating to `/school-transport`.
+  - `SchoolTransport.tsx` provides a 4-tab segmented switcher (`پاسەکان و خوێندکاران`, `مێژووی ورد`, `خەڵات و تۆمارەکان`, `ئاگادارییەکان` with red unread badge), a Bus Cards Grid (live map button + pulsing dot ONLY on `ACTIVE` trips, `خۆکار - GPS` badge when `startedVia === 'AUTO_GPS'`), a mobile-friendly **`دۆخی شۆفێر`** modal using `navigator.geolocation.watchPosition` (`enableHighAccuracy: true`, throttled 10s / 20m, drops `accuracy > 65`, converts `m/s` → `km/h`), **Screen Wake Lock** with `visibilitychange` re-acquire, and a **`localStorage` offline GPS queue** (max 200 items, chronological flush on `online` / before next ping), supporting both active-trip streaming and `POST /driver/ping` auto-start watching; plus a slide-over Student Drawer, interactive Leaflet Map Location Picker with geofence `<Circle>`, and RTL `کم` distance formatting.
+
 ### Attendance Statuses & Badges (`src/utils/attendanceStatus.ts` & `src/pages/Attendance.tsx`)
 | Status | Kurdish Label | Badge Color | Notes / Behavior |
 |---|---|---|---|
@@ -326,7 +344,9 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `/leave`, `/leaves` | `Leaves` (uses `pages/staff/LeaveManagement`) | `FeatureGuard("leave")` + `permission="leave:request"` |
 | `/leave-dashboard`, `/leave-analytics` | `LeaveDashboard`, `LeaveAnalytics` | `FeatureGuard("leave")` + `permission="leave:view"` |
 | `/compliance`, `/recruitment`, `/reports`, `/org-chart`, `/performance`, `/announcements`, `/accounting-messages` | Matching pages | Respective `FeatureGuard` + `ProtectedRoute` permission |
-| `/fleet`, `/inventory`, `/inventory/view/:id`, `/yard-inventory`, `/add-material` | `FleetManagement`, `Inventory`, `InventoryItemView`, `YardInventory`, `AddMaterial` | `ProtectedRoute` role/page guards (`add-material` is `adminOnly`) |
+| `/fleet` | `FleetManagement` | `FeatureGuard("fleet")` + `ProtectedRoute pageKey="fleet"` |
+| `/inventory`, `/inventory/view/:id`, `/yard-inventory`, `/add-material` | `Inventory`, `InventoryItemView`, `YardInventory`, `AddMaterial` | `ProtectedRoute` role/page guards (`add-material` is `adminOnly`) |
+| `/driver` | `DriverPortal` (in `DriverLayout`) | Isolated `DRIVER` role portal (redirects `/` & all non-`/driver` paths to `/driver`); 3-tab mobile cockpit (`گەشت و نەخشە`, `خوێندکاران`, `گەشتەکان و هەژمار`) sharing `useDriverLiveTracking` hook |
 | `/school-transport` | `SchoolTransport` | `FeatureGuard("school-transport")` + `ProtectedRoute pageKey="school-transport"` (Admin/HR/Drivers) |
 | `/project-sites`, `/user-management`, `/audit-logs`, `/system-backup`, `/settings/print`, `/settings` | Matching admin/settings pages | `permissionKey` / `pageKey` guards |
 
@@ -373,6 +393,8 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
   ```
   - `shift24h.test.ts`: Verifies 24h (`08:00–08:00`) shift recognition, break deduction, next-day clock-out, and cron protection while inside the shift window.
   - `overdueShift.test.ts`: Verifies that an unclosed yesterday shift (`14:00–20:00`) is auto-closed at `20:00` with `AUTO_CHECKOUT_SCHEDULE_NOTE` when `GET /api/attendance/active-session` is called the next day (`13:21`), returning `{ record: null }`.
+- `schoolTransport.test.ts`: Verifies `enabledFeatures`, route/stop (`radiusMeters`)/student CRUD, trip lifecycle, history, rewards, `OFF_ROUTE` (3m cooldown) & `SIGNAL_LOST` alert detection, auto-resolution, `read` / `read-all`, and `requireFeature` blocking.
+- `iclock.test.ts`: Verifies ZKTeco ADMS `/iclock/cdata` handshake, heartbeat, Baghdad `+03:00` punch pairing, and deduplication.
 - **Frontend E2E (Playwright)**: `npm run test:e2e`.
 
 ### Windows Server Production Deployment (PM2)
@@ -385,3 +407,13 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
    pm2 restart gmc-hr   # or exact PM2 process name / pm2 reload all
    pm2 save
    ```
+
+---
+
+## 7. Pending / Notes
+
+- **Live GPS Transport Protocol & Background Limits**: Live bus tracking runs strictly inside the Smart-HR web app via browser `navigator.geolocation.watchPosition` (with Wake Lock + `localStorage` 200-point offline queue in `SchoolTransport.tsx` Driver Live Mode) and HTTP REST polling (`10s`/`20s` TanStack Query polling; `FleetManagement.tsx` `15s` map refresh / `30s` legacy driver ping). There is no WebSocket/SSE/MQTT broker or native mobile app background service yet (drivers must keep the screen open with HTTPS/charger during runs).
+- **Single-Instance Alert Monitor**: `checkStaleActiveTrips()` runs on a 60s in-process `setInterval` guarded by `isCheckingStale` mutex (with 24h `cleanupOldTransportLogs()` retention cleanup). If the backend is scaled to multiple PM2 cluster workers, move deduplication to a DB unique constraint or distributed lock.
+- **Legacy Unmounted `Sidebar.tsx`**: `src/components/Sidebar.tsx` still exists on disk but is unused; `MainLayout.tsx` uses `Header.tsx` + `BottomNav.tsx`.
+- **Pre-existing Unrelated TypeScript Errors**: Running `npx tsc --noEmit --skipLibCheck` previously reported unrelated pre-existing errors in `server/scripts/simulate-24h-shift.ts`, `src/contexts/AuthContext.tsx`, `src/pages/staff/StaffAttendance.tsx`, and `src/services/api.ts`.
+- **Working Tree State**: As of this update, the `TransportAlert` / `BusStop.radiusMeters` upgrade, Tailwind rebuild of `SchoolTransport.tsx`, and `FleetManagement.tsx` link are modified locally and not yet committed to Git.

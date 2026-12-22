@@ -11,7 +11,7 @@ import {
   Users, ClipboardCheck, CalendarDays, Calendar, ArrowLeftRight,
   LayoutList, Network, Wallet, BarChart2, BookOpen, ShieldCheck,
   Lock, Printer, HardDrive, FileCheck, Star, Megaphone, UserPlus,
-  MapPin, Building2, LayoutDashboard, Car, DollarSign, TrendingDown, Package,
+  MapPin, Building2, LayoutDashboard, Car, Bus, Fingerprint, DollarSign, TrendingDown, Package,
 } from 'lucide-react';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useNotifications, NotificationType } from '../contexts/NotificationContext';
@@ -59,6 +59,7 @@ interface SubItem {
   icon: React.ReactNode;
   permissionKey?: string;
   adminOnly?: boolean;
+  featureKey?: string;
 }
 
 interface NavCategory {
@@ -70,8 +71,14 @@ interface NavCategory {
 
 function canSeeItem(user: any, item: SubItem): boolean {
   if (!user) return false;
+  if (item.featureKey && Array.isArray(user?.enabledFeatures) && !user.enabledFeatures.includes(item.featureKey)) {
+    return false;
+  }
   if (item.adminOnly) return isSuperUser(user);
   if (isSuperUser(user)) return true;
+  if (item.path === '/school-transport' && user.canDriveFleet === true) {
+    return true;
+  }
   if (item.permissionKey) {
     // customPermissions is pre-merged (group perms + direct perms) on the backend
     const permsMap: Record<string, boolean> = user?.customPermissions || {};
@@ -113,38 +120,40 @@ const ADMIN_CATEGORIES: NavCategory[] = [
     id: 'employees',
     label: 'کارمەندان',
     items: [
-      { label: 'لیستی کارمەندان',       path: '/staff',           icon: <Users size={15} />,         permissionKey: 'page:staff' },
-      { label: 'ئامادەبوون',            path: '/attendance',      icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance' },
-      { label: 'مۆڵەتەکان', path: '/leave-dashboard', icon: <CalendarDays size={15} />,   permissionKey: 'page:leave-dashboard' },
-      { label: 'بەشەکان',             path: '/departments',     icon: <Building2 size={15} />,      permissionKey: 'page:departments' },
-      { label: 'هەڵسەنگاندن و پاداشت', path: '/performance',      icon: <Star size={15} />,           permissionKey: 'page:performance' },
-      { label: 'چاوپێکەوتنەکان',        path: '/recruitment',     icon: <UserPlus size={15} />,       permissionKey: 'page:recruitment' },
-      { label: 'هێڵکاری کارگێڕی',       path: '/org-chart',       icon: <Network size={15} />,        permissionKey: 'page:orgchart' },
+      { label: 'لیستی کارمەندان',       path: '/staff',           icon: <Users size={15} />,         permissionKey: 'page:staff',           featureKey: 'staff' },
+      { label: 'ئامادەبوون',            path: '/attendance',      icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance',      featureKey: 'attendance' },
+      { label: 'مۆڵەتەکان',            path: '/leave-dashboard', icon: <CalendarDays size={15} />,   permissionKey: 'page:leave-dashboard', featureKey: 'leave' },
+      { label: 'بەشەکان',              path: '/departments',     icon: <Building2 size={15} />,      permissionKey: 'page:departments',     featureKey: 'departments' },
+      { label: 'هەڵسەنگاندن و پاداشت', path: '/performance',     icon: <Star size={15} />,           permissionKey: 'page:performance',     featureKey: 'performance' },
+      { label: 'چاوپێکەوتنەکان',       path: '/recruitment',     icon: <UserPlus size={15} />,       permissionKey: 'page:recruitment',     featureKey: 'recruitment' },
+      { label: 'هێڵکاری کارگێڕی',      path: '/org-chart',       icon: <Network size={15} />,        permissionKey: 'page:orgchart',        featureKey: 'orgchart' },
     ],
   },
   {
     id: 'schedules',
     label: 'خشتەکان',
     items: [
-      { label: 'بەڕێوەبردنی شفتەکان',  path: '/shifts',                icon: <Calendar size={15} />,       permissionKey: 'page:shifts' },
-      { label: 'گۆڕینەوەی شفتەکان',    path: '/shift-swaps',           icon: <ArrowLeftRight size={15} />, permissionKey: 'page:shift-swaps' },
-      { label: 'خشتەی کارمەندان',       path: '/roster',                icon: <LayoutList size={15} />,     permissionKey: 'page:roster' },
-      { label: 'ئۆتۆماتیکی ئامادەبوون', path: '/attendance/automation', icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance-automation' },
-      { label: 'بەڕێوەبردنی ئۆتۆمبێلەکان', path: '/fleet',               icon: <Car size={15} />,            permissionKey: 'page:fleet' },
-      { label: 'شوێنەکانی پرۆژە',       path: '/project-sites',         icon: <MapPin size={15} />,         permissionKey: 'page:project-sites' },
-      { label: 'ئاگادارییەکان',         path: '/announcements',         icon: <Megaphone size={15} />,      permissionKey: 'page:announcements' },
+      { label: 'بەڕێوەبردنی شفتەکان',     path: '/shifts',                icon: <Calendar size={15} />,       permissionKey: 'page:shifts',                featureKey: 'attendance' },
+      { label: 'گۆڕینەوەی شفتەکان',       path: '/shift-swaps',           icon: <ArrowLeftRight size={15} />, permissionKey: 'page:shift-swaps',           featureKey: 'attendance' },
+      { label: 'خشتەی کارمەندان',          path: '/roster',                icon: <LayoutList size={15} />,     permissionKey: 'page:roster',                featureKey: 'attendance' },
+      { label: 'ئۆتۆماتیکی ئامادەبوون',    path: '/attendance/automation', icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance-automation', featureKey: 'attendance' },
+      { label: 'ئامێرەکانی پەنجەمۆر',     path: '/biometric',             icon: <Fingerprint size={15} />,    permissionKey: 'page:biometric',             featureKey: 'attendance' },
+      { label: 'بەڕێوەبردنی ئۆتۆمبێلەکان', path: '/fleet',                 icon: <Car size={15} />,            permissionKey: 'page:fleet',                 featureKey: 'fleet' },
+      { label: 'پاسی مەکتەب',              path: '/school-transport',      icon: <Bus size={15} />,            permissionKey: 'page:school-transport',      featureKey: 'school-transport' },
+      { label: 'شوێنەکانی پرۆژە',          path: '/project-sites',         icon: <MapPin size={15} />,         permissionKey: 'page:project-sites' },
+      { label: 'ئاگادارییەکان',            path: '/announcements',         icon: <Megaphone size={15} />,      permissionKey: 'page:announcements',         featureKey: 'announcements' },
     ],
   },
   {
     id: 'finance',
     label: 'دارایی و مووچە',
     items: [
-      { label: 'مووچە',              path: '/payroll',             icon: <Wallet size={15} />,    permissionKey: 'page:payroll' },
-      { label: 'پاداشتەکان',           path: '/bonuses',             icon: <DollarSign size={15} />,permissionKey: 'page:payroll' },
-      { label: 'بڕینەکان',             path: '/deductions',          icon: <TrendingDown size={15} />,permissionKey: 'page:payroll' },
-      { label: 'ڕاپۆرتەکان',        path: '/reports',             icon: <BarChart2 size={15} />, permissionKey: 'page:reports' },
-      { label: 'سەنتەری ژمێریاری', path: '/accounting-messages', icon: <BookOpen size={15} />,  permissionKey: 'page:accounting' },
-      { label: 'پابەندبوون',        path: '/compliance',          icon: <FileCheck size={15} />, permissionKey: 'page:compliance' },
+      { label: 'مووچە',              path: '/payroll',             icon: <Wallet size={15} />,      permissionKey: 'page:payroll',    featureKey: 'payroll' },
+      { label: 'پاداشتەکان',          path: '/bonuses',             icon: <DollarSign size={15} />,  permissionKey: 'page:payroll',    featureKey: 'payroll' },
+      { label: 'بڕینەکان',            path: '/deductions',          icon: <TrendingDown size={15} />,permissionKey: 'page:payroll',    featureKey: 'payroll' },
+      { label: 'ڕاپۆرتەکان',         path: '/reports',             icon: <BarChart2 size={15} />,   permissionKey: 'page:reports',    featureKey: 'reports' },
+      { label: 'سەنتەری ژمێریاری',   path: '/accounting-messages', icon: <BookOpen size={15} />,    permissionKey: 'page:accounting', featureKey: 'accounting' },
+      { label: 'پابەندبوون',          path: '/compliance',          icon: <FileCheck size={15} />,   permissionKey: 'page:compliance', featureKey: 'compliance' },
     ],
   },
   {
@@ -161,11 +170,12 @@ const ADMIN_CATEGORIES: NavCategory[] = [
 ];
 
 // ─── Staff nav (flat links) ────────────────────────────────────────────────────
-const STAFF_LINKS = [
-  { label: 'ئامادەبوون',       path: '/attendance', permissionKey: 'page:attendance', icon: <ClipboardCheck size={18} /> },
-  { label: 'خشتەی کارمەندان', path: '/roster',     permissionKey: 'page:roster', icon: <LayoutList size={18} /> },
-  { label: 'داواکاری مۆڵەت',  path: '/leave',      permissionKey: 'page:leave', icon: <CalendarDays size={18} /> },
-  { label: 'پڕۆفایلی من',      path: '/profile',    permissionKey: 'page:profile', icon: <User size={18} /> },
+const STAFF_LINKS: SubItem[] = [
+  { label: 'ئامادەبوون',       path: '/attendance',       permissionKey: 'page:attendance',       featureKey: 'attendance',       icon: <ClipboardCheck size={18} /> },
+  { label: 'خشتەی کارمەندان', path: '/roster',           permissionKey: 'page:roster',           featureKey: 'attendance',       icon: <LayoutList size={18} /> },
+  { label: 'داواکاری مۆڵەت',  path: '/leave',            permissionKey: 'page:leave',            featureKey: 'leave',            icon: <CalendarDays size={18} /> },
+  { label: 'پاسی مەکتەب',      path: '/school-transport', permissionKey: 'page:school-transport', featureKey: 'school-transport', icon: <Bus size={18} /> },
+  { label: 'پڕۆفایلی من',      path: '/profile',          permissionKey: 'page:profile',          icon: <User size={18} /> },
 ];
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -229,14 +239,7 @@ export default function Header() {
 
   const visibleStaffLinks = useMemo(() => {
     if (!isStaff) return [];
-    return STAFF_LINKS.filter(link => {
-      if (isSuperUser(effectiveUser)) return true;
-      if (link.permissionKey) {
-        const perms: string[] = Array.isArray(effectiveUser?.permissions) ? effectiveUser.permissions : [];
-        return perms.includes(link.permissionKey);
-      }
-      return true;
-    });
+    return STAFF_LINKS.filter(link => canSeeItem(effectiveUser, link));
   }, [effectiveUser, isStaff]);
 
   // ── Navigation helper ────────────────────────────────────────────────────────

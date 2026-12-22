@@ -25,13 +25,19 @@ import {
   Checkbox,
   FormControlLabel,
   Divider,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  alpha,
 } from '@mui/material';
 import {
   Bus,
   MapPin,
   History,
   Award,
-  Users,
   Plus,
   Play,
   Square,
@@ -42,6 +48,8 @@ import {
   CheckCircle2,
   Clock,
   Route as RouteIcon,
+  RotateCcw,
+  Compass,
 } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -64,7 +72,16 @@ L.Icon.Default.mergeOptions({
 
 const busMapIcon = L.divIcon({
   html: renderToStaticMarkup(
-    <div style={{ background: '#f59e0b', color: '#fff', borderRadius: '50%', padding: 6, border: '2px solid #fff', boxShadow: '0 2px 8px rgba(0,0,0,0.35)' }}>
+    <div
+      style={{
+        background: '#d97706',
+        color: '#fff',
+        borderRadius: '50%',
+        padding: 6,
+        border: '2px solid #fff',
+        boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
+      }}
+    >
       <Bus size={18} />
     </div>,
   ),
@@ -75,7 +92,16 @@ const busMapIcon = L.divIcon({
 
 const stopMapIcon = L.divIcon({
   html: renderToStaticMarkup(
-    <div style={{ background: '#4f46e5', color: '#fff', borderRadius: '50%', padding: 4, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,0.3)' }}>
+    <div
+      style={{
+        background: '#4f46e5',
+        color: '#fff',
+        borderRadius: '50%',
+        padding: 4,
+        border: '2px solid #fff',
+        boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
+      }}
+    >
       <MapPin size={14} />
     </div>,
   ),
@@ -112,6 +138,81 @@ function fmtBaghdad(iso: string | null | undefined): string {
   });
 }
 
+function formatDistanceKm(value: number | null | undefined): string {
+  const num = Number(value ?? 0);
+  const rounded = Number.isFinite(num) ? Number(num.toFixed(2)) : 0;
+  return `${rounded} کم`;
+}
+
+const cardSurfaceSx = {
+  borderRadius: 2.5,
+  border: '1px solid',
+  borderColor: 'divider',
+  bgcolor: 'background.paper',
+  boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+};
+
+const tableHeaderCellSx = {
+  fontWeight: 700,
+  fontSize: '0.78rem',
+  color: 'text.secondary',
+  py: 1.4,
+  px: 2,
+  borderBottom: '1px solid',
+  borderColor: 'divider',
+  whiteSpace: 'nowrap',
+};
+
+const tableBodyCellSx = {
+  py: 1.4,
+  px: 2,
+  fontSize: '0.84rem',
+  borderBottom: '1px solid',
+  borderColor: 'divider',
+};
+
+function LivePulseDot({ color = '#ffffff' }: { color?: string }) {
+  return (
+    <Box
+      component="span"
+      sx={{
+        position: 'relative',
+        display: 'inline-flex',
+        width: 8,
+        height: 8,
+        flexShrink: 0,
+      }}
+    >
+      <Box
+        component="span"
+        sx={{
+          position: 'absolute',
+          inset: 0,
+          borderRadius: '50%',
+          bgcolor: color,
+          opacity: 0.75,
+          animation: 'stLivePing 1.4s cubic-bezier(0, 0, 0.2, 1) infinite',
+          '@keyframes stLivePing': {
+            '0%': { transform: 'scale(1)', opacity: 0.8 },
+            '75%, 100%': { transform: 'scale(2.1)', opacity: 0 },
+          },
+        }}
+      />
+      <Box
+        component="span"
+        sx={{
+          position: 'relative',
+          display: 'inline-flex',
+          borderRadius: '50%',
+          width: 8,
+          height: 8,
+          bgcolor: color,
+        }}
+      />
+    </Box>
+  );
+}
+
 export default function SchoolTransport() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -130,11 +231,6 @@ export default function SchoolTransport() {
   const [startTripBus, setStartTripBus] = useState<any | null>(null);
   const [startTripRouteId, setStartTripRouteId] = useState('');
   const [startTripNotes, setStartTripNotes] = useState('');
-
-  // Boarding modal
-  const [boardingTrip, setBoardingTrip] = useState<any | null>(null);
-  const [boardingStudentId, setBoardingStudentId] = useState('');
-  const [boardingEventType, setBoardingEventType] = useState<'BOARDED' | 'DROPPED'>('BOARDED');
 
   // Route & stop modals
   const [routeModalOpen, setRouteModalOpen] = useState(false);
@@ -155,18 +251,7 @@ export default function SchoolTransport() {
     scheduledTime: '07:30',
   });
 
-  // Student modal
-  const [studentModalOpen, setStudentModalOpen] = useState(false);
-  const [studentFilterRouteId, setStudentFilterRouteId] = useState('');
-  const [studentForm, setStudentForm] = useState({
-    routeId: '',
-    stopId: '',
-    studentName: '',
-    guardianName: '',
-    guardianPhone: '',
-  });
-
-  // History filters & detail drawer
+  // History filters & detail dialog
   const [histFilter, setHistFilter] = useState({
     routeId: '',
     vehicleId: '',
@@ -186,6 +271,14 @@ export default function SchoolTransport() {
     syncToPayrollBonus: true,
   });
 
+  const hasActiveHistoryFilters = Boolean(
+    histFilter.routeId ||
+      histFilter.vehicleId ||
+      histFilter.driverEmployeeId ||
+      histFilter.from ||
+      histFilter.to,
+  );
+
   // ── Queries ────────────────────────────────────────────────────────────────
   const busesQuery = useQuery({
     queryKey: ['st-buses'],
@@ -201,11 +294,6 @@ export default function SchoolTransport() {
   const driversQuery = useQuery({
     queryKey: ['st-drivers'],
     queryFn: () => schoolTransportApi.getDrivers(),
-  });
-
-  const studentsQuery = useQuery({
-    queryKey: ['st-students', studentFilterRouteId],
-    queryFn: () => schoolTransportApi.getStudents(studentFilterRouteId || undefined),
   });
 
   const historyQuery = useQuery({
@@ -224,7 +312,6 @@ export default function SchoolTransport() {
     queryClient.invalidateQueries({ queryKey: ['st-buses'] });
     queryClient.invalidateQueries({ queryKey: ['st-routes'] });
     queryClient.invalidateQueries({ queryKey: ['st-history'] });
-    queryClient.invalidateQueries({ queryKey: ['st-students'] });
     queryClient.invalidateQueries({ queryKey: ['st-rewards'] });
   };
 
@@ -236,8 +323,8 @@ export default function SchoolTransport() {
       let startLng: number | undefined;
       try {
         const pos = await getPositionWithFallback();
-        startLat = pos.coords.latitude;
-        startLng = pos.coords.longitude;
+        startLat = pos.latitude;
+        startLng = pos.longitude;
       } catch {
         // Fallback optional when GPS unavailable on desktop
       }
@@ -265,8 +352,8 @@ export default function SchoolTransport() {
       let endLng: number | undefined;
       try {
         const pos = await getPositionWithFallback();
-        endLat = pos.coords.latitude;
-        endLng = pos.coords.longitude;
+        endLat = pos.latitude;
+        endLng = pos.longitude;
       } catch {
         /* desktop optional */
       }
@@ -284,9 +371,8 @@ export default function SchoolTransport() {
     mutationFn: async (tripId: string) => {
       const pos = await getPositionWithFallback();
       return schoolTransportApi.logLocation(tripId, {
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        speed: pos.coords.speed ?? undefined,
+        latitude: pos.latitude,
+        longitude: pos.longitude,
       });
     },
     onSuccess: () => {
@@ -294,20 +380,6 @@ export default function SchoolTransport() {
       invalidateAll();
     },
     onError: (e: any) => toast.error(e?.message || 'ناردنی شوێن سەرکەوتوو نەبوو'),
-  });
-
-  const boardingMut = useMutation({
-    mutationFn: () =>
-      schoolTransportApi.logBoarding(boardingTrip.id, {
-        studentId: boardingStudentId,
-        eventType: boardingEventType,
-      }),
-    onSuccess: () => {
-      toast.success('تۆمارکرا');
-      setBoardingStudentId('');
-      invalidateAll();
-    },
-    onError: (e: any) => toast.error(e?.message || 'تۆمارکردن سەرکەوتوو نەبوو'),
   });
 
   const createRouteMut = useMutation({
@@ -323,7 +395,14 @@ export default function SchoolTransport() {
     onSuccess: () => {
       toast.success('هێڵ زیادکرا');
       setRouteModalOpen(false);
-      setRouteForm({ name: '', code: '', vehicleId: '', driverEmployeeId: '', driverName: '', driverPhone: '' });
+      setRouteForm({
+        name: '',
+        code: '',
+        vehicleId: '',
+        driverEmployeeId: '',
+        driverName: '',
+        driverPhone: '',
+      });
       invalidateAll();
     },
     onError: (e: any) => toast.error(e?.message || 'زیادکردنی هێڵ سەرکەوتوو نەبوو'),
@@ -335,7 +414,7 @@ export default function SchoolTransport() {
       toast.success('هێڵ سڕایەوە');
       invalidateAll();
     },
-    onError: (e: any) => toast.error(e?.message || 'سڕینەوەی هێڵ سەرکەوتوو نەبوو'),
+    onError: (e: any) => toast.error(e?.message || 'سڕینەوە سەرکەوتوو نەبوو'),
   });
 
   const addStopMut = useMutation({
@@ -349,7 +428,13 @@ export default function SchoolTransport() {
       }),
     onSuccess: () => {
       toast.success('وێستگە زیادکرا');
-      setStopForm({ name: '', latitude: '34.6289', longitude: '45.3219', orderIndex: '1', scheduledTime: '07:30' });
+      setStopForm({
+        name: '',
+        latitude: '34.6289',
+        longitude: '45.3219',
+        orderIndex: '1',
+        scheduledTime: '07:30',
+      });
       invalidateAll();
     },
     onError: (e: any) => toast.error(e?.message || 'زیادکردنی وێستگە سەرکەوتوو نەبوو'),
@@ -361,32 +446,7 @@ export default function SchoolTransport() {
       toast.success('وێستگە سڕایەوە');
       invalidateAll();
     },
-  });
-
-  const createStudentMut = useMutation({
-    mutationFn: () =>
-      schoolTransportApi.createStudent({
-        routeId: studentForm.routeId,
-        stopId: studentForm.stopId || null,
-        studentName: studentForm.studentName,
-        guardianName: studentForm.guardianName || undefined,
-        guardianPhone: studentForm.guardianPhone || undefined,
-      }),
-    onSuccess: () => {
-      toast.success('خوێندکار زیادکرا');
-      setStudentModalOpen(false);
-      setStudentForm({ routeId: '', stopId: '', studentName: '', guardianName: '', guardianPhone: '' });
-      invalidateAll();
-    },
-    onError: (e: any) => toast.error(e?.message || 'زیادکردنی خوێندکار سەرکەوتوو نەبوو'),
-  });
-
-  const deleteStudentMut = useMutation({
-    mutationFn: (id: string) => schoolTransportApi.deleteStudent(id),
-    onSuccess: () => {
-      toast.success('خوێندکار سڕایەوە');
-      invalidateAll();
-    },
+    onError: (e: any) => toast.error(e?.message || 'سڕینەوە سەرکەوتوو نەبوو'),
   });
 
   const awardRewardMut = useMutation({
@@ -400,500 +460,990 @@ export default function SchoolTransport() {
         syncToPayrollBonus: rewardForm.syncToPayrollBonus,
       }),
     onSuccess: () => {
-      toast.success('خەڵاتی شۆفێر پاشەکەوت کرا');
-      setRewardForm({ driverEmployeeId: '', driverName: '', tripId: '', amount: '', reason: '', syncToPayrollBonus: true });
+      toast.success('خەڵاتی شۆفێر تۆمارکرا');
+      setRewardForm({
+        driverEmployeeId: '',
+        driverName: '',
+        tripId: '',
+        amount: '',
+        reason: '',
+        syncToPayrollBonus: true,
+      });
       invalidateAll();
     },
     onError: (e: any) => toast.error(e?.message || 'تۆمارکردنی خەڵات سەرکەوتوو نەبوو'),
   });
 
-  const buses = busesQuery.data || [];
-  const routes = routesQuery.data || [];
-  const drivers = driversQuery.data || [];
-  const students = studentsQuery.data || [];
-  const historyTrips = historyQuery.data?.trips || [];
-  const historySummary = historyQuery.data?.summary || {};
-  const rewards = rewardsQuery.data?.rewards || [];
-  const driverSummaries = rewardsQuery.data?.driverSummaries || [];
+  const buses = busesQuery.data ?? [];
+  const routes = routesQuery.data ?? [];
+  const drivers = driversQuery.data ?? [];
+  const historyTrips = historyQuery.data?.trips ?? [];
+  const historySummary = historyQuery.data?.summary ?? {
+    totalTrips: 0,
+    activeTrips: 0,
+    completedTrips: 0,
+    totalDistanceKm: 0,
+    totalDurationMinutes: 0,
+  };
+  const rewardsList = rewardsQuery.data?.rewards ?? [];
+  const driverSummaries = rewardsQuery.data?.driverSummaries ?? [];
 
-  const liveMapBus = useMemo(
-    () => buses.find(b => b.id === liveMapBusId && b.activeTrip?.status === 'ACTIVE') ?? null,
+  const liveBus = useMemo(
+    () => buses.find((b: any) => b.id === liveMapBusId && b.activeTrip?.status === 'ACTIVE') ?? null,
     [buses, liveMapBusId],
   );
 
+  // Sync stopRoute when routes refetch
+  const currentStopRoute = useMemo(
+    () => (stopRoute ? routes.find((r: any) => r.id === stopRoute.id) ?? stopRoute : null),
+    [routes, stopRoute],
+  );
+
   const liveMapPoints = useMemo(() => {
+    if (!liveBus) return [] as Array<[number, number]>;
     const pts: Array<[number, number]> = [];
-    if (!liveMapBus?.activeTrip) return pts;
-    const logs = liveMapBus.activeTrip.locationLogs || [];
-    for (const l of logs) {
-      pts.push([l.latitude, l.longitude]);
+    if (liveBus.currentLatitude != null && liveBus.currentLongitude != null) {
+      pts.push([liveBus.currentLatitude, liveBus.currentLongitude]);
     }
-    if (liveMapBus.currentLatitude && liveMapBus.currentLongitude) {
-      pts.push([liveMapBus.currentLatitude, liveMapBus.currentLongitude]);
+    for (const log of liveBus.activeTrip?.locationLogs ?? []) {
+      pts.push([log.latitude, log.longitude]);
     }
-    const stops = liveMapBus.activeTrip.route?.stops || [];
-    for (const s of stops) {
+    for (const s of liveBus.activeTrip?.route?.stops ?? []) {
       pts.push([s.latitude, s.longitude]);
     }
     return pts;
-  }, [liveMapBus]);
+  }, [liveBus]);
+
+  const activeBusCount = useMemo(
+    () => buses.filter((b: any) => b.activeTrip?.status === 'ACTIVE').length,
+    [buses],
+  );
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 } }} dir="rtl">
+    <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1400, mx: 'auto' }}>
       {/* Header */}
-      <Box sx={{ mb: 3, display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'space-between', alignItems: 'center' }}>
-        <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, mb: 0.5, display: 'flex', alignItems: 'center', gap: 1.5, color: '#1e293b' }}>
-            <Bus size={32} className="text-amber-500" />
-            پاسی مەکتەب
-          </Typography>
-          <Typography variant="body2" sx={{ color: '#64748b' }}>
-            بەڕێوەبردنی گەشتی پاسەکان، نەخشەی ڕاستەوخۆ تەنها لە کاتی ڕۆیشتن، مێژووی ورد و خەڵاتی شۆفێران
-          </Typography>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+          mb: 2.5,
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Box
+            sx={{
+              width: 42,
+              height: 42,
+              borderRadius: 2,
+              bgcolor: (theme) => alpha(theme.palette.warning.main, 0.12),
+              color: 'warning.dark',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              border: '1px solid',
+              borderColor: (theme) => alpha(theme.palette.warning.main, 0.25),
+            }}
+          >
+            <Bus size={22} />
+          </Box>
+          <Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography variant="h6" fontWeight={700} lineHeight={1.25}>
+                بەڕێوەبردنی پاسی مەکتەب
+              </Typography>
+              {activeBusCount > 0 && (
+                <Chip
+                  size="small"
+                  label={`${activeBusCount} چالاک`}
+                  color="success"
+                  variant="outlined"
+                  sx={{ height: 22, fontSize: '0.72rem', fontWeight: 700, borderRadius: 1.5 }}
+                />
+              )}
+            </Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+              چاودێری گەشتە چالاکەکان، مێژووی جووڵە و خەڵاتی شۆفێرەکان
+            </Typography>
+          </Box>
         </Box>
-        <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Button
             variant="outlined"
-            startIcon={<RefreshCw size={16} />}
+            size="small"
+            startIcon={<RefreshCw size={15} />}
             onClick={invalidateAll}
-            sx={{ borderRadius: 2, fontWeight: 600 }}
+            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
           >
             نوێکردنەوە
           </Button>
           {canManage && (
             <Button
               variant="contained"
-              startIcon={<Plus size={16} />}
+              size="small"
+              startIcon={<Plus size={15} />}
               onClick={() => setRouteModalOpen(true)}
-              sx={{ borderRadius: 2, fontWeight: 700, bgcolor: '#f59e0b', '&:hover': { bgcolor: '#d97706' } }}
+              sx={{
+                borderRadius: 2,
+                textTransform: 'none',
+                fontWeight: 600,
+                boxShadow: 'none',
+              }}
             >
-              هێڵی نوێ
+              زیادکردنی هێڵ
             </Button>
           )}
         </Box>
       </Box>
 
-      {/* Tabs */}
-      <Tabs
-        value={tab}
-        onChange={(_, v) => setTab(v)}
-        variant="scrollable"
-        scrollButtons="auto"
-        sx={{ mb: 3, borderBottom: '1px solid #e2e8f0' }}
+      {/* Tabs — Strictly 3 Clean Tabs */}
+      <Box
+        sx={{
+          ...cardSurfaceSx,
+          mb: 2.5,
+          px: 1,
+        }}
       >
-        <Tab icon={<Bus size={16} />} iconPosition="start" label="پاس و هێڵەکان" sx={{ fontWeight: 700 }} />
-        <Tab icon={<History size={16} />} iconPosition="start" label="مێژووی ورد" sx={{ fontWeight: 700 }} />
-        <Tab icon={<Award size={16} />} iconPosition="start" label="خەڵات و تۆمارەکان" sx={{ fontWeight: 700 }} />
-        <Tab icon={<Users size={16} />} iconPosition="start" label="خوێندکاران" sx={{ fontWeight: 700 }} />
-      </Tabs>
+        <Tabs
+          value={tab}
+          onChange={(_, v) => setTab(v)}
+          variant="scrollable"
+          scrollButtons="auto"
+          sx={{
+            minHeight: 46,
+            '& .MuiTab-root': {
+              minHeight: 46,
+              fontWeight: 600,
+              fontSize: '0.875rem',
+              textTransform: 'none',
+              px: 2,
+            },
+          }}
+        >
+          <Tab icon={<Bus size={16} />} iconPosition="start" label="پاس و گەشتەکان" />
+          <Tab icon={<History size={16} />} iconPosition="start" label="مێژووی ورد" />
+          <Tab icon={<Award size={16} />} iconPosition="start" label="خەڵات و تۆمارەکان" />
+        </Tabs>
+      </Box>
 
-      {/* ── TAB 0: BUSES & ROUTES ────────────────────────────────────────── */}
+      {/* ═══════════════════════════════════════════════════════════════════════ */}
+      {/* TAB 0: BUSES & ROUTES                                                   */}
+      {/* ═══════════════════════════════════════════════════════════════════════ */}
       {tab === 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {/* Buses Card */}
-          <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography variant="h6" sx={{ fontWeight: 700, mb: 2.5, color: '#1e293b' }}>
-                دۆخی پاسەکان ({buses.length})
-              </Typography>
-
-              {busesQuery.isLoading ? (
-                <Box sx={{ display: 'flex', justifyContent: 'center', py: 5 }}><CircularProgress /></Box>
-              ) : buses.length === 0 ? (
-                <Typography variant="body2" color="text.secondary" textAlign="center" py={4}>
-                  هیچ پاس/ئۆتۆمبێلێک تۆمار نەکراوە.
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          {/* Buses & Active Trips Table */}
+          <Card elevation={0} sx={cardSurfaceSx}>
+            <Box
+              sx={{
+                px: 2.5,
+                py: 1.75,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1.5,
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Bus size={18} />
+                <Typography variant="subtitle1" fontWeight={700}>
+                  دۆخی پاسەکان
                 </Typography>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                        <th className="py-3 px-4 text-start font-bold">پاس / تابلۆ</th>
-                        <th className="py-3 px-4 text-start font-bold">هێڵەکان</th>
-                        <th className="py-3 px-4 text-start font-bold">دۆخی گەشت</th>
-                        <th className="py-3 px-4 text-start font-bold">نەخشەی ڕاستەوخۆ</th>
-                        <th className="py-3 px-4 text-start font-bold">کردارەکان</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {buses.map((bus) => {
-                        const activeTrip = bus.activeTrip;
-                        const isOutOnTrip = activeTrip && activeTrip.status === 'ACTIVE';
-                        return (
-                          <tr key={bus.id} className="border-b border-slate-100 hover:bg-slate-50/70">
-                            <td className="py-3 px-4">
-                              <Typography variant="body2" fontWeight={700}>{bus.plateNumber}</Typography>
-                              <Typography variant="caption" color="text.secondary">{bus.model}</Typography>
-                            </td>
-                            <td className="py-3 px-4">
-                              {bus.routes?.length > 0 ? (
-                                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                                  {bus.routes.map((r: any) => (
-                                    <Chip key={r.id} size="small" label={`${r.name} (${r.code})`} />
-                                  ))}
-                                </Box>
-                              ) : (
-                                <Typography variant="caption" color="text.disabled">—</Typography>
-                              )}
-                            </td>
-                            <td className="py-3 px-4">
+              </Box>
+              <Typography variant="caption" color="text.secondary">
+                نەخشەی زیندوو تەنها بۆ ئەو پاسانە پیشان دەدرێت کە ئێستا لە گەشتدان
+              </Typography>
+            </Box>
+
+            {busesQuery.isLoading ? (
+              <Box sx={{ py: 5, display: 'flex', justifyContent: 'center' }}>
+                <CircularProgress size={26} />
+              </Box>
+            ) : buses.length === 0 ? (
+              <Box sx={{ py: 6, px: 2, textAlign: 'center' }}>
+                <Box
+                  sx={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 2,
+                    bgcolor: 'action.hover',
+                    color: 'text.secondary',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    mb: 1.5,
+                  }}
+                >
+                  <Bus size={24} />
+                </Box>
+                <Typography variant="subtitle2" fontWeight={700} gutterBottom>
+                  هیچ پاسێک تۆمار نەکراوە
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  تکایە لە بەشی ئۆتۆمبێلەکان پاسەکان تۆمار بکە بۆ دەستپێکردنی گەشت.
+                </Typography>
+              </Box>
+            ) : (
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: (theme) => alpha(theme.palette.action.hover, 0.5) }}>
+                      <TableCell sx={tableHeaderCellSx}>پاس</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>هێڵی تەرخانکراو</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>دۆخی ئێستا</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>دوا نوێکردنەوە</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>
+                        کردارەکان
+                      </TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {buses.map((bus: any, idx: number) => {
+                      const activeTrip = bus.activeTrip;
+                      const isOutOnTrip = activeTrip?.status === 'ACTIVE';
+
+                      return (
+                        <TableRow
+                          key={bus.id}
+                          hover
+                          sx={{
+                            bgcolor: idx % 2 === 1 ? (theme) => alpha(theme.palette.action.hover, 0.25) : 'transparent',
+                            '&:last-child td': { borderBottom: 0 },
+                          }}
+                        >
+                          <TableCell sx={tableBodyCellSx}>
+                            <Typography variant="body2" fontWeight={700}>
+                              {bus.plateNumber}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {bus.model}
+                            </Typography>
+                          </TableCell>
+
+                          <TableCell sx={tableBodyCellSx}>
+                            {activeTrip?.route ? (
+                              <Chip
+                                size="small"
+                                label={`${activeTrip.route.name} (${activeTrip.route.code})`}
+                                variant="outlined"
+                                sx={{ borderRadius: 1.5, fontWeight: 600 }}
+                              />
+                            ) : bus.routes?.length ? (
+                              <Typography variant="body2" color="text.secondary">
+                                {bus.routes.map((r: any) => r.name).join('، ')}
+                              </Typography>
+                            ) : (
+                              <Typography variant="body2" color="text.disabled">
+                                —
+                              </Typography>
+                            )}
+                          </TableCell>
+
+                          <TableCell sx={tableBodyCellSx}>
+                            {isOutOnTrip ? (
+                              <Chip
+                                size="small"
+                                color="success"
+                                icon={<LivePulseDot color="#15803d" />}
+                                label="لە گەشتدایە"
+                                sx={{
+                                  borderRadius: 1.5,
+                                  fontWeight: 700,
+                                  bgcolor: (theme) => alpha(theme.palette.success.main, 0.12),
+                                  color: 'success.dark',
+                                  border: '1px solid',
+                                  borderColor: (theme) => alpha(theme.palette.success.main, 0.3),
+                                  '& .MuiChip-icon': { ms: 1, me: -0.25 },
+                                }}
+                              />
+                            ) : (
+                              <Chip
+                                size="small"
+                                label="لە گەراجە"
+                                variant="outlined"
+                                sx={{
+                                  borderRadius: 1.5,
+                                  fontWeight: 600,
+                                  color: 'text.secondary',
+                                  borderColor: 'divider',
+                                  bgcolor: 'action.hover',
+                                }}
+                              />
+                            )}
+                          </TableCell>
+
+                          <TableCell
+                            sx={{
+                              ...tableBodyCellSx,
+                              color: 'text.secondary',
+                              fontVariantNumeric: 'tabular-nums',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {isOutOnTrip ? fmtBaghdad(bus.lastLocationUpdate || activeTrip.startedAt) : '—'}
+                          </TableCell>
+
+                          <TableCell sx={tableBodyCellSx}>
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                              {/* Map button ONLY rendered when bus is out on an ACTIVE trip */}
                               {isOutOnTrip ? (
-                                <Chip
-                                  size="small"
-                                  label="لە گەشتدایە (Active)"
-                                  sx={{ bgcolor: '#ecfdf5', color: '#059669', fontWeight: 700 }}
-                                />
-                              ) : (
-                                <Chip
-                                  size="small"
-                                  label="لە گەراجە"
-                                  sx={{ bgcolor: '#f1f5f9', color: '#64748b', fontWeight: 600 }}
-                                />
-                              )}
-                            </td>
-                            <td className="py-3 px-4">
-                              {/* Map button ONLY appears when bus has an ACTIVE trip */}
-                              {isOutOnTrip ? (
-                                <Button
-                                  size="small"
-                                  variant="contained"
-                                  startIcon={<MapPin size={14} />}
-                                  onClick={() => setLiveMapBusId(bus.id)}
-                                  sx={{ borderRadius: 2, bgcolor: '#2563eb', fontWeight: 700 }}
-                                >
-                                  کردنەوەی نەخشە
-                                </Button>
-                              ) : (
-                                <Typography variant="caption" color="text.disabled">
-                                  لە گەراجە
-                                </Typography>
-                              )}
-                            </td>
-                            <td className="py-3 px-4">
-                              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                                {!isOutOnTrip ? (
+                                <>
+                                  <Button
+                                    size="small"
+                                    variant="contained"
+                                    color="success"
+                                    onClick={() => setLiveMapBusId(bus.id)}
+                                    sx={{
+                                      borderRadius: 2,
+                                      textTransform: 'none',
+                                      fontWeight: 700,
+                                      boxShadow: 'none',
+                                      gap: 1,
+                                    }}
+                                  >
+                                    <LivePulseDot color="#ffffff" />
+                                    <MapPin size={14} />
+                                    <span>کردنەوەی نەخشە</span>
+                                  </Button>
+
+                                  <Tooltip title="ناردنی شوێنی ئێستای GPS">
+                                    <IconButton
+                                      size="small"
+                                      color="primary"
+                                      onClick={() => pingLocationMut.mutate(activeTrip.id)}
+                                      disabled={pingLocationMut.isPending}
+                                      sx={{
+                                        border: '1px solid',
+                                        borderColor: 'divider',
+                                        borderRadius: 1.5,
+                                      }}
+                                    >
+                                      <Navigation size={15} />
+                                    </IconButton>
+                                  </Tooltip>
+
                                   <Button
                                     size="small"
                                     variant="outlined"
-                                    color="success"
-                                    startIcon={<Play size={14} />}
-                                    onClick={() => {
-                                      setStartTripBus(bus);
-                                      setStartTripRouteId(bus.routes?.[0]?.id || '');
-                                    }}
-                                    sx={{ borderRadius: 2, fontWeight: 600 }}
+                                    color="error"
+                                    startIcon={<Square size={13} />}
+                                    onClick={() => endTripMut.mutate(activeTrip.id)}
+                                    disabled={endTripMut.isPending}
+                                    sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
                                   >
-                                    دەستپێکردنی گەشت
+                                    کۆتایی گەشت
                                   </Button>
-                                ) : (
-                                  <>
-                                    <Button
-                                      size="small"
-                                      variant="outlined"
-                                      startIcon={<Navigation size={14} />}
-                                      disabled={pingLocationMut.isPending}
-                                      onClick={() => pingLocationMut.mutate(activeTrip.id)}
-                                      sx={{ borderRadius: 2 }}
-                                    >
-                                      ناردنی GPS
-                                    </Button>
-                                    <Button
-                                      size="small"
-                                      variant="outlined"
-                                      startIcon={<Users size={14} />}
-                                      onClick={() => setBoardingTrip(activeTrip)}
-                                      sx={{ borderRadius: 2 }}
-                                    >
-                                      سواربوون
-                                    </Button>
-                                    <Button
-                                      size="small"
-                                      variant="contained"
-                                      color="error"
-                                      startIcon={<Square size={14} />}
-                                      disabled={endTripMut.isPending}
-                                      onClick={() => endTripMut.mutate(activeTrip.id)}
-                                      sx={{ borderRadius: 2, fontWeight: 700 }}
-                                    >
-                                      کۆتایی
-                                    </Button>
-                                  </>
-                                )}
-                              </Box>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                                </>
+                              ) : (
+                                <Button
+                                  size="small"
+                                  variant="outlined"
+                                  color="primary"
+                                  startIcon={<Play size={14} />}
+                                  onClick={() => {
+                                    setStartTripBus(bus);
+                                    setStartTripRouteId(bus.routes?.[0]?.id ?? '');
+                                  }}
+                                  sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+                                >
+                                  دەستپێکردنی گەشت
+                                </Button>
+                              )}
+                            </Box>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Card>
+
+          {/* Routes & Stops Directory */}
+          <Card elevation={0} sx={cardSurfaceSx}>
+            <Box
+              sx={{
+                px: 2.5,
+                py: 1.75,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+              }}
+            >
+              <RouteIcon size={18} />
+              <Typography variant="subtitle1" fontWeight={700}>
+                هێڵ و وێستگەکانی هاتوچۆ
+              </Typography>
+            </Box>
+
+            <CardContent sx={{ p: 2.5 }}>
+              {routes.length === 0 ? (
+                <Box sx={{ py: 4, textAlign: 'center' }}>
+                  <Typography variant="body2" color="text.secondary">
+                    هێشتا هیچ هێڵێک دروست نەکراوە.
+                  </Typography>
+                </Box>
+              ) : (
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', md: 'repeat(2, 1fr)' },
+                    gap: 2,
+                  }}
+                >
+                  {routes.map((route: any) => (
+                    <Box
+                      key={route.id}
+                      sx={{
+                        p: 2,
+                        borderRadius: 2,
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        bgcolor: (theme) => alpha(theme.palette.action.hover, 0.25),
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: 1.5,
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+                        <Box>
+                          <Typography variant="subtitle2" fontWeight={700}>
+                            {route.name}{' '}
+                            <Typography component="span" variant="caption" color="text.secondary">
+                              ({route.code})
+                            </Typography>
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                            پاس: {route.vehicle ? `${route.vehicle.plateNumber} — ${route.vehicle.model}` : 'تەرخان نەکراوە'}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                            شۆفێر: {route.driverName || '—'} {route.driverPhone ? `(${route.driverPhone})` : ''}
+                          </Typography>
+                        </Box>
+                        {canManage && (
+                          <IconButton
+                            size="small"
+                            color="error"
+                            onClick={() => deleteRouteMut.mutate(route.id)}
+                          >
+                            <Trash2 size={15} />
+                          </IconButton>
+                        )}
+                      </Box>
+
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
+                        <Chip
+                          size="small"
+                          label={`${route.stops?.length ?? 0} وێستگە`}
+                          variant="outlined"
+                          sx={{ borderRadius: 1.5, fontSize: '0.75rem' }}
+                        />
+                        {canManage && (
+                          <Button
+                            size="small"
+                            variant="text"
+                            startIcon={<MapPin size={14} />}
+                            onClick={() => setStopRoute(route)}
+                            sx={{ textTransform: 'none', fontWeight: 600 }}
+                          >
+                            بەڕێوەبردنی وێستگەکان
+                          </Button>
+                        )}
+                      </Box>
+                    </Box>
+                  ))}
+                </Box>
               )}
             </CardContent>
           </Card>
-
-          {/* School Routes Card */}
-          <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography variant="h6" sx={{ fontWeight: 700, mb: 2.5, color: '#1e293b', display: 'flex', alignItems: 'center', gap: 1 }}>
-                <RouteIcon size={20} className="text-indigo-600" />
-                هێڵ و وێستگەکان ({routes.length})
-              </Typography>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {routes.map((r: any) => (
-                  <Box key={r.id} sx={{ p: 2.5, border: '1px solid #e2e8f0', borderRadius: 3, bgcolor: '#fafafa' }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1.5 }}>
-                      <Box>
-                        <Typography variant="subtitle1" fontWeight={700}>
-                          {r.name} <Chip size="small" label={r.code} sx={{ ms: 1 }} />
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          پاس: {r.vehicle ? `${r.vehicle.plateNumber} (${r.vehicle.model})` : 'دیاری نەکراوە'} • شۆفێر: {r.driverName || '—'}
-                        </Typography>
-                      </Box>
-                      {canManage && (
-                        <Box sx={{ display: 'flex', gap: 0.5 }}>
-                          <Button size="small" onClick={() => setStopRoute(r)} startIcon={<Plus size={14} />}>
-                            وێستگە
-                          </Button>
-                          <IconButton size="small" color="error" onClick={() => deleteRouteMut.mutate(r.id)}>
-                            <Trash2 size={15} />
-                          </IconButton>
-                        </Box>
-                      )}
-                    </Box>
-                    <Divider sx={{ my: 1 }} />
-                    {r.stops?.length > 0 ? (
-                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                        {r.stops.map((s: any) => (
-                          <Box key={s.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                            <span>
-                              #{s.orderIndex} — <strong>{s.name}</strong> {s.scheduledTime ? `(${s.scheduledTime})` : ''}
-                            </span>
-                            {canManage && (
-                              <IconButton size="small" onClick={() => deleteStopMut.mutate(s.id)}>
-                                <Trash2 size={13} />
-                              </IconButton>
-                            )}
-                          </Box>
-                        ))}
-                      </Box>
-                    ) : (
-                      <Typography variant="caption" color="text.disabled">هیچ وێستگەیەک زیاد نەکراوە</Typography>
-                    )}
-                  </Box>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
         </Box>
       )}
 
-      {/* ── TAB 1: EXACT HISTORY ─────────────────────────────────────────── */}
+      {/* ═══════════════════════════════════════════════════════════════════════ */}
+      {/* TAB 1: EXACT TRIP & MOVEMENT HISTORY                                    */}
+      {/* ═══════════════════════════════════════════════════════════════════════ */}
       {tab === 1 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {/* Summary */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-              <CardContent>
-                <Typography variant="caption" color="text.secondary">کۆی گەشتەکان</Typography>
-                <Typography variant="h5" fontWeight={800}>{historySummary.totalTrips ?? 0}</Typography>
-              </CardContent>
-            </Card>
-            <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-              <CardContent>
-                <Typography variant="caption" color="text.secondary">گەشتە چالاکەکان</Typography>
-                <Typography variant="h5" fontWeight={800} color="success.main">{historySummary.activeTrips ?? 0}</Typography>
-              </CardContent>
-            </Card>
-            <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-              <CardContent>
-                <Typography variant="caption" color="text.secondary">کۆی مەودا (کم)</Typography>
-                <Typography variant="h5" fontWeight={800}>{historySummary.totalDistanceKm ?? 0} km</Typography>
-              </CardContent>
-            </Card>
-            <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-              <CardContent>
-                <Typography variant="caption" color="text.secondary">سواربوونی خوێندکار</Typography>
-                <Typography variant="h5" fontWeight={800}>{historySummary.totalBoardings ?? 0}</Typography>
-              </CardContent>
-            </Card>
-          </div>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          {/* 3 Clean Uniform KPI Cards */}
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+              gap: 2,
+            }}
+          >
+            {[
+              {
+                label: 'کۆی گەشتەکان',
+                value: historySummary.totalTrips ?? 0,
+                icon: <History size={20} />,
+                color: 'primary.main',
+                bgAlpha: 0.1,
+              },
+              {
+                label: 'گەشتە چالاکەکان',
+                value: historySummary.activeTrips ?? 0,
+                icon: <Compass size={20} />,
+                color: 'success.main',
+                bgAlpha: 0.12,
+              },
+              {
+                label: 'کۆی مەودا',
+                value: formatDistanceKm(historySummary.totalDistanceKm),
+                icon: <RouteIcon size={20} />,
+                color: 'warning.dark',
+                bgAlpha: 0.12,
+              },
+            ].map((kpi) => (
+              <Card key={kpi.label} elevation={0} sx={{ ...cardSurfaceSx, height: '100%' }}>
+                <CardContent
+                  sx={{
+                    p: 2.25,
+                    '&:last-child': { pb: 2.25 },
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 2,
+                    height: '100%',
+                  }}
+                >
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" fontWeight={600} display="block" mb={0.5}>
+                      {kpi.label}
+                    </Typography>
+                    <Typography
+                      variant="h5"
+                      fontWeight={700}
+                      sx={{ fontVariantNumeric: 'tabular-nums', lineHeight: 1.2 }}
+                    >
+                      {kpi.value}
+                    </Typography>
+                  </Box>
+                  <Box
+                    sx={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: 2,
+                      bgcolor: (theme) => {
+                        const paletteKey = kpi.color.split('.')[0] as 'primary' | 'success' | 'warning';
+                        return alpha(theme.palette[paletteKey].main, kpi.bgAlpha);
+                      },
+                      color: kpi.color,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {kpi.icon}
+                  </Box>
+                </CardContent>
+              </Card>
+            ))}
+          </Box>
 
-          {/* Filters */}
-          <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-            <CardContent sx={{ p: 2.5, display: 'flex', flexWrap: 'wrap', gap: 2 }}>
-              <FormControl size="small" sx={{ minWidth: 160 }}>
+          {/* Compact Single-Row Filter Bar */}
+          <Card elevation={0} sx={{ ...cardSurfaceSx, p: 2 }}>
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: { xs: 'wrap', lg: 'nowrap' },
+                alignItems: 'center',
+                gap: 1.5,
+              }}
+            >
+              <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 165 }, flex: 1 }}>
                 <InputLabel>هێڵ</InputLabel>
-                <Select value={histFilter.routeId} label="هێڵ" onChange={e => setHistFilter(f => ({ ...f, routeId: e.target.value }))}>
-                  <MenuItem value="">هەموو</MenuItem>
-                  {routes.map((r: any) => <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>)}
+                <Select
+                  value={histFilter.routeId}
+                  label="هێڵ"
+                  onChange={(e) => setHistFilter({ ...histFilter, routeId: e.target.value })}
+                >
+                  <MenuItem value="">هەموو هێڵەکان</MenuItem>
+                  {routes.map((r: any) => (
+                    <MenuItem key={r.id} value={r.id}>
+                      {r.name}
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
-              <FormControl size="small" sx={{ minWidth: 160 }}>
+
+              <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 165 }, flex: 1 }}>
                 <InputLabel>پاس</InputLabel>
-                <Select value={histFilter.vehicleId} label="پاس" onChange={e => setHistFilter(f => ({ ...f, vehicleId: e.target.value }))}>
-                  <MenuItem value="">هەموو</MenuItem>
-                  {buses.map((b: any) => <MenuItem key={b.id} value={b.id}>{b.plateNumber}</MenuItem>)}
+                <Select
+                  value={histFilter.vehicleId}
+                  label="پاس"
+                  onChange={(e) => setHistFilter({ ...histFilter, vehicleId: e.target.value })}
+                >
+                  <MenuItem value="">هەموو پاسەکان</MenuItem>
+                  {buses.map((b: any) => (
+                    <MenuItem key={b.id} value={b.id}>
+                      {b.plateNumber}
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
-              <FormControl size="small" sx={{ minWidth: 160 }}>
+
+              <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 165 }, flex: 1 }}>
                 <InputLabel>شۆفێر</InputLabel>
-                <Select value={histFilter.driverEmployeeId} label="شۆفێر" onChange={e => setHistFilter(f => ({ ...f, driverEmployeeId: e.target.value }))}>
-                  <MenuItem value="">هەموو</MenuItem>
-                  {drivers.map((d: any) => <MenuItem key={d.id} value={d.id}>{d.firstName} {d.lastName}</MenuItem>)}
+                <Select
+                  value={histFilter.driverEmployeeId}
+                  label="شۆفێر"
+                  onChange={(e) => setHistFilter({ ...histFilter, driverEmployeeId: e.target.value })}
+                >
+                  <MenuItem value="">هەموو شۆفێرەکان</MenuItem>
+                  {drivers.map((d: any) => (
+                    <MenuItem key={d.id} value={d.id}>
+                      {d.firstName} {d.lastName}
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
+
               <TextField
-                type="date"
                 size="small"
+                type="date"
                 label="لە بەرواری"
                 InputLabelProps={{ shrink: true }}
                 value={histFilter.from}
-                onChange={e => setHistFilter(f => ({ ...f, from: e.target.value }))}
+                onChange={(e) => setHistFilter({ ...histFilter, from: e.target.value })}
+                sx={{ minWidth: { xs: '47%', sm: 150 }, flex: { xs: 1, lg: '0 0 155px' } }}
               />
+
               <TextField
-                type="date"
                 size="small"
-                label="تا بەرواری"
+                type="date"
+                label="بۆ بەرواری"
                 InputLabelProps={{ shrink: true }}
                 value={histFilter.to}
-                onChange={e => setHistFilter(f => ({ ...f, to: e.target.value }))}
+                onChange={(e) => setHistFilter({ ...histFilter, to: e.target.value })}
+                sx={{ minWidth: { xs: '47%', sm: 150 }, flex: { xs: 1, lg: '0 0 155px' } }}
               />
-            </CardContent>
+
+              {hasActiveHistoryFilters && (
+                <Tooltip title="پاککردنەوەی فلتەرەکان">
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="inherit"
+                    startIcon={<RotateCcw size={14} />}
+                    onClick={() =>
+                      setHistFilter({
+                        routeId: '',
+                        vehicleId: '',
+                        driverEmployeeId: '',
+                        from: '',
+                        to: '',
+                      })
+                    }
+                    sx={{
+                      borderRadius: 2,
+                      textTransform: 'none',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      borderColor: 'divider',
+                    }}
+                  >
+                    پاککردنەوە
+                  </Button>
+                </Tooltip>
+              )}
+            </Box>
           </Card>
 
-          {/* Table */}
-          <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-            <CardContent sx={{ p: 3 }}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                      <th className="py-3 px-3 text-start font-bold">دەستپێک (بەغدا)</th>
-                      <th className="py-3 px-3 text-start font-bold">کۆتایی (بەغدا)</th>
-                      <th className="py-3 px-3 text-start font-bold">پاس</th>
-                      <th className="py-3 px-3 text-start font-bold">هێڵ</th>
-                      <th className="py-3 px-3 text-start font-bold">شۆفێر</th>
-                      <th className="py-3 px-3 text-start font-bold">ماوە</th>
-                      <th className="py-3 px-3 text-start font-bold">مەودا</th>
-                      <th className="py-3 px-3 text-start font-bold">خوێندکار / GPS</th>
-                      <th className="py-3 px-3 text-start font-bold">وردەکاری</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historyTrips.map((t: any) => (
-                      <tr key={t.id} className="border-b border-slate-100 hover:bg-slate-50/70">
-                        <td className="py-2.5 px-3 font-mono text-xs" dir="ltr">{fmtBaghdad(t.startedAt)}</td>
-                        <td className="py-2.5 px-3 font-mono text-xs" dir="ltr">{fmtBaghdad(t.endedAt)}</td>
-                        <td className="py-2.5 px-3 font-semibold">{t.vehicle?.plateNumber || '—'}</td>
-                        <td className="py-2.5 px-3">{t.route?.name || '—'}</td>
-                        <td className="py-2.5 px-3">{t.driver ? `${t.driver.firstName} ${t.driver.lastName}` : '—'}</td>
-                        <td className="py-2.5 px-3">{t.durationMinutes} خولەک</td>
-                        <td className="py-2.5 px-3">{t.distanceKm} km</td>
-                        <td className="py-2.5 px-3 text-xs">
-                          سوار: {t.boardedCount} / دابەزین: {t.droppedCount} • {t.locationLogs?.length || 0} GPS
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <Tooltip title="بینینی تۆماری جوڵە">
-                            <IconButton size="small" onClick={() => setSelectedHistoryTrip(t)}>
-                              <Eye size={16} />
-                            </IconButton>
-                          </Tooltip>
-                        </td>
-                      </tr>
+          {/* Exact History Table */}
+          <Card elevation={0} sx={cardSurfaceSx}>
+            {historyQuery.isLoading ? (
+              <Box sx={{ py: 5, display: 'flex', justifyContent: 'center' }}>
+                <CircularProgress size={26} />
+              </Box>
+            ) : historyTrips.length === 0 ? (
+              <Box sx={{ py: 7, px: 2, textAlign: 'center' }}>
+                <Box
+                  sx={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 2,
+                    bgcolor: 'action.hover',
+                    color: 'text.secondary',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    mb: 1.5,
+                  }}
+                >
+                  <History size={26} />
+                </Box>
+                <Typography variant="subtitle1" fontWeight={700} gutterBottom>
+                  هیچ گەشتێک نەدۆزرایەوە
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: hasActiveHistoryFilters ? 2 : 0 }}>
+                  {hasActiveHistoryFilters
+                    ? 'بەپێی فلتەرە هەڵبژێردراوەکان هیچ تۆمارێکی گەشت بوونی نییە.'
+                    : 'هێشتا هیچ گەشتێکی پاس تۆمار نەکراوە.'}
+                </Typography>
+                {hasActiveHistoryFilters && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<RotateCcw size={14} />}
+                    onClick={() =>
+                      setHistFilter({
+                        routeId: '',
+                        vehicleId: '',
+                        driverEmployeeId: '',
+                        from: '',
+                        to: '',
+                      })
+                    }
+                    sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+                  >
+                    پاککردنەوەی فلتەرەکان
+                  </Button>
+                )}
+              </Box>
+            ) : (
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: (theme) => alpha(theme.palette.action.hover, 0.5) }}>
+                      <TableCell sx={tableHeaderCellSx}>پاس</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>هێڵ</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>شۆفێر</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>دەستپێک</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>کۆتایی</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>ماوە</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>مەودا</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>
+                        وردەکاری
+                      </TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {historyTrips.map((t: any, idx: number) => (
+                      <TableRow
+                        key={t.id}
+                        hover
+                        sx={{
+                          bgcolor: idx % 2 === 1 ? (theme) => alpha(theme.palette.action.hover, 0.25) : 'transparent',
+                          '&:last-child td': { borderBottom: 0 },
+                        }}
+                      >
+                        <TableCell sx={{ ...tableBodyCellSx, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          {t.vehicle?.plateNumber || '—'}
+                        </TableCell>
+                        <TableCell sx={tableBodyCellSx}>{t.route?.name || '—'}</TableCell>
+                        <TableCell sx={tableBodyCellSx}>
+                          {t.driver ? `${t.driver.firstName} ${t.driver.lastName}` : '—'}
+                        </TableCell>
+                        <TableCell
+                          sx={{
+                            ...tableBodyCellSx,
+                            color: 'text.secondary',
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {fmtBaghdad(t.startedAt)}
+                        </TableCell>
+                        <TableCell
+                          sx={{
+                            ...tableBodyCellSx,
+                            color: 'text.secondary',
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {t.status === 'ACTIVE' ? (
+                            <Chip
+                              size="small"
+                              color="success"
+                              icon={<LivePulseDot color="#15803d" />}
+                              label="چالاکە"
+                              sx={{
+                                borderRadius: 1.5,
+                                fontWeight: 700,
+                                bgcolor: (theme) => alpha(theme.palette.success.main, 0.12),
+                                color: 'success.dark',
+                                '& .MuiChip-icon': { ms: 1, me: -0.25 },
+                              }}
+                            />
+                          ) : (
+                            fmtBaghdad(t.endedAt)
+                          )}
+                        </TableCell>
+                        <TableCell
+                          sx={{
+                            ...tableBodyCellSx,
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {t.durationMinutes != null ? `${t.durationMinutes} خولەک` : '—'}
+                        </TableCell>
+                        <TableCell
+                          sx={{
+                            ...tableBodyCellSx,
+                            fontWeight: 600,
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {formatDistanceKm(t.distanceKm)}
+                        </TableCell>
+                        <TableCell sx={tableBodyCellSx} align="left">
+                          <Button
+                            size="small"
+                            variant="text"
+                            startIcon={<Eye size={14} />}
+                            onClick={() => setSelectedHistoryTrip(t)}
+                            sx={{ borderRadius: 1.5, textTransform: 'none', fontWeight: 600 }}
+                          >
+                            بینین
+                          </Button>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
           </Card>
         </Box>
       )}
 
-      {/* ── TAB 2: REWARDS & DRIVER RECORDS ──────────────────────────────── */}
+      {/* ═══════════════════════════════════════════════════════════════════════ */}
+      {/* TAB 2: DRIVER REWARDS & RECORDS                                         */}
+      {/* ═══════════════════════════════════════════════════════════════════════ */}
       {tab === 2 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
           {canManage && (
-            <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-              <CardContent sx={{ p: 3 }}>
-                <Typography variant="h6" fontWeight={700} mb={2}>
-                  بەخشینی خەڵات / پاداشت بە شۆفێر
+            <Card elevation={0} sx={cardSurfaceSx}>
+              <Box
+                sx={{
+                  px: 2.5,
+                  py: 1.75,
+                  borderBottom: '1px solid',
+                  borderColor: 'divider',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 1,
+                }}
+              >
+                <Award size={18} />
+                <Typography variant="subtitle1" fontWeight={700}>
+                  بەخشینی خەڵات و پاداشت بە شۆفێر
                 </Typography>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                  <FormControl size="small" fullWidth>
+              </Box>
+              <CardContent sx={{ p: 2.5 }}>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
+                    gap: 1.5,
+                  }}
+                >
+                  <FormControl size="small">
                     <InputLabel>شۆفێر</InputLabel>
                     <Select
                       value={rewardForm.driverEmployeeId}
                       label="شۆفێر"
-                      onChange={e => {
-                        const emp = drivers.find((d: any) => d.id === e.target.value);
-                        setRewardForm(f => ({
-                          ...f,
+                      onChange={(e) => {
+                        const d = drivers.find((x: any) => x.id === e.target.value);
+                        setRewardForm({
+                          ...rewardForm,
                           driverEmployeeId: e.target.value,
-                          driverName: emp ? `${emp.firstName} ${emp.lastName}` : f.driverName,
-                        }));
+                          driverName: d ? `${d.firstName} ${d.lastName}` : '',
+                        });
                       }}
                     >
-                      <MenuItem value="">هەڵبژاردنی دەستی</MenuItem>
+                      <MenuItem value="">هەڵبژاردنی شۆفێر...</MenuItem>
                       {drivers.map((d: any) => (
-                        <MenuItem key={d.id} value={d.id}>{d.firstName} {d.lastName}</MenuItem>
+                        <MenuItem key={d.id} value={d.id}>
+                          {d.firstName} {d.lastName}
+                        </MenuItem>
                       ))}
                     </Select>
                   </FormControl>
-                  {!rewardForm.driverEmployeeId && (
-                    <TextField
-                      size="small"
-                      label="ناوی شۆفێر"
-                      value={rewardForm.driverName}
-                      onChange={e => setRewardForm(f => ({ ...f, driverName: e.target.value }))}
-                    />
-                  )}
+
                   <TextField
                     size="small"
                     type="number"
-                    label="بڕی خەڵات (IQD)"
+                    label="بڕی خەڵات (د.ع)"
                     value={rewardForm.amount}
-                    onChange={e => setRewardForm(f => ({ ...f, amount: e.target.value }))}
+                    onChange={(e) => setRewardForm({ ...rewardForm, amount: e.target.value })}
                   />
-                  <TextField
-                    size="small"
-                    label="هۆکار"
-                    value={rewardForm.reason}
-                    onChange={e => setRewardForm(f => ({ ...f, reason: e.target.value }))}
-                  />
-                  <FormControl size="small" fullWidth>
+
+                  <FormControl size="small">
                     <InputLabel>گەشتی پەیوەندیدار (ئارەزوومەندانە)</InputLabel>
                     <Select
                       value={rewardForm.tripId}
                       label="گەشتی پەیوەندیدار (ئارەزوومەندانە)"
-                      onChange={e => setRewardForm(f => ({ ...f, tripId: e.target.value }))}
+                      onChange={(e) => setRewardForm({ ...rewardForm, tripId: e.target.value })}
                     >
-                      <MenuItem value="">بێ گەشت</MenuItem>
-                      {historyTrips.slice(0, 30).map((t: any) => (
+                      <MenuItem value="">بێ گەشتی دیاریکراو</MenuItem>
+                      {historyTrips.slice(0, 20).map((t: any) => (
                         <MenuItem key={t.id} value={t.id}>
                           {t.vehicle?.plateNumber} — {fmtBaghdad(t.startedAt)}
                         </MenuItem>
                       ))}
                     </Select>
                   </FormControl>
-                </div>
-                <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+
+                  <TextField
+                    size="small"
+                    label="هۆکاری خەڵات"
+                    value={rewardForm.reason}
+                    onChange={(e) => setRewardForm({ ...rewardForm, reason: e.target.value })}
+                  />
+                </Box>
+
+                <Box
+                  sx={{
+                    mt: 2,
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 1.5,
+                  }}
+                >
                   <FormControlLabel
                     control={
                       <Checkbox
+                        size="small"
                         checked={rewardForm.syncToPayrollBonus}
-                        onChange={e => setRewardForm(f => ({ ...f, syncToPayrollBonus: e.target.checked }))}
+                        onChange={(e) =>
+                          setRewardForm({ ...rewardForm, syncToPayrollBonus: e.target.checked })
+                        }
                       />
                     }
-                    label="ناردن بۆ لیستی پاداشتی مووچە (Bonus)"
+                    label={
+                      <Typography variant="body2">
+                        زۆربوونی ئۆتۆماتیکی بۆ پاداشتی مووچەی مانگانە
+                      </Typography>
+                    }
                   />
                   <Button
                     variant="contained"
-                    startIcon={<Award size={16} />}
-                    disabled={awardRewardMut.isPending}
+                    size="small"
+                    startIcon={<CheckCircle2 size={15} />}
+                    disabled={
+                      awardRewardMut.isPending ||
+                      !rewardForm.reason ||
+                      !rewardForm.amount ||
+                      Number(rewardForm.amount) <= 0
+                    }
                     onClick={() => awardRewardMut.mutate()}
-                    sx={{ borderRadius: 2, fontWeight: 700 }}
+                    sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, boxShadow: 'none' }}
                   >
                     تۆمارکردنی خەڵات
                   </Button>
@@ -903,386 +1453,637 @@ export default function SchoolTransport() {
           )}
 
           {/* Driver Performance Summaries */}
-          <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography variant="h6" fontWeight={700} mb={2}>پوختەی کارایی شۆفێران</Typography>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                      <th className="py-2.5 px-4 text-start font-bold">شۆفێر</th>
-                      <th className="py-2.5 px-4 text-start font-bold">گەشتی تەواوبوو</th>
-                      <th className="py-2.5 px-4 text-start font-bold">کۆی مەودا (کم)</th>
-                      <th className="py-2.5 px-4 text-start font-bold">ژمارەی خەڵات</th>
-                      <th className="py-2.5 px-4 text-start font-bold">کۆی خەڵات (IQD)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {driverSummaries.map((s: any, i: number) => (
-                      <tr key={s.driverEmployeeId || i} className="border-b border-slate-100">
-                        <td className="py-2.5 px-4 font-bold">{s.driverName}</td>
-                        <td className="py-2.5 px-4">{s.completedTrips}</td>
-                        <td className="py-2.5 px-4">{s.totalDistanceKm} km</td>
-                        <td className="py-2.5 px-4">{s.rewardCount}</td>
-                        <td className="py-2.5 px-4 font-bold text-emerald-600">{Number(s.totalRewardAmount).toLocaleString()} IQD</td>
-                      </tr>
+          <Card elevation={0} sx={cardSurfaceSx}>
+            <Box
+              sx={{
+                px: 2.5,
+                py: 1.75,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
+              <Typography variant="subtitle1" fontWeight={700}>
+                کورتەی تۆمار و کارایی شۆفێرەکان
+              </Typography>
+            </Box>
+            {driverSummaries.length === 0 ? (
+              <Box sx={{ py: 5, px: 2, textAlign: 'center' }}>
+                <Typography variant="body2" color="text.secondary">
+                  هێشتا هیچ ئامارێکی شۆفێر تۆمار نەکراوە.
+                </Typography>
+              </Box>
+            ) : (
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: (theme) => alpha(theme.palette.action.hover, 0.5) }}>
+                      <TableCell sx={tableHeaderCellSx}>شۆفێر</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>ژمارەی گەشت</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>کۆی مەودا</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>کۆی خەڵاتەکان</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {driverSummaries.map((s: any, idx: number) => (
+                      <TableRow
+                        key={s.driverEmployeeId}
+                        hover
+                        sx={{
+                          bgcolor: idx % 2 === 1 ? (theme) => alpha(theme.palette.action.hover, 0.25) : 'transparent',
+                          '&:last-child td': { borderBottom: 0 },
+                        }}
+                      >
+                        <TableCell sx={{ ...tableBodyCellSx, fontWeight: 700 }}>{s.driverName}</TableCell>
+                        <TableCell sx={{ ...tableBodyCellSx, fontVariantNumeric: 'tabular-nums' }}>
+                          {s.tripCount}
+                        </TableCell>
+                        <TableCell sx={{ ...tableBodyCellSx, fontVariantNumeric: 'tabular-nums' }}>
+                          {formatDistanceKm(s.totalDistanceKm)}
+                        </TableCell>
+                        <TableCell
+                          sx={{
+                            ...tableBodyCellSx,
+                            fontWeight: 700,
+                            color: 'success.dark',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {Number(s.totalRewardAmount || 0).toLocaleString()} د.ع ({s.rewardCount})
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
           </Card>
 
           {/* Past Rewards Ledger */}
-          <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography variant="h6" fontWeight={700} mb={2}>تۆماری خەڵاتە بەخشراوەکان</Typography>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                      <th className="py-2.5 px-4 text-start font-bold">بەروار (بەغدا)</th>
-                      <th className="py-2.5 px-4 text-start font-bold">شۆفێر</th>
-                      <th className="py-2.5 px-4 text-start font-bold">بڕ</th>
-                      <th className="py-2.5 px-4 text-start font-bold">هۆکار</th>
-                      <th className="py-2.5 px-4 text-start font-bold">لەلایەن</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rewards.map((r: any) => (
-                      <tr key={r.id} className="border-b border-slate-100">
-                        <td className="py-2.5 px-4 font-mono text-xs" dir="ltr">{fmtBaghdad(r.awardedAt)}</td>
-                        <td className="py-2.5 px-4 font-semibold">{r.driverName}</td>
-                        <td className="py-2.5 px-4 font-bold text-emerald-600">{Number(r.amount).toLocaleString()} IQD</td>
-                        <td className="py-2.5 px-4">{r.reason}</td>
-                        <td className="py-2.5 px-4 text-slate-500">{r.awardedBy || '—'}</td>
-                      </tr>
+          <Card elevation={0} sx={cardSurfaceSx}>
+            <Box
+              sx={{
+                px: 2.5,
+                py: 1.75,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
+              <Typography variant="subtitle1" fontWeight={700}>
+                لیستی خەڵاتە تۆمارکراوەکان
+              </Typography>
+            </Box>
+            {rewardsList.length === 0 ? (
+              <Box sx={{ py: 5, px: 2, textAlign: 'center' }}>
+                <Typography variant="body2" color="text.secondary">
+                  هێشتا هیچ خەڵاتێک تۆمار نەکراوە.
+                </Typography>
+              </Box>
+            ) : (
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: (theme) => alpha(theme.palette.action.hover, 0.5) }}>
+                      <TableCell sx={tableHeaderCellSx}>بەروار</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>شۆفێر</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>بڕ</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>هۆکار</TableCell>
+                      <TableCell sx={tableHeaderCellSx}>گەشت</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {rewardsList.map((r: any, idx: number) => (
+                      <TableRow
+                        key={r.id}
+                        hover
+                        sx={{
+                          bgcolor: idx % 2 === 1 ? (theme) => alpha(theme.palette.action.hover, 0.25) : 'transparent',
+                          '&:last-child td': { borderBottom: 0 },
+                        }}
+                      >
+                        <TableCell
+                          sx={{
+                            ...tableBodyCellSx,
+                            color: 'text.secondary',
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {fmtBaghdad(r.awardedAt)}
+                        </TableCell>
+                        <TableCell sx={{ ...tableBodyCellSx, fontWeight: 700 }}>{r.driverName}</TableCell>
+                        <TableCell
+                          sx={{
+                            ...tableBodyCellSx,
+                            fontWeight: 700,
+                            color: 'success.dark',
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {Number(r.amount).toLocaleString()} د.ع
+                        </TableCell>
+                        <TableCell sx={tableBodyCellSx}>{r.reason}</TableCell>
+                        <TableCell sx={{ ...tableBodyCellSx, color: 'text.secondary' }}>
+                          {r.trip?.vehicle?.plateNumber || '—'}
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
           </Card>
         </Box>
       )}
 
-      {/* ── TAB 3: STUDENTS ──────────────────────────────────────────────── */}
-      {tab === 3 && (
-        <Card sx={{ borderRadius: 3, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-          <CardContent sx={{ p: 3 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 3 }}>
-              <FormControl size="small" sx={{ minWidth: 200 }}>
-                <InputLabel>فلتەر بە هێڵ</InputLabel>
-                <Select
-                  value={studentFilterRouteId}
-                  label="فلتەر بە هێڵ"
-                  onChange={e => setStudentFilterRouteId(e.target.value)}
-                >
-                  <MenuItem value="">هەموو هێڵەکان</MenuItem>
-                  {routes.map((r: any) => <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>)}
-                </Select>
-              </FormControl>
-              {canManage && (
-                <Button
-                  variant="contained"
-                  startIcon={<Plus size={16} />}
-                  onClick={() => {
-                    setStudentForm(f => ({ ...f, routeId: routes[0]?.id || '' }));
-                    setStudentModalOpen(true);
-                  }}
-                  sx={{ borderRadius: 2, fontWeight: 700 }}
-                >
-                  زیادکردنی خوێندکار
-                </Button>
-              )}
-            </Box>
+      {/* ═══════════════════════════════════════════════════════════════════════ */}
+      {/* MODALS                                                                  */}
+      {/* ═══════════════════════════════════════════════════════════════════════ */}
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                    <th className="py-3 px-4 text-start font-bold">ناوی خوێندکار</th>
-                    <th className="py-3 px-4 text-start font-bold">هێڵ</th>
-                    <th className="py-3 px-4 text-start font-bold">وێستگە</th>
-                    <th className="py-3 px-4 text-start font-bold">سەرپەرشتیار / مۆبایل</th>
-                    {canManage && <th className="py-3 px-4 text-start font-bold">کردار</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {students.map((st: any) => (
-                    <tr key={st.id} className="border-b border-slate-100">
-                      <td className="py-3 px-4 font-bold">{st.studentName}</td>
-                      <td className="py-3 px-4">{st.route?.name || '—'}</td>
-                      <td className="py-3 px-4">{st.stop?.name || '—'}</td>
-                      <td className="py-3 px-4 text-xs">{st.guardianName || '—'} {st.guardianPhone ? `• ${st.guardianPhone}` : ''}</td>
-                      {canManage && (
-                        <td className="py-3 px-4">
-                          <IconButton size="small" color="error" onClick={() => deleteStudentMut.mutate(st.id)}>
-                            <Trash2 size={15} />
-                          </IconButton>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ── LIVE MAP DIALOG (ONLY FOR ACTIVE TRIPS) ──────────────────────── */}
-      <Dialog open={Boolean(liveMapBus)} onClose={() => setLiveMapBusId(null)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>نەخشەی ڕاستەوخۆ — {liveMapBus?.plateNumber} ({liveMapBus?.activeTrip?.route?.name || 'گەشتی چالاک'})</span>
-          <Chip size="small" icon={<CheckCircle2 size={13} />} label="چالاک" color="success" />
+      {/* Live Map Modal (ONLY accessible for ACTIVE trips) */}
+      <Dialog
+        open={Boolean(liveBus)}
+        onClose={() => setLiveMapBusId(null)}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 2.5 } }}
+      >
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', py: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <LivePulseDot color="#16a34a" />
+            <Typography variant="h6" fontWeight={700}>
+              نەخشەی زیندوو — {liveBus?.plateNumber}
+            </Typography>
+          </Box>
+          {liveBus?.activeTrip?.route && (
+            <Chip
+              size="small"
+              color="primary"
+              label={liveBus.activeTrip.route.name}
+              sx={{ borderRadius: 1.5, fontWeight: 600 }}
+            />
+          )}
         </DialogTitle>
-        <DialogContent dividers sx={{ p: 0, height: 440 }}>
-          {liveMapBus && (
-            <MapContainer
-              center={liveMapPoints[0] || [34.6289, 45.3219]}
-              zoom={14}
-              style={{ width: '100%', height: '100%' }}
-            >
-              <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-              <LiveMapBounds points={liveMapPoints} />
-              {(liveMapBus.activeTrip?.locationLogs?.length || 0) > 1 && (
-                <Polyline
-                  positions={liveMapBus.activeTrip.locationLogs.map((l: any) => [l.latitude, l.longitude])}
-                  color="#2563eb"
-                  weight={4}
-                />
-              )}
-              {liveMapBus.currentLatitude && liveMapBus.currentLongitude && (
-                <Marker position={[liveMapBus.currentLatitude, liveMapBus.currentLongitude]} icon={busMapIcon}>
-                  <Popup>
-                    <strong>{liveMapBus.plateNumber}</strong><br />
-                    {fmtBaghdad(liveMapBus.lastLocationUpdate)}
-                  </Popup>
-                </Marker>
-              )}
-              {(liveMapBus.activeTrip?.route?.stops || []).map((s: any) => (
-                <Marker key={s.id} position={[s.latitude, s.longitude]} icon={stopMapIcon}>
-                  <Popup>#{s.orderIndex} {s.name} ({s.scheduledTime || '—'})</Popup>
-                </Marker>
-              ))}
-            </MapContainer>
+        <DialogContent dividers>
+          {liveBus && (
+            <Box>
+              <Box
+                sx={{
+                  height: 420,
+                  borderRadius: 2,
+                  overflow: 'hidden',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  mb: 1.5,
+                }}
+              >
+                <MapContainer
+                  center={
+                    liveBus.currentLatitude != null && liveBus.currentLongitude != null
+                      ? [liveBus.currentLatitude, liveBus.currentLongitude]
+                      : [34.6289, 45.3219]
+                  }
+                  zoom={14}
+                  style={{ height: '100%', width: '100%' }}
+                >
+                  <TileLayer
+                    attribution="&copy; OpenStreetMap"
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  <LiveMapBounds points={liveMapPoints} />
+
+                  {liveBus.currentLatitude != null && liveBus.currentLongitude != null && (
+                    <Marker
+                      position={[liveBus.currentLatitude, liveBus.currentLongitude]}
+                      icon={busMapIcon}
+                    >
+                      <Popup>
+                        <strong>{liveBus.plateNumber}</strong>
+                        <br />
+                        دوا شوێن: {fmtBaghdad(liveBus.lastLocationUpdate)}
+                      </Popup>
+                    </Marker>
+                  )}
+
+                  {(liveBus.activeTrip?.route?.stops ?? []).map((s: any) => (
+                    <Marker key={s.id} position={[s.latitude, s.longitude]} icon={stopMapIcon}>
+                      <Popup>
+                        وێستگە: <strong>{s.name}</strong>
+                        {s.scheduledTime ? ` (${s.scheduledTime})` : ''}
+                      </Popup>
+                    </Marker>
+                  ))}
+
+                  {(liveBus.activeTrip?.locationLogs?.length ?? 0) > 1 && (
+                    <Polyline
+                      positions={liveBus.activeTrip.locationLogs.map((l: any) => [
+                        l.latitude,
+                        l.longitude,
+                      ])}
+                      pathOptions={{ color: '#2563eb', weight: 4, opacity: 0.8 }}
+                    />
+                  )}
+                </MapContainer>
+              </Box>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', color: 'text.secondary' }}>
+                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, fontSize: '0.8rem' }}>
+                  <Clock size={14} />
+                  <span>دەستپێک: {fmtBaghdad(liveBus.activeTrip?.startedAt)}</span>
+                </Box>
+                <Box sx={{ fontSize: '0.8rem', fontVariantNumeric: 'tabular-nums' }}>
+                  خاڵەکانی GPS: {liveBus.activeTrip?.locationLogs?.length ?? 0}
+                </Box>
+              </Box>
+            </Box>
           )}
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setLiveMapBusId(null)}>داخستن</Button>
+        <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+          {liveBus?.activeTrip && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<Navigation size={15} />}
+              onClick={() => pingLocationMut.mutate(liveBus.activeTrip.id)}
+              disabled={pingLocationMut.isPending}
+              sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+            >
+              نوێکردنەوەی شوێنی GPS
+            </Button>
+          )}
+          <Button
+            size="small"
+            onClick={() => setLiveMapBusId(null)}
+            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+          >
+            داخستن
+          </Button>
         </DialogActions>
       </Dialog>
 
-      {/* ── START TRIP DIALOG ────────────────────────────────────────────── */}
-      <Dialog open={Boolean(startTripBus)} onClose={() => setStartTripBus(null)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>دەستپێکردنی گەشت — {startTripBus?.plateNumber}</DialogTitle>
-        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-          <FormControl size="small" fullWidth>
-            <InputLabel>هێڵ</InputLabel>
-            <Select value={startTripRouteId} label="هێڵ" onChange={e => setStartTripRouteId(e.target.value)}>
+      {/* Start Trip Modal */}
+      <Dialog
+        open={Boolean(startTripBus)}
+        onClose={() => setStartTripBus(null)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 2.5 } }}
+      >
+        <DialogTitle fontWeight={700}>دەستپێکردنی گەشت — {startTripBus?.plateNumber}</DialogTitle>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1.5 }}>
+          <FormControl size="small" fullWidth sx={{ mt: 0.5 }}>
+            <InputLabel>هێڵی گەشت</InputLabel>
+            <Select
+              value={startTripRouteId}
+              label="هێڵی گەشت"
+              onChange={(e) => setStartTripRouteId(e.target.value)}
+            >
               <MenuItem value="">بێ هێڵی دیاریکراو</MenuItem>
-              {routes.map((r: any) => <MenuItem key={r.id} value={r.id}>{r.name} ({r.code})</MenuItem>)}
+              {routes.map((r: any) => (
+                <MenuItem key={r.id} value={r.id}>
+                  {r.name} ({r.code})
+                </MenuItem>
+              ))}
             </Select>
           </FormControl>
           <TextField
             size="small"
-            label="تێبینی"
+            label="تێبینی (ئارەزوومەندانە)"
             value={startTripNotes}
-            onChange={e => setStartTripNotes(e.target.value)}
+            onChange={(e) => setStartTripNotes(e.target.value)}
+            multiline
+            rows={2}
           />
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setStartTripBus(null)}>پاشگەزبوونەوە</Button>
-          <Button variant="contained" color="success" disabled={startTripMut.isPending} onClick={() => startTripMut.mutate()}>
+        <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+          <Button onClick={() => setStartTripBus(null)} sx={{ borderRadius: 2, textTransform: 'none' }}>
+            پاشگەزبوونەوە
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => startTripMut.mutate()}
+            disabled={startTripMut.isPending}
+            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, boxShadow: 'none' }}
+          >
             دەستپێکردن
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* ── BOARDING DIALOG ──────────────────────────────────────────────── */}
-      <Dialog open={Boolean(boardingTrip)} onClose={() => setBoardingTrip(null)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>تۆماری سواربوون / دابەزین</DialogTitle>
-        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-          <FormControl size="small" fullWidth>
-            <InputLabel>خوێندکار</InputLabel>
-            <Select value={boardingStudentId} label="خوێندکار" onChange={e => setBoardingStudentId(e.target.value)}>
-              {students.map((s: any) => <MenuItem key={s.id} value={s.id}>{s.studentName}</MenuItem>)}
+      {/* Create Route Modal */}
+      <Dialog
+        open={routeModalOpen}
+        onClose={() => setRouteModalOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 2.5 } }}
+      >
+        <DialogTitle fontWeight={700}>زیادکردنی هێڵی نوێ</DialogTitle>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1.5 }}>
+          <TextField
+            size="small"
+            label="ناوی هێڵ (نموونە: هێڵی کەلار - باکوور)"
+            value={routeForm.name}
+            onChange={(e) => setRouteForm({ ...routeForm, name: e.target.value })}
+            sx={{ mt: 0.5 }}
+          />
+          <TextField
+            size="small"
+            label="کۆدی هێڵ (نموونە: R-01)"
+            value={routeForm.code}
+            onChange={(e) => setRouteForm({ ...routeForm, code: e.target.value })}
+          />
+          <FormControl size="small">
+            <InputLabel>پاس</InputLabel>
+            <Select
+              value={routeForm.vehicleId}
+              label="پاس"
+              onChange={(e) => setRouteForm({ ...routeForm, vehicleId: e.target.value })}
+            >
+              <MenuItem value="">هیچ پاسێک</MenuItem>
+              {buses.map((b: any) => (
+                <MenuItem key={b.id} value={b.id}>
+                  {b.plateNumber} — {b.model}
+                </MenuItem>
+              ))}
             </Select>
           </FormControl>
-          <FormControl size="small" fullWidth>
-            <InputLabel>جۆر</InputLabel>
-            <Select value={boardingEventType} label="جۆر" onChange={e => setBoardingEventType(e.target.value as any)}>
-              <MenuItem value="BOARDED">سواربوو (BOARDED)</MenuItem>
-              <MenuItem value="DROPPED">دابەزی (DROPPED)</MenuItem>
-            </Select>
-          </FormControl>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setBoardingTrip(null)}>داخستن</Button>
-          <Button variant="contained" disabled={!boardingStudentId || boardingMut.isPending} onClick={() => boardingMut.mutate()}>
-            تۆمارکردن
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* ── CREATE ROUTE DIALOG ──────────────────────────────────────────── */}
-      <Dialog open={routeModalOpen} onClose={() => setRouteModalOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>زیادکردنی هێڵی نوێ</DialogTitle>
-        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-          <TextField size="small" label="ناوی هێڵ" value={routeForm.name} onChange={e => setRouteForm(f => ({ ...f, name: e.target.value }))} />
-          <TextField size="small" label="کۆد (بۆ نموونە: R-01)" value={routeForm.code} onChange={e => setRouteForm(f => ({ ...f, code: e.target.value }))} />
-          <FormControl size="small" fullWidth>
-            <InputLabel>پاس / ئۆتۆمبێل</InputLabel>
-            <Select value={routeForm.vehicleId} label="پاس / ئۆتۆمبێل" onChange={e => setRouteForm(f => ({ ...f, vehicleId: e.target.value }))}>
-              <MenuItem value="">—</MenuItem>
-              {buses.map((b: any) => <MenuItem key={b.id} value={b.id}>{b.plateNumber} ({b.model})</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl size="small" fullWidth>
+          <FormControl size="small">
             <InputLabel>شۆفێر</InputLabel>
             <Select
               value={routeForm.driverEmployeeId}
               label="شۆفێر"
-              onChange={e => {
+              onChange={(e) => {
                 const d = drivers.find((x: any) => x.id === e.target.value);
-                setRouteForm(f => ({
-                  ...f,
+                setRouteForm({
+                  ...routeForm,
                   driverEmployeeId: e.target.value,
-                  driverName: d ? `${d.firstName} ${d.lastName}` : f.driverName,
-                  driverPhone: d?.phone || f.driverPhone,
-                }));
+                  driverName: d ? `${d.firstName} ${d.lastName}` : '',
+                  driverPhone: d?.phone || '',
+                });
               }}
             >
-              <MenuItem value="">—</MenuItem>
-              {drivers.map((d: any) => <MenuItem key={d.id} value={d.id}>{d.firstName} {d.lastName}</MenuItem>)}
-            </Select>
-          </FormControl>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setRouteModalOpen(false)}>پاشگەزبوونەوە</Button>
-          <Button variant="contained" disabled={createRouteMut.isPending} onClick={() => createRouteMut.mutate()}>پاشەکەوتکردن</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* ── ADD STOP DIALOG ──────────────────────────────────────────────── */}
-      <Dialog open={Boolean(stopRoute)} onClose={() => setStopRoute(null)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>زیادکردنی وێستگە — {stopRoute?.name}</DialogTitle>
-        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-          <TextField size="small" label="ناوی وێستگە" value={stopForm.name} onChange={e => setStopForm(f => ({ ...f, name: e.target.value }))} />
-          <TextField size="small" label="Latitude" value={stopForm.latitude} onChange={e => setStopForm(f => ({ ...f, latitude: e.target.value }))} />
-          <TextField size="small" label="Longitude" value={stopForm.longitude} onChange={e => setStopForm(f => ({ ...f, longitude: e.target.value }))} />
-          <TextField size="small" type="number" label="ڕیزبەندی" value={stopForm.orderIndex} onChange={e => setStopForm(f => ({ ...f, orderIndex: e.target.value }))} />
-          <TextField size="small" label="کاتی دیاریکراو (بۆ نموونە 07:30)" value={stopForm.scheduledTime} onChange={e => setStopForm(f => ({ ...f, scheduledTime: e.target.value }))} />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setStopRoute(null)}>داخستن</Button>
-          <Button variant="contained" disabled={addStopMut.isPending} onClick={() => addStopMut.mutate()}>زیادکردن</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* ── ADD STUDENT DIALOG ───────────────────────────────────────────── */}
-      <Dialog open={studentModalOpen} onClose={() => setStudentModalOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>زیادکردنی خوێندکار</DialogTitle>
-        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
-          <FormControl size="small" fullWidth>
-            <InputLabel>هێڵ</InputLabel>
-            <Select value={studentForm.routeId} label="هێڵ" onChange={e => setStudentForm(f => ({ ...f, routeId: e.target.value, stopId: '' }))}>
-              {routes.map((r: any) => <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl size="small" fullWidth>
-            <InputLabel>وێستگە</InputLabel>
-            <Select value={studentForm.stopId} label="وێستگە" onChange={e => setStudentForm(f => ({ ...f, stopId: e.target.value }))}>
-              <MenuItem value="">—</MenuItem>
-              {(routes.find((r: any) => r.id === studentForm.routeId)?.stops || []).map((s: any) => (
-                <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>
+              <MenuItem value="">دیارینەکراو</MenuItem>
+              {drivers.map((d: any) => (
+                <MenuItem key={d.id} value={d.id}>
+                  {d.firstName} {d.lastName}
+                </MenuItem>
               ))}
             </Select>
           </FormControl>
-          <TextField size="small" label="ناوی خوێندکار" value={studentForm.studentName} onChange={e => setStudentForm(f => ({ ...f, studentName: e.target.value }))} />
-          <TextField size="small" label="ناوی سەرپەرشتیار" value={studentForm.guardianName} onChange={e => setStudentForm(f => ({ ...f, guardianName: e.target.value }))} />
-          <TextField size="small" label="مۆبایلی سەرپەرشتیار" value={studentForm.guardianPhone} onChange={e => setStudentForm(f => ({ ...f, guardianPhone: e.target.value }))} />
+          <TextField
+            size="small"
+            label="ژمارەی تەلەفۆنی شۆفێر"
+            value={routeForm.driverPhone}
+            onChange={(e) => setRouteForm({ ...routeForm, driverPhone: e.target.value })}
+          />
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setStudentModalOpen(false)}>پاشگەزبوونەوە</Button>
-          <Button variant="contained" disabled={createStudentMut.isPending} onClick={() => createStudentMut.mutate()}>پاشەکەوتکردن</Button>
+        <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+          <Button onClick={() => setRouteModalOpen(false)} sx={{ borderRadius: 2, textTransform: 'none' }}>
+            پاشگەزبوونەوە
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => createRouteMut.mutate()}
+            disabled={!routeForm.name || !routeForm.code || createRouteMut.isPending}
+            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600, boxShadow: 'none' }}
+          >
+            پاشەکەوتکردن
+          </Button>
         </DialogActions>
       </Dialog>
 
-      {/* ── TRIP EXACT HISTORY DETAIL DIALOG ──────────────────────────────── */}
-      <Dialog open={Boolean(selectedHistoryTrip)} onClose={() => setSelectedHistoryTrip(null)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Clock size={18} /> وردەکاری گەشت — {selectedHistoryTrip?.vehicle?.plateNumber}
+      {/* Stops Modal */}
+      <Dialog
+        open={Boolean(currentStopRoute)}
+        onClose={() => setStopRoute(null)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 2.5 } }}
+      >
+        <DialogTitle fontWeight={700}>وێستگەکانی {currentStopRoute?.name}</DialogTitle>
+        <DialogContent dividers>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>
+            {(currentStopRoute?.stops ?? []).map((s: any) => (
+              <Box
+                key={s.id}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  px: 1.5,
+                  py: 1,
+                  borderRadius: 1.5,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                }}
+              >
+                <Typography variant="body2">
+                  #{s.orderIndex} — <strong>{s.name}</strong> ({s.latitude}, {s.longitude}){' '}
+                  {s.scheduledTime ? `• ${s.scheduledTime}` : ''}
+                </Typography>
+                <IconButton size="small" color="error" onClick={() => deleteStopMut.mutate(s.id)}>
+                  <Trash2 size={15} />
+                </IconButton>
+              </Box>
+            ))}
+            {(currentStopRoute?.stops?.length ?? 0) === 0 && (
+              <Typography variant="body2" color="text.secondary">
+                هیچ وێستگەیەک نییە.
+              </Typography>
+            )}
+          </Box>
+          <Divider sx={{ my: 1.5 }} />
+          <Typography variant="subtitle2" fontWeight={700} mb={1}>
+            زیادکردنی وێستگە
+          </Typography>
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 1.25 }}>
+            <TextField
+              size="small"
+              label="ناوی وێستگە"
+              value={stopForm.name}
+              onChange={(e) => setStopForm({ ...stopForm, name: e.target.value })}
+              sx={{ gridColumn: 'span 2' }}
+            />
+            <TextField
+              size="small"
+              label="Latitude"
+              value={stopForm.latitude}
+              onChange={(e) => setStopForm({ ...stopForm, latitude: e.target.value })}
+            />
+            <TextField
+              size="small"
+              label="Longitude"
+              value={stopForm.longitude}
+              onChange={(e) => setStopForm({ ...stopForm, longitude: e.target.value })}
+            />
+            <TextField
+              size="small"
+              type="number"
+              label="ڕیزبەندی"
+              value={stopForm.orderIndex}
+              onChange={(e) => setStopForm({ ...stopForm, orderIndex: e.target.value })}
+            />
+            <TextField
+              size="small"
+              label="کاتی دیاریکراو"
+              value={stopForm.scheduledTime}
+              onChange={(e) => setStopForm({ ...stopForm, scheduledTime: e.target.value })}
+            />
+          </Box>
+          <Button
+            variant="contained"
+            size="small"
+            sx={{ mt: 1.5, borderRadius: 2, textTransform: 'none', fontWeight: 600, boxShadow: 'none' }}
+            disabled={!stopForm.name || addStopMut.isPending}
+            onClick={() => addStopMut.mutate()}
+          >
+            زیادکردنی وێستگە
+          </Button>
+        </DialogContent>
+        <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+          <Button onClick={() => setStopRoute(null)} sx={{ borderRadius: 2, textTransform: 'none' }}>
+            داخستن
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* History Trip Detail Dialog */}
+      <Dialog
+        open={Boolean(selectedHistoryTrip)}
+        onClose={() => setSelectedHistoryTrip(null)}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 2.5 } }}
+      >
+        <DialogTitle fontWeight={700}>
+          وردەکاری گەشت — {selectedHistoryTrip?.vehicle?.plateNumber}
         </DialogTitle>
-        <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <DialogContent dividers>
           {selectedHistoryTrip && (
-            <>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
-                <Typography variant="body2"><strong>دەستپێک:</strong> <span dir="ltr">{fmtBaghdad(selectedHistoryTrip.startedAt)}</span></Typography>
-                <Typography variant="body2"><strong>کۆتایی:</strong> <span dir="ltr">{fmtBaghdad(selectedHistoryTrip.endedAt)}</span></Typography>
-                <Typography variant="body2"><strong>ماوە:</strong> {selectedHistoryTrip.durationMinutes} خولەک</Typography>
-                <Typography variant="body2"><strong>مەودا:</strong> {selectedHistoryTrip.distanceKm} km</Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
+                  gap: 1.25,
+                  p: 2,
+                  borderRadius: 2,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  bgcolor: (theme) => alpha(theme.palette.action.hover, 0.3),
+                  fontSize: '0.85rem',
+                }}
+              >
+                <Box>
+                  <Typography component="span" color="text.secondary" variant="body2">
+                    هێڵ:{' '}
+                  </Typography>
+                  <Typography component="span" fontWeight={700} variant="body2">
+                    {selectedHistoryTrip.route?.name || '—'}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography component="span" color="text.secondary" variant="body2">
+                    شۆفێر:{' '}
+                  </Typography>
+                  <Typography component="span" fontWeight={700} variant="body2">
+                    {selectedHistoryTrip.driver
+                      ? `${selectedHistoryTrip.driver.firstName} ${selectedHistoryTrip.driver.lastName}`
+                      : '—'}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography component="span" color="text.secondary" variant="body2">
+                    دەستپێک:{' '}
+                  </Typography>
+                  <Typography component="span" fontWeight={600} variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtBaghdad(selectedHistoryTrip.startedAt)}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography component="span" color="text.secondary" variant="body2">
+                    کۆتایی:{' '}
+                  </Typography>
+                  <Typography component="span" fontWeight={600} variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtBaghdad(selectedHistoryTrip.endedAt)}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography component="span" color="text.secondary" variant="body2">
+                    مەودای بڕدراو:{' '}
+                  </Typography>
+                  <Typography component="span" fontWeight={700} variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {formatDistanceKm(selectedHistoryTrip.distanceKm)}
+                  </Typography>
+                </Box>
+                <Box>
+                  <Typography component="span" color="text.secondary" variant="body2">
+                    ماوە:{' '}
+                  </Typography>
+                  <Typography component="span" fontWeight={700} variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {selectedHistoryTrip.durationMinutes ?? 0} خولەک
+                  </Typography>
+                </Box>
               </Box>
 
               <Box>
                 <Typography variant="subtitle2" fontWeight={700} mb={1}>
-                  تۆماری خوێندکاران ({selectedHistoryTrip.boardingLogs?.length || 0})
+                  تۆماری وردی جووڵەی GPS ({selectedHistoryTrip.locationLogs?.length ?? 0} خاڵ)
                 </Typography>
-                <div className="overflow-x-auto max-h-48">
-                  <table className="w-full text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b">
-                        <th className="py-2 px-3 text-start">کات (بەغدا)</th>
-                        <th className="py-2 px-3 text-start">خوێندکار</th>
-                        <th className="py-2 px-3 text-start">جۆر</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(selectedHistoryTrip.boardingLogs || []).map((b: any) => (
-                        <tr key={b.id} className="border-b">
-                          <td className="py-1.5 px-3 font-mono" dir="ltr">{fmtBaghdad(b.recordedAt)}</td>
-                          <td className="py-1.5 px-3">{b.student?.studentName || '—'}</td>
-                          <td className="py-1.5 px-3">{b.eventType}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                {(selectedHistoryTrip.locationLogs?.length ?? 0) === 0 ? (
+                  <Typography variant="body2" color="text.secondary">
+                    هیچ خاڵێکی GPS تۆمار نەکراوە.
+                  </Typography>
+                ) : (
+                  <TableContainer
+                    sx={{
+                      maxHeight: 240,
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      borderRadius: 2,
+                    }}
+                  >
+                    <Table size="small" stickyHeader>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell sx={tableHeaderCellSx}>کات</TableCell>
+                          <TableCell sx={tableHeaderCellSx}>Latitude</TableCell>
+                          <TableCell sx={tableHeaderCellSx}>Longitude</TableCell>
+                          <TableCell sx={tableHeaderCellSx}>خێرایی</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {selectedHistoryTrip.locationLogs.map((l: any) => (
+                          <TableRow key={l.id} hover>
+                            <TableCell sx={{ ...tableBodyCellSx, fontVariantNumeric: 'tabular-nums' }}>
+                              {fmtBaghdad(l.recordedAt)}
+                            </TableCell>
+                            <TableCell sx={{ ...tableBodyCellSx, fontVariantNumeric: 'tabular-nums' }}>
+                              {Number(l.latitude).toFixed(5)}
+                            </TableCell>
+                            <TableCell sx={{ ...tableBodyCellSx, fontVariantNumeric: 'tabular-nums' }}>
+                              {Number(l.longitude).toFixed(5)}
+                            </TableCell>
+                            <TableCell sx={{ ...tableBodyCellSx, fontVariantNumeric: 'tabular-nums' }}>
+                              {l.speed != null ? `${l.speed} کم/ک` : '—'}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                )}
               </Box>
-
-              <Box>
-                <Typography variant="subtitle2" fontWeight={700} mb={1}>
-                  تۆماری GPS ({selectedHistoryTrip.locationLogs?.length || 0})
-                </Typography>
-                <div className="overflow-x-auto max-h-48">
-                  <table className="w-full text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b">
-                        <th className="py-2 px-3 text-start">کات (بەغدا)</th>
-                        <th className="py-2 px-3 text-start">Latitude</th>
-                        <th className="py-2 px-3 text-start">Longitude</th>
-                        <th className="py-2 px-3 text-start">خێرایی</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(selectedHistoryTrip.locationLogs || []).map((l: any) => (
-                        <tr key={l.id} className="border-b">
-                          <td className="py-1.5 px-3 font-mono" dir="ltr">{fmtBaghdad(l.recordedAt)}</td>
-                          <td className="py-1.5 px-3 font-mono">{l.latitude}</td>
-                          <td className="py-1.5 px-3 font-mono">{l.longitude}</td>
-                          <td className="py-1.5 px-3">{l.speed ?? '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Box>
-            </>
+            </Box>
           )}
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setSelectedHistoryTrip(null)}>داخستن</Button>
+        <DialogActions sx={{ px: 2.5, py: 1.5 }}>
+          <Button
+            onClick={() => setSelectedHistoryTrip(null)}
+            sx={{ borderRadius: 2, textTransform: 'none', fontWeight: 600 }}
+          >
+            داخستن
+          </Button>
         </DialogActions>
       </Dialog>
     </Box>

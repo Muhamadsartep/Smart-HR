@@ -96,7 +96,7 @@ export interface UseDriverLiveTrackingOptions {
  * - Uses navigator.geolocation.watchPosition with enableHighAccuracy: true
  *   (never falls back to low-accuracy IP/cell jumps).
  * - Throttles sends to >= 10s OR >= 20m movement.
- * - Drops fixes with accuracy > 65m locally.
+ * - Drops fixes with accuracy > 100m locally.
  * - Converts coords.speed (m/s) -> km/h (* 3.6).
  * - Manages Screen Wake Lock (+ visibilitychange re-acquire).
  * - Persists failed offline/5xx pings sequentially in localStorage (cap 200),
@@ -270,8 +270,8 @@ export function useDriverLiveTracking({
         setLastCoords({ latitude: lat, longitude: lng });
         setGpsError('');
 
-        if (accuracy != null && accuracy > 65) {
-          setLastStatus('دەقێکی کەم (±>65م) — فەرامۆش کرا');
+        if (accuracy != null && accuracy > 100) {
+          setLastStatus('دەقێکی کەم (±>100م) — فەرامۆش کرا');
           return;
         }
 

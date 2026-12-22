@@ -81,7 +81,7 @@ function fmtBaghdadIso(date: Date | null | undefined): string | null {
 
 const OFF_ROUTE_COOLDOWN_MS = 3 * 60 * 1000;
 const SIGNAL_LOST_THRESHOLD_MS = 3 * 60 * 1000; // 3 minutes so a quick call doesn't fire false critical alerts
-const MAX_ACCEPTED_ACCURACY_M = 65;
+const MAX_ACCEPTED_ACCURACY_M = 100;
 const MAX_OFF_ROUTE_ACCURACY_M = 50;
 const OFF_ROUTE_MIN_CORRIDOR_M = 200; // Explicit corridor tolerance floor (meters)
 const ANCHOR_TTL_MS = 5 * 60 * 1000;
@@ -1619,6 +1619,138 @@ router.post('/trips/:id/end', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('POST /school-transport/trips/:id/end error:', error);
     res.status(500).json({ error: 'Failed to end trip' });
+  }
+});
+
+// ── TRIP DETAILS & STEP-BY-STEP PLAYBACK ─────────────────────────────────────
+router.get('/trips/:id/details', async (req: Request, res: Response) => {
+  if (!canAccessTransport(req)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  try {
+    const id = String(req.params.id);
+    const trip = await prisma.transportTrip.findUnique({
+      where: { id },
+      include: {
+        vehicle: { select: { id: true, plateNumber: true, model: true, year: true } },
+        route: {
+          include: {
+            stops: { orderBy: { orderIndex: 'asc' } },
+            passengers: {
+              where: { isActive: true },
+              include: { stop: { select: { id: true, name: true, orderIndex: true, scheduledTime: true } } },
+              orderBy: { studentName: 'asc' },
+            },
+          },
+        },
+        locationLogs: {
+          orderBy: { recordedAt: 'asc' },
+          select: { id: true, latitude: true, longitude: true, speed: true, accuracy: true, recordedAt: true },
+        },
+        boardingLogs: {
+          include: {
+            student: {
+              select: {
+                id: true,
+                studentName: true,
+                guardianName: true,
+                guardianPhone: true,
+                stopId: true,
+                stop: { select: { id: true, name: true, orderIndex: true, scheduledTime: true } },
+              },
+            },
+          },
+          orderBy: { recordedAt: 'asc' },
+        },
+      },
+    });
+
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    if (!canManageTransport(req) && trip.driverEmployeeId !== req.user.id) {
+      return res.status(403).json({ error: 'Forbidden: you may only view your own trip details' });
+    }
+
+    const driver = trip.driverEmployeeId
+      ? await prisma.employee.findUnique({
+          where: { id: trip.driverEmployeeId },
+          select: { id: true, employeeId: true, firstName: true, lastName: true, phone: true },
+        })
+      : null;
+
+    const endRef = trip.endedAt ?? new Date();
+    const durationMinutes = Math.max(0, Math.round((endRef.getTime() - trip.startedAt.getTime()) / 60000));
+
+    const stopMap = new Map((trip.route?.stops ?? []).map((s) => [s.id, s] as const));
+    const boardingByStudent = new Map(trip.boardingLogs.map((b) => [b.studentId, b] as const));
+    const totalStudents = trip.route?.passengers?.length ?? trip.boardingLogs.length;
+
+    const enrichedBoardingLogs = trip.boardingLogs.map((b) => ({
+      id: b.id,
+      studentId: b.studentId,
+      studentName: b.student.studentName,
+      guardianName: b.student.guardianName,
+      guardianPhone: b.student.guardianPhone,
+      status: b.eventType,
+      eventType: b.eventType,
+      busStopId: b.busStopId,
+      busStop: b.busStopId ? stopMap.get(b.busStopId) ?? b.student.stop ?? null : b.student.stop ?? null,
+      note: b.note,
+      recordedAt: b.recordedAt,
+      updatedAt: b.updatedAt,
+      recordedAtBaghdad: fmtBaghdadIso(b.recordedAt),
+    }));
+
+    const students = (trip.route?.passengers ?? []).map((p) => {
+      const log = boardingByStudent.get(p.id);
+      return {
+        id: p.id,
+        studentName: p.studentName,
+        guardianName: p.guardianName,
+        guardianPhone: p.guardianPhone,
+        stop: p.stop,
+        status: log?.eventType ?? null,
+        note: log?.note ?? null,
+        recordedAt: log?.recordedAt ?? null,
+        recordedAtBaghdad: log ? fmtBaghdadIso(log.recordedAt) : null,
+      };
+    });
+
+    res.json({
+      id: trip.id,
+      status: trip.status,
+      startedVia: trip.startedVia,
+      distanceKm: trip.distanceKm,
+      durationMinutes,
+      startedAt: trip.startedAt,
+      endedAt: trip.endedAt,
+      startedAtBaghdad: fmtBaghdadIso(trip.startedAt),
+      endedAtBaghdad: fmtBaghdadIso(trip.endedAt),
+      startLat: trip.startLat,
+      startLng: trip.startLng,
+      endLat: trip.endLat,
+      endLng: trip.endLng,
+      notes: trip.notes,
+      vehicle: trip.vehicle,
+      driver,
+      route: trip.route
+        ? {
+            id: trip.route.id,
+            name: trip.route.name,
+            code: trip.route.code,
+            stops: trip.route.stops,
+          }
+        : null,
+      locationLogs: trip.locationLogs.map((l) => ({
+        ...l,
+        recordedAtBaghdad: fmtBaghdadIso(l.recordedAt),
+      })),
+      boardingLogs: enrichedBoardingLogs,
+      students,
+      boardingCounts: computeBoardingCounts(trip.boardingLogs, totalStudents),
+    });
+  } catch (error) {
+    console.error('GET /school-transport/trips/:id/details error:', error);
+    res.status(500).json({ error: 'Failed to load trip details' });
   }
 });
 

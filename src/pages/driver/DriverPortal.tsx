@@ -408,7 +408,7 @@ export default function DriverPortal() {
                       ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:border-slate-700'
                       : gps.liveAccuracyM <= 30
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : gps.liveAccuracyM <= 65
+                      : gps.liveAccuracyM <= 100
                       ? 'bg-amber-50 text-amber-700 border-amber-200'
                       : 'bg-rose-50 text-rose-700 border-rose-200'
                   }`}
@@ -457,7 +457,7 @@ export default function DriverPortal() {
               <MapContainer center={mapCenter} zoom={14} style={{ height: '100%', width: '100%', zIndex: 1 }}>
                 <TileLayer
                   attribution="&copy; OpenStreetMap"
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
                 <FitMapPointsOnce
                   points={allMapPoints}

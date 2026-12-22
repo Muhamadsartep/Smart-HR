@@ -1269,6 +1269,8 @@ export const schoolTransportApi = {
     request<any>(`/school-transport/trips/${tripId}/boarding`, { method: 'POST', body: JSON.stringify(data) }),
   endTrip: (tripId: string, data?: { endLat?: number; endLng?: number; notes?: string }) =>
     request<any>(`/school-transport/trips/${tripId}/end`, { method: 'POST', body: JSON.stringify(data || {}) }),
+  getTripDetails: (tripId: string) =>
+    request<any>(`/school-transport/trips/${tripId}/details`),
   getHistory: (params?: { routeId?: string; vehicleId?: string; driverEmployeeId?: string; status?: string; from?: string; to?: string }) => {
     const clean: Record<string, string> = {};
     if (params) {

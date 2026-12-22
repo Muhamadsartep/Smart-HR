@@ -366,15 +366,24 @@ describe('School Transport & DB-backed Feature Flags', () => {
       }),
     ).rejects.toMatchObject({ code: 'P2002' });
 
-    // 1. Low accuracy (>65m) is ignored cleanly
+    // 1. Low accuracy (>100m) is ignored cleanly; 85m is accepted for logging (but skipped by OFF_ROUTE's 50m threshold)
     const lowAcc = await request(app)
       .post(`/api/school-transport/trips/${tripId}/location`)
       .set('Authorization', `Bearer ${authToken}`)
       .set('Cookie', [`csrf_token=${csrfToken}`])
       .set('X-CSRF-Token', csrfToken)
-      .send({ latitude: 34.6800, longitude: 45.3800, accuracy: 95 });
+      .send({ latitude: 34.6800, longitude: 45.3800, accuracy: 120 });
     expect(lowAcc.status).toBe(200);
     expect(lowAcc.body).toEqual({ ignored: true, reason: 'LOW_ACCURACY' });
+
+    const midAcc = await request(app)
+      .post(`/api/school-transport/trips/${tripId}/location`)
+      .set('Authorization', `Bearer ${authToken}`)
+      .set('Cookie', [`csrf_token=${csrfToken}`])
+      .set('X-CSRF-Token', csrfToken)
+      .send({ latitude: 34.6291, longitude: 45.3221, accuracy: 85 });
+    expect(midAcc.status).toBe(201);
+    expect(midAcc.body.accuracy).toBe(85);
 
     // 2. Older offline timestamp does NOT overwrite newer Vehicle position
     const newerTime = new Date(Date.now() + 2_000).toISOString();
@@ -842,5 +851,28 @@ describe('School Transport & DB-backed Feature Flags', () => {
     const row = histRes.body.trips.find((t: any) => t.id === tripId);
     expect(row?.boardingCounts?.droppedOff).toBe(1);
     expect(row?.boardingCounts?.pending).toBe(0);
+
+    // 6. GET /trips/:id/details returns route stops, locationLogs, boardingLogs, students & boardingCounts
+    const detailsRes = await request(app)
+      .get(`/api/school-transport/trips/${tripId}/details`)
+      .set('Authorization', `Bearer ${authToken}`);
+    expect(detailsRes.status).toBe(200);
+    expect(detailsRes.body.route?.stops?.length).toBeGreaterThanOrEqual(1);
+    expect(detailsRes.body.locationLogs?.length).toBeGreaterThanOrEqual(1);
+    expect(detailsRes.body.boardingLogs?.length).toBe(1);
+    expect(detailsRes.body.boardingLogs[0].status).toBe('DROPPED_OFF');
+    expect(detailsRes.body.boardingCounts?.droppedOff).toBe(1);
+    expect(detailsRes.body.students?.length).toBeGreaterThanOrEqual(1);
+
+    // Driver 1 can view own trip details, Driver 2 gets 403
+    const ownDetails = await request(app)
+      .get(`/api/school-transport/trips/${tripId}/details`)
+      .set('Authorization', `Bearer ${driverToken}`);
+    expect(ownDetails.status).toBe(200);
+
+    const otherDetails = await request(app)
+      .get(`/api/school-transport/trips/${tripId}/details`)
+      .set('Authorization', `Bearer ${otherDriverToken}`);
+    expect(otherDetails.status).toBe(403);
   });
 });

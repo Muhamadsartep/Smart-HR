@@ -133,5 +133,93 @@ export async function ensureStudentsSchema(): Promise<void> {
       console.warn('ensureStudentsSchema:', err);
     }
   }
+
+  await backfillLegacyPassengersToStudents();
   ready = true;
+}
+
+/**
+ * Idempotent startup sync: ensures every legacy StudentPassenger row with
+ * `studentId IS NULL` is linked to a matching Student record so `/students`
+ * and `/school-transport` never drift out of sync.
+ */
+export async function backfillLegacyPassengersToStudents(): Promise<number> {
+  try {
+    const unlinked = await prisma.studentPassenger.findMany({
+      where: { studentId: null },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (unlinked.length === 0) return 0;
+
+    let defaultClass = await prisma.schoolClass.findFirst({
+      where: { tenantId: 'default' },
+      orderBy: [{ isActive: 'desc' }, { createdAt: 'asc' }],
+    });
+
+    if (!defaultClass) {
+      defaultClass = await prisma.schoolClass.create({
+        data: {
+          tenantId: 'default',
+          name: 'پۆلی گشتی',
+          section: 'A',
+          academicYear: '2026-2027',
+          capacity: 100,
+          isActive: true,
+        },
+      });
+    }
+
+    let linkedCount = 0;
+
+    for (const passenger of unlinked) {
+      try {
+        const cleanName = (passenger.studentName || '').trim();
+        if (!cleanName) continue;
+
+        const cleanGuardianName = (passenger.guardianName || '').trim() || '—';
+        const cleanGuardianPhone = (passenger.guardianPhone || '').trim() || '—';
+
+        // Reuse an existing unlinked Student with the exact same name if present
+        let student = await prisma.student.findFirst({
+          where: {
+            tenantId: 'default',
+            fullName: { equals: cleanName, mode: 'insensitive' },
+            transportPassenger: { is: null },
+          },
+          orderBy: { createdAt: 'asc' },
+        });
+
+        if (!student) {
+          student = await prisma.student.create({
+            data: {
+              tenantId: 'default',
+              fullName: cleanName,
+              classId: defaultClass.id,
+              guardianName: cleanGuardianName,
+              guardianPhone: cleanGuardianPhone,
+              status: passenger.isActive ? 'ACTIVE' : 'INACTIVE',
+              notes: 'گواستراوەتەوە لە لیستی پاسی مەکتەب',
+            },
+          });
+        }
+
+        await prisma.studentPassenger.update({
+          where: { id: passenger.id },
+          data: { studentId: student.id },
+        });
+        linkedCount++;
+      } catch (rowErr) {
+        console.warn(`backfillLegacyPassengersToStudents failed for passenger ${passenger.id}:`, rowErr);
+      }
+    }
+
+    if (linkedCount > 0) {
+      console.log(`✅ Backfilled ${linkedCount} legacy bus passenger(s) into Student table.`);
+    }
+    return linkedCount;
+  } catch (err) {
+    console.warn('backfillLegacyPassengersToStudents:', err);
+    return 0;
+  }
 }

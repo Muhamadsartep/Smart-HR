@@ -227,12 +227,14 @@ export default function Header() {
   const initials    = user?.name ? user.name.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase() : '?';
 
   // ── Active helpers ──────────────────────────────────────────────────────────
-  const isActive = (path: string) =>
-    path === '/' || path === '/attendance'
-      ? location.pathname === path || location.pathname.startsWith(path + '?')
-      : location.pathname === path ||
-        location.pathname.startsWith(path + '/') ||
-        location.pathname.startsWith(path + '?');
+  const isActive = (path: string) => {
+    const base = path.split('?')[0];
+    const current = location.pathname;
+    if (base === '/' || base === '/attendance') {
+      return current === base;
+    }
+    return current === base || current.startsWith(base + '/');
+  };
 
   const categoryIsActive = (cat: NavCategory): boolean => {
     if (cat.path) return isActive(cat.path);

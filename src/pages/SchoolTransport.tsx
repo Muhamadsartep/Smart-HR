@@ -62,6 +62,19 @@ import { vehiclesApi } from '../services/vehiclesApi';
 import { useAuth } from '../contexts/AuthContext';
 import { UserRole } from '../types';
 import { getPositionWithFallback } from '../utils/getPosition';
+import {
+  SprintlyPageShell,
+  SprintlyUnderlineTabs,
+  SprintlyFilterBar,
+  SprintlyTable,
+  SprintlyThead,
+  SprintlyRow,
+  SprintlyTd,
+  SprintlyDotBadge,
+  SPRINTLY_CONTROL_CLS,
+  SPRINTLY_PRIMARY_BTN_CLS,
+  SPRINTLY_SECONDARY_BTN_CLS,
+} from '../components/ui/SprintlyTable';
 import { toast } from '../lib/toast';
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -680,18 +693,18 @@ function formatDistanceKm(value: number | null | undefined): string {
   return `${rounded} کم`;
 }
 
-// Reusable Tailwind tokens matching FleetManagement & StaffDirectory without triggering index.css 20px !important override
+// Reusable Sprintly Tailwind tokens (flat white panels without triggering index.css 20px !important override)
 const PANEL_CLS =
-  'bg-white dark:bg-[#1a1d24] rounded-[12px] border border-[#E2E8F0] dark:border-slate-700/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
+  'bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800';
 
 const INPUT_CLS =
-  'w-full h-10 px-3 text-sm rounded-[8px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors';
+  'w-full h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0d6e4f] dark:focus:border-emerald-500 transition-colors';
 
 const TH_CLS =
-  'px-4 py-3 text-xs font-bold text-[#0F172A] dark:text-slate-200 bg-[#F8FAFC] dark:bg-slate-900/80 border-b border-[#E2E8F0] dark:border-slate-700 whitespace-nowrap text-right';
+  'px-4 py-2.5 text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/70 dark:border-slate-800 whitespace-nowrap text-right';
 
 const TD_CLS =
-  'px-4 py-3 text-sm text-[#1E293B] dark:text-slate-200 border-b border-[#F1F5F9] dark:border-slate-800/80';
+  'px-4 py-3 text-sm text-slate-700 dark:text-slate-200 border-b border-slate-100 dark:border-slate-800/80';
 
 function LiveDot({ color = 'bg-emerald-500', ping = true }: { color?: string; ping?: boolean }) {
   return (
@@ -1127,39 +1140,20 @@ export default function SchoolTransport() {
     setHistFilter({ routeId: '', vehicleId: '', driverEmployeeId: '', from: '', to: '' });
 
   return (
-    <div
-      className="w-full font-sans px-4 sm:px-6 lg:px-8 py-6 text-[#0F172A] dark:text-slate-100 max-w-[1440px] mx-auto"
-      dir="rtl"
-    >
-      {/* ── Page Header ──────────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-[12px] bg-indigo-600 text-white flex items-center justify-center flex-shrink-0 shadow-[0_4px_12px_rgba(79,70,229,0.25)]">
-            <Bus className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] dark:text-slate-100 tracking-tight">
-                پاسی مەکتەب
-              </h1>
-              {activeBusCount > 0 && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/50">
-                  <LiveDot />
-                  {activeBusCount} لە گەشتدایە
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              چاودێری گەشتە زیندووەکان، هێڵەکان، خوێندکاران و خەڵاتی شۆفێرەکان
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+    <SprintlyPageShell
+      parentLabel="خشتەکان"
+      title="پاسی مەکتەب"
+      subtitle={
+        activeBusCount > 0 ? (
+          <SprintlyDotBadge variant="emerald" label={`${activeBusCount} لە گەشتدایە`} />
+        ) : undefined
+      }
+      actions={
+        <>
           <button
             type="button"
             onClick={() => navigate('/fleet')}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] text-xs font-bold text-[#334155] dark:text-slate-200 bg-white dark:bg-[#1a1d24] border border-[#E2E8F0] dark:border-slate-700 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className={SPRINTLY_SECONDARY_BTN_CLS}
           >
             <Car className="w-3.5 h-3.5 text-slate-500" />
             <span>ئۆتۆمبێلەکان</span>
@@ -1170,84 +1164,64 @@ export default function SchoolTransport() {
             type="button"
             onClick={invalidateAll}
             title="نوێکردنەوە"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-[10px] text-[#334155] dark:text-slate-200 bg-white dark:bg-[#1a1d24] border border-[#E2E8F0] dark:border-slate-700 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className={`${SPRINTLY_SECONDARY_BTN_CLS} !px-2.5`}
           >
-            <RefreshCw className={`w-4 h-4 ${busesQuery.isFetching ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${busesQuery.isFetching ? 'animate-spin' : ''}`} />
           </button>
 
           {canManage && (
             <button
               type="button"
               onClick={openCreateRouteModal}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[10px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
+              className={SPRINTLY_PRIMARY_BTN_CLS}
             >
               <Plus className="w-4 h-4" />
               <span>زیادکردنی هێڵ</span>
             </button>
           )}
-        </div>
-      </div>
+        </>
+      }
+    >
+      {/* ── Underline Tabs & Inline Stats ────────────────────────────────── */}
+      <div className="border-b border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <SprintlyUnderlineTabs<'0' | '1' | '2' | '3'>
+          activeTab={String(tab) as '0' | '1' | '2' | '3'}
+          onChange={(k) => setTab(Number(k) as 0 | 1 | 2 | 3)}
+          tabs={[
+            {
+              key: '0',
+              label: 'پاسەکان و هێڵەکان',
+              count: buses.length,
+              icon: <Bus className="w-3.5 h-3.5" />,
+            },
+            {
+              key: '1',
+              label: 'مێژووی ورد',
+              icon: <History className="w-3.5 h-3.5" />,
+            },
+            {
+              key: '2',
+              label: 'خەڵات و تۆمارەکان',
+              icon: <Award className="w-3.5 h-3.5" />,
+            },
+            {
+              key: '3',
+              label: 'ئاگادارییەکان',
+              count: unreadAlertsCount > 0 ? unreadAlertsCount : undefined,
+              icon: <Bell className={`w-3.5 h-3.5 ${unreadAlertsCount > 0 ? 'text-rose-500' : ''}`} />,
+            },
+          ]}
+        />
 
-      {/* ── Clean Segmented View Switcher ────────────────────────────────── */}
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex p-1 rounded-[10px] bg-[#F1F5F9] dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700/70 w-fit max-w-full overflow-x-auto">
-          {[
-            { id: 0 as const, label: 'پاسەکان و هێڵەکان', icon: Bus, count: buses.length, alertBadge: false },
-            { id: 1 as const, label: 'مێژووی ورد', icon: History, alertBadge: false },
-            { id: 2 as const, label: 'خەڵات و تۆمارەکان', icon: Award, alertBadge: false },
-            { id: 3 as const, label: 'ئاگادارییەکان', icon: Bell, count: unreadAlertsCount, alertBadge: true },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-2 h-9 px-4 rounded-[8px] text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  active
-                    ? 'bg-white dark:bg-[#1a1d24] text-[#0F172A] dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                    : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-200'
-                }`}
-              >
-                <Icon
-                  className={`w-3.5 h-3.5 ${
-                    active
-                      ? item.alertBadge
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-indigo-600 dark:text-indigo-400'
-                      : ''
-                  }`}
-                />
-                <span>{item.label}</span>
-                {item.count != null && item.count > 0 && (
-                  <span
-                    className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold ${
-                      item.alertBadge
-                        ? 'bg-rose-600 text-white'
-                        : active
-                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-                        : 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Compact inline stats strip on Tab 0 */}
         {tab === 0 && (
-          <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-4 pb-2.5 text-xs text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
               <RouteIcon className="w-3.5 h-3.5 text-slate-400" />
-              <strong className="text-[#0F172A] dark:text-slate-200 tabular-nums">{routes.length}</strong> هێڵ
+              <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{routes.length}</strong> هێڵ
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-slate-400" />
-              <strong className="text-[#0F172A] dark:text-slate-200 tabular-nums">{totalStudentsCount}</strong> خوێندکار
+              <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{totalStudentsCount}</strong> خوێندکار
             </span>
           </div>
         )}
@@ -1265,10 +1239,10 @@ export default function SchoolTransport() {
             </div>
           ) : buses.length === 0 ? (
             <div className={`${PANEL_CLS} py-14 px-6 text-center`}>
-              <div className="w-12 h-12 rounded-[12px] bg-[#F1F5F9] dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
+              <div className="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
                 <Bus className="w-6 h-6" />
               </div>
-              <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 mb-1">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-1">
                 هیچ پاسێک لە بەشی ئۆتۆمبێلەکان نییە
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 max-w-sm mx-auto">
@@ -1277,7 +1251,7 @@ export default function SchoolTransport() {
               <button
                 type="button"
                 onClick={() => navigate('/fleet')}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
+                className={SPRINTLY_PRIMARY_BTN_CLS}
               >
                 <Car className="w-3.5 h-3.5" />
                 <span>چوون بۆ ئۆتۆمبێلەکان</span>
@@ -1303,16 +1277,16 @@ export default function SchoolTransport() {
                 return (
                   <div
                     key={bus.id}
-                    className={`${PANEL_CLS} flex flex-col justify-between overflow-hidden transition-colors ${
+                    className={`bg-white dark:bg-slate-900 rounded-lg border flex flex-col justify-between overflow-hidden transition-colors ${
                       isOutOnTrip
                         ? 'border-emerald-300 dark:border-emerald-700/60'
-                        : 'hover:border-[#CBD5E1] dark:hover:border-slate-600'
+                        : 'border-slate-200/70 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                     }`}
                   >
-                    {/* Card Top Status Accent */}
+                    {/* Subtle Top Status Bar */}
                     <div
-                      className={`h-1 w-full ${
-                        isOutOnTrip ? 'bg-emerald-500' : 'bg-[#E2E8F0] dark:bg-slate-700/70'
+                      className={`h-0.5 w-full ${
+                        isOutOnTrip ? 'bg-[#0d6e4f] dark:bg-emerald-500' : 'bg-transparent'
                       }`}
                     />
 
@@ -1323,48 +1297,42 @@ export default function SchoolTransport() {
                           <div className="flex items-center gap-2">
                             <span
                               dir="ltr"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#F1F5F9] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 font-mono text-xs font-extrabold text-[#0F172A] dark:text-slate-100"
+                              className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                             >
                               {bus.plateNumber}
                             </span>
-                            <span className="text-sm font-bold text-[#0F172A] dark:text-slate-100 truncate">
+                            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                               {bus.model}
                             </span>
                           </div>
                           {bus.year && (
-                            <p className="text-[11px] text-slate-400 mt-1">ساڵی {bus.year}</p>
+                            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">ساڵی {bus.year}</p>
                           )}
                         </div>
 
                         {isOutOnTrip ? (
                           <div className="flex flex-col items-end gap-1">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/50 whitespace-nowrap">
-                              <LiveDot />
-                              لە گەشتدایە
-                            </span>
+                            <SprintlyDotBadge variant="emerald" label="لە گەشتدایە" />
                             {activeTrip.startedVia === 'AUTO_GPS' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300 border border-sky-200 dark:border-sky-700/50 whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60 whitespace-nowrap">
                                 <Radio className="w-2.5 h-2.5" />
                                 خۆکار - GPS
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F8FAFC] text-[#475569] dark:bg-slate-800 dark:text-slate-400 border border-[#E2E8F0] dark:border-slate-700 whitespace-nowrap">
-                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                            لە گەراجە
-                          </span>
+                          <SprintlyDotBadge variant="slate" label="لە گەراجە" />
                         )}
                       </div>
 
                       {/* Row 2: Route / Driver / Student count */}
-                      <div className="rounded-[8px] bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#E2E8F0]/80 dark:border-slate-800 p-3 space-y-2 text-xs">
+                      <div className="rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 p-3 space-y-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
                             <RouteIcon className="w-3.5 h-3.5" />
                             هێڵ:
                           </span>
-                          <span className="font-bold text-[#0F172A] dark:text-slate-200 truncate">
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
                             {primaryRoute ? `${primaryRoute.name} (${primaryRoute.code})` : 'تەرخان نەکراوە'}
                           </span>
                         </div>
@@ -1374,17 +1342,17 @@ export default function SchoolTransport() {
                             <Bus className="w-3.5 h-3.5" />
                             شۆفێر:
                           </span>
-                          <span className="font-semibold text-[#334155] dark:text-slate-300 truncate">
+                          <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
                             {driverLabel || '—'}
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E2E8F0]/70 dark:border-slate-800">
+                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60">
                           <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
                             <Users className="w-3.5 h-3.5" />
                             خوێندکاران:
                           </span>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 tabular-nums">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-[#0d6e4f] dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 tabular-nums">
                             {studentCount} خوێندکار
                           </span>
                         </div>
@@ -1392,7 +1360,7 @@ export default function SchoolTransport() {
 
                       {isOutOnTrip && (
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] text-emerald-700 dark:text-emerald-400 px-1">
+                          <div className="flex items-center justify-between text-[11px] text-[#0d6e4f] dark:text-emerald-400 px-1">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="w-3 h-3" />
                               دەستپێک:
@@ -1402,7 +1370,7 @@ export default function SchoolTransport() {
                             </span>
                           </div>
                           {activeTrip.boardingCounts && (
-                            <div className="flex items-center gap-1.5 flex-wrap px-1 text-[10px] font-bold">
+                            <div className="flex items-center gap-1.5 flex-wrap px-1 text-[10px] font-medium">
                               <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 tabular-nums">
                                 سوار: {activeTrip.boardingCounts.boarded}
                               </span>
@@ -1422,15 +1390,15 @@ export default function SchoolTransport() {
                     </div>
 
                     {/* Row 3: Actions Footer (Admin monitoring only — driver controls live in /driver) */}
-                    <div className="px-4 py-3 bg-[#F8FAFC] dark:bg-slate-900/50 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center gap-2 flex-wrap">
+                    <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 flex-wrap">
                       {isOutOnTrip && (
                         <>
                           <button
                             type="button"
                             onClick={() => setLiveMapBusId(bus.id)}
-                            className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-2 h-9 px-3 rounded-[8px] text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-[0_0_0_3px_rgba(16,185,129,0.18)] transition-all cursor-pointer"
+                            className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-2 h-8 px-3 rounded-lg text-xs font-medium text-white bg-[#0d6e4f] hover:bg-[#0a583f] transition-colors cursor-pointer"
                           >
-                            <LiveDot color="bg-white" />
+                            <LiveDot color="bg-emerald-200" />
                             <MapPin className="w-3.5 h-3.5" />
                             <span>نەخشەی زیندوو</span>
                           </button>
@@ -1443,7 +1411,7 @@ export default function SchoolTransport() {
                                   setForceEndTarget({ tripId: activeTrip.id, plateNumber: bus.plateNumber })
                                 }
                                 disabled={endTripMut.isPending}
-                                className="inline-flex items-center justify-center gap-1 h-9 px-2.5 rounded-[8px] text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-700/50 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
+                                className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg text-[11px] font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
                               >
                                 <Square className="w-3 h-3" />
                                 <span>داخستنی زۆرەملێ</span>
@@ -1458,11 +1426,11 @@ export default function SchoolTransport() {
                         onClick={() =>
                           navigate(primaryRoute?.id ? `/students?routeId=${primaryRoute.id}` : '/students')
                         }
-                        className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[8px] text-xs font-bold text-[#334155] dark:text-slate-200 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 hover:bg-[#F1F5F9] dark:hover:bg-slate-700 transition-colors cursor-pointer ${
+                        className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer ${
                           isOutOnTrip ? '' : 'flex-1'
                         }`}
                       >
-                        <Users className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <Users className="w-3.5 h-3.5 text-[#0d6e4f] dark:text-emerald-400" />
                         <span>خوێندکاران</span>
                       </button>
                     </div>
@@ -1472,132 +1440,130 @@ export default function SchoolTransport() {
             </div>
           )}
 
-          {/* Routes & Stops Management Panel */}
-          <div className={`${PANEL_CLS} overflow-hidden`}>
-            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-slate-700/70 flex items-center justify-between gap-2 bg-[#F8FAFC] dark:bg-slate-900/60">
+          {/* Routes & Stops Management Section */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <RouteIcon className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <h2 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
+                <RouteIcon className="w-4 h-4 text-[#0d6e4f] dark:text-emerald-400" />
+                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                   هێڵ و وێستگەکان
                 </h2>
+                <span className="px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-200/60 text-slate-600 dark:bg-slate-800 dark:text-slate-400 tabular-nums">
+                  {routes.length}
+                </span>
               </div>
               {canManage && (
                 <button
                   type="button"
                   onClick={openCreateRouteModal}
-                  className="inline-flex items-center gap-1 h-8 px-3 rounded-[8px] text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200/80 dark:border-indigo-700/50 hover:bg-indigo-100 transition-colors cursor-pointer"
+                  className={SPRINTLY_SECONDARY_BTN_CLS}
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5 text-[#0d6e4f] dark:text-emerald-400" />
                   <span>زیادکردنی هێڵ</span>
                 </button>
               )}
             </div>
 
             {routes.length === 0 ? (
-              <div className="py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+              <div className={`${PANEL_CLS} py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400`}>
                 هێشتا هیچ هێڵێک دروست نەکراوە. هێڵێک زیاد بکە و پاسی گونجاوی بۆ هەڵبژێرە.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse min-w-[680px]">
-                  <thead>
-                    <tr>
-                      <th className={TH_CLS}>هێڵ</th>
-                      <th className={TH_CLS}>پاسی تەرخانکراو</th>
-                      <th className={TH_CLS}>شۆفێر</th>
-                      <th className={TH_CLS}>وێستگە</th>
-                      <th className={TH_CLS}>خوێندکار</th>
-                      <th className={TH_CLS}>کردارەکان</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {routes.map((route: any) => (
-                      <tr
-                        key={route.id}
-                        className="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40 transition-colors"
-                      >
-                        <td className={TD_CLS}>
-                          <div className="font-bold text-[#0F172A] dark:text-slate-100">{route.name}</div>
-                          <div className="text-[11px] font-mono text-slate-500" dir="ltr">
-                            {route.code}
-                          </div>
-                        </td>
-                        <td className={TD_CLS}>
-                          {route.vehicle ? (
-                            <span
-                              dir="ltr"
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] bg-[#F1F5F9] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold font-mono text-[#0F172A] dark:text-slate-200"
-                            >
-                              {route.vehicle.plateNumber} — {route.vehicle.model}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-400">تەرخان نەکراوە</span>
-                          )}
-                        </td>
-                        <td className={TD_CLS}>
-                          <div className="text-sm font-semibold">{route.driverName || '—'}</div>
-                          {route.driverPhone && (
-                            <div className="text-[11px] text-slate-500 inline-flex items-center gap-1" dir="ltr">
-                              <Phone className="w-3 h-3" />
-                              {route.driverPhone}
-                            </div>
-                          )}
-                        </td>
-                        <td className={TD_CLS}>
-                          <span className="tabular-nums font-semibold">
-                            {route.stops?.length ?? 0} وێستگە
+              <SprintlyTable minWidthClass="min-w-[740px]">
+                <SprintlyThead>
+                  <th className="px-4 pb-2 font-medium text-right">هێڵ</th>
+                  <th className="px-4 pb-2 font-medium text-right">پاسی تەرخانکراو</th>
+                  <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
+                  <th className="px-4 pb-2 font-medium text-right">وێستگە</th>
+                  <th className="px-4 pb-2 font-medium text-right">خوێندکار</th>
+                  <th className="px-4 pb-2 font-medium text-right">کردارەکان</th>
+                </SprintlyThead>
+                <tbody>
+                  {routes.map((route: any) => (
+                    <SprintlyRow key={route.id}>
+                      <SprintlyTd first>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">{route.name}</div>
+                        <div className="text-[11px] font-mono text-slate-400" dir="ltr">
+                          {route.code}
+                        </div>
+                      </SprintlyTd>
+                      <SprintlyTd>
+                        {route.vehicle ? (
+                          <span
+                            dir="ltr"
+                            className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-xs font-medium font-mono text-slate-700 dark:text-slate-200"
+                          >
+                            {route.vehicle.plateNumber} — {route.vehicle.model}
                           </span>
-                        </td>
-                        <td className={TD_CLS}>
-                          <span className="tabular-nums font-semibold text-indigo-700 dark:text-indigo-300">
-                            {route.passengers?.length ?? 0} خوێندکار
-                          </span>
-                        </td>
-                        <td className={TD_CLS}>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/students?routeId=${route.id}`)}
-                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 cursor-pointer"
-                            >
-                              <Users className="w-3.5 h-3.5" />
-                              <span>خوێندکاران</span>
-                            </button>
-                            {canManage && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => openStopsModal(route)}
-                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-xs font-bold text-[#334155] dark:text-slate-200 bg-[#F1F5F9] dark:bg-slate-800 hover:bg-slate-200/80 cursor-pointer"
-                                >
-                                  <MapPin className="w-3.5 h-3.5" />
-                                  <span>وێستگە</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditRouteModal(route)}
-                                  title="دەستکاری هێڵ"
-                                  className="inline-flex items-center justify-center w-7 h-7 rounded-[6px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                                >
-                                  <Edit2 className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteRouteMut.mutate(route.id)}
-                                  title="سڕینەوە"
-                                  className="inline-flex items-center justify-center w-7 h-7 rounded-[6px] text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
+                        ) : (
+                          <span className="text-xs text-slate-400">تەرخان نەکراوە</span>
+                        )}
+                      </SprintlyTd>
+                      <SprintlyTd>
+                        <div className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200">
+                          {route.driverName || '—'}
+                        </div>
+                        {route.driverPhone && (
+                          <div className="text-[11px] text-slate-500 inline-flex items-center gap-1 font-mono" dir="ltr">
+                            <Phone className="w-3 h-3" />
+                            {route.driverPhone}
                           </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        )}
+                      </SprintlyTd>
+                      <SprintlyTd>
+                        <span className="tabular-nums font-medium text-slate-700 dark:text-slate-300">
+                          {route.stops?.length ?? 0} وێستگە
+                        </span>
+                      </SprintlyTd>
+                      <SprintlyTd>
+                        <span className="tabular-nums font-medium text-[#0d6e4f] dark:text-emerald-400">
+                          {route.passengers?.length ?? 0} خوێندکار
+                        </span>
+                      </SprintlyTd>
+                      <SprintlyTd last>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/students?routeId=${route.id}`)}
+                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
+                          >
+                            <Users className="w-3.5 h-3.5" />
+                            <span>خوێندکاران</span>
+                          </button>
+                          {canManage && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openStopsModal(route)}
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer"
+                              >
+                                <MapPin className="w-3.5 h-3.5" />
+                                <span>وێستگە</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditRouteModal(route)}
+                                title="دەستکاری هێڵ"
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteRouteMut.mutate(route.id)}
+                                title="سڕینەوە"
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </SprintlyTd>
+                    </SprintlyRow>
+                  ))}
+                </tbody>
+              </SprintlyTable>
             )}
           </div>
         </div>
@@ -1608,245 +1574,215 @@ export default function SchoolTransport() {
       {/* ════════════════════════════════════════════════════════════════════ */}
       {tab === 1 && (
         <div className="space-y-4">
-          {/* 3 Clean KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {[
-              {
-                label: 'کۆی گەشتەکان',
-                value: historySummary.totalTrips ?? 0,
-                icon: History,
-                iconCls: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400',
-              },
-              {
-                label: 'گەشتە چالاکەکان',
-                value: historySummary.activeTrips ?? 0,
-                icon: Compass,
-                iconCls: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
-              },
-              {
-                label: 'کۆی مەودا',
-                value: formatDistanceKm(historySummary.totalDistanceKm),
-                icon: RouteIcon,
-                iconCls: 'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400',
-              },
-            ].map((kpi) => {
-              const Icon = kpi.icon;
-              return (
-                <div
-                  key={kpi.label}
-                  className={`${PANEL_CLS} px-5 py-4 flex items-center justify-between gap-3`}
-                >
-                  <div>
-                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                      {kpi.label}
-                    </p>
-                    <p className="text-2xl font-extrabold text-[#0F172A] dark:text-white tabular-nums">
-                      {kpi.value}
-                    </p>
-                  </div>
-                  <div className={`w-10 h-10 rounded-[10px] flex items-center justify-center ${kpi.iconCls}`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Compact Filter Bar */}
-          <div className={`${PANEL_CLS} p-3.5`}>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">هێڵ</label>
-                <select
-                  value={histFilter.routeId}
-                  onChange={(e) => setHistFilter({ ...histFilter, routeId: e.target.value })}
-                  className={INPUT_CLS}
-                >
-                  <option value="">هەموو هێڵەکان</option>
-                  {routes.map((r: any) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">پاس</label>
-                <select
-                  value={histFilter.vehicleId}
-                  onChange={(e) => setHistFilter({ ...histFilter, vehicleId: e.target.value })}
-                  className={INPUT_CLS}
-                >
-                  <option value="">هەموو پاسەکان</option>
-                  {buses.map((b: any) => (
-                    <option key={b.id} value={b.id}>
-                      {b.plateNumber}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">شۆفێر</label>
-                <select
-                  value={histFilter.driverEmployeeId}
-                  onChange={(e) => setHistFilter({ ...histFilter, driverEmployeeId: e.target.value })}
-                  className={INPUT_CLS}
-                >
-                  <option value="">هەموو شۆفێرەکان</option>
-                  {drivers.map((d: any) => (
-                    <option key={d.id} value={d.id}>
-                      {d.firstName} {d.lastName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">لە بەرواری</label>
-                <input
-                  type="date"
-                  value={histFilter.from}
-                  onChange={(e) => setHistFilter({ ...histFilter, from: e.target.value })}
-                  className={INPUT_CLS}
-                />
-              </div>
-              <div className="flex items-end gap-2">
-                <div className="flex-1 min-w-0">
-                  <label className="block text-[11px] font-bold text-slate-500 mb-1">بۆ بەرواری</label>
-                  <input
-                    type="date"
-                    value={histFilter.to}
-                    onChange={(e) => setHistFilter({ ...histFilter, to: e.target.value })}
-                    className={INPUT_CLS}
-                  />
-                </div>
-                {hasActiveHistoryFilters && (
-                  <Tooltip title="پاککردنەوەی فلتەرەکان">
-                    <button
-                      type="button"
-                      onClick={resetHistoryFilters}
-                      className="inline-flex items-center justify-center w-10 h-10 rounded-[8px] border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 flex-shrink-0 cursor-pointer"
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                    </button>
-                  </Tooltip>
-                )}
-              </div>
+          {/* Compact Inline Summary Strip */}
+          <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 px-4 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+            <div className="flex items-center gap-1.5">
+              <History className="w-3.5 h-3.5 text-slate-400" />
+              <span className="text-slate-500 dark:text-slate-400">کۆی گەشتەکان:</span>
+              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                {historySummary.totalTrips ?? 0}
+              </span>
+            </div>
+            <span className="hidden sm:inline h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+            <div className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span className="text-slate-500 dark:text-slate-400">گەشتە چالاکەکان:</span>
+              <span className="font-bold text-[#0d6e4f] dark:text-emerald-400 tabular-nums">
+                {historySummary.activeTrips ?? 0}
+              </span>
+            </div>
+            <span className="hidden sm:inline h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+            <div className="flex items-center gap-1.5">
+              <RouteIcon className="w-3.5 h-3.5 text-slate-400" />
+              <span className="text-slate-500 dark:text-slate-400">کۆی مەودا:</span>
+              <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                {formatDistanceKm(historySummary.totalDistanceKm)}
+              </span>
             </div>
           </div>
 
-          {/* High-Contrast Readable History Table */}
-          <div className={`${PANEL_CLS} overflow-hidden`}>
-            {historyQuery.isLoading ? (
-              <div className="py-14 flex items-center justify-center">
-                <CircularProgress size={26} />
-              </div>
-            ) : historyTrips.length === 0 ? (
-              <div className="py-14 px-4 text-center">
-                <div className="w-12 h-12 rounded-[12px] bg-[#F1F5F9] dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
-                  <History className="w-6 h-6" />
-                </div>
-                <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 mb-1">
-                  هیچ گەشتێک نەدۆزرایەوە
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-                  {hasActiveHistoryFilters
-                    ? 'بەپێی فلتەرە هەڵبژێردراوەکان هیچ تۆمارێک بوونی نییە.'
-                    : 'هێشتا هیچ گەشتێک تۆمار نەکراوە.'}
-                </p>
-                {hasActiveHistoryFilters && (
-                  <button
-                    type="button"
-                    onClick={resetHistoryFilters}
-                    className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[8px] text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>پاککردنەوەی فلتەرەکان</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse min-w-[780px]">
-                  <thead>
-                    <tr>
-                      <th className={TH_CLS}>پاس</th>
-                      <th className={TH_CLS}>هێڵ</th>
-                      <th className={TH_CLS}>شۆفێر</th>
-                      <th className={TH_CLS}>دەستپێک</th>
-                      <th className={TH_CLS}>کۆتایی</th>
-                      <th className={TH_CLS}>ماوە</th>
-                      <th className={TH_CLS}>مەودا</th>
-                      <th className={TH_CLS}>وردەکاری</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historyTrips.map((t: any, idx: number) => (
-                      <tr
-                        key={t.id}
-                        className={`${
-                          idx % 2 === 1 ? 'bg-[#F8FAFC]/55 dark:bg-slate-900/30' : ''
-                        } hover:bg-indigo-50/40 dark:hover:bg-slate-800/40 transition-colors`}
-                      >
-                        <td className={`${TD_CLS} font-mono font-bold whitespace-nowrap`}>
-                          <div className="flex flex-col items-start gap-1">
-                            <span dir="ltr">{t.vehicle?.plateNumber || '—'}</span>
-                            {t.startedVia === 'AUTO_GPS' && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold font-sans bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300 border border-sky-200 dark:border-sky-700/50">
-                                <Radio className="w-2.5 h-2.5" />
-                                خۆکار - GPS
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className={TD_CLS}>{t.route?.name || '—'}</td>
-                        <td className={TD_CLS}>
-                          {t.driver ? `${t.driver.firstName} ${t.driver.lastName}` : '—'}
-                        </td>
-                        <td className={`${TD_CLS} text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
-                          <span dir="ltr">{fmtBaghdad(t.startedAt)}</span>
-                        </td>
-                        <td className={`${TD_CLS} tabular-nums whitespace-nowrap`}>
-                          {t.status === 'ACTIVE' ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/50">
-                              <LiveDot />
-                              چالاکە
-                            </span>
-                          ) : (
-                            <span className="text-slate-600 dark:text-slate-400" dir="ltr">
-                              {fmtBaghdad(t.endedAt)}
-                            </span>
-                          )}
-                        </td>
-                        <td className={`${TD_CLS} tabular-nums whitespace-nowrap`}>
-                          {t.durationMinutes != null ? `${t.durationMinutes} خولەک` : '—'}
-                        </td>
-                        <td className={`${TD_CLS} font-bold tabular-nums whitespace-nowrap`}>
-                          <div>{formatDistanceKm(t.distanceKm)}</div>
-                          {t.boardingCounts && (t.boardingCounts.boarded > 0 || t.boardingCounts.droppedOff > 0 || t.boardingCounts.absent > 0) && (
-                            <div className="text-[10px] font-semibold text-slate-500 flex items-center gap-1.5 mt-0.5">
-                              <span className="text-emerald-700">سوار:{t.boardingCounts.boarded}</span>
-                              <span className="text-blue-700">دابەزی:{t.boardingCounts.droppedOff}</span>
-                              <span className="text-rose-700">نەهات:{t.boardingCounts.absent}</span>
-                            </div>
-                          )}
-                        </td>
-                        <td className={TD_CLS}>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedHistoryTrip(t)}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>بینین</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+          {/* Compact Filter Bar */}
+          <SprintlyFilterBar>
+            <select
+              value={histFilter.routeId}
+              onChange={(e) => setHistFilter({ ...histFilter, routeId: e.target.value })}
+              className={`${SPRINTLY_CONTROL_CLS} min-w-[140px]`}
+            >
+              <option value="">هەموو هێڵەکان</option>
+              {routes.map((r: any) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={histFilter.vehicleId}
+              onChange={(e) => setHistFilter({ ...histFilter, vehicleId: e.target.value })}
+              className={`${SPRINTLY_CONTROL_CLS} min-w-[130px]`}
+            >
+              <option value="">هەموو پاسەکان</option>
+              {buses.map((b: any) => (
+                <option key={b.id} value={b.id}>
+                  {b.plateNumber}
+                </option>
+              ))}
+            </select>
+            <select
+              value={histFilter.driverEmployeeId}
+              onChange={(e) => setHistFilter({ ...histFilter, driverEmployeeId: e.target.value })}
+              className={`${SPRINTLY_CONTROL_CLS} min-w-[140px]`}
+            >
+              <option value="">هەموو شۆفێرەکان</option>
+              {drivers.map((d: any) => (
+                <option key={d.id} value={d.id}>
+                  {d.firstName} {d.lastName}
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              value={histFilter.from}
+              onChange={(e) => setHistFilter({ ...histFilter, from: e.target.value })}
+              title="لە بەرواری"
+              className={SPRINTLY_CONTROL_CLS}
+            />
+            <input
+              type="date"
+              value={histFilter.to}
+              onChange={(e) => setHistFilter({ ...histFilter, to: e.target.value })}
+              title="بۆ بەرواری"
+              className={SPRINTLY_CONTROL_CLS}
+            />
+            {hasActiveHistoryFilters && (
+              <button
+                type="button"
+                onClick={resetHistoryFilters}
+                className={SPRINTLY_SECONDARY_BTN_CLS}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>پاککردنەوە</span>
+              </button>
             )}
-          </div>
+          </SprintlyFilterBar>
+
+          {/* Floating History Table */}
+          {historyQuery.isLoading ? (
+            <div className={`${PANEL_CLS} py-14 flex items-center justify-center`}>
+              <CircularProgress size={26} />
+            </div>
+          ) : historyTrips.length === 0 ? (
+            <div className={`${PANEL_CLS} py-14 px-4 text-center`}>
+              <div className="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
+                <History className="w-6 h-6" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-1">
+                هیچ گەشتێک نەدۆزرایەوە
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+                {hasActiveHistoryFilters
+                  ? 'بەپێی فلتەرە هەڵبژێردراوەکان هیچ تۆمارێک بوونی نییە.'
+                  : 'هێشتا هیچ گەشتێک تۆمار نەکراوە.'}
+              </p>
+              {hasActiveHistoryFilters && (
+                <button
+                  type="button"
+                  onClick={resetHistoryFilters}
+                  className={SPRINTLY_SECONDARY_BTN_CLS}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>پاککردنەوەی فلتەرەکان</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <SprintlyTable minWidthClass="min-w-[820px]">
+              <SprintlyThead>
+                <th className="px-4 pb-2 font-medium text-right">پاس</th>
+                <th className="px-4 pb-2 font-medium text-right">هێڵ</th>
+                <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
+                <th className="px-4 pb-2 font-medium text-right">دەستپێک</th>
+                <th className="px-4 pb-2 font-medium text-right">کۆتایی / دۆخ</th>
+                <th className="px-4 pb-2 font-medium text-right">ماوە</th>
+                <th className="px-4 pb-2 font-medium text-right">مەودا</th>
+                <th className="px-4 pb-2 font-medium text-right">وردەکاری</th>
+              </SprintlyThead>
+              <tbody>
+                {historyTrips.map((t: any) => (
+                  <SprintlyRow
+                    key={t.id}
+                    tone={t.status === 'ACTIVE' ? 'emerald' : 'default'}
+                  >
+                    <SprintlyTd first className="font-mono font-semibold whitespace-nowrap">
+                      <div className="flex flex-col items-start gap-1">
+                        <span dir="ltr" className="text-slate-900 dark:text-white">
+                          {t.vehicle?.plateNumber || '—'}
+                        </span>
+                        {t.startedVia === 'AUTO_GPS' && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium font-sans bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
+                            <Radio className="w-2.5 h-2.5" />
+                            خۆکار - GPS
+                          </span>
+                        )}
+                      </div>
+                    </SprintlyTd>
+                    <SprintlyTd className="text-slate-700 dark:text-slate-200">
+                      {t.route?.name || '—'}
+                    </SprintlyTd>
+                    <SprintlyTd className="text-slate-700 dark:text-slate-200">
+                      {t.driver ? `${t.driver.firstName} ${t.driver.lastName}` : '—'}
+                    </SprintlyTd>
+                    <SprintlyTd className="text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap text-xs font-mono">
+                      <span dir="ltr">{fmtBaghdad(t.startedAt)}</span>
+                    </SprintlyTd>
+                    <SprintlyTd className="tabular-nums whitespace-nowrap">
+                      {t.status === 'ACTIVE' ? (
+                        <SprintlyDotBadge variant="emerald" label="لە گەشتدایە" />
+                      ) : (
+                        <div className="flex flex-col items-start gap-1">
+                          <SprintlyDotBadge variant="emerald" label="تەواوبوو" />
+                          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
+                            {fmtBaghdad(t.endedAt)}
+                          </span>
+                        </div>
+                      )}
+                    </SprintlyTd>
+                    <SprintlyTd className="tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
+                      {t.durationMinutes != null ? `${t.durationMinutes} خولەک` : '—'}
+                    </SprintlyTd>
+                    <SprintlyTd className="font-semibold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
+                      <div>{formatDistanceKm(t.distanceKm)}</div>
+                      {t.boardingCounts &&
+                        (t.boardingCounts.boarded > 0 ||
+                          t.boardingCounts.droppedOff > 0 ||
+                          t.boardingCounts.absent > 0) && (
+                          <div className="text-[10px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5">
+                            <span className="text-emerald-700 dark:text-emerald-400">
+                              سوار:{t.boardingCounts.boarded}
+                            </span>
+                            <span className="text-blue-700 dark:text-blue-400">
+                              دابەزی:{t.boardingCounts.droppedOff}
+                            </span>
+                            <span className="text-rose-700 dark:text-rose-400">
+                              نەهات:{t.boardingCounts.absent}
+                            </span>
+                          </div>
+                        )}
+                    </SprintlyTd>
+                    <SprintlyTd last>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHistoryTrip(t)}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>بینین</span>
+                      </button>
+                    </SprintlyTd>
+                  </SprintlyRow>
+                ))}
+              </tbody>
+            </SprintlyTable>
+          )}
         </div>
       )}
 
@@ -1857,16 +1793,16 @@ export default function SchoolTransport() {
         <div className="space-y-5">
           {canManage && (
             <div className={`${PANEL_CLS} overflow-hidden`}>
-              <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-slate-700/70 bg-[#F8FAFC] dark:bg-slate-900/60 flex items-center gap-2">
-                <Award className="w-4 h-4 text-amber-600" />
-                <h2 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
+              <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center gap-2">
+                <Award className="w-4 h-4 text-[#0d6e4f] dark:text-emerald-400" />
+                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                   بەخشینی خەڵات و پاداشت بە شۆفێر
                 </h2>
               </div>
               <div className="p-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1">شۆفێر</label>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">شۆفێر</label>
                     <select
                       value={rewardForm.driverEmployeeId}
                       onChange={(e) => {
@@ -1888,7 +1824,7 @@ export default function SchoolTransport() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
                       بڕی خەڵات (د.ع)
                     </label>
                     <input
@@ -1896,11 +1832,11 @@ export default function SchoolTransport() {
                       value={rewardForm.amount}
                       onChange={(e) => setRewardForm({ ...rewardForm, amount: e.target.value })}
                       placeholder="نموونە: 50000"
-                      className={INPUT_CLS}
+                      className={`${INPUT_CLS} tabular-nums`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
                       گەشتی پەیوەندیدار (ئارەزوومەندانە)
                     </label>
                     <select
@@ -1917,7 +1853,7 @@ export default function SchoolTransport() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
                       هۆکاری خەڵات
                     </label>
                     <input
@@ -1942,7 +1878,7 @@ export default function SchoolTransport() {
                       />
                     }
                     label={
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                         زۆربوونی ئۆتۆماتیکی بۆ پاداشتی مووچەی مانگانە
                       </span>
                     }
@@ -1956,7 +1892,7 @@ export default function SchoolTransport() {
                       Number(rewardForm.amount) <= 0
                     }
                     onClick={() => awardRewardMut.mutate()}
-                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                    className={SPRINTLY_PRIMARY_BTN_CLS}
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>تۆمارکردنی خەڵات</span>
@@ -1967,86 +1903,85 @@ export default function SchoolTransport() {
           )}
 
           {/* Driver Summaries */}
-          <div className={`${PANEL_CLS} overflow-hidden`}>
-            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-slate-700/70 bg-[#F8FAFC] dark:bg-slate-900/60">
-              <h2 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
-                کورتەی کارایی شۆفێرەکان
-              </h2>
-            </div>
+          <div className="space-y-2">
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              کورتەی کارایی شۆفێرەکان
+            </h2>
             {driverSummaries.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500">
+              <div className={`${PANEL_CLS} py-10 text-center text-xs text-slate-500`}>
                 هێشتا هیچ ئامارێکی شۆفێر تۆمار نەکراوە.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse">
-                  <thead>
-                    <tr>
-                      <th className={TH_CLS}>شۆفێر</th>
-                      <th className={TH_CLS}>ژمارەی گەشت</th>
-                      <th className={TH_CLS}>کۆی مەودا</th>
-                      <th className={TH_CLS}>کۆی خەڵاتەکان</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {driverSummaries.map((s: any) => (
-                      <tr key={s.driverEmployeeId} className="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40">
-                        <td className={`${TD_CLS} font-bold`}>{s.driverName}</td>
-                        <td className={`${TD_CLS} tabular-nums`}>{s.tripCount}</td>
-                        <td className={`${TD_CLS} tabular-nums`}>{formatDistanceKm(s.totalDistanceKm)}</td>
-                        <td className={`${TD_CLS} font-bold text-emerald-700 dark:text-emerald-400 tabular-nums`}>
-                          {Number(s.totalRewardAmount || 0).toLocaleString()} د.ع ({s.rewardCount})
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <SprintlyTable minWidthClass="min-w-[600px]">
+                <SprintlyThead>
+                  <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
+                  <th className="px-4 pb-2 font-medium text-right">ژمارەی گەشت</th>
+                  <th className="px-4 pb-2 font-medium text-right">کۆی مەودا</th>
+                  <th className="px-4 pb-2 font-medium text-right">کۆی خەڵاتەکان</th>
+                </SprintlyThead>
+                <tbody>
+                  {driverSummaries.map((s: any) => (
+                    <SprintlyRow key={s.driverEmployeeId}>
+                      <SprintlyTd first className="font-semibold text-slate-900 dark:text-white">
+                        {s.driverName}
+                      </SprintlyTd>
+                      <SprintlyTd className="tabular-nums text-slate-700 dark:text-slate-300">
+                        {s.tripCount}
+                      </SprintlyTd>
+                      <SprintlyTd className="tabular-nums text-slate-700 dark:text-slate-300">
+                        {formatDistanceKm(s.totalDistanceKm)}
+                      </SprintlyTd>
+                      <SprintlyTd
+                        last
+                        className="font-semibold text-[#0d6e4f] dark:text-emerald-400 tabular-nums"
+                      >
+                        {Number(s.totalRewardAmount || 0).toLocaleString()} د.ع ({s.rewardCount})
+                      </SprintlyTd>
+                    </SprintlyRow>
+                  ))}
+                </tbody>
+              </SprintlyTable>
             )}
           </div>
 
           {/* Rewards Ledger */}
-          <div className={`${PANEL_CLS} overflow-hidden`}>
-            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-slate-700/70 bg-[#F8FAFC] dark:bg-slate-900/60">
-              <h2 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
-                لیستی خەڵاتە تۆمارکراوەکان
-              </h2>
-            </div>
+          <div className="space-y-2">
+            <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              لیستی خەڵاتە تۆمارکراوەکان
+            </h2>
             {rewardsList.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500">
+              <div className={`${PANEL_CLS} py-10 text-center text-xs text-slate-500`}>
                 هێشتا هیچ خەڵاتێک تۆمار نەکراوە.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse">
-                  <thead>
-                    <tr>
-                      <th className={TH_CLS}>بەروار</th>
-                      <th className={TH_CLS}>شۆفێر</th>
-                      <th className={TH_CLS}>بڕ</th>
-                      <th className={TH_CLS}>هۆکار</th>
-                      <th className={TH_CLS}>گەشت</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rewardsList.map((r: any) => (
-                      <tr key={r.id} className="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40">
-                        <td className={`${TD_CLS} text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
-                          <span dir="ltr">{fmtBaghdad(r.awardedAt)}</span>
-                        </td>
-                        <td className={`${TD_CLS} font-bold`}>{r.driverName}</td>
-                        <td className={`${TD_CLS} font-bold text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap`}>
-                          {Number(r.amount).toLocaleString()} د.ع
-                        </td>
-                        <td className={TD_CLS}>{r.reason}</td>
-                        <td className={`${TD_CLS} font-mono text-slate-600 dark:text-slate-400`}>
-                          <span dir="ltr">{r.trip?.vehicle?.plateNumber || '—'}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <SprintlyTable minWidthClass="min-w-[680px]">
+                <SprintlyThead>
+                  <th className="px-4 pb-2 font-medium text-right">بەروار</th>
+                  <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
+                  <th className="px-4 pb-2 font-medium text-right">بڕ</th>
+                  <th className="px-4 pb-2 font-medium text-right">هۆکار</th>
+                  <th className="px-4 pb-2 font-medium text-right">گەشت</th>
+                </SprintlyThead>
+                <tbody>
+                  {rewardsList.map((r: any) => (
+                    <SprintlyRow key={r.id}>
+                      <SprintlyTd first className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                        <span dir="ltr">{fmtBaghdad(r.awardedAt)}</span>
+                      </SprintlyTd>
+                      <SprintlyTd className="font-semibold text-slate-900 dark:text-white">
+                        {r.driverName}
+                      </SprintlyTd>
+                      <SprintlyTd className="font-semibold text-[#0d6e4f] dark:text-emerald-400 tabular-nums whitespace-nowrap">
+                        {Number(r.amount).toLocaleString()} د.ع
+                      </SprintlyTd>
+                      <SprintlyTd className="text-slate-700 dark:text-slate-300">{r.reason}</SprintlyTd>
+                      <SprintlyTd last className="font-mono text-xs text-slate-600 dark:text-slate-400">
+                        <span dir="ltr">{r.trip?.vehicle?.plateNumber || '—'}</span>
+                      </SprintlyTd>
+                    </SprintlyRow>
+                  ))}
+                </tbody>
+              </SprintlyTable>
             )}
           </div>
         </div>
@@ -2058,240 +1993,191 @@ export default function SchoolTransport() {
       {tab === 3 && (
         <div className="space-y-4">
           {/* Alerts Header / Filters */}
-          <div className={`${PANEL_CLS} p-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5 pb-3 border-b border-[#E2E8F0] dark:border-slate-700/70">
-              <div className="flex items-center gap-2">
-                <Bell className="w-4 h-4 text-rose-600" />
-                <h2 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
-                  ئاگادارییەکان و مێژووی پێشێلکارییەکان
-                </h2>
-                {unreadAlertsCount > 0 && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 border border-rose-200 dark:border-rose-700/50">
-                    {unreadAlertsCount} نەخوێندراوە
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {hasActiveAlertFilters && (
-                  <button
-                    type="button"
-                    onClick={resetAlertFilters}
-                    className="inline-flex items-center gap-1 h-8 px-3 rounded-[8px] text-xs font-bold text-slate-600 dark:text-slate-300 bg-[#F1F5F9] dark:bg-slate-800 hover:bg-slate-200 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>پاککردنەوە</span>
-                  </button>
-                )}
-                {unreadAlertsCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={markAllAlertsReadMut.isPending}
-                    onClick={() => markAllAlertsReadMut.mutate()}
-                    className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
-                  >
-                    <CheckCheck className="w-3.5 h-3.5" />
-                    <span>خوێندنەوەی هەمووی</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">جۆر</label>
-                <select
-                  value={alertFilter.type}
-                  onChange={(e) => setAlertFilter({ ...alertFilter, type: e.target.value })}
-                  className={INPUT_CLS}
-                >
-                  <option value="">هەموو جۆرەکان</option>
-                  <option value="OFF_ROUTE">دەرچوون لە هێڵ</option>
-                  <option value="SIGNAL_LOST">پچڕانی GPS / ئینتەرنێت</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">هێڵ</label>
-                <select
-                  value={alertFilter.routeId}
-                  onChange={(e) => setAlertFilter({ ...alertFilter, routeId: e.target.value })}
-                  className={INPUT_CLS}
-                >
-                  <option value="">هەموو هێڵەکان</option>
-                  {routes.map((r: any) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">پاس</label>
-                <select
-                  value={alertFilter.vehicleId}
-                  onChange={(e) => setAlertFilter({ ...alertFilter, vehicleId: e.target.value })}
-                  className={INPUT_CLS}
-                >
-                  <option value="">هەموو پاسەکان</option>
-                  {buses.map((b: any) => (
-                    <option key={b.id} value={b.id}>
-                      {b.plateNumber}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">لە بەرواری</label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SprintlyFilterBar>
+              <select
+                value={alertFilter.type}
+                onChange={(e) => setAlertFilter({ ...alertFilter, type: e.target.value })}
+                className={SPRINTLY_CONTROL_CLS}
+              >
+                <option value="">هەموو جۆرەکان</option>
+                <option value="OFF_ROUTE">دەرچوون لە هێڵ</option>
+                <option value="SIGNAL_LOST">پچڕانی GPS / ئینتەرنێت</option>
+              </select>
+              <select
+                value={alertFilter.routeId}
+                onChange={(e) => setAlertFilter({ ...alertFilter, routeId: e.target.value })}
+                className={SPRINTLY_CONTROL_CLS}
+              >
+                <option value="">هەموو هێڵەکان</option>
+                {routes.map((r: any) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={alertFilter.vehicleId}
+                onChange={(e) => setAlertFilter({ ...alertFilter, vehicleId: e.target.value })}
+                className={SPRINTLY_CONTROL_CLS}
+              >
+                <option value="">هەموو پاسەکان</option>
+                {buses.map((b: any) => (
+                  <option key={b.id} value={b.id}>
+                    {b.plateNumber}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                value={alertFilter.from}
+                onChange={(e) => setAlertFilter({ ...alertFilter, from: e.target.value })}
+                title="لە بەرواری"
+                className={SPRINTLY_CONTROL_CLS}
+              />
+              <input
+                type="date"
+                value={alertFilter.to}
+                onChange={(e) => setAlertFilter({ ...alertFilter, to: e.target.value })}
+                title="بۆ بەرواری"
+                className={SPRINTLY_CONTROL_CLS}
+              />
+              <label className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
                 <input
-                  type="date"
-                  value={alertFilter.from}
-                  onChange={(e) => setAlertFilter({ ...alertFilter, from: e.target.value })}
-                  className={INPUT_CLS}
+                  type="checkbox"
+                  checked={alertFilter.unreadOnly}
+                  onChange={(e) => setAlertFilter({ ...alertFilter, unreadOnly: e.target.checked })}
+                  className="accent-[#0d6e4f]"
                 />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 mb-1">بۆ بەرواری</label>
-                <input
-                  type="date"
-                  value={alertFilter.to}
-                  onChange={(e) => setAlertFilter({ ...alertFilter, to: e.target.value })}
-                  className={INPUT_CLS}
-                />
-              </div>
-              <div className="flex items-center h-10">
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      size="small"
-                      checked={alertFilter.unreadOnly}
-                      onChange={(e) => setAlertFilter({ ...alertFilter, unreadOnly: e.target.checked })}
-                    />
-                  }
-                  label={<span className="text-xs font-bold text-[#334155] dark:text-slate-300">تەنها نەخوێندراوەکان</span>}
-                />
-              </div>
+                <span>تەنها نەخوێندراوەکان</span>
+              </label>
+            </SprintlyFilterBar>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {hasActiveAlertFilters && (
+                <button
+                  type="button"
+                  onClick={resetAlertFilters}
+                  className={SPRINTLY_SECONDARY_BTN_CLS}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>پاککردنەوە</span>
+                </button>
+              )}
+              {unreadAlertsCount > 0 && (
+                <button
+                  type="button"
+                  disabled={markAllAlertsReadMut.isPending}
+                  onClick={() => markAllAlertsReadMut.mutate()}
+                  className={SPRINTLY_PRIMARY_BTN_CLS}
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>خوێندنەوەی هەمووی ({unreadAlertsCount})</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Alerts Table */}
-          <div className={`${PANEL_CLS} overflow-hidden`}>
-            {alertsQuery.isLoading ? (
-              <div className="py-14 flex justify-center">
-                <CircularProgress size={26} />
+          {/* Alerts Floating Table */}
+          {alertsQuery.isLoading ? (
+            <div className={`${PANEL_CLS} py-14 flex justify-center`}>
+              <CircularProgress size={26} />
+            </div>
+          ) : alertsList.length === 0 ? (
+            <div className={`${PANEL_CLS} py-14 px-4 text-center`}>
+              <div className="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
+                <Bell className="w-6 h-6" />
               </div>
-            ) : alertsList.length === 0 ? (
-              <div className="py-14 px-4 text-center">
-                <div className="w-12 h-12 rounded-[12px] bg-[#F1F5F9] dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
-                  <Bell className="w-6 h-6" />
-                </div>
-                <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 mb-1">
-                  هیچ ئاگادارییەک نییە
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {hasActiveAlertFilters
-                    ? 'بەپێی فلتەرە هەڵبژێردراوەکان هیچ ئاگادارییەک نەدۆزرایەوە.'
-                    : 'هەموو پاسەکان بە ئاسایی لەسەر هێڵی دیاریکراون.'}
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse min-w-[860px]">
-                  <thead>
-                    <tr>
-                      <th className={TH_CLS}>جۆر</th>
-                      <th className={TH_CLS}>پەیام</th>
-                      <th className={TH_CLS}>پاس و هێڵ</th>
-                      <th className={TH_CLS}>شۆفێر</th>
-                      <th className={TH_CLS}>کات</th>
-                      <th className={TH_CLS}>دۆخ</th>
-                      <th className={TH_CLS}>کردارەکان</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {alertsList.map((a: any) => {
-                      const isOffRoute = a.type === 'OFF_ROUTE';
-                      const isResolved = Boolean(a.resolvedAt);
-                      return (
-                        <tr
-                          key={a.id}
-                          className={`${
-                            !a.isRead ? 'bg-rose-50/35 dark:bg-rose-950/15' : ''
-                          } hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40 transition-colors`}
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-1">
+                هیچ ئاگادارییەک نییە
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {hasActiveAlertFilters
+                  ? 'بەپێی فلتەرە هەڵبژێردراوەکان هیچ ئاگادارییەک نەدۆزرایەوە.'
+                  : 'هەموو پاسەکان بە ئاسایی لەسەر هێڵی دیاریکراون.'}
+              </p>
+            </div>
+          ) : (
+            <SprintlyTable minWidthClass="min-w-[860px]">
+              <SprintlyThead>
+                <th className="px-4 pb-2 font-medium text-right">جۆر</th>
+                <th className="px-4 pb-2 font-medium text-right">پەیام</th>
+                <th className="px-4 pb-2 font-medium text-right">پاس و هێڵ</th>
+                <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
+                <th className="px-4 pb-2 font-medium text-right">کات</th>
+                <th className="px-4 pb-2 font-medium text-right">دۆخ</th>
+                <th className="px-4 pb-2 font-medium text-right">کردارەکان</th>
+              </SprintlyThead>
+              <tbody>
+                {alertsList.map((a: any) => {
+                  const isOffRoute = a.type === 'OFF_ROUTE';
+                  const isResolved = Boolean(a.resolvedAt);
+                  return (
+                    <SprintlyRow key={a.id} tone={!a.isRead ? 'rose' : 'default'}>
+                      <SprintlyTd first className="whitespace-nowrap">
+                        {isOffRoute ? (
+                          <SprintlyDotBadge variant="amber" label="دەرچوون لە هێڵ" />
+                        ) : (
+                          <SprintlyDotBadge variant="rose" label="پچڕانی GPS / ئینتەرنێت" />
+                        )}
+                      </SprintlyTd>
+                      <SprintlyTd>
+                        <span
+                          className={`${!a.isRead ? 'font-semibold' : 'font-normal'} text-slate-800 dark:text-slate-100`}
                         >
-                          <td className={`${TD_CLS} whitespace-nowrap`}>
-                            {isOffRoute ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-700/50">
-                                <AlertTriangle className="w-3.5 h-3.5" />
-                                دەرچوون لە هێڵ
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 border border-rose-200 dark:border-rose-700/50">
-                                <WifiOff className="w-3.5 h-3.5" />
-                                پچڕانی GPS / ئینتەرنێت
-                              </span>
-                            )}
-                          </td>
-                          <td className={TD_CLS}>
-                            <span className={`${!a.isRead ? 'font-bold' : 'font-medium'} text-[#0F172A] dark:text-slate-100`}>
-                              {a.message}
-                            </span>
-                          </td>
-                          <td className={TD_CLS}>
-                            <div className="font-mono text-xs font-bold" dir="ltr">
-                              {a.vehicle?.plateNumber || '—'}
-                            </div>
-                            <div className="text-[11px] text-slate-500">{a.route?.name || '—'}</div>
-                          </td>
-                          <td className={TD_CLS}>{a.driverName || '—'}</td>
-                          <td className={`${TD_CLS} text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
-                            <span dir="ltr">{fmtBaghdad(a.createdAt)}</span>
-                          </td>
-                          <td className={`${TD_CLS} whitespace-nowrap`}>
-                            {isResolved ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/50">
-                                <CheckCircle2 className="w-3 h-3" />
-                                چارەسەرکرا
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 border border-rose-200 dark:border-rose-700/50">
-                                <LiveDot color="bg-rose-500" />
-                                چالاک
-                              </span>
-                            )}
-                          </td>
-                          <td className={TD_CLS}>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {a.latitude != null && a.longitude != null && (
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedAlert(a)}
-                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 cursor-pointer"
-                                >
-                                  <MapPin className="w-3.5 h-3.5" />
-                                  <span>نەخشە</span>
-                                </button>
-                              )}
-                              {!a.isRead && (
-                                <button
-                                  type="button"
-                                  onClick={() => markAlertReadMut.mutate(a.id)}
-                                  disabled={markAlertReadMut.isPending}
-                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-xs font-bold text-[#334155] dark:text-slate-200 bg-[#F1F5F9] dark:bg-slate-800 hover:bg-slate-200 cursor-pointer disabled:opacity-50"
-                                >
-                                  <CheckCheck className="w-3.5 h-3.5" />
-                                  <span>وەک خوێندراوە</span>
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                          {a.message}
+                        </span>
+                      </SprintlyTd>
+                      <SprintlyTd>
+                        <div className="font-mono text-xs font-semibold text-slate-900 dark:text-white" dir="ltr">
+                          {a.vehicle?.plateNumber || '—'}
+                        </div>
+                        <div className="text-[11px] text-slate-500">{a.route?.name || '—'}</div>
+                      </SprintlyTd>
+                      <SprintlyTd className="text-slate-700 dark:text-slate-300">
+                        {a.driverName || '—'}
+                      </SprintlyTd>
+                      <SprintlyTd className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                        <span dir="ltr">{fmtBaghdad(a.createdAt)}</span>
+                      </SprintlyTd>
+                      <SprintlyTd className="whitespace-nowrap">
+                        {isResolved ? (
+                          <SprintlyDotBadge variant="emerald" label="چارەسەرکرا" />
+                        ) : (
+                          <SprintlyDotBadge variant="rose" label="چالاک" />
+                        )}
+                      </SprintlyTd>
+                      <SprintlyTd last>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {a.latitude != null && a.longitude != null && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedAlert(a)}
+                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
+                            >
+                              <MapPin className="w-3.5 h-3.5" />
+                              <span>نەخشە</span>
+                            </button>
+                          )}
+                          {!a.isRead && (
+                            <button
+                              type="button"
+                              onClick={() => markAlertReadMut.mutate(a.id)}
+                              disabled={markAlertReadMut.isPending}
+                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                            >
+                              <CheckCheck className="w-3.5 h-3.5" />
+                              <span>وەک خوێندراوە</span>
+                            </button>
+                          )}
+                        </div>
+                      </SprintlyTd>
+                    </SprintlyRow>
+                  );
+                })}
+              </tbody>
+            </SprintlyTable>
+          )}
         </div>
       )}
 
@@ -3153,12 +3039,12 @@ export default function SchoolTransport() {
               setShowRawGpsTable(false);
               setPlaybackIdx(0);
             }}
-            className="h-9 px-4 rounded-[8px] text-xs font-bold text-slate-700 bg-[#F1F5F9] hover:bg-slate-200 cursor-pointer"
+            className="h-9 px-4 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
           >
             داخستن
           </button>
         </DialogActions>
       </Dialog>
-    </div>
+    </SprintlyPageShell>
   );
 }

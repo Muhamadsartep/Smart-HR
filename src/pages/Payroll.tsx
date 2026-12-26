@@ -16,6 +16,20 @@ import { payrollApi, departmentsApi, adjustmentsApi } from '../services/api';
 import { toast } from '../lib/toast';
 import { PayslipModal } from '../components/PayslipModal';
 import { PayrollHistoryTab } from '../components/PayrollHistoryTab';
+import {
+  SprintlyPageShell,
+  SprintlyUnderlineTabs,
+  SprintlyFilterBar,
+  SprintlyTable,
+  SprintlyThead,
+  SprintlyRow,
+  SprintlyTd,
+  SprintlyDotBadge,
+  SPRINTLY_CONTROL_CLS,
+  SPRINTLY_PRIMARY_BTN_CLS,
+  SPRINTLY_SECONDARY_BTN_CLS,
+  type SprintlyBadgeVariant,
+} from '../components/ui/SprintlyTable';
 
 const KU_MONTHS = Array.from({ length: 12 }, (_, i) => `مانگی ${i + 1}`);
 const EN_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1347,6 +1361,7 @@ export default function Payroll() {
   const [deptPrintFilter, setDeptPrintFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('All');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DRAFT' | 'READY' | 'REVIEW_NEEDED' | 'PROCESSED'>('ALL');
   const [payrollData, setPayrollData] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [processing, setProcessing] = useState(false);
@@ -1488,6 +1503,7 @@ export default function Payroll() {
       || dept?.id === selectedDepartment
       || dept?.name === departments.find(d => d.id === selectedDepartment)?.name;
     if (!matchesSearch || !matchesDept) return false;
+    if (statusFilter !== 'ALL' && emp.status !== statusFilter) return false;
     if (changesOnly) {
       const empId = emp.employee?.id;
       if (!empId) return false;
@@ -1502,7 +1518,7 @@ export default function Payroll() {
 
   useEffect(() => {
     setPayPage(1);
-  }, [searchQuery, selectedDepartment, changesOnly]);
+  }, [searchQuery, selectedDepartment, statusFilter, changesOnly]);
 
   useEffect(() => {
     if (payPage > totalPayPages) {
@@ -1568,6 +1584,29 @@ export default function Payroll() {
     return s + otherDeductions + latePenalty + absencePenalty;
   }, 0);
 
+  const totalOvertimeSum = filteredData.reduce((s, emp) => s + Number(emp.overtimePay || 0), 0);
+  const totalBaseSum = filteredData.reduce((s, emp) => s + Number(emp.baseSalary || 0), 0);
+  const totalBonusesSum = filteredData.reduce((s, emp) => {
+    const empId = emp.employee?.id;
+    const change = empId ? empChanges[empId] : undefined;
+    const incDelta = change?.incrementDelta ?? 0;
+    return s + (((change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0)) || (incDelta > 0 ? incDelta : 0));
+  }, 0);
+  const totalManualDedSum = filteredData.reduce((s, emp) => {
+    const empId = emp.employee?.id;
+    const change = empId ? empChanges[empId] : undefined;
+    return s + ((change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0));
+  }, 0);
+  const totalAbsencePenSum = filteredData.reduce((s, emp) => s + Number(emp.absencePenalty || 0), 0);
+  const totalLatePenSum = filteredData.reduce((s, emp) => s + Number(emp.latePenalty || 0), 0);
+  const hasActiveFilters = Boolean(searchQuery.trim() || selectedDepartment !== 'All' || statusFilter !== 'ALL' || changesOnly);
+  const payrollStatusBadge = (st: string): { variant: SprintlyBadgeVariant; label: string } => {
+    if (st === 'PROCESSED') return { variant: 'emerald', label: 'دراوە' };
+    if (st === 'READY') return { variant: 'blue', label: 'پەسەندکراو' };
+    if (st === 'REVIEW_NEEDED') return { variant: 'amber', label: 'پێداچوونەوە' };
+    return { variant: 'slate', label: 'چاوەڕوان' };
+  };
+
   const isCurrentPeriod = periodMonth === today.getMonth() + 1 && periodYear === today.getFullYear();
   const periodLongLabel = `${(language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG)[periodMonth - 1]} ${periodYear}`;
   const monthNames = language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG;
@@ -1585,193 +1624,138 @@ export default function Payroll() {
   const saveDisabled = isLoading || payrollData.length === 0 || isLocked;
 
   return (
-    <div className="w-full font-sans bg-gradient-to-b from-slate-50/60 to-transparent min-h-screen print:min-h-0 print:bg-none px-4 sm:px-6 lg:px-8 print:px-0 py-8 print:py-0" dir={isRTL ? 'rtl' : 'ltr'}>
+    <div dir={isRTL ? 'rtl' : 'ltr'} className="w-full font-sans print:bg-white">
       <div className="print:hidden">
-      {notification && (
-        <div className="mb-4 p-4 bg-blue-50/80 backdrop-blur border border-blue-100 text-blue-900 rounded-2xl text-sm font-medium flex justify-between items-center shadow-[0_4px_14px_rgb(2,6,23,0.04)]">
-          <span>{notification}</span>
-          <button onClick={() => setNotification(null)} className="ml-4 text-blue-500 hover:text-blue-700">✕</button>
-        </div>
-      )}
-
-      {/* ── Unified Action Bar ───────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 mb-8 bg-white dark:bg-gray-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
-        <div className="flex items-center gap-4 flex-wrap">
-          {/* TABS */}
-          <div className="flex bg-slate-100 dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700/50">
-            <button
-              onClick={() => setActiveTab('current')}
-              className={`px-4 py-2 text-sm font-bold rounded-lg transition-all duration-200 ${activeTab === 'current' ? 'bg-white dark:bg-gray-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300'}`}
-            >
-              مانگی ئێستا
-            </button>
-            <button
-              onClick={() => setActiveTab('history')}
-              className={`px-4 py-2 text-sm font-bold rounded-lg transition-all duration-200 ${activeTab === 'history' ? 'bg-white dark:bg-gray-800 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300'}`}
-            >
-              مێژووی مووچەکان
-            </button>
-          </div>
-
-          {/* Active DB Payroll Cycle Badge */}
-          {activeTab === 'current' && (
-            <div className="h-10 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block mx-2" />
-          )}
-          {activeTab === 'current' && (
-            <button
-              type="button"
-              onClick={() => navigate('/attendance/automation')}
-              title="گۆڕینی سووڕی مووچە و یاساکان لە ئۆتۆماتیکی ئامادەبوون"
-              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            >
-              <span>سووڕی مووچە:</span>
-              <span className="font-mono tabular-nums text-blue-700 dark:text-blue-400" dir="ltr">
-                {cycleWindow.startKey} → {cycleWindow.endKey}
-              </span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3 flex-wrap">
-          <IconAction onClick={() => navigate('/payroll/adjustments')} title={t('adjustments')}>
-            <Settings2 className="w-5 h-5" />
-          </IconAction>
-
-          <PermissionGate permission="action:payroll:edit">
-            <button
-              onClick={() => setIsForgiveModalOpen(true)}
-              title="لێخۆشبوون لە بڕینەکان (Forgive Deductions)"
-              className="inline-flex items-center gap-2 h-10 px-5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 transition-all shadow-sm"
-            >
-              <span className="hidden sm:inline">{language === 'ku' ? 'لێخۆشبوون' : 'Forgive'}</span>
-            </button>
-          </PermissionGate>
-
-          <PermissionGate permission="action:payroll:edit">
-            <button
-              onClick={handleRecalculate}
-              disabled={recalculating || isLoading}
-              title={t('recalculatePayroll')}
-              className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <RefreshCw className={`w-4 h-4 ${recalculating ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{t('recalculatePayroll')}</span>
-            </button>
-          </PermissionGate>
-
-          <button
-            onClick={() => {
-              setDeptPrintFilter(selectedDepartment !== 'All' ? selectedDepartment : (departments[0]?.id || 'All'));
-              setIsPrintDeptOpen(true);
-            }}
-            disabled={isLoading || payrollData.length === 0}
-            title="چاپکردنی لیستی مووچە بەپێی بەش (Print by Department)"
-            className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-slate-100 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Printer className="w-4 h-4" />
-            <span className="hidden xl:inline">لیستی بەش</span>
-          </button>
-
-          {isLocked ? (
-            <div className="inline-flex items-center gap-2 h-10 px-5 rounded-xl text-sm font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shadow-sm cursor-not-allowed">
-              <Lock className="w-4 h-4" />
-              <span className="hidden sm:inline">قفڵ کراوە</span>
-            </div>
-          ) : (
-            <PermissionGate permission="action:payroll:edit">
-              <span title={t('savePayroll')} className="inline-flex">
+        <SprintlyPageShell
+          parentLabel="دارایی و مووچە"
+          title="لیستی مووچە"
+          subtitle={
+            activeTab === 'current' ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>{periodLongLabel}</span>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
                 <button
-                  disabled={saveDisabled}
-                  onClick={() => setIsSlideOverOpen(true)}
-                  title={t('savePayroll')}
-                  className="inline-flex items-center justify-center gap-2 h-10 px-6 rounded-xl text-sm font-bold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  type="button"
+                  onClick={() => navigate('/attendance/automation')}
+                  title="گۆڕینی سووڕی مووچە و یاساکان لە ئۆتۆماتیکی ئامادەبوون"
+                  className="font-mono tabular-nums text-[#0d6e4f] dark:text-emerald-400 hover:underline cursor-pointer"
+                  dir="ltr"
                 >
-                  <PlayCircle className="w-4 h-4" />
-                  <span className="hidden sm:inline">{t('savePayroll')}</span>
+                  {cycleWindow.startKey} → {cycleWindow.endKey}
                 </button>
-              </span>
-            </PermissionGate>
+              </div>
+            ) : undefined
+          }
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => navigate('/payroll/adjustments')}
+                title={t('adjustments')}
+                aria-label={t('adjustments')}
+                className="h-9 w-9 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <Settings2 className="w-4 h-4" />
+              </button>
+
+              <PermissionGate permission="action:payroll:edit">
+                <button
+                  type="button"
+                  onClick={() => setIsForgiveModalOpen(true)}
+                  title="لێخۆشبوون لە بڕینەکان (Forgive Deductions)"
+                  className={SPRINTLY_SECONDARY_BTN_CLS}
+                >
+                  <span>{language === 'ku' ? 'لێخۆشبوون' : 'Forgive'}</span>
+                </button>
+              </PermissionGate>
+
+              <PermissionGate permission="action:payroll:edit">
+                <button
+                  type="button"
+                  onClick={handleRecalculate}
+                  disabled={recalculating || isLoading}
+                  title={t('recalculatePayroll')}
+                  className={SPRINTLY_SECONDARY_BTN_CLS}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${recalculating ? 'animate-spin' : ''}`} />
+                  <span className="hidden sm:inline">{t('recalculatePayroll')}</span>
+                </button>
+              </PermissionGate>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDeptPrintFilter(selectedDepartment !== 'All' ? selectedDepartment : (departments[0]?.id || 'All'));
+                  setIsPrintDeptOpen(true);
+                }}
+                disabled={isLoading || payrollData.length === 0}
+                title="چاپکردنی لیستی مووچە بەپێی بەش"
+                className={SPRINTLY_SECONDARY_BTN_CLS}
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">چاپکردن</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCashierTargetRow(null);
+                  setIsCashierReceiptOpen(true);
+                }}
+                disabled={isLoading || filteredData.length === 0}
+                title="وەسڵی کاشێر - بە کۆمەڵ بۆ ئەم لیستە"
+                className={SPRINTLY_SECONDARY_BTN_CLS}
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">وەسڵی کاشێر</span>
+              </button>
+
+              {isLocked ? (
+                <SprintlyDotBadge variant="slate" label="قفڵ کراوە" className="h-9 px-3 rounded-lg" />
+              ) : (
+                <PermissionGate permission="action:payroll:edit">
+                  <button
+                    type="button"
+                    disabled={saveDisabled}
+                    onClick={() => setIsSlideOverOpen(true)}
+                    title={t('savePayroll')}
+                    className={SPRINTLY_PRIMARY_BTN_CLS}
+                  >
+                    <PlayCircle className="w-4 h-4" />
+                    <span className="hidden sm:inline">{t('savePayroll')}</span>
+                  </button>
+                </PermissionGate>
+              )}
+            </>
+          }
+        >
+          {notification && (
+            <div className="px-4 py-2.5 bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200 rounded-lg text-xs font-medium flex justify-between items-center">
+              <span>{notification}</span>
+              <button type="button" onClick={() => setNotification(null)} className="text-emerald-600 hover:text-emerald-800 cursor-pointer">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           )}
-        </div>
-      </div>
 
-      {activeTab === 'history' ? (
-        <PayrollHistoryTab periodMonth={periodMonth} periodYear={periodYear} />
-      ) : (
-        <>
+          {/* Primary View Tabs: Current vs History */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800">
+            <SprintlyUnderlineTabs
+              activeTab={activeTab}
+              onChange={(k) => setActiveTab(k as 'current' | 'history')}
+              tabs={[
+                { key: 'current', label: 'مانگی ئێستا', count: payrollData.length },
+                { key: 'history', label: 'مێژووی مووچەکان' },
+              ]}
+            />
 
-          {/* ── Summary cards ─────────────────────────────────────── */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-            {/* Estimated Net Payout — feature card */}
-            <div className="rounded-2xl p-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between group hover:shadow-md transition-shadow">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 rounded-xl bg-slate-50 dark:bg-slate-700/50 flex items-center justify-center border border-slate-100 dark:border-slate-600">
-                  <DollarSign className="w-6 h-6 text-slate-700 dark:text-slate-300" />
-                </div>
-                <span className="text-[11px] font-bold tracking-wider uppercase text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-700 px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-slate-200 dark:border-slate-600">
-                  <TrendingUp className="w-3.5 h-3.5" /> {isCurrentPeriod ? 'Live' : periodLongLabel}
-                </span>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">{t('estimatedNetPayout')}</p>
-                {isLoading
-                  ? <div className="h-10 bg-slate-100 dark:bg-slate-700 rounded-lg animate-pulse w-48" />
-                  : <h3 className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                    IQD {totalNetPayout.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </h3>}
-              </div>
-            </div>
-
-            {/* Total Net Salary Card — تەواوی مووچە */}
-            <div className="rounded-2xl p-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center border border-emerald-100 dark:border-emerald-800/30">
-                  <Wallet className="w-6 h-6 text-emerald-600 dark:text-emerald-500" />
-                </div>
-                <span className="text-[11px] font-bold tracking-wider uppercase text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-emerald-100 dark:border-emerald-800/30">
-                  {filteredData.length} {language === 'ku' ? 'کارمەند' : 'Staff'}
-                </span>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">تەواوی مووچە (Total Net Salary)</p>
-                {isLoading
-                  ? <div className="h-10 bg-slate-100 dark:bg-slate-700 rounded-lg animate-pulse w-36" />
-                  : <h3 className="text-3xl font-extrabold text-emerald-700 dark:text-emerald-400 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                    IQD {totalNetSalarySum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </h3>}
-              </div>
-            </div>
-
-            {/* Total Deductions Card */}
-            <div className="rounded-2xl p-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col justify-between group hover:shadow-md transition-shadow">
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center border border-red-100 dark:border-red-800/30">
-                  <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-500" />
-                </div>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">کۆی گشتیی لێبڕینەکان (Total Deductions)</p>
-                {isLoading
-                  ? <div className="h-10 bg-slate-100 dark:bg-slate-700 rounded-lg animate-pulse w-32" />
-                  : <h3 className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                    IQD {totalDeductionsSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </h3>}
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
-            <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-5">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">خشتەی مووچەی کارمەندان</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{periodLongLabel}</p>
-              </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full xl:w-auto">
+            {activeTab === 'current' && (
+              <SprintlyFilterBar className="pb-2.5">
                 <select
                   aria-label={t('month')}
                   value={periodMonth}
                   onChange={(e) => { setPeriodMonth(Number(e.target.value)); setPayPage(1); }}
-                  className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-slate-100/10 bg-white dark:bg-slate-800 w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[115px] cursor-pointer`}
                 >
                   {monthOpts.map((label, i) => (
                     <option key={`month-opt-${label}-${i}`} value={i + 1}>{label}</option>
@@ -1781,332 +1765,389 @@ export default function Payroll() {
                   aria-label={t('year')}
                   value={periodYear}
                   onChange={(e) => { setPeriodYear(Number(e.target.value)); setPayPage(1); }}
-                  className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-slate-100/10 bg-white dark:bg-slate-800 w-full sm:w-28 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
+                  className={`${SPRINTLY_CONTROL_CLS} w-[88px] tabular-nums cursor-pointer`}
                 >
                   {yearOpts.map((y, i) => (
                     <option key={`year-opt-${y}-${i}`} value={y}>{y}</option>
                   ))}
                 </select>
-                <label className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-300 select-none cursor-pointer px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition shadow-sm h-11">
-                  <input
-                    type="checkbox"
-                    checked={changesOnly}
-                    onChange={(e) => { setChangesOnly(e.target.checked); setPayPage(1); }}
-                    className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:checked:bg-slate-100 dark:checked:border-slate-100 cursor-pointer"
-                  />
-                  <span>{t('changesOnly')}</span>
-                </label>
-                <div className="flex items-center gap-2 w-full sm:w-auto">
+              </SprintlyFilterBar>
+            )}
+          </div>
+
+          {activeTab === 'history' ? (
+            <PayrollHistoryTab periodMonth={periodMonth} periodYear={periodYear} />
+          ) : (
+            <div className="space-y-4">
+              {/* Compact Inline Summary Strip (replaces bulky KPI cards) */}
+              <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">کۆی مووچەی پوخت:</span>
+                    {isLoading ? (
+                      <span className="h-4 w-24 rounded bg-slate-100 dark:bg-slate-800 animate-pulse inline-block" />
+                    ) : (
+                      <span className="font-bold text-[#0d6e4f] dark:text-emerald-400 tabular-nums text-sm" dir="ltr">
+                        {totalNetSalarySum.toLocaleString(undefined, { maximumFractionDigits: 0 })} IQD
+                      </span>
+                    )}
+                  </div>
+
+                  <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-slate-700" />
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">کۆی لێبڕین:</span>
+                    <span className="font-semibold text-rose-600 dark:text-rose-400 tabular-nums" dir="ltr">
+                      −{totalDeductionsSum.toLocaleString(undefined, { maximumFractionDigits: 0 })} IQD
+                    </span>
+                  </div>
+
+                  <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-slate-700" />
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">کۆی زیادەکاری:</span>
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums" dir="ltr">
+                      +{totalOvertimeSum.toLocaleString(undefined, { maximumFractionDigits: 0 })} IQD
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 tabular-nums">
+                  <span className="text-slate-500 dark:text-slate-400">ژمارەی کارمەندان:</span>
+                  <SprintlyDotBadge variant="indigo" label={`${filteredData.length} کارمەند`} />
+                </div>
+              </div>
+
+              {/* Status Sub-Filter Tabs + Compact Flat Filter Bar */}
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {([
+                    { key: 'ALL', label: 'هەمووان', count: payrollData.length },
+                    { key: 'READY', label: 'پەسەندکراو', count: payrollData.filter(e => e.status === 'READY').length },
+                    { key: 'REVIEW_NEEDED', label: 'چاوەڕوان', count: payrollData.filter(e => e.status === 'REVIEW_NEEDED' || e.status === 'DRAFT').length },
+                    { key: 'PROCESSED', label: 'دراوە', count: payrollData.filter(e => e.status === 'PROCESSED').length },
+                  ] as const).map(st => {
+                    const active = statusFilter === st.key;
+                    return (
+                      <button
+                        key={st.key}
+                        type="button"
+                        onClick={() => { setStatusFilter(st.key); setPayPage(1); }}
+                        className={`h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[#0d6e4f]/10 border-[#0d6e4f]/40 text-[#0d6e4f] dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-700'
+                            : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-700/80 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span>{st.label}</span>
+                        <span className="text-[10px] opacity-75 tabular-nums">{st.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <SprintlyFilterBar>
+                  <div className="relative w-full sm:w-52">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 right-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={t('searchEmployees')}
+                      className={`${SPRINTLY_CONTROL_CLS} w-full pr-8 pl-2.5`}
+                    />
+                  </div>
+
                   <select
                     value={selectedDepartment}
                     onChange={(e) => { setSelectedDepartment(e.target.value); setPayPage(1); }}
-                    className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-slate-100/10 bg-white dark:bg-slate-800 w-full sm:w-44 shadow-sm h-11 font-medium text-slate-700 dark:text-slate-300"
+                    className={`${SPRINTLY_CONTROL_CLS} min-w-[140px] cursor-pointer`}
                   >
                     <option value="All">{t('allDepartments')}</option>
                     {departments.map((dept, i) => (
                       <option key={`filter-dept-${dept.id || 'x'}-${i}`} value={dept.id}>{dept.name}</option>
                     ))}
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeptPrintFilter(selectedDepartment);
-                      setIsPrintDeptOpen(true);
-                    }}
-                    title="چاپکردنی لیستی ئەم بەشە (Print Department Payroll)"
-                    className="h-11 w-11 flex-shrink-0 flex items-center justify-center border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shadow-sm transition-colors cursor-pointer"
-                  >
-                    <Printer className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCashierTargetRow(null);
-                      setIsCashierReceiptOpen(true);
-                    }}
-                    disabled={isLoading || filteredData.length === 0}
-                    title="وەسڵی کاشێر - بە کۆمەڵ بۆ ئەم لیستە (Batch Cashier POS Receipts)"
-                    className="h-11 px-4 flex-shrink-0 flex items-center gap-2 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 shadow-sm font-semibold text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <Receipt className="w-4 h-4" />
-                    <span className="hidden md:inline">وەسڵی کاشێر (POS)</span>
-                  </button>
-                </div>
-                <input
-                  type="text" value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t('searchEmployees')}
-                  className="px-4 text-sm border border-slate-300 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-slate-100/10 w-full sm:w-64 shadow-sm h-11 font-medium placeholder-slate-400 bg-white dark:bg-slate-800"
-                />
-              </div>
-            </div>
 
-            {/* Top Pagination and Indicator Bar */}
-            <div className="px-6 py-3 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                <span>
-                  {isRTL
-                    ? `پیشاندانی ${(payPage - 1) * payPageSize + 1} تا ${Math.min(payPage * payPageSize, filteredData.length)} لە ${filteredData.length} کارمەند`
-                    : `Showing ${(payPage - 1) * payPageSize + 1} to ${Math.min(payPage * payPageSize, filteredData.length)} of ${filteredData.length} employees`}
-                </span>
+                  <label className="h-9 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-2 cursor-pointer select-none whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={changesOnly}
+                      onChange={(e) => { setChangesOnly(e.target.checked); setPayPage(1); }}
+                      className="w-3.5 h-3.5 rounded border-slate-300 accent-[#0d6e4f] cursor-pointer"
+                    />
+                    <span>{t('changesOnly')}</span>
+                  </label>
+
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedDepartment('All');
+                        setStatusFilter('ALL');
+                        setChangesOnly(false);
+                        setPayPage(1);
+                      }}
+                      className="h-9 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs font-medium text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      پاککردنەوە
+                    </button>
+                  )}
+                </SprintlyFilterBar>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold px-3 py-1 rounded-full bg-white dark:bg-gray-800 text-indigo-700 border border-slate-200 dark:border-slate-700 shadow-xs">
-                  {isRTL ? `لاپەڕە ${payPage} لە ${totalPayPages}` : `Page ${payPage} of ${totalPayPages}`}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
-                    disabled={payPage === 1}
-                    title="پێشوو (Previous)"
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
-                  >
-                    {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-                  </button>
-                  <button
-                    onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
-                    disabled={payPage >= totalPayPages}
-                    title="دواتر (Next)"
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-xs"
-                  >
-                    {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                  </button>
+              {/* Floating Row Cards Table */}
+              {isLoading ? (
+                <div className="space-y-2 py-2">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={`skeleton-${i}`} className="h-14 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 animate-pulse" />
+                  ))}
                 </div>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse" dir={isRTL ? 'rtl' : 'ltr'}>
-                <thead className="bg-slate-50 dark:bg-slate-900/80 border-y border-slate-200 dark:border-slate-700">
-                  <tr>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center w-14">#</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-start min-w-[200px]">{t('employee')}</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-start min-w-[130px]">{t('department')}</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[130px]">{t('baseSalary')}</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">پاداشت یان زیادبوون</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[130px]">{t('otherDeductions') || 'Deductions'}</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">نەهاتن (Absences)</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">مۆڵەتی کاتی (Hourly Leave)</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">
-                      <div className="flex items-center gap-1.5 justify-end">
-                        پاشەکەوتی دواکەوتن
-                        <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
-                      </div>
-                    </th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[120px]">{t('annualIncrease')}</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end min-w-[140px]">{t('netPay')}</th>
-                    <th className="px-6 py-4 text-[12px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-end w-24 min-w-[96px]">{t('action')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {isLoading ? (
-                    Array.from({ length: 6 }).map((_, i) => (
-                      <tr key={`skeleton-${i}`}>
-                        <td className="px-6 py-4 text-center w-14"><div className="h-4 bg-slate-200 rounded animate-pulse w-4 mx-auto" /></td>
-                        <td className="px-6 py-4 min-w-[200px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-36" /><div className="h-3 bg-slate-100 dark:bg-slate-800 rounded animate-pulse w-24 mt-1" /></td>
-                        <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-24" /></td>
-                        <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
-                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                        <td className="px-6 py-4 min-w-[130px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                        <td className="px-6 py-4 min-w-[120px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-16" /></td>
-                        <td className="px-6 py-4 min-w-[140px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-20" /></td>
-                        <td className="px-6 py-4 w-24 min-w-[96px]"><div className="h-4 bg-slate-200 rounded animate-pulse w-10 ml-auto" /></td>
-                      </tr>
-                    ))
-                  ) : filteredData.length === 0 ? (
-                    <tr>
-                      <td colSpan={11} className="px-6 py-20 text-center">
-                        <div className="flex flex-col items-center gap-4">
-                          <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-slate-900 flex items-center justify-center ring-1 ring-slate-100">
-                            <Inbox className="w-7 h-7 text-slate-300" strokeWidth={1.5} />
-                          </div>
-                          <div className="space-y-1">
-                            <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">{t('noDataAvailable')}</p>
-                            <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-                              {changesOnly
-                                ? t('noDataAvailable')
-                                : t('processCurrentMonth')}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp, index) => {
-                    const globalIndex = (payPage - 1) * payPageSize + index + 1;
-                    const empId = emp.employee?.id;
-                    const change = empId ? empChanges[empId] : undefined;
-                    // Prefer the period-scoped change map; fall back to whatever
-                    // was rolled into the payroll record's own allowance/deduction
-                    // totals so processed rows still display non-zero values.
-                    const manualDeductions = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
-                    const incDelta = change?.incrementDelta ?? 0;
-                    const bonusVal = ((change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0)) || (incDelta > 0 ? incDelta : 0);
-                    const latePenalty = Number(emp.latePenalty || 0);
-                    const totalLateMinutes = Number(emp.totalLateMinutes ?? (emp as any).lateMinutes ?? 0);
-                    const deductionTotal = manualDeductions;
-                    return (
-                      <tr key={`table-row-${emp.id || emp.employee?.id || 'x'}-${index}`} className="group hover:bg-slate-50 dark:bg-slate-900/60 transition-colors">
-                        <td className="px-6 py-4 text-sm font-medium text-slate-400 text-center w-14">{globalIndex}</td>
-                        <td className={`px-6 py-4 text-start min-w-[200px]`}>
-                          <div className="flex flex-col">
-                            <span className="text-[14px] font-semibold text-slate-900 dark:text-slate-100">{emp.employee?.firstName} {emp.employee?.lastName}</span>
-                            <span className="text-[11px] font-medium text-slate-400 mt-0.5 tabular-nums">{emp.employee?.employeeId} · {emp.employee?.jobTitle}</span>
-                          </div>
-                        </td>
-                        <td className={`px-6 py-4 text-start min-w-[130px]`}>
-                          <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{emp.employee?.department?.name || '—'}</span>
-                        </td>
-                        <td className={`px-6 py-4 text-end min-w-[130px]`}>
-                          <span className="text-sm font-medium text-slate-700 dark:text-slate-300 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>IQD {Number(emp.baseSalary).toLocaleString()}</span>
-                        </td>
-                        <td className={`px-6 py-4 text-end min-w-[140px]`}>
-                          <span className={`text-sm font-medium tabular-nums ${bonusVal > 0 ? 'text-emerald-700' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                            {bonusVal > 0 ? `+IQD ${bonusVal.toLocaleString()}` : '—'}
-                          </span>
-                        </td>
-                        <td className={`px-6 py-4 text-end min-w-[130px]`}>
-                          <span className={`text-sm font-medium tabular-nums ${deductionTotal > 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                            {deductionTotal > 0 ? `−IQD ${deductionTotal.toLocaleString()}` : '—'}
-                          </span>
-                        </td>
-                        {/* Absent Penalty */}
-                        <td className={`px-6 py-4 text-end min-w-[140px]`}>
-                          {Number(emp.absentDays) > 0 ? (
-                            <div className="flex flex-col gap-0.5 items-end">
-                              <span className="text-[14px] font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                                −IQD {Number(emp.absencePenalty).toLocaleString()}
-                              </span>
-                              <span className="flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded mt-0.5">
-                                {emp.absentDays} ڕۆژ (Days)
-                              </span>
+              ) : filteredData.length === 0 ? (
+                <div className="py-20 px-6 text-center bg-white/70 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
+                  <div className="w-12 h-12 rounded-lg bg-[#f4f8f6] dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
+                    <Inbox className="w-5 h-5 text-slate-400" strokeWidth={1.5} />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t('noDataAvailable')}</p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {changesOnly ? t('noDataAvailable') : t('processCurrentMonth')}
+                  </p>
+                </div>
+              ) : (
+                <SprintlyTable minWidthClass="min-w-[1220px]">
+                  <SprintlyThead>
+                    <th className="px-4 pb-1.5 font-medium text-center w-11">#</th>
+                    <th className="px-4 pb-1.5 font-medium text-start min-w-[180px]">{t('employee')}</th>
+                    <th className="px-4 pb-1.5 font-medium text-start min-w-[120px]">{t('department')}</th>
+                    <th className="px-4 pb-1.5 font-medium text-end min-w-[115px]">{t('baseSalary')}</th>
+                    <th className="px-4 pb-1.5 font-medium text-end min-w-[115px]">پاداشت / زیادە</th>
+                    <th className="px-4 pb-1.5 font-medium text-end min-w-[110px]">{t('otherDeductions') || 'لێبڕین'}</th>
+                    <th className="px-4 pb-1.5 font-medium text-end min-w-[120px]">نەهاتن</th>
+                    <th className="px-4 pb-1.5 font-medium text-end min-w-[110px]">مۆڵەتی کاتی</th>
+                    <th className="px-4 pb-1.5 font-medium text-end min-w-[125px]">دواکەوتن</th>
+                    <th className="px-4 pb-1.5 font-medium text-end min-w-[115px]">زیادەکاری</th>
+                    <th className="px-4 pb-1.5 font-medium text-center min-w-[100px]">دۆخ</th>
+                    <th className="px-4 pb-1.5 font-medium text-end min-w-[130px]">{t('netPay')}</th>
+                    <th className="px-4 pb-1.5 font-medium text-center w-20">{t('action')}</th>
+                  </SprintlyThead>
+                  <tbody>
+                    {filteredData.slice((payPage - 1) * payPageSize, payPage * payPageSize).map((emp, index) => {
+                      const globalIndex = (payPage - 1) * payPageSize + index + 1;
+                      const empId = emp.employee?.id;
+                      const change = empId ? empChanges[empId] : undefined;
+                      const manualDeductions = (change?.deductionTotal ?? 0) || Number(emp.otherDeductions || 0);
+                      const incDelta = change?.incrementDelta ?? 0;
+                      const bonusVal = ((change?.bonusTotal ?? 0) || Number(emp.otherAllowances || 0)) || (incDelta > 0 ? incDelta : 0);
+                      const overtimePay = Number(emp.overtimePay || 0);
+                      const latePenalty = Number(emp.latePenalty || 0);
+                      const totalLateMinutes = Number(emp.totalLateMinutes ?? (emp as any).lateMinutes ?? 0);
+                      const statusMeta = payrollStatusBadge(emp.status);
+
+                      return (
+                        <SprintlyRow key={`table-row-${emp.id || emp.employee?.id || 'x'}-${index}`}>
+                          <SprintlyTd first className="text-xs text-slate-400 text-center tabular-nums">
+                            {globalIndex}
+                          </SprintlyTd>
+                          <SprintlyTd className="whitespace-nowrap">
+                            <div className="leading-snug">
+                              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {emp.employee?.firstName} {emp.employee?.lastName}
+                              </div>
+                              <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
+                                {emp.employee?.employeeId} · {emp.employee?.jobTitle}
+                              </div>
                             </div>
-                          ) : (
-                            <span className="text-sm font-medium text-slate-300">—</span>
-                          )}
-                        </td>
-                        {/* Hourly Leave */}
-                        <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                          <span className={`text-sm font-bold ${emp.totalHourlyLeaveHours > 0 ? 'text-indigo-600' : 'text-slate-300'}`}>
-                            {emp.totalHourlyLeaveHours > 0 ? `${emp.totalHourlyLeaveHours} کاتژمێر` : '—'}
-                          </span>
-                        </td>
-                        {/* ── پاشەکەوتی دواکەوتن ── */}
-                        <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                          {latePenalty > 0 ? (
-                            <div className="flex flex-col gap-0.5 items-end">
-                              <span className="text-[14px] font-bold text-red-600 tabular-nums" style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                                −IQD {latePenalty.toLocaleString()}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {emp.employee?.department?.name || '—'}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-end text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap" dir="ltr">
+                            {Number(emp.baseSalary).toLocaleString()}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-end tabular-nums whitespace-nowrap">
+                            {bonusVal > 0 ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60" dir="ltr">
+                                +{bonusVal.toLocaleString()}
                               </span>
-                              {totalLateMinutes > 0 && (
-                                <span className="flex items-center gap-1 text-[11px] font-bold text-red-600 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded mt-0.5">
-                                  {totalLateMinutes} خولەک
-                                  <Clock size={11} strokeWidth={2.5} />
+                            ) : <span className="text-xs text-slate-300 dark:text-slate-600">—</span>}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-end tabular-nums whitespace-nowrap">
+                            {manualDeductions > 0 ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200/70 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60" dir="ltr">
+                                −{manualDeductions.toLocaleString()}
+                              </span>
+                            ) : <span className="text-xs text-slate-300 dark:text-slate-600">—</span>}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-end tabular-nums whitespace-nowrap">
+                            {Number(emp.absentDays) > 0 ? (
+                              <div className="flex flex-col items-end gap-0.5">
+                                <span className="text-xs font-semibold text-rose-600 dark:text-rose-400" dir="ltr">
+                                  −{Number(emp.absencePenalty).toLocaleString()}
                                 </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-sm font-medium text-slate-300">—</span>
-                          )}
-                        </td>
-                        <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[120px]`}>
-                          <span className={`text-sm font-medium tabular-nums ${incDelta > 0 ? 'text-emerald-700' : incDelta < 0 ? 'text-rose-600' : 'text-slate-300'}`} style={{ direction: 'ltr', unicodeBidi: 'isolate' }}>
-                            {incDelta !== 0 ? `${incDelta > 0 ? '+' : '−'}IQD ${Math.abs(incDelta).toLocaleString()}` : '—'}
-                          </span>
-                        </td>
-                        <td className={`px-6 py-4 ${isRTL ? 'text-left' : 'text-right'} min-w-[140px]`}>
-                          <span
-                            className="inline-flex items-center justify-center text-[15px] font-bold text-emerald-700 tabular-nums bg-emerald-50/80 px-3 py-1.5 rounded-lg ring-1 ring-emerald-200"
-                            style={{ direction: 'ltr', unicodeBidi: 'isolate' }}
-                          >
-                            IQD {Number(emp.netPay).toLocaleString()}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 w-24 min-w-[96px]">
-                          <div className="flex items-center gap-1 justify-end">
-                            <PermissionGate permission="action:payroll:edit" fallback={null}>
+                                <span className="text-[10px] font-medium text-rose-600/80 dark:text-rose-400/80">
+                                  {emp.absentDays} ڕۆژ
+                                </span>
+                              </div>
+                            ) : <span className="text-xs text-slate-300 dark:text-slate-600">—</span>}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-end text-xs whitespace-nowrap">
+                            {emp.totalHourlyLeaveHours > 0 ? (
+                              <span className="font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                                {emp.totalHourlyLeaveHours} کژ
+                              </span>
+                            ) : <span className="text-slate-300 dark:text-slate-600">—</span>}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-end tabular-nums whitespace-nowrap">
+                            {latePenalty > 0 ? (
+                              <div className="flex flex-col items-end gap-0.5">
+                                <span className="text-xs font-semibold text-rose-600 dark:text-rose-400" dir="ltr">
+                                  −{latePenalty.toLocaleString()}
+                                </span>
+                                {totalLateMinutes > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-rose-600/80 dark:text-rose-400/80">
+                                    {totalLateMinutes}خ
+                                    <Clock size={10} />
+                                  </span>
+                                )}
+                              </div>
+                            ) : <span className="text-xs text-slate-300 dark:text-slate-600">—</span>}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-end tabular-nums whitespace-nowrap">
+                            {overtimePay > 0 ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60" dir="ltr">
+                                +{overtimePay.toLocaleString()}
+                              </span>
+                            ) : <span className="text-xs text-slate-300 dark:text-slate-600">—</span>}
+                          </SprintlyTd>
+                          <SprintlyTd className="text-center whitespace-nowrap">
+                            <SprintlyDotBadge variant={statusMeta.variant} label={statusMeta.label} />
+                          </SprintlyTd>
+                          <SprintlyTd className="text-end whitespace-nowrap">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold text-[#0d6e4f] dark:text-emerald-300 bg-[#0d6e4f]/10 dark:bg-emerald-500/15 tabular-nums" dir="ltr">
+                              {Number(emp.netPay).toLocaleString()} IQD
+                            </span>
+                          </SprintlyTd>
+                          <SprintlyTd last className="text-center whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <PermissionGate permission="action:payroll:edit" fallback={null}>
+                                <button
+                                  type="button"
+                                  onClick={() => setAdjRow(emp)}
+                                  title={t('adjustments')}
+                                  aria-label={t('adjustments')}
+                                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer"
+                                >
+                                  <Settings2 size={15} />
+                                </button>
+                              </PermissionGate>
                               <button
-                                onClick={() => setAdjRow(emp)}
-                                title={t('adjustments')}
-                                aria-label={t('adjustments')}
-                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-all"
+                                type="button"
+                                onClick={() => {
+                                  setCashierTargetRow(emp);
+                                  setIsCashierReceiptOpen(true);
+                                }}
+                                title="وەسڵی کاشێر"
+                                aria-label="Cashier receipt"
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-[#0d6e4f] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
                               >
-                                <Settings2 size={17} />
+                                <Receipt size={15} />
                               </button>
-                            </PermissionGate>
-                            <button
-                              onClick={() => {
-                                setCashierTargetRow(emp);
-                                setIsCashierReceiptOpen(true);
-                              }}
-                              title="وەسڵی کاشێر (Cashier POS Receipt)"
-                              aria-label="Cashier receipt"
-                              className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-all"
-                            >
-                              <Receipt size={17} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {filteredData.length > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-                <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  {isRTL
-                    ? `پیشاندانی ${(payPage - 1) * payPageSize + 1} تا ${Math.min(payPage * payPageSize, filteredData.length)} لە ${filteredData.length} کارمەند · لاپەڕە ${payPage} لە ${totalPayPages}`
-                    : `Showing ${(payPage - 1) * payPageSize + 1} to ${Math.min(payPage * payPageSize, filteredData.length)} of ${filteredData.length} employees · Page ${payPage} of ${totalPayPages}`}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
-                    disabled={payPage === 1}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
-                  >
-                    {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-                    <span>{t('previous') || 'پێشوو'}</span>
-                  </button>
+                            </div>
+                          </SprintlyTd>
+                        </SprintlyRow>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums">
+                      <td colSpan={3} className="px-4 py-3 bg-white/90 dark:bg-slate-900/90 border-y border-r border-slate-200/80 dark:border-slate-800 rounded-r-lg">
+                        کۆی گشتی ({filteredData.length} کارمەند)
+                      </td>
+                      <td className="px-4 py-3 text-end bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800" dir="ltr">
+                        {totalBaseSum.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                      </td>
+                      <td className="px-4 py-3 text-end text-emerald-700 dark:text-emerald-400 bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800" dir="ltr">
+                        {totalBonusesSum > 0 ? `+${totalBonusesSum.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-end text-rose-600 dark:text-rose-400 bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800" dir="ltr">
+                        {totalManualDedSum > 0 ? `−${totalManualDedSum.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-end text-rose-600 dark:text-rose-400 bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800" dir="ltr">
+                        {totalAbsencePenSum > 0 ? `−${totalAbsencePenSum.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
+                      </td>
+                      <td className="px-4 py-3 bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800" />
+                      <td className="px-4 py-3 text-end text-rose-600 dark:text-rose-400 bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800" dir="ltr">
+                        {totalLatePenSum > 0 ? `−${totalLatePenSum.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-end text-emerald-700 dark:text-emerald-400 bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800" dir="ltr">
+                        {totalOvertimeSum > 0 ? `+${totalOvertimeSum.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
+                      </td>
+                      <td className="px-4 py-3 bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800" />
+                      <td className="px-4 py-3 text-end text-[#0d6e4f] dark:text-emerald-300 bg-white/90 dark:bg-slate-900/90 border-y border-slate-200/80 dark:border-slate-800 whitespace-nowrap" dir="ltr">
+                        {totalNetSalarySum.toLocaleString(undefined, { maximumFractionDigits: 0 })} IQD
+                      </td>
+                      <td className="px-4 py-3 bg-white/90 dark:bg-slate-900/90 border-y border-l border-slate-200/80 dark:border-slate-800 rounded-l-lg" />
+                    </tr>
+                  </tfoot>
+                </SprintlyTable>
+              )}
 
+              {/* Numbered Pagination */}
+              {filteredData.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    {isRTL
+                      ? `پیشاندانی ${(payPage - 1) * payPageSize + 1}–${Math.min(payPage * payPageSize, filteredData.length)} لە ${filteredData.length} · پەڕەی ${payPage} لە ${totalPayPages}`
+                      : `Showing ${(payPage - 1) * payPageSize + 1}–${Math.min(payPage * payPageSize, filteredData.length)} of ${filteredData.length} · Page ${payPage} of ${totalPayPages}`}
+                  </div>
                   <div className="flex items-center gap-1">
-                    {getPageNumbers(payPage, totalPayPages).map((page, idx) => (
+                    <button
+                      type="button"
+                      onClick={() => setPayPage((prev) => Math.max(1, prev - 1))}
+                      disabled={payPage === 1}
+                      className="inline-flex items-center gap-1 px-2.5 h-8 text-xs font-medium rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      {isRTL ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+                      <span>{t('previous') || 'پێشوو'}</span>
+                    </button>
+
+                    {getPageNumbers(payPage, totalPayPages).map((page, idx) =>
                       typeof page === 'number' ? (
                         <button
                           key={`page-btn-${idx}`}
+                          type="button"
                           onClick={() => setPayPage(page)}
-                          className={`min-w-[32px] h-8 px-2 text-xs font-bold rounded-lg transition-colors shadow-sm ${payPage === page
-                              ? 'bg-blue-600 text-white shadow-blue-200'
-                              : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900'
-                            }`}
+                          className={`min-w-[32px] h-8 px-2 text-xs font-medium rounded-lg transition-colors cursor-pointer tabular-nums ${
+                            payPage === page
+                              ? 'bg-[#0d6e4f] text-white'
+                              : 'border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
                         >
                           {page}
                         </button>
                       ) : (
-                        <span key={`page-ellipsis-${idx}`} className="px-2 text-xs text-slate-400 font-medium">...</span>
+                        <span key={`page-ellipsis-${idx}`} className="px-2 text-xs text-slate-400">...</span>
                       )
-                    ))}
-                  </div>
+                    )}
 
-                  <button
-                    onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
-                    disabled={payPage >= totalPayPages}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm"
-                  >
-                    <span>{t('next') || 'دواتر'}</span>
-                    {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setPayPage((prev) => Math.min(totalPayPages, prev + 1))}
+                      disabled={payPage >= totalPayPages}
+                      className="inline-flex items-center gap-1 px-2.5 h-8 text-xs font-medium rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      <span>{t('next') || 'دواتر'}</span>
+                      {isRTL ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
+              )}
+            </div>
+          )}
+        </SprintlyPageShell>
+      </div>
 
     <PayslipSlideOver
             isOpen={isSlideOverOpen}

@@ -20,9 +20,6 @@ import {
   Bus,
   MapPin,
   Phone,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
   RefreshCw,
   X,
   Receipt,
@@ -35,19 +32,32 @@ import BiometricEnrollModal, {
   InlineUsbEnrollBox,
   InlineUsbCaptureValue,
 } from '../components/BiometricEnrollModal';
+import {
+  SprintlyPageShell,
+  SprintlyUnderlineTabs,
+  SprintlyFilterBar,
+  SprintlyTable,
+  SprintlyThead,
+  SprintlyRow,
+  SprintlyTd,
+  SprintlyDotBadge,
+  SPRINTLY_CONTROL_CLS,
+  SPRINTLY_PRIMARY_BTN_CLS,
+  SPRINTLY_SECONDARY_BTN_CLS,
+} from '../components/ui/SprintlyTable';
 import { toast } from '../lib/toast';
 
 const PANEL_CLS =
-  'bg-white dark:bg-[#1a1d24] rounded-[12px] border border-[#E2E8F0] dark:border-slate-700/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
+  'bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800';
 
 const INPUT_CLS =
-  'w-full h-10 px-3 text-sm rounded-[8px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors';
+  'w-full h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0d6e4f] dark:focus:border-emerald-500 transition-colors';
 
 const TH_CLS =
-  'px-4 py-3 text-xs font-bold text-[#0F172A] dark:text-slate-200 bg-[#F8FAFC] dark:bg-slate-900/80 border-b border-[#E2E8F0] dark:border-slate-700 whitespace-nowrap text-right';
+  'px-4 py-2.5 text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/70 dark:border-slate-800 whitespace-nowrap text-right';
 
 const TD_CLS =
-  'px-4 py-3 text-sm text-[#1E293B] dark:text-slate-200 border-b border-[#F1F5F9] dark:border-slate-800/80';
+  'px-4 py-3 text-sm text-slate-700 dark:text-slate-200 border-b border-slate-100 dark:border-slate-800/80';
 
 const DIALOG_PAPER_SX = {
   borderRadius: '12px',
@@ -471,59 +481,39 @@ export default function Students() {
 
   const renderPaymentBadge = (fs: any) => {
     if (!fs || fs.paymentStatus === 'NO_PLAN') {
-      return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-          بێ پلان
-        </span>
-      );
+      return <SprintlyDotBadge variant="slate" label="بێ پلان" />;
     }
     if (fs.paymentStatus === 'PAID') {
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-          <CheckCircle2 className="w-3 h-3" />
-          تەواودراو
-        </span>
-      );
+      return <SprintlyDotBadge variant="emerald" label="تەواودراو" />;
     }
     if (fs.paymentStatus === 'OVERDUE') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
-          <AlertTriangle className="w-3 h-3" />
-          دواکەوتوو • {fmtMoney(fs.remaining)}
-        </span>
+        <SprintlyDotBadge
+          variant="rose"
+          label={`دواکەوتوو • ${fmtMoney(fs.remaining)}`}
+          className="tabular-nums"
+        />
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 tabular-nums">
-        <Clock className="w-3 h-3" />
-        ماوە: {fmtMoney(fs.remaining)}
-      </span>
+      <SprintlyDotBadge
+        variant="amber"
+        label={`قەرزدار • ${fmtMoney(fs.remaining)}`}
+        className="tabular-nums"
+      />
     );
   };
 
   return (
-    <div dir="rtl" className="p-4 sm:p-6 max-w-[1440px] mx-auto font-sans">
-      {/* Header */}
-      <div className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-[12px] bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-800/50 flex items-center justify-center flex-shrink-0">
-            <GraduationCap className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight">
-              خوێندکاران، پۆلەکان و قستەکان
-            </h1>
-            <p className="text-xs sm:text-sm text-[#64748B] dark:text-slate-400 mt-0.5">
-              بەڕێوەبردنی خوێندکاران، بەستنەوەی خۆکار بە پاسی مەکتەب، پۆلەکان و قیستی خوێندن
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+    <SprintlyPageShell
+      parentLabel="خوێندکاران"
+      title="بەڕێوەبردنی خوێندکاران و قست"
+      actions={
+        <>
           <button
             type="button"
             onClick={() => navigate('/school-transport')}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] text-xs font-semibold text-[#334155] dark:text-slate-200 bg-white dark:bg-[#1a1d24] border border-[#E2E8F0] dark:border-slate-700 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className={SPRINTLY_SECONDARY_BTN_CLS}
           >
             <Bus className="w-3.5 h-3.5 text-slate-500" />
             <span>پاسی مەکتەب</span>
@@ -534,69 +524,57 @@ export default function Students() {
             type="button"
             onClick={invalidateAll}
             title="نوێکردنەوە"
-            className="inline-flex items-center justify-center w-9 h-9 rounded-[10px] text-[#334155] dark:text-slate-200 bg-white dark:bg-[#1a1d24] border border-[#E2E8F0] dark:border-slate-700 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 cursor-pointer"
+            className={`${SPRINTLY_SECONDARY_BTN_CLS} !px-2.5`}
           >
-            <RefreshCw className={`w-4 h-4 ${studentsQuery.isFetching ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${studentsQuery.isFetching ? 'animate-spin' : ''}`} />
           </button>
 
           <button
             type="button"
             onClick={openAddClass}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200/80 dark:border-indigo-700/50 hover:bg-indigo-100 cursor-pointer"
+            className={SPRINTLY_SECONDARY_BTN_CLS}
           >
-            <BookOpen className="w-3.5 h-3.5" />
+            <BookOpen className="w-3.5 h-3.5 text-[#0d6e4f] dark:text-emerald-400" />
             <span>پۆلی نوێ</span>
           </button>
 
           <button
             type="button"
             onClick={() => openAddStudent()}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[10px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
+            className={SPRINTLY_PRIMARY_BTN_CLS}
           >
             <Plus className="w-4 h-4" />
             <span>خوێندکاری نوێ</span>
           </button>
-        </div>
-      </div>
-
-      {/* Segmented Tabs */}
-      <div className="mb-6">
-        <div className="inline-flex p-1 rounded-[10px] bg-[#F1F5F9] dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700/70 w-fit max-w-full overflow-x-auto">
-          {[
-            { id: 0 as const, label: 'خوێندکاران', icon: Users, count: students.length },
-            { id: 1 as const, label: 'پۆلەکان', icon: BookOpen, count: classes.length },
-            { id: 2 as const, label: 'قست و پارەدان', icon: Wallet },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-2 h-9 px-4 rounded-[8px] text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  active
-                    ? 'bg-white dark:bg-[#1a1d24] text-[#0F172A] dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
-                    : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-slate-200'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
-                {item.count !== undefined && (
-                  <span
-                    className={`px-1.5 py-0.5 text-[10px] rounded-full tabular-nums ${
-                      active
-                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
-                        : 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+        </>
+      }
+    >
+      {/* Underline Tabs */}
+      <div className="border-b border-slate-200/70 dark:border-slate-800">
+        <SprintlyUnderlineTabs<'0' | '1' | '2'>
+          activeTab={String(tab) as '0' | '1' | '2'}
+          onChange={(k) => setTab(Number(k) as 0 | 1 | 2)}
+          tabs={[
+            {
+              key: '0',
+              label: 'خوێندکاران',
+              count: students.length,
+              icon: <Users className="w-3.5 h-3.5" />,
+            },
+            {
+              key: '1',
+              label: 'پۆلەکان',
+              count: classes.length,
+              icon: <BookOpen className="w-3.5 h-3.5" />,
+            },
+            {
+              key: '2',
+              label: 'قست و پارەدان',
+              count: tab === 2 ? financeInstallments.length : undefined,
+              icon: <Wallet className="w-3.5 h-3.5" />,
+            },
+          ]}
+        />
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════ */}
@@ -605,22 +583,22 @@ export default function Students() {
       {tab === 0 && (
         <div className="space-y-4">
           {/* Filter Bar */}
-          <div className={`${PANEL_CLS} p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5`}>
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
+          <SprintlyFilterBar>
+            <div className="relative flex-1 min-w-[200px] max-w-xs">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="گەڕان بە ناو، کۆد، یان تەلەفۆن..."
-                className={`${INPUT_CLS} pe-9`}
+                className={`${SPRINTLY_CONTROL_CLS} w-full pe-9`}
               />
             </div>
 
             <select
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className={INPUT_CLS}
+              className={`${SPRINTLY_CONTROL_CLS} min-w-[160px]`}
             >
               <option value="">هەموو پۆلەکان</option>
               {classes.map((c: any) => (
@@ -638,7 +616,7 @@ export default function Students() {
                 if (v) setSearchParams({ routeId: v });
                 else setSearchParams({});
               }}
-              className={INPUT_CLS}
+              className={`${SPRINTLY_CONTROL_CLS} min-w-[160px]`}
             >
               <option value="">هەموو هێڵەکانی پاس</option>
               {routes.map((r: any) => (
@@ -651,142 +629,158 @@ export default function Students() {
             <select
               value={paymentFilter}
               onChange={(e) => setPaymentFilter(e.target.value)}
-              className={INPUT_CLS}
+              className={`${SPRINTLY_CONTROL_CLS} min-w-[155px]`}
             >
               <option value="ALL">دۆخی قست: هەمووان</option>
               <option value="OWING">قەرزدار (ماوەی هەیە)</option>
               <option value="OVERDUE">دواکەوتوو</option>
               <option value="PAID">تەواودراو</option>
             </select>
-          </div>
 
-          {/* Students Table */}
-          <div className={`${PANEL_CLS} overflow-hidden`}>
-            {studentsQuery.isLoading ? (
-              <div className="py-16 flex justify-center">
-                <CircularProgress size={26} />
-              </div>
-            ) : students.length === 0 ? (
-              <div className="py-14 text-center space-y-3">
-                <div className="w-12 h-12 mx-auto rounded-[12px] bg-[#F1F5F9] dark:bg-slate-800 flex items-center justify-center">
-                  <GraduationCap className="w-6 h-6 text-slate-400" />
-                </div>
-                <p className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
-                  هیچ خوێندکارێک نەدۆزرایەوە
-                </p>
-                <p className="text-xs text-slate-500">
-                  بۆ دەستپێک پۆلێک دروست بکە و پاشان خوێندکار زیاد بکە.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse">
-                  <thead>
-                    <tr>
-                      <th className={TH_CLS}>ناوی خوێندکار</th>
-                      <th className={TH_CLS}>پۆل</th>
-                      <th className={TH_CLS}>سەرپەرشتیار و تەلەفۆن</th>
-                      <th className={TH_CLS}>پاس / وێستگە</th>
-                      <th className={TH_CLS}>دۆخی قست</th>
-                      <th className={TH_CLS}>کردارەکان</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {students.map((s: any) => (
-                      <tr key={s.id} className="hover:bg-[#F8FAFC] dark:hover:bg-slate-900/40 transition-colors">
-                        <td className={TD_CLS}>
-                          <div className="font-bold text-[#0F172A] dark:text-white">{s.fullName}</div>
-                          {s.studentCode && (
-                            <div className="text-[11px] text-slate-400 font-mono" dir="ltr">
-                              #{s.studentCode}
-                            </div>
-                          )}
-                        </td>
-                        <td className={TD_CLS}>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] text-xs font-bold bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-200">
-                            {s.schoolClass?.name} ({s.schoolClass?.section})
-                          </span>
-                        </td>
-                        <td className={TD_CLS}>
-                          <div className="text-xs font-semibold">{s.guardianName}</div>
-                          <div className="text-[11px] text-slate-500 font-mono inline-flex items-center gap-1" dir="ltr">
-                            <Phone className="w-3 h-3" />
-                            {s.guardianPhone}
-                          </div>
-                        </td>
-                        <td className={TD_CLS}>
-                          {s.transportPassenger?.route ? (
-                            <div className="space-y-0.5">
-                              <div className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                                <Bus className="w-3.5 h-3.5" />
-                                <span>{s.transportPassenger.route.name}</span>
-                              </div>
-                              {s.transportPassenger.stop?.name && (
-                                <div className="text-[11px] text-slate-500 inline-flex items-center gap-1 block">
-                                  <MapPin className="w-3 h-3" />
-                                  <span>{s.transportPassenger.stop.name}</span>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-slate-400">بێ پاس</span>
-                          )}
-                        </td>
-                        <td className={TD_CLS}>{renderPaymentBadge(s.feeSummary)}</td>
-                        <td className={TD_CLS}>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openInstallmentsFor(s.id)}
-                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200/70 hover:bg-emerald-100 cursor-pointer"
-                            >
-                              <Receipt className="w-3.5 h-3.5" />
-                              <span>قستەکان</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEnrollStudentTarget({
-                                  id: s.id,
-                                  name: s.fullName,
-                                  enrollId: s.biometricEnrollId || null,
-                                })
-                              }
-                              title="تۆمارکردنی پەنجەمۆر"
-                              className="inline-flex items-center gap-1 h-7 px-2 rounded-[6px] text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer"
-                            >
-                              <Fingerprint className="w-3.5 h-3.5" />
-                              <span>پەنجەمۆر</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditStudent(s)}
-                              title="دەستکاری"
-                              className="inline-flex items-center justify-center w-7 h-7 rounded-[6px] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (window.confirm(`دڵنیایت لە سڕینەوەی ${s.fullName}؟`)) {
-                                  deleteStudentMut.mutate(s.id);
-                                }
-                              }}
-                              title="سڕینەوە"
-                              className="inline-flex items-center justify-center w-7 h-7 rounded-[6px] text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            {(search || classFilter || routeFilter || paymentFilter !== 'ALL') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setClassFilter('');
+                  setRouteFilter('');
+                  setPaymentFilter('ALL');
+                  setSearchParams({});
+                }}
+                className={SPRINTLY_SECONDARY_BTN_CLS}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>پاککردنەوە</span>
+              </button>
             )}
-          </div>
+          </SprintlyFilterBar>
+
+          {/* Students Floating Table */}
+          {studentsQuery.isLoading ? (
+            <div className={`${PANEL_CLS} py-16 flex justify-center`}>
+              <CircularProgress size={26} />
+            </div>
+          ) : students.length === 0 ? (
+            <div className={`${PANEL_CLS} py-14 text-center space-y-3`}>
+              <div className="w-12 h-12 mx-auto rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                <GraduationCap className="w-6 h-6 text-slate-400" />
+              </div>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                هیچ خوێندکارێک نەدۆزرایەوە
+              </p>
+              <p className="text-xs text-slate-500">
+                بۆ دەستپێک پۆلێک دروست بکە و پاشان خوێندکار زیاد بکە.
+              </p>
+            </div>
+          ) : (
+            <SprintlyTable minWidthClass="min-w-[820px]">
+              <SprintlyThead>
+                <th className="px-4 pb-2 font-medium text-right">ناوی خوێندکار</th>
+                <th className="px-4 pb-2 font-medium text-right">پۆل</th>
+                <th className="px-4 pb-2 font-medium text-right">سەرپەرشتیار و تەلەفۆن</th>
+                <th className="px-4 pb-2 font-medium text-right">پاس / وێستگە</th>
+                <th className="px-4 pb-2 font-medium text-right">دۆخی قست</th>
+                <th className="px-4 pb-2 font-medium text-right">کردارەکان</th>
+              </SprintlyThead>
+              <tbody>
+                {students.map((s: any) => (
+                  <SprintlyRow key={s.id}>
+                    <SprintlyTd first>
+                      <div className="font-semibold text-slate-900 dark:text-white">{s.fullName}</div>
+                      {s.studentCode && (
+                        <div className="text-[11px] text-slate-400 font-mono tabular-nums" dir="ltr">
+                          #{s.studentCode}
+                        </div>
+                      )}
+                    </SprintlyTd>
+                    <SprintlyTd>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                        {s.schoolClass?.name} ({s.schoolClass?.section})
+                      </span>
+                    </SprintlyTd>
+                    <SprintlyTd>
+                      <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                        {s.guardianName}
+                      </div>
+                      <div
+                        className="text-[11px] text-slate-500 font-mono tabular-nums inline-flex items-center gap-1 mt-0.5"
+                        dir="ltr"
+                      >
+                        <Phone className="w-3 h-3" />
+                        {s.guardianPhone}
+                      </div>
+                    </SprintlyTd>
+                    <SprintlyTd>
+                      {s.transportPassenger?.route ? (
+                        <div className="space-y-0.5">
+                          <div className="inline-flex items-center gap-1 text-xs font-medium text-[#0d6e4f] dark:text-emerald-400">
+                            <Bus className="w-3.5 h-3.5" />
+                            <span>{s.transportPassenger.route.name}</span>
+                          </div>
+                          {s.transportPassenger.stop?.name && (
+                            <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                              <MapPin className="w-3 h-3" />
+                              <span>{s.transportPassenger.stop.name}</span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">بێ پاس</span>
+                      )}
+                    </SprintlyTd>
+                    <SprintlyTd>{renderPaymentBadge(s.feeSummary)}</SprintlyTd>
+                    <SprintlyTd last>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openInstallmentsFor(s.id)}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 transition-colors cursor-pointer"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          <span>قستەکان</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEnrollStudentTarget({
+                              id: s.id,
+                              name: s.fullName,
+                              enrollId: s.biometricEnrollId || null,
+                            })
+                          }
+                          title="تۆمارکردنی پەنجەمۆر"
+                          className="inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        >
+                          <Fingerprint className="w-3.5 h-3.5" />
+                          <span>پەنجەمۆر</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditStudent(s)}
+                          title="دەستکاری"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`دڵنیایت لە سڕینەوەی ${s.fullName}؟`)) {
+                              deleteStudentMut.mutate(s.id);
+                            }
+                          }}
+                          title="سڕینەوە"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </SprintlyTd>
+                  </SprintlyRow>
+                ))}
+              </tbody>
+            </SprintlyTable>
+          )}
         </div>
       )}
 
@@ -796,21 +790,21 @@ export default function Students() {
       {tab === 1 && (
         <div>
           {classesQuery.isLoading ? (
-            <div className="py-16 flex justify-center">
+            <div className={`${PANEL_CLS} py-16 flex justify-center`}>
               <CircularProgress size={26} />
             </div>
           ) : classes.length === 0 ? (
             <div className={`${PANEL_CLS} py-14 text-center space-y-3`}>
-              <div className="w-12 h-12 mx-auto rounded-[12px] bg-[#F1F5F9] dark:bg-slate-800 flex items-center justify-center">
+              <div className="w-12 h-12 mx-auto rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
                 <BookOpen className="w-6 h-6 text-slate-400" />
               </div>
-              <p className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                 هیچ پۆلێک زیاد نەکراوە
               </p>
               <button
                 type="button"
                 onClick={openAddClass}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 cursor-pointer"
+                className={SPRINTLY_PRIMARY_BTN_CLS}
               >
                 <Plus className="w-4 h-4" />
                 <span>زیادکردنی یەکەم پۆل</span>
@@ -820,51 +814,60 @@ export default function Students() {
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {classes.map((c: any) => {
                 const pct = c.capacityUsagePct ?? 0;
-                const barColor = pct >= 95 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-indigo-600';
+                const barColor =
+                  pct >= 95 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-[#0d6e4f] dark:bg-emerald-500';
                 return (
                   <div
                     key={c.id}
-                    className={`${PANEL_CLS} overflow-hidden flex flex-col justify-between hover:border-indigo-300 dark:hover:border-indigo-700/70 transition-colors`}
+                    className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 overflow-hidden flex flex-col justify-between hover:border-emerald-300 dark:hover:border-emerald-700/70 transition-colors"
                   >
                     <button
                       type="button"
                       onClick={() => setViewingClassId(c.id)}
-                      className="p-5 text-right flex-1 space-y-3 cursor-pointer"
+                      className="p-5 text-right flex-1 space-y-3.5 cursor-pointer"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <h3 className="text-base font-bold text-[#0F172A] dark:text-white">
+                          <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                             {c.name} — بەشی {c.section}
                           </h3>
-                          <p className="text-xs text-slate-500 mt-0.5">{c.academicYear}</p>
+                          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">{c.academicYear}</p>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 tabular-nums" dir="ltr">
+                        <span
+                          className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-[#0d6e4f] border border-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 tabular-nums"
+                          dir="ltr"
+                        >
                           {c.totalStudents} / {c.capacity}
                         </span>
                       </div>
 
                       {/* Capacity Bar */}
-                      <div className="space-y-1">
-                        <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                          <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
+                      <div className="space-y-1.5">
+                        <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${barColor}`}
+                            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                          />
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-slate-500">
                           <span>توانای پۆل</span>
-                          <span className="font-bold tabular-nums">{pct}%</span>
+                          <span className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                            {pct}%
+                          </span>
                         </div>
                       </div>
 
-                      <div className="text-xs text-slate-600 dark:text-slate-300 pt-1">
+                      <div className="text-xs text-slate-600 dark:text-slate-300 pt-0.5">
                         <span className="text-slate-400">مامۆستای پۆل: </span>
-                        <span className="font-semibold">{c.homeroomTeacher || 'دیاری نەکراوە'}</span>
+                        <span className="font-medium">{c.homeroomTeacher || 'دیاری نەکراوە'}</span>
                       </div>
                     </button>
 
-                    <div className="px-4 py-2.5 bg-[#F8FAFC] dark:bg-slate-900/50 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-2">
+                    <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setViewingClassId(c.id)}
-                        className="text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer"
+                        className="text-xs font-medium text-[#0d6e4f] dark:text-emerald-400 hover:underline cursor-pointer"
                       >
                         بینینی خوێندکارانی پۆل
                       </button>
@@ -872,7 +875,7 @@ export default function Students() {
                         <button
                           type="button"
                           onClick={() => openEditClass(c)}
-                          className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-slate-600 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                          className="w-7 h-7 rounded-md inline-flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
                           title="دەستکاری"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
@@ -884,7 +887,7 @@ export default function Students() {
                               deleteClassMut.mutate(c.id);
                             }
                           }}
-                          className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 cursor-pointer"
+                          className="w-7 h-7 rounded-md inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                           title="سڕینەوە"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -903,144 +906,154 @@ export default function Students() {
       {/* TAB 2: INSTALLMENTS & FINANCE                                     */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       {tab === 2 && (
-        <div className="space-y-5">
-          {/* 4 KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className={`${PANEL_CLS} p-4`}>
-              <div className="text-xs font-semibold text-slate-500 mb-1">کۆی کرێی چاوەڕوانکراو</div>
-              <div className="text-2xl font-bold text-[#0F172A] dark:text-white tabular-nums">
-                {fmtMoney(financeKpis.totalExpected)}
+        <div className="space-y-4">
+          {/* Compact Inline Summary Strip + Quick Filters */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 px-4 py-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-500 dark:text-slate-400">کۆی چاوەڕوانکراو:</span>
+                <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                  {fmtMoney(financeKpis.totalExpected)}
+                </span>
               </div>
-            </div>
-            <div className={`${PANEL_CLS} p-4`}>
-              <div className="text-xs font-semibold text-slate-500 mb-1">کۆی وەرگیراو</div>
-              <div className="text-2xl font-bold text-emerald-600 tabular-nums">
-                {fmtMoney(financeKpis.totalCollected)}
+              <span className="hidden sm:inline h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+              <div className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span className="text-slate-500 dark:text-slate-400">وەرگیراو:</span>
+                <span className="font-bold text-[#0d6e4f] dark:text-emerald-400 tabular-nums">
+                  {fmtMoney(financeKpis.totalCollected)}
+                </span>
               </div>
-            </div>
-            <div className={`${PANEL_CLS} p-4`}>
-              <div className="text-xs font-semibold text-slate-500 mb-1">کۆی ماوە</div>
-              <div className="text-2xl font-bold text-amber-600 tabular-nums">
-                {fmtMoney(financeKpis.totalRemaining)}
+              <span className="hidden sm:inline h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+              <div className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                <span className="text-slate-500 dark:text-slate-400">ماوە:</span>
+                <span className="font-bold text-amber-700 dark:text-amber-400 tabular-nums">
+                  {fmtMoney(financeKpis.totalRemaining)}
+                </span>
               </div>
-            </div>
-            <div className={`${PANEL_CLS} p-4`}>
-              <div className="text-xs font-semibold text-slate-500 mb-1">قستی دواکەوتوو</div>
-              <div className="text-2xl font-bold text-rose-600 tabular-nums">
-                {financeKpis.overdueInstallmentsCount}{' '}
-                <span className="text-xs font-semibold text-rose-500">
-                  ({fmtMoney(financeKpis.overdueAmount)})
+              <span className="hidden sm:inline h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
+              <div className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                <span className="text-slate-500 dark:text-slate-400">دواکەوتوو:</span>
+                <span className="font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                  {financeKpis.overdueInstallmentsCount}{' '}
+                  <span className="font-medium text-rose-500">
+                    ({fmtMoney(financeKpis.overdueAmount)})
+                  </span>
                 </span>
               </div>
             </div>
+
+            <SprintlyFilterBar>
+              {[
+                { key: 'OVERDUE' as const, label: 'دواکەوتووەکان' },
+                { key: 'UNPAID' as const, label: 'نەدراوەکان' },
+                { key: 'ALL' as const, label: 'هەمووان' },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFinanceFilter(f.key)}
+                  className={`h-9 px-3.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                    financeFilter === f.key
+                      ? 'bg-[#0d6e4f] text-white border-[#0d6e4f]'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </SprintlyFilterBar>
           </div>
 
-          {/* Quick Filters */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {[
-              { key: 'OVERDUE' as const, label: 'دواکەوتووەکان' },
-              { key: 'UNPAID' as const, label: 'نەدراوەکان' },
-              { key: 'ALL' as const, label: 'هەمووان' },
-            ].map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                onClick={() => setFinanceFilter(f.key)}
-                className={`h-9 px-4 rounded-[8px] text-xs font-bold border transition-colors cursor-pointer ${
-                  financeFilter === f.key
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white dark:bg-[#1a1d24] text-slate-600 dark:text-slate-300 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Installments Table */}
-          <div className={`${PANEL_CLS} overflow-hidden`}>
-            {financeQuery.isLoading ? (
-              <div className="py-16 flex justify-center">
-                <CircularProgress size={26} />
-              </div>
-            ) : financeInstallments.length === 0 ? (
-              <div className="py-12 text-center text-sm text-slate-500">
-                هیچ قستێک لەم بەشەدا نییە.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-right border-collapse">
-                  <thead>
-                    <tr>
-                      <th className={TH_CLS}>خوێندکار</th>
-                      <th className={TH_CLS}>پۆل</th>
-                      <th className={TH_CLS}>قست</th>
-                      <th className={TH_CLS}>بەرواری دان</th>
-                      <th className={TH_CLS}>بڕی قست</th>
-                      <th className={TH_CLS}>دراوە / ماوە</th>
-                      <th className={TH_CLS}>دۆخ</th>
-                      <th className={TH_CLS}>کردار</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {financeInstallments.map((inst: any) => (
-                      <tr key={inst.id} className="hover:bg-[#F8FAFC] dark:hover:bg-slate-900/40">
-                        <td className={TD_CLS}>
-                          <div className="font-bold text-[#0F172A] dark:text-white">
-                            {inst.student?.fullName}
-                          </div>
-                          <div className="text-[11px] text-slate-500 font-mono" dir="ltr">
-                            {inst.student?.guardianPhone}
-                          </div>
-                        </td>
-                        <td className={TD_CLS}>
-                          {inst.student?.schoolClass?.name} ({inst.student?.schoolClass?.section})
-                        </td>
-                        <td className={TD_CLS}>{inst.title}</td>
-                        <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
-                          {fmtDate(inst.dueDate)}
-                        </td>
-                        <td className={`${TD_CLS} font-bold tabular-nums`}>{fmtMoney(inst.amount)}</td>
-                        <td className={`${TD_CLS} text-xs tabular-nums`}>
-                          <div className="text-emerald-700 font-semibold">دراو: {fmtMoney(inst.paidAmount)}</div>
-                          <div className="text-amber-700 font-semibold">ماوە: {fmtMoney(inst.remaining)}</div>
-                        </td>
-                        <td className={TD_CLS}>
-                          {inst.status === 'PAID' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              دراوە
-                            </span>
-                          ) : inst.status === 'OVERDUE' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                              دواکەوتوو
-                            </span>
-                          ) : inst.status === 'PARTIAL' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                              نیوەی دراوە
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
-                              چاوەڕوان
-                            </span>
-                          )}
-                        </td>
-                        <td className={TD_CLS}>
-                          <button
-                            type="button"
-                            onClick={() => openInstallmentsFor(inst.studentId)}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
-                          >
-                            <Receipt className="w-3.5 h-3.5" />
-                            <span>وەرگرتن</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          {/* Installments Floating Table */}
+          {financeQuery.isLoading ? (
+            <div className={`${PANEL_CLS} py-16 flex justify-center`}>
+              <CircularProgress size={26} />
+            </div>
+          ) : financeInstallments.length === 0 ? (
+            <div className={`${PANEL_CLS} py-12 text-center text-sm text-slate-500`}>
+              هیچ قستێک لەم بەشەدا نییە.
+            </div>
+          ) : (
+            <SprintlyTable minWidthClass="min-w-[840px]">
+              <SprintlyThead>
+                <th className="px-4 pb-2 font-medium text-right">خوێندکار</th>
+                <th className="px-4 pb-2 font-medium text-right">پۆل</th>
+                <th className="px-4 pb-2 font-medium text-right">قست</th>
+                <th className="px-4 pb-2 font-medium text-right">بەرواری دان</th>
+                <th className="px-4 pb-2 font-medium text-right">بڕی قست</th>
+                <th className="px-4 pb-2 font-medium text-right">دراوە / ماوە</th>
+                <th className="px-4 pb-2 font-medium text-right">دۆخ</th>
+                <th className="px-4 pb-2 font-medium text-right">کردار</th>
+              </SprintlyThead>
+              <tbody>
+                {financeInstallments.map((inst: any) => (
+                  <SprintlyRow
+                    key={inst.id}
+                    tone={
+                      inst.status === 'OVERDUE'
+                        ? 'rose'
+                        : inst.status === 'PAID'
+                          ? 'emerald'
+                          : 'default'
+                    }
+                  >
+                    <SprintlyTd first>
+                      <div className="font-semibold text-slate-900 dark:text-white">
+                        {inst.student?.fullName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono tabular-nums" dir="ltr">
+                        {inst.student?.guardianPhone}
+                      </div>
+                    </SprintlyTd>
+                    <SprintlyTd>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                        {inst.student?.schoolClass?.name} ({inst.student?.schoolClass?.section})
+                      </span>
+                    </SprintlyTd>
+                    <SprintlyTd className="text-slate-700 dark:text-slate-200">{inst.title}</SprintlyTd>
+                    <SprintlyTd className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300" dir="ltr">
+                      {fmtDate(inst.dueDate)}
+                    </SprintlyTd>
+                    <SprintlyTd className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                      {fmtMoney(inst.amount)}
+                    </SprintlyTd>
+                    <SprintlyTd className="text-xs tabular-nums">
+                      <div className="text-[#0d6e4f] dark:text-emerald-400 font-medium">
+                        دراو: {fmtMoney(inst.paidAmount)}
+                      </div>
+                      <div className="text-amber-700 dark:text-amber-400 font-medium">
+                        ماوە: {fmtMoney(inst.remaining)}
+                      </div>
+                    </SprintlyTd>
+                    <SprintlyTd>
+                      {inst.status === 'PAID' ? (
+                        <SprintlyDotBadge variant="emerald" label="تەواودراو" />
+                      ) : inst.status === 'OVERDUE' ? (
+                        <SprintlyDotBadge variant="rose" label="دواکەوتوو" />
+                      ) : inst.status === 'PARTIAL' ? (
+                        <SprintlyDotBadge variant="amber" label="قەرزدار" />
+                      ) : (
+                        <SprintlyDotBadge variant="slate" label="چاوەڕوان" />
+                      )}
+                    </SprintlyTd>
+                    <SprintlyTd last>
+                      <button
+                        type="button"
+                        onClick={() => openInstallmentsFor(inst.studentId)}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 transition-colors cursor-pointer"
+                      >
+                        <Receipt className="w-3.5 h-3.5" />
+                        <span>وەرگرتن</span>
+                      </button>
+                    </SprintlyTd>
+                  </SprintlyRow>
+                ))}
+              </tbody>
+            </SprintlyTable>
+          )}
         </div>
       )}
 
@@ -1733,6 +1746,6 @@ export default function Students() {
         entityType="student"
         employee={enrollStudentTarget}
       />
-    </div>
+    </SprintlyPageShell>
   );
 }

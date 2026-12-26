@@ -582,8 +582,18 @@ export const attendanceApi = {
     department?: string;
     /** Restrict to device-timed punches awaiting HR review. */
     offlineOnly?: boolean;
+    /** Filter by attendance source: BIOMETRIC | GPS | MANUAL */
+    source?: string;
   }) => {
-    const qs = new URLSearchParams(params as any).toString();
+    const cleanParams: Record<string, string> = {};
+    if (params) {
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') {
+          cleanParams[k] = String(v);
+        }
+      });
+    }
+    const qs = new URLSearchParams(cleanParams).toString();
     return request<any[]>(`/attendance${qs ? `?${qs}` : ''}`);
   },
   /**

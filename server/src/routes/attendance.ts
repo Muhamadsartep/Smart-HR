@@ -220,12 +220,234 @@ router.get('/active-session', async (req: Request, res: Response) => {
   }
 });
 
+// ── BIOMETRIC MULTI-PUNCH & BREAK ENRICHMENT HELPER ───────────────────────────
+const BIOMETRIC_COOLDOWN_MS = 60_000;
+
+async function enrichAttendanceWithBiometrics(records: any[]): Promise<any[]> {
+  if (records.length === 0) return records;
+
+  const realRecords = records.filter((r) => !String(r.id).startsWith('virtual-'));
+  const allSettings = await prisma.attendanceSetting.findMany({});
+  const settingsByDept = new Map(allSettings.map((s) => [s.departmentId, s]));
+
+  const empIdsSet = new Set<string>();
+  let minDateKey = '';
+  let maxDateKey = '';
+  const deviceSns = new Set<string>();
+
+  for (const r of realRecords) {
+    if (r.employeeId) empIdsSet.add(r.employeeId);
+    const dk = baghdadDateKey(r.date);
+    if (!minDateKey || dk < minDateKey) minDateKey = dk;
+    if (!maxDateKey || dk > maxDateKey) maxDateKey = dk;
+    const m = typeof r.notes === 'string' ? r.notes.match(/biometric:([^\s;,]+)/i) : null;
+    if (m?.[1]) deviceSns.add(m[1].trim());
+  }
+
+  const rawByKey = new Map<string, Array<{ punchTime: Date; deviceSn: string | null }>>();
+  if (empIdsSet.size > 0 && minDateKey && maxDateKey) {
+    const rawRangeStart = new Date(`${minDateKey}T00:00:00.000+03:00`);
+    const rawRangeEnd = new Date(
+      new Date(`${maxDateKey}T00:00:00.000+03:00`).getTime() + 24 * 60 * 60 * 1000,
+    );
+    const rawPunches = await prisma.biometricRawPunch.findMany({
+      where: {
+        employeeId: { in: Array.from(empIdsSet) },
+        processed: true,
+        error: null,
+        punchTime: { gte: rawRangeStart, lt: rawRangeEnd },
+      },
+      orderBy: { punchTime: 'asc' },
+      select: { employeeId: true, punchTime: true, deviceSn: true },
+    });
+
+    for (const p of rawPunches) {
+      if (!p.employeeId) continue;
+      const key = `${p.employeeId}|${baghdadDateKey(p.punchTime)}`;
+      const list = rawByKey.get(key) ?? [];
+      list.push({ punchTime: p.punchTime, deviceSn: p.deviceSn || null });
+      rawByKey.set(key, list);
+      if (p.deviceSn) deviceSns.add(p.deviceSn);
+    }
+  }
+
+  const devNameMap = new Map<string, string>();
+  if (deviceSns.size > 0) {
+    const devs = await prisma.biometricDevice.findMany({
+      where: { serialNumber: { in: Array.from(deviceSns) } },
+      select: { serialNumber: true, name: true },
+    });
+    for (const d of devs) devNameMap.set(d.serialNumber, d.name);
+  }
+
+  return records.map((r) => {
+    const deptId = r.employee?.department?.id || r.employee?.departmentId;
+    const setting = deptId ? settingsByDept.get(deptId) : null;
+    const allowedBreakMinutes = setting ? setting.allowedBreakMinutes : 60;
+
+    if (String(r.id).startsWith('virtual-')) {
+      return {
+        ...r,
+        punchCount: 0,
+        source: 'MANUAL' as const,
+        method: 'MANUAL' as const,
+        totalBreakMinutes: 0,
+        allowedBreakMinutes,
+        excessBreakMinutes: 0,
+        netWorkMinutes: 0,
+        lateMinutes: 0,
+        biometricDeviceSn: null,
+        biometricDeviceName: null,
+      };
+    }
+
+    const dk = baghdadDateKey(r.date);
+    const key = `${r.employeeId}|${dk}`;
+    const rawItems = rawByKey.get(key) ?? [];
+
+    // Deduplicate raw punches within 60s cooldown (matching /api/reports/daily-punches)
+    const dedupedRaw: Array<{ punchTime: Date; deviceSn: string | null }> = [];
+    for (const item of rawItems) {
+      const prev = dedupedRaw[dedupedRaw.length - 1];
+      if (!prev || item.punchTime.getTime() - prev.punchTime.getTime() > BIOMETRIC_COOLDOWN_MS) {
+        dedupedRaw.push(item);
+      }
+    }
+
+    const usingRaw = dedupedRaw.length > 0;
+    const notesSnMatch = typeof r.notes === 'string' ? r.notes.match(/biometric:([^\s;,]+)/i) : null;
+    const rawDeviceSn = dedupedRaw.find((p) => p.deviceSn)?.deviceSn || null;
+    const deviceSn = rawDeviceSn || notesSnMatch?.[1]?.trim() || null;
+    const deviceName = deviceSn ? devNameMap.get(deviceSn) ?? deviceSn : null;
+
+    const isBiometric = usingRaw || Boolean(notesSnMatch);
+    const isGps =
+      !isBiometric &&
+      (Boolean(r.projectSiteId) ||
+        Boolean(r.projectSite?.id) ||
+        r.isOfflineRecord === true ||
+        (typeof r.notes === 'string' && /\bgps\b|offline/i.test(r.notes)));
+    const source: 'BIOMETRIC' | 'GPS' | 'MANUAL' = isBiometric
+      ? 'BIOMETRIC'
+      : isGps
+        ? 'GPS'
+        : 'MANUAL';
+
+    const checkInDate: Date | null = usingRaw
+      ? dedupedRaw[0].punchTime
+      : r.checkIn
+        ? new Date(r.checkIn)
+        : null;
+    const checkOutDate: Date | null = usingRaw
+      ? dedupedRaw.length >= 2
+        ? dedupedRaw[dedupedRaw.length - 1].punchTime
+        : null
+      : r.checkOut
+        ? new Date(r.checkOut)
+        : null;
+
+    const punchCount = usingRaw
+      ? dedupedRaw.length
+      : [checkInDate, checkOutDate].filter(Boolean).length;
+
+    let enrichedBreaks: any[] = [];
+    if (usingRaw && dedupedRaw.length >= 4) {
+      for (let i = 1; i + 1 < dedupedRaw.length - 1; i += 2) {
+        const outDt = dedupedRaw[i].punchTime;
+        const inDt = dedupedRaw[i + 1].punchTime;
+        if (inDt.getTime() > outDt.getTime()) {
+          const minutes = Math.max(0, Math.round((inDt.getTime() - outDt.getTime()) / 60000));
+          enrichedBreaks.push({
+            id: `bio-break-${key}-${i}`,
+            outTime: outDt.toISOString(),
+            inTime: inDt.toISOString(),
+            startTime: outDt.toISOString(),
+            endTime: inDt.toISOString(),
+            minutes,
+          });
+        }
+      }
+    } else if (Array.isArray(r.breaks) && r.breaks.length > 0) {
+      enrichedBreaks = r.breaks.map((b: any) => {
+        const s = b.startTime ? new Date(b.startTime) : null;
+        const e = b.endTime ? new Date(b.endTime) : null;
+        const minutes =
+          s && e && e.getTime() > s.getTime()
+            ? Math.max(0, Math.round((e.getTime() - s.getTime()) / 60000))
+            : 0;
+        return {
+          ...b,
+          outTime: s ? s.toISOString() : null,
+          inTime: e ? e.toISOString() : null,
+          minutes,
+        };
+      });
+    }
+
+    const pairBreakMinutes = enrichedBreaks.reduce((s, b) => s + (Number(b.minutes) || 0), 0);
+    const totalBreakMinutes =
+      enrichedBreaks.length > 0 && pairBreakMinutes > 0
+        ? pairBreakMinutes
+        : Math.max(0, Number(r.breakMinutes ?? 0));
+
+    const effectiveSetting = setting ?? {
+      allowedBreakMinutes: 60,
+      deductExcessBreakOnly: false,
+    };
+    const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(
+      totalBreakMinutes,
+      effectiveSetting,
+    );
+
+    let netWorkMinutes: number | null = null;
+    if (checkInDate && checkOutDate && checkOutDate.getTime() >= checkInDate.getTime()) {
+      const grossMinutes = Math.round((checkOutDate.getTime() - checkInDate.getTime()) / 60000);
+      netWorkMinutes = Math.max(0, grossMinutes - deductibleBreakMinutes);
+    } else if (r.hoursWorked != null) {
+      const parsed = parseFloat(String(r.hoursWorked));
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        netWorkMinutes = Math.round(parsed * 60);
+      }
+    }
+
+    const resolvedHoursWorked =
+      usingRaw && checkInDate && checkOutDate && netWorkMinutes != null
+        ? Math.round((netWorkMinutes / 60) * 100) / 100
+        : r.hoursWorked;
+
+    return {
+      ...r,
+      checkIn: checkInDate ? checkInDate.toISOString() : r.checkIn,
+      checkOut: checkOutDate ? checkOutDate.toISOString() : r.checkOut,
+      breaks: enrichedBreaks,
+      breakMinutes: totalBreakMinutes,
+      totalBreakMinutes,
+      allowedBreakMinutes,
+      excessBreakMinutes,
+      netWorkMinutes,
+      hoursWorked: resolvedHoursWorked,
+      lateMinutes: Math.max(0, Number(r.lateMinutes ?? 0)),
+      punchCount,
+      source,
+      method: source,
+      biometricDeviceSn: deviceSn,
+      biometricDeviceName: deviceName,
+    };
+  });
+}
+
 // ── GET ALL ───────────────────────────────────────────────────────────────────
-// GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&offlineOnly=&limit=&offset=]
+// GET /api/attendance[?employeeId=&date=&startDate=&endDate=&status=&department=&offlineOnly=&source=&limit=&offset=]
 router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request, res: Response) => {
   try {
     await ensureAttendanceSettingColumns();
-    const { employeeId, date, startDate, endDate, status, department, offlineOnly } = req.query as Record<string, string>;
+    const { employeeId, date, startDate, endDate, status, department, offlineOnly, source } = req.query as Record<string, string>;
+
+    const upperSource = source ? source.trim().toUpperCase() : '';
+    const sourceFilter =
+      upperSource === 'BIOMETRIC' || upperSource === 'GPS' || upperSource === 'MANUAL'
+        ? upperSource
+        : null;
 
     // Validate date range parameters before passing them to Prisma
     if (date && isNaN(Date.parse(date))) {
@@ -308,6 +530,40 @@ router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request
     // or filtering for PRESENT (which excludes virtual ABSENT/ON_LEAVE rows):
     // Return DB records directly with standard DB pagination.
     if (targetDays.length === 0 || isOffline || upperStatus === 'PRESENT') {
+      if (sourceFilter) {
+        const records = await prisma.attendance.findMany({
+          where,
+          include: {
+            employee: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                employeeId: true,
+                jobTitle: true,
+                avatar: true,
+                department: { select: { id: true, name: true } },
+              },
+            },
+            breaks: true,
+            projectSite: { select: { id: true, name: true } },
+          },
+          orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+          take: 2000,
+        });
+
+        const enriched = (await enrichAttendanceWithBiometrics(records)).filter(
+          (r) => r.source === sourceFilter,
+        );
+        const total = enriched.length;
+        const paged = enriched.slice(offset, offset + limit);
+
+        res.setHeader('X-Total-Count', String(total));
+        res.setHeader('X-Limit',       String(limit));
+        res.setHeader('X-Offset',      String(offset));
+        return res.json(paged);
+      }
+
       const [records, total] = await Promise.all([
         prisma.attendance.findMany({
           where,
@@ -333,10 +589,12 @@ router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request
         prisma.attendance.count({ where }),
       ]);
 
+      const enriched = await enrichAttendanceWithBiometrics(records);
+
       res.setHeader('X-Total-Count', String(total));
       res.setHeader('X-Limit',       String(limit));
       res.setHeader('X-Offset',      String(offset));
-      return res.json(records);
+      return res.json(enriched);
     }
 
     // ── Generate Virtual Rows for Unclocked Active Employees ───────────────
@@ -490,16 +748,21 @@ router.get('/', requirePermissionOrAdmin('view:attendance'), async (req: Request
     }
 
     // Combine real and virtual records
-    const combined = [...realRecords, ...virtualRows];
+    const combinedRaw = [...realRecords, ...virtualRows];
 
     // Sort by date descending, then employee name
-    combined.sort((a, b) => {
+    combinedRaw.sort((a, b) => {
       const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
       if (dateDiff !== 0) return dateDiff;
       const nameA = a.employee?.firstName || '';
       const nameB = b.employee?.firstName || '';
       return nameA.localeCompare(nameB);
     });
+
+    const combinedEnriched = await enrichAttendanceWithBiometrics(combinedRaw);
+    const combined = sourceFilter
+      ? combinedEnriched.filter((r) => r.source === sourceFilter)
+      : combinedEnriched;
 
     const total = combined.length;
     const pagedRecords = combined.slice(offset, offset + limit);

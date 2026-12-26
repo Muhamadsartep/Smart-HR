@@ -13,7 +13,8 @@ import emptyImg   from '@assets/empty.png';
 import {
   Clock, Search, Printer, Calendar, CheckCircle2, XCircle,
   AlertCircle, AlertTriangle, X, Sun, Moon, Upload, RotateCcw, Users, Building2,
-  MapPin, ShieldX, Timer, ArrowUpDown, ArrowUp, ArrowDown, Filter, WifiOff, LogIn, LogOut
+  MapPin, ShieldX, Timer, ArrowUpDown, ArrowUp, ArrowDown, Filter, WifiOff, LogIn, LogOut,
+  Fingerprint, Edit3
 } from 'lucide-react';
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'motion/react';
 import { format } from 'date-fns';
@@ -160,6 +161,7 @@ export default function Attendance() {
   const [departmentId, setDepartmentId] = useState(() => (isDeptHead && user?.departmentId) ? user.departmentId : '');
   const [employeeFilter, setEmployeeFilter] = useState<any | null>(null);
   const [statusFilter, setStatusFilter] = useState('All');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'BIOMETRIC' | 'GPS'>('ALL');
   const [offlineOnly,  setOfflineOnly]  = useState(false);
   const [searchTerm,   setSearchTerm]   = useState('');
 
@@ -316,6 +318,7 @@ export default function Attendance() {
       if (departmentId)          params.department  = departmentId;
       if (employeeFilter?.id)    params.employeeId  = employeeFilter.id;
       if (statusFilter !== 'All') params.status     = statusFilter;
+      if (sourceFilter !== 'ALL') params.source     = sourceFilter;
       if (offlineOnly)           params.offlineOnly = 'true';
 
       const records = await attendanceApi.getAll(params as any);
@@ -327,7 +330,7 @@ export default function Attendance() {
     }
   };
 
-  useEffect(() => { loadData(); }, [startDate, endDate, departmentId, employeeFilter, statusFilter, offlineOnly]);
+  useEffect(() => { loadData(); }, [startDate, endDate, departmentId, employeeFilter, statusFilter, sourceFilter, offlineOnly]);
 
 
   // ── Clock-in handler ───────────────────────────────────────────────────────
@@ -588,6 +591,7 @@ export default function Attendance() {
     setDepartmentId(isDeptHead && user?.departmentId ? user.departmentId : '');
     setEmployeeFilter(null);
     setStatusFilter('All');
+    setSourceFilter('ALL');
     setOfflineOnly(false);
     setSearchTerm('');
     setHoursFilter(null);
@@ -595,7 +599,7 @@ export default function Attendance() {
     setLocationFilter(null);
   };
 
-  const hasActiveFilters = startDate || endDate || (isDeptHead ? false : departmentId) || employeeFilter || statusFilter !== 'All' || offlineOnly || searchTerm || hoursFilter || delayFilter || locationFilter;
+  const hasActiveFilters = startDate || endDate || (isDeptHead ? false : departmentId) || employeeFilter || statusFilter !== 'All' || sourceFilter !== 'ALL' || offlineOnly || searchTerm || hoursFilter || delayFilter || locationFilter;
 
   // Surfaced next to the toggle so HR can see there is something to audit
   // without switching the view first.
@@ -963,6 +967,19 @@ export default function Attendance() {
               </Select>
             </FormControl>
 
+            {/* Source / Method */}
+            <FormControl size="small" sx={{ minWidth: 125, ...filterInputSx }}>
+              <Select
+                value={sourceFilter}
+                onChange={e => { setSourceFilter(e.target.value as 'ALL' | 'BIOMETRIC' | 'GPS'); setAttPage(1); }}
+                sx={{ fontSize: '0.85rem' }}
+              >
+                <MenuItem value="ALL">هەمووی</MenuItem>
+                <MenuItem value="BIOMETRIC">پەنجەمۆر</MenuItem>
+                <MenuItem value="GPS">GPS</MenuItem>
+              </Select>
+            </FormControl>
+
             {/* Offline audit toggle */}
             <Tooltip title="تەنها ئەو تۆمارانە پیشان بدە کە کاتیان لە ئامێری کارمەندەوە هاتووە و پێویستیان بە پێداچوونەوەی HR هەیە">
               <Button
@@ -1096,6 +1113,9 @@ export default function Attendance() {
                                 </div>
                               </Popover>
                             </Box>
+                          </th>
+                          <th className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200 whitespace-nowrap">
+                            سەرچاوە
                           </th>
                           <th
                             className="px-6 py-4 text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider text-start border-b border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 cursor-pointer select-none hover:bg-slate-200 transition-colors print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center print:bg-slate-200"
@@ -1231,6 +1251,43 @@ export default function Attendance() {
                             </Typography>
                           </Box>
                         </td>
+                        <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start whitespace-nowrap print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
+                          {(() => {
+                            if (String(row.id).startsWith('virtual-') || (!row.checkIn && !row.checkOut)) {
+                              return <Typography variant="body2" color="text.disabled">—</Typography>;
+                            }
+                            const src = row.source || row.method || 'MANUAL';
+                            const pCount = Number(row.punchCount ?? 0);
+                            if (src === 'BIOMETRIC') {
+                              const label = pCount > 0 ? `پەنجەمۆر (${pCount})` : 'پەنجەمۆر';
+                              const badge = (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800 tabular-nums whitespace-nowrap">
+                                  <Fingerprint size={12} className="print:hidden" />
+                                  {label}
+                                </span>
+                              );
+                              return row.biometricDeviceName ? (
+                                <Tooltip title={`ئامێر: ${row.biometricDeviceName}${row.biometricDeviceSn ? ` (${row.biometricDeviceSn})` : ''}`}>
+                                  {badge}
+                                </Tooltip>
+                              ) : badge;
+                            }
+                            if (src === 'GPS') {
+                              return (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800 whitespace-nowrap">
+                                  <MapPin size={12} className="print:hidden" />
+                                  GPS
+                                </span>
+                              );
+                            }
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 whitespace-nowrap">
+                                <Edit3 size={11} className="print:hidden" />
+                                دەستی
+                              </span>
+                            );
+                          })()}
+                        </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2">{fmtBaghdadDate(row.date)}</Typography>
                         </td>
@@ -1282,25 +1339,69 @@ export default function Attendance() {
                           </Typography>
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
-                          {row.breakMinutes > 0 ? (
-                            <Tooltip title={
-                              row.breaks?.length > 0
-                                ? row.breaks.map((b: any) => 
-                                    `${b?.startTime ? fmtBaghdadTime(b.startTime) : '—'} - ${b?.endTime ? fmtBaghdadTime(b.endTime) : 'ئێستا'}`
-                                  ).join(' | ')
-                                : 'Break duration'
-                            }>
-                              <Typography variant="body2" sx={{ color: '#d97706', fontWeight: 600, cursor: 'help' }}>
-                                {row.breakMinutes} خولەک
-                              </Typography>
-                            </Tooltip>
-                          ) : (
-                            <Typography variant="body2" color="text.disabled">—</Typography>
-                          )}
+                          {(() => {
+                            const breakItems: any[] = Array.isArray(row.breaks) ? row.breaks : [];
+                            const totalBreak = Number(row.totalBreakMinutes ?? row.breakMinutes ?? 0);
+                            const excessBreak = Number(row.excessBreakMinutes ?? 0);
+                            const hasExcess = excessBreak > 0;
+
+                            if (breakItems.length === 0 && totalBreak <= 0) {
+                              return <Typography variant="body2" color="text.disabled">—</Typography>;
+                            }
+
+                            return (
+                              <div className="flex flex-col gap-1 items-start">
+                                {breakItems.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {breakItems.map((b: any, idx: number) => {
+                                      const outIso = b?.outTime || b?.startTime;
+                                      const inIso = b?.inTime || b?.endTime;
+                                      const mins =
+                                        typeof b?.minutes === 'number' && b.minutes >= 0
+                                          ? b.minutes
+                                          : outIso && inIso
+                                            ? Math.max(0, Math.round((new Date(inIso).getTime() - new Date(outIso).getTime()) / 60000))
+                                            : null;
+                                      return (
+                                        <span
+                                          key={b?.id || idx}
+                                          dir="ltr"
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border tabular-nums whitespace-nowrap ${
+                                            hasExcess
+                                              ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                                              : 'bg-slate-100 text-slate-700 border-slate-200/80 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                                          }`}
+                                        >
+                                          {outIso ? fmtBaghdadTime(outIso) : '—'}→{inIso ? fmtBaghdadTime(inIso) : 'ئێستا'}
+                                          {mins != null ? ` (${mins}خ)` : ''}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <Typography
+                                    variant="body2"
+                                    sx={{ color: hasExcess ? '#e11d48' : '#d97706', fontWeight: 600 }}
+                                  >
+                                    {totalBreak} خولەک
+                                  </Typography>
+                                )}
+                                {hasExcess && (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800 tabular-nums whitespace-nowrap">
+                                    +{excessBreak}خ زیادە
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="px-6 py-4 align-middle border-b border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-start print:border print:border-black print:px-2 print:py-1 print:text-xs print:text-center">
                           <Typography variant="body2" sx={{ fontWeight: 600, color: row.checkIn || row.checkOut ? '#10b981' : 'text.disabled' }}>
-                            {row.checkIn || row.checkOut ? formatHours(row.hoursWorked) : '—'}
+                            {row.netWorkMinutes != null && (row.checkIn || row.checkOut)
+                              ? formatHours(row.netWorkMinutes / 60)
+                              : row.checkIn || row.checkOut
+                                ? formatHours(row.hoursWorked)
+                                : '—'}
                           </Typography>
                         </td>
                         {/* ── Penalty minutes column ──────────────────────── */}

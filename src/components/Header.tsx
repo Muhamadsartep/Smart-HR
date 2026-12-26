@@ -122,7 +122,6 @@ const ADMIN_CATEGORIES: NavCategory[] = [
     label: 'کارمەندان',
     items: [
       { label: 'لیستی کارمەندان',       path: '/staff',           icon: <Users size={15} />,         permissionKey: 'page:staff',           featureKey: 'staff' },
-      { label: 'ئامادەبوون',            path: '/attendance',      icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance',      featureKey: 'attendance' },
       { label: 'مۆڵەتەکان',            path: '/leave-dashboard', icon: <CalendarDays size={15} />,   permissionKey: 'page:leave-dashboard', featureKey: 'leave' },
       { label: 'بەشەکان',              path: '/departments',     icon: <Building2 size={15} />,      permissionKey: 'page:departments',     featureKey: 'departments' },
       { label: 'هەڵسەنگاندن و پاداشت', path: '/performance',     icon: <Star size={15} />,           permissionKey: 'page:performance',     featureKey: 'performance' },
@@ -135,10 +134,11 @@ const ADMIN_CATEGORIES: NavCategory[] = [
     label: 'پەنجەمۆر',
     icon: <Fingerprint size={14} />,
     items: [
-      { label: 'ئامێرەکانی پەنجەمۆر', path: '/biometric',             icon: <Fingerprint size={15} />, permissionKey: 'page:biometric',        featureKey: 'attendance' },
-      { label: 'پەنجەمۆر',             path: '/biometric-history',     icon: <Clock size={15} />,       permissionKey: 'page:biometric',        featureKey: 'attendance' },
-      { label: 'وردەکاریی پەنجەمۆر و پشوو', path: '/reports/daily-punches', icon: <ClipboardCheck size={15} />, permissionKey: 'page:biometric', featureKey: 'attendance' },
-      { label: 'پاسی خوێندکاران',      path: '/school-transport',      icon: <Bus size={15} />,         permissionKey: 'page:school-transport', featureKey: 'school-transport' },
+      { label: 'ئامادەبوون',                path: '/attendance',            icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance',       featureKey: 'attendance' },
+      { label: 'ئامێرەکانی پەنجەمۆر',      path: '/biometric',             icon: <Fingerprint size={15} />,    permissionKey: 'page:biometric',        featureKey: 'attendance' },
+      { label: 'پەنجەمۆر',                  path: '/biometric-history',     icon: <Clock size={15} />,          permissionKey: 'page:biometric',        featureKey: 'attendance' },
+      { label: 'وردەکاریی پەنجەمۆر و پشوو', path: '/reports/daily-punches', icon: <ClipboardCheck size={15} />, permissionKey: 'page:biometric',        featureKey: 'attendance' },
+      { label: 'پاسی خوێندکاران',           path: '/school-transport',      icon: <Bus size={15} />,            permissionKey: 'page:school-transport', featureKey: 'school-transport' },
     ],
   },
   {
@@ -228,8 +228,8 @@ export default function Header() {
 
   // ── Active helpers ──────────────────────────────────────────────────────────
   const isActive = (path: string) =>
-    path === '/'
-      ? location.pathname === '/'
+    path === '/' || path === '/attendance'
+      ? location.pathname === path || location.pathname.startsWith(path + '?')
       : location.pathname === path ||
         location.pathname.startsWith(path + '/') ||
         location.pathname.startsWith(path + '?');

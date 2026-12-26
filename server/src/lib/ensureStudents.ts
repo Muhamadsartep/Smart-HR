@@ -124,6 +124,24 @@ export async function ensureStudentsSchema(): Promise<void> {
     )`,
     `CREATE INDEX IF NOT EXISTS "StudentPayment_tenantId_studentId_paidAt_idx" ON "StudentPayment"("tenantId", "studentId", "paidAt")`,
     `CREATE INDEX IF NOT EXISTS "StudentPayment_tenantId_installmentId_idx" ON "StudentPayment"("tenantId", "installmentId")`,
+    `CREATE TABLE IF NOT EXISTS "StudentAttendanceRecord" (
+      "id" TEXT NOT NULL,
+      "tenantId" TEXT NOT NULL DEFAULT 'default',
+      "studentId" TEXT NOT NULL,
+      "date" DATE NOT NULL,
+      "checkIn" TIMESTAMP(3),
+      "checkOut" TIMESTAMP(3),
+      "status" TEXT NOT NULL DEFAULT 'PRESENT',
+      "notes" TEXT,
+      "recordedByUserId" TEXT,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "StudentAttendanceRecord_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "StudentAttendanceRecord_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "StudentAttendanceRecord_studentId_date_key" ON "StudentAttendanceRecord"("studentId", "date")`,
+    `CREATE INDEX IF NOT EXISTS "StudentAttendanceRecord_tenantId_date_idx" ON "StudentAttendanceRecord"("tenantId", "date")`,
+    `CREATE INDEX IF NOT EXISTS "StudentAttendanceRecord_studentId_date_idx" ON "StudentAttendanceRecord"("studentId", "date")`,
   ];
 
   for (const sql of statements) {

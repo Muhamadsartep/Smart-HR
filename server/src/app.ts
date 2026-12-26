@@ -41,6 +41,7 @@ import inventoryRoutes from './routes/inventory.js';
 import iclockRoutes from './routes/iclock.js';
 import biometricRoutes from './routes/biometric.js';
 import schoolTransportRoutes from './routes/schoolTransport.js';
+import studentAttendanceRoutes from './routes/studentAttendance.js';
 import studentsRoutes from './routes/students.js';
 import overtimeRoutes from './routes/overtime.js';
 import { requireFeature } from './middleware/requireFeature.js';
@@ -192,6 +193,7 @@ app.use('/api/vehicles', vehiclesRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/biometric', biometricRoutes);
 app.use('/api/school-transport', requireFeature('school-transport'), schoolTransportRoutes);
+app.use('/api/students/attendance', studentAttendanceRoutes);
 app.use('/api/students', studentsRoutes);
 app.use('/api/overtime', overtimeRoutes);
 

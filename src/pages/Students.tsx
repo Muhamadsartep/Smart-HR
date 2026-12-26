@@ -26,6 +26,9 @@ import {
   ArrowUpRight,
   Calendar,
   Fingerprint,
+  SlidersHorizontal,
+  ChevronRight,
+  ChevronLeft,
 } from 'lucide-react';
 import { studentsApi, schoolTransportApi, biometricApi } from '../services/api';
 import BiometricEnrollModal, {
@@ -84,6 +87,92 @@ function toInputDate(iso?: string | null): string {
   return d.toISOString().slice(0, 10);
 }
 
+function buildPageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: Array<number | 'ellipsis'> = [1];
+  const left = Math.max(2, current - 1);
+  const right = Math.min(total - 1, current + 1);
+  if (left > 2) pages.push('ellipsis');
+  for (let i = left; i <= right; i++) pages.push(i);
+  if (right < total - 1) pages.push('ellipsis');
+  pages.push(total);
+  return pages;
+}
+
+function SimplePagination({
+  page,
+  total,
+  pageSize,
+  onChange,
+}: {
+  page: number;
+  total: number;
+  pageSize: number;
+  onChange: (nextPage: number) => void;
+}) {
+  if (total <= 0) return null;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const from = (safePage - 1) * pageSize + 1;
+  const to = Math.min(total, safePage * pageSize);
+  const pageNumbers = buildPageNumbers(safePage, totalPages);
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        پیشاندانی {from}–{to} لە کۆی {total}
+      </span>
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={safePage <= 1}
+          onClick={() => onChange(Math.max(1, safePage - 1))}
+          className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+        >
+          <ChevronRight className="w-3.5 h-3.5" />
+          <span>پێشوو</span>
+        </button>
+
+        {pageNumbers.map((item, idx) =>
+          item === 'ellipsis' ? (
+            <span key={`el-${idx}`} className="px-1.5 text-xs text-slate-400 select-none">
+              ...
+            </span>
+          ) : (
+            <button
+              key={item}
+              type="button"
+              onClick={() => onChange(item)}
+              className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+                safePage === item
+                  ? 'bg-[#0d6e4f] text-white'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {item}
+            </button>
+          ),
+        )}
+
+        <button
+          type="button"
+          disabled={safePage >= totalPages}
+          onClick={() => onChange(Math.min(totalPages, safePage + 1))}
+          className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+        >
+          <span>دواتر</span>
+          <ChevronLeft className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const PAGE_SIZE = 20;
+
 export default function Students() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -93,17 +182,33 @@ export default function Students() {
   const [tab, setTab] = useState<0 | 1 | 2>(0);
 
   // Filters
+  const [showFilters, setShowFilters] = useState(Boolean(initialRouteId));
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [routeFilter, setRouteFilter] = useState(initialRouteId);
   const [paymentFilter, setPaymentFilter] = useState('ALL');
   const [financeFilter, setFinanceFilter] = useState<'OVERDUE' | 'UNPAID' | 'ALL'>('OVERDUE');
+  const [studentsPage, setStudentsPage] = useState(1);
+  const [financePage, setFinancePage] = useState(1);
 
   useEffect(() => {
     const r = searchParams.get('routeId') || '';
-    if (r !== routeFilter) setRouteFilter(r);
+    if (r !== routeFilter) {
+      setRouteFilter(r);
+      setStudentsPage(1);
+    }
+    if (r) setShowFilters(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
+
+  const activeFilterCount = useMemo(() => {
+    let n = 0;
+    if (search.trim()) n++;
+    if (classFilter) n++;
+    if (routeFilter) n++;
+    if (paymentFilter !== 'ALL') n++;
+    return n;
+  }, [search, classFilter, routeFilter, paymentFilter]);
 
   // Student Modal
   const [studentModalOpen, setStudentModalOpen] = useState(false);
@@ -549,8 +654,8 @@ export default function Students() {
         </>
       }
     >
-      {/* Underline Tabs */}
-      <div className="border-b border-slate-200/70 dark:border-slate-800">
+      {/* Underline Tabs + Collapsible Filter Trigger */}
+      <div className="border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-end justify-between gap-2">
         <SprintlyUnderlineTabs<'0' | '1' | '2'>
           activeTab={String(tab) as '0' | '1' | '2'}
           onChange={(k) => setTab(Number(k) as 0 | 1 | 2)}
@@ -575,6 +680,28 @@ export default function Students() {
             },
           ]}
         />
+
+        {tab === 0 && (
+          <div className="pb-2">
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              className={`${SPRINTLY_SECONDARY_BTN_CLS} !h-8 !px-2.5 ${
+                showFilters || activeFilterCount > 0
+                  ? '!border-[#0d6e4f]/50 !text-[#0d6e4f] dark:!text-emerald-400'
+                  : ''
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>فلتەر</span>
+              {activeFilterCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d6e4f] text-white text-[10px] font-semibold tabular-nums leading-none">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════ */}
@@ -582,78 +709,93 @@ export default function Students() {
       {/* ══════════════════════════════════════════════════════════════════ */}
       {tab === 0 && (
         <div className="space-y-4">
-          {/* Filter Bar */}
-          <SprintlyFilterBar>
-            <div className="relative flex-1 min-w-[200px] max-w-xs">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="گەڕان بە ناو، کۆد، یان تەلەفۆن..."
-                className={`${SPRINTLY_CONTROL_CLS} w-full pe-9`}
-              />
+          {/* Collapsible Filter Bar */}
+          {showFilters && (
+            <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 p-3">
+              <SprintlyFilterBar>
+                <div className="relative flex-1 min-w-[200px] max-w-xs">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setStudentsPage(1);
+                    }}
+                    placeholder="گەڕان بە ناو، کۆد، یان تەلەفۆن..."
+                    className={`${SPRINTLY_CONTROL_CLS} w-full pe-9`}
+                  />
+                </div>
+
+                <select
+                  value={classFilter}
+                  onChange={(e) => {
+                    setClassFilter(e.target.value);
+                    setStudentsPage(1);
+                  }}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[160px]`}
+                >
+                  <option value="">هەموو پۆلەکان</option>
+                  {classes.map((c: any) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.section}) — {c.academicYear}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={routeFilter}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setRouteFilter(v);
+                    setStudentsPage(1);
+                    if (v) setSearchParams({ routeId: v });
+                    else setSearchParams({});
+                  }}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[160px]`}
+                >
+                  <option value="">هەموو هێڵەکانی پاس</option>
+                  {routes.map((r: any) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.code})
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={paymentFilter}
+                  onChange={(e) => {
+                    setPaymentFilter(e.target.value);
+                    setStudentsPage(1);
+                  }}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[155px]`}
+                >
+                  <option value="ALL">دۆخی قست: هەمووان</option>
+                  <option value="OWING">قەرزدار (ماوەی هەیە)</option>
+                  <option value="OVERDUE">دواکەوتوو</option>
+                  <option value="PAID">تەواودراو</option>
+                </select>
+
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setClassFilter('');
+                      setRouteFilter('');
+                      setPaymentFilter('ALL');
+                      setStudentsPage(1);
+                      setSearchParams({});
+                    }}
+                    className={SPRINTLY_SECONDARY_BTN_CLS}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>پاککردنەوە</span>
+                  </button>
+                )}
+              </SprintlyFilterBar>
             </div>
-
-            <select
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-              className={`${SPRINTLY_CONTROL_CLS} min-w-[160px]`}
-            >
-              <option value="">هەموو پۆلەکان</option>
-              {classes.map((c: any) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.section}) — {c.academicYear}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={routeFilter}
-              onChange={(e) => {
-                const v = e.target.value;
-                setRouteFilter(v);
-                if (v) setSearchParams({ routeId: v });
-                else setSearchParams({});
-              }}
-              className={`${SPRINTLY_CONTROL_CLS} min-w-[160px]`}
-            >
-              <option value="">هەموو هێڵەکانی پاس</option>
-              {routes.map((r: any) => (
-                <option key={r.id} value={r.id}>
-                  {r.name} ({r.code})
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={paymentFilter}
-              onChange={(e) => setPaymentFilter(e.target.value)}
-              className={`${SPRINTLY_CONTROL_CLS} min-w-[155px]`}
-            >
-              <option value="ALL">دۆخی قست: هەمووان</option>
-              <option value="OWING">قەرزدار (ماوەی هەیە)</option>
-              <option value="OVERDUE">دواکەوتوو</option>
-              <option value="PAID">تەواودراو</option>
-            </select>
-
-            {(search || classFilter || routeFilter || paymentFilter !== 'ALL') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setClassFilter('');
-                  setRouteFilter('');
-                  setPaymentFilter('ALL');
-                  setSearchParams({});
-                }}
-                className={SPRINTLY_SECONDARY_BTN_CLS}
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>پاککردنەوە</span>
-              </button>
-            )}
-          </SprintlyFilterBar>
+          )}
 
           {/* Students Floating Table */}
           {studentsQuery.isLoading ? (
@@ -673,113 +815,126 @@ export default function Students() {
               </p>
             </div>
           ) : (
-            <SprintlyTable minWidthClass="min-w-[820px]">
-              <SprintlyThead>
-                <th className="px-4 pb-2 font-medium text-right">ناوی خوێندکار</th>
-                <th className="px-4 pb-2 font-medium text-right">پۆل</th>
-                <th className="px-4 pb-2 font-medium text-right">سەرپەرشتیار و تەلەفۆن</th>
-                <th className="px-4 pb-2 font-medium text-right">پاس / وێستگە</th>
-                <th className="px-4 pb-2 font-medium text-right">دۆخی قست</th>
-                <th className="px-4 pb-2 font-medium text-right">کردارەکان</th>
-              </SprintlyThead>
-              <tbody>
-                {students.map((s: any) => (
-                  <SprintlyRow key={s.id}>
-                    <SprintlyTd first>
-                      <div className="font-semibold text-slate-900 dark:text-white">{s.fullName}</div>
-                      {s.studentCode && (
-                        <div className="text-[11px] text-slate-400 font-mono tabular-nums" dir="ltr">
-                          #{s.studentCode}
-                        </div>
-                      )}
-                    </SprintlyTd>
-                    <SprintlyTd>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                        {s.schoolClass?.name} ({s.schoolClass?.section})
-                      </span>
-                    </SprintlyTd>
-                    <SprintlyTd>
-                      <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
-                        {s.guardianName}
-                      </div>
-                      <div
-                        className="text-[11px] text-slate-500 font-mono tabular-nums inline-flex items-center gap-1 mt-0.5"
-                        dir="ltr"
-                      >
-                        <Phone className="w-3 h-3" />
-                        {s.guardianPhone}
-                      </div>
-                    </SprintlyTd>
-                    <SprintlyTd>
-                      {s.transportPassenger?.route ? (
-                        <div className="space-y-0.5">
-                          <div className="inline-flex items-center gap-1 text-xs font-medium text-[#0d6e4f] dark:text-emerald-400">
-                            <Bus className="w-3.5 h-3.5" />
-                            <span>{s.transportPassenger.route.name}</span>
-                          </div>
-                          {s.transportPassenger.stop?.name && (
-                            <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                              <MapPin className="w-3 h-3" />
-                              <span>{s.transportPassenger.stop.name}</span>
+            <>
+              <SprintlyTable minWidthClass="min-w-[820px]">
+                <SprintlyThead>
+                  <th className="px-4 pb-2 font-medium text-right">ناوی خوێندکار</th>
+                  <th className="px-4 pb-2 font-medium text-right">پۆل</th>
+                  <th className="px-4 pb-2 font-medium text-right">سەرپەرشتیار و تەلەفۆن</th>
+                  <th className="px-4 pb-2 font-medium text-right">پاس / وێستگە</th>
+                  <th className="px-4 pb-2 font-medium text-right">دۆخی قست</th>
+                  <th className="px-4 pb-2 font-medium text-right">کردارەکان</th>
+                </SprintlyThead>
+                <tbody>
+                  {students
+                    .slice(
+                      (Math.min(studentsPage, Math.max(1, Math.ceil(students.length / PAGE_SIZE))) - 1) * PAGE_SIZE,
+                      Math.min(studentsPage, Math.max(1, Math.ceil(students.length / PAGE_SIZE))) * PAGE_SIZE,
+                    )
+                    .map((s: any) => (
+                      <SprintlyRow key={s.id}>
+                        <SprintlyTd first>
+                          <div className="font-semibold text-slate-900 dark:text-white">{s.fullName}</div>
+                          {s.studentCode && (
+                            <div className="text-[11px] text-slate-400 font-mono tabular-nums" dir="ltr">
+                              #{s.studentCode}
                             </div>
                           )}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-400">بێ پاس</span>
-                      )}
-                    </SprintlyTd>
-                    <SprintlyTd>{renderPaymentBadge(s.feeSummary)}</SprintlyTd>
-                    <SprintlyTd last>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openInstallmentsFor(s.id)}
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 transition-colors cursor-pointer"
-                        >
-                          <Receipt className="w-3.5 h-3.5" />
-                          <span>قستەکان</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEnrollStudentTarget({
-                              id: s.id,
-                              name: s.fullName,
-                              enrollId: s.biometricEnrollId || null,
-                            })
-                          }
-                          title="تۆمارکردنی پەنجەمۆر"
-                          className="inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                        >
-                          <Fingerprint className="w-3.5 h-3.5" />
-                          <span>پەنجەمۆر</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditStudent(s)}
-                          title="دەستکاری"
-                          className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm(`دڵنیایت لە سڕینەوەی ${s.fullName}؟`)) {
-                              deleteStudentMut.mutate(s.id);
-                            }
-                          }}
-                          title="سڕینەوە"
-                          className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </SprintlyTd>
-                  </SprintlyRow>
-                ))}
-              </tbody>
-            </SprintlyTable>
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                            {s.schoolClass?.name} ({s.schoolClass?.section})
+                          </span>
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                            {s.guardianName}
+                          </div>
+                          <div
+                            className="text-[11px] text-slate-500 font-mono tabular-nums inline-flex items-center gap-1 mt-0.5"
+                            dir="ltr"
+                          >
+                            <Phone className="w-3 h-3" />
+                            {s.guardianPhone}
+                          </div>
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          {s.transportPassenger?.route ? (
+                            <div className="space-y-0.5">
+                              <div className="inline-flex items-center gap-1 text-xs font-medium text-[#0d6e4f] dark:text-emerald-400">
+                                <Bus className="w-3.5 h-3.5" />
+                                <span>{s.transportPassenger.route.name}</span>
+                              </div>
+                              {s.transportPassenger.stop?.name && (
+                                <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                                  <MapPin className="w-3 h-3" />
+                                  <span>{s.transportPassenger.stop.name}</span>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">بێ پاس</span>
+                          )}
+                        </SprintlyTd>
+                        <SprintlyTd>{renderPaymentBadge(s.feeSummary)}</SprintlyTd>
+                        <SprintlyTd last>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openInstallmentsFor(s.id)}
+                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 transition-colors cursor-pointer"
+                            >
+                              <Receipt className="w-3.5 h-3.5" />
+                              <span>قستەکان</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEnrollStudentTarget({
+                                  id: s.id,
+                                  name: s.fullName,
+                                  enrollId: s.biometricEnrollId || null,
+                                })
+                              }
+                              title="تۆمارکردنی پەنجەمۆر"
+                              className="inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                            >
+                              <Fingerprint className="w-3.5 h-3.5" />
+                              <span>پەنجەمۆر</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditStudent(s)}
+                              title="دەستکاری"
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`دڵنیایت لە سڕینەوەی ${s.fullName}؟`)) {
+                                  deleteStudentMut.mutate(s.id);
+                                }
+                              }}
+                              title="سڕینەوە"
+                              className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </SprintlyTd>
+                      </SprintlyRow>
+                    ))}
+                </tbody>
+              </SprintlyTable>
+              <SimplePagination
+                page={studentsPage}
+                total={students.length}
+                pageSize={PAGE_SIZE}
+                onChange={setStudentsPage}
+              />
+            </>
           )}
         </div>
       )}
@@ -954,7 +1109,10 @@ export default function Students() {
                 <button
                   key={f.key}
                   type="button"
-                  onClick={() => setFinanceFilter(f.key)}
+                  onClick={() => {
+                    setFinanceFilter(f.key);
+                    setFinancePage(1);
+                  }}
                   className={`h-9 px-3.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                     financeFilter === f.key
                       ? 'bg-[#0d6e4f] text-white border-[#0d6e4f]'
@@ -977,82 +1135,95 @@ export default function Students() {
               هیچ قستێک لەم بەشەدا نییە.
             </div>
           ) : (
-            <SprintlyTable minWidthClass="min-w-[840px]">
-              <SprintlyThead>
-                <th className="px-4 pb-2 font-medium text-right">خوێندکار</th>
-                <th className="px-4 pb-2 font-medium text-right">پۆل</th>
-                <th className="px-4 pb-2 font-medium text-right">قست</th>
-                <th className="px-4 pb-2 font-medium text-right">بەرواری دان</th>
-                <th className="px-4 pb-2 font-medium text-right">بڕی قست</th>
-                <th className="px-4 pb-2 font-medium text-right">دراوە / ماوە</th>
-                <th className="px-4 pb-2 font-medium text-right">دۆخ</th>
-                <th className="px-4 pb-2 font-medium text-right">کردار</th>
-              </SprintlyThead>
-              <tbody>
-                {financeInstallments.map((inst: any) => (
-                  <SprintlyRow
-                    key={inst.id}
-                    tone={
-                      inst.status === 'OVERDUE'
-                        ? 'rose'
-                        : inst.status === 'PAID'
-                          ? 'emerald'
-                          : 'default'
-                    }
-                  >
-                    <SprintlyTd first>
-                      <div className="font-semibold text-slate-900 dark:text-white">
-                        {inst.student?.fullName}
-                      </div>
-                      <div className="text-[11px] text-slate-500 font-mono tabular-nums" dir="ltr">
-                        {inst.student?.guardianPhone}
-                      </div>
-                    </SprintlyTd>
-                    <SprintlyTd>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                        {inst.student?.schoolClass?.name} ({inst.student?.schoolClass?.section})
-                      </span>
-                    </SprintlyTd>
-                    <SprintlyTd className="text-slate-700 dark:text-slate-200">{inst.title}</SprintlyTd>
-                    <SprintlyTd className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300" dir="ltr">
-                      {fmtDate(inst.dueDate)}
-                    </SprintlyTd>
-                    <SprintlyTd className="font-semibold text-slate-900 dark:text-white tabular-nums">
-                      {fmtMoney(inst.amount)}
-                    </SprintlyTd>
-                    <SprintlyTd className="text-xs tabular-nums">
-                      <div className="text-[#0d6e4f] dark:text-emerald-400 font-medium">
-                        دراو: {fmtMoney(inst.paidAmount)}
-                      </div>
-                      <div className="text-amber-700 dark:text-amber-400 font-medium">
-                        ماوە: {fmtMoney(inst.remaining)}
-                      </div>
-                    </SprintlyTd>
-                    <SprintlyTd>
-                      {inst.status === 'PAID' ? (
-                        <SprintlyDotBadge variant="emerald" label="تەواودراو" />
-                      ) : inst.status === 'OVERDUE' ? (
-                        <SprintlyDotBadge variant="rose" label="دواکەوتوو" />
-                      ) : inst.status === 'PARTIAL' ? (
-                        <SprintlyDotBadge variant="amber" label="قەرزدار" />
-                      ) : (
-                        <SprintlyDotBadge variant="slate" label="چاوەڕوان" />
-                      )}
-                    </SprintlyTd>
-                    <SprintlyTd last>
-                      <button
-                        type="button"
-                        onClick={() => openInstallmentsFor(inst.studentId)}
-                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 transition-colors cursor-pointer"
+            <>
+              <SprintlyTable minWidthClass="min-w-[840px]">
+                <SprintlyThead>
+                  <th className="px-4 pb-2 font-medium text-right">خوێندکار</th>
+                  <th className="px-4 pb-2 font-medium text-right">پۆل</th>
+                  <th className="px-4 pb-2 font-medium text-right">قست</th>
+                  <th className="px-4 pb-2 font-medium text-right">بەرواری دان</th>
+                  <th className="px-4 pb-2 font-medium text-right">بڕی قست</th>
+                  <th className="px-4 pb-2 font-medium text-right">دراوە / ماوە</th>
+                  <th className="px-4 pb-2 font-medium text-right">دۆخ</th>
+                  <th className="px-4 pb-2 font-medium text-right">کردار</th>
+                </SprintlyThead>
+                <tbody>
+                  {financeInstallments
+                    .slice(
+                      (Math.min(financePage, Math.max(1, Math.ceil(financeInstallments.length / PAGE_SIZE))) - 1) * PAGE_SIZE,
+                      Math.min(financePage, Math.max(1, Math.ceil(financeInstallments.length / PAGE_SIZE))) * PAGE_SIZE,
+                    )
+                    .map((inst: any) => (
+                      <SprintlyRow
+                        key={inst.id}
+                        tone={
+                          inst.status === 'OVERDUE'
+                            ? 'rose'
+                            : inst.status === 'PAID'
+                              ? 'emerald'
+                              : 'default'
+                        }
                       >
-                        <Receipt className="w-3.5 h-3.5" />
-                        <span>وەرگرتن</span>
-                      </button>
-                    </SprintlyTd>
-                  </SprintlyRow>
-                ))}
-              </tbody>
-            </SprintlyTable>
+                        <SprintlyTd first>
+                          <div className="font-semibold text-slate-900 dark:text-white">
+                            {inst.student?.fullName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono tabular-nums" dir="ltr">
+                            {inst.student?.guardianPhone}
+                          </div>
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                            {inst.student?.schoolClass?.name} ({inst.student?.schoolClass?.section})
+                          </span>
+                        </SprintlyTd>
+                        <SprintlyTd className="text-slate-700 dark:text-slate-200">{inst.title}</SprintlyTd>
+                        <SprintlyTd className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300" dir="ltr">
+                          {fmtDate(inst.dueDate)}
+                        </SprintlyTd>
+                        <SprintlyTd className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {fmtMoney(inst.amount)}
+                        </SprintlyTd>
+                        <SprintlyTd className="text-xs tabular-nums">
+                          <div className="text-[#0d6e4f] dark:text-emerald-400 font-medium">
+                            دراو: {fmtMoney(inst.paidAmount)}
+                          </div>
+                          <div className="text-amber-700 dark:text-amber-400 font-medium">
+                            ماوە: {fmtMoney(inst.remaining)}
+                          </div>
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          {inst.status === 'PAID' ? (
+                            <SprintlyDotBadge variant="emerald" label="تەواودراو" />
+                          ) : inst.status === 'OVERDUE' ? (
+                            <SprintlyDotBadge variant="rose" label="دواکەوتوو" />
+                          ) : inst.status === 'PARTIAL' ? (
+                            <SprintlyDotBadge variant="amber" label="قەرزدار" />
+                          ) : (
+                            <SprintlyDotBadge variant="slate" label="چاوەڕوان" />
+                          )}
+                        </SprintlyTd>
+                        <SprintlyTd last>
+                          <button
+                            type="button"
+                            onClick={() => openInstallmentsFor(inst.studentId)}
+                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 transition-colors cursor-pointer"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>وەرگرتن</span>
+                          </button>
+                        </SprintlyTd>
+                      </SprintlyRow>
+                    ))}
+                </tbody>
+              </SprintlyTable>
+              <SimplePagination
+                page={financePage}
+                total={financeInstallments.length}
+                pageSize={PAGE_SIZE}
+                onChange={setFinancePage}
+              />
+            </>
           )}
         </div>
       )}

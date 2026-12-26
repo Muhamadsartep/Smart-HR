@@ -127,6 +127,13 @@ export const PAGE_REGISTRY: PageEntry[] = [
     group: 'کارپێکردنەکان',
   },
   {
+    key: 'student_attendance',
+    labelKu: 'ئامادەبوونی خوێندکاران',
+    paths: ['/student-attendance'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.ACCOUNTING],
+    group: 'کارپێکردنەکان',
+  },
+  {
     key: 'shift-swaps',
     labelKu: 'گۆڕینەوەی شفتەکان',
     paths: ['/shift-swaps'],

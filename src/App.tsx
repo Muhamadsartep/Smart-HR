@@ -68,6 +68,7 @@ const ProjectSites        = lazyWithRetry(() => import('./pages/ProjectSites'));
 const FleetManagement     = lazyWithRetry(() => import('./pages/FleetManagement'));
 const SchoolTransport     = lazyWithRetry(() => import('./pages/SchoolTransport'));
 const Students            = lazyWithRetry(() => import('./pages/Students'));
+const StudentAttendance   = lazyWithRetry(() => import('./pages/StudentAttendance'));
 const DriverPortal        = lazyWithRetry(() => import('./pages/driver/DriverPortal'));
 const YardInventory       = lazyWithRetry(() => import('./pages/YardInventory'));
 const AddMaterial         = lazyWithRetry(() => import('./pages/AddMaterial'));
@@ -203,6 +204,9 @@ function AppRoutes() {
                 } />
                 <Route path="students" element={
                   <ProtectedRoute pageKey="students"><Students /></ProtectedRoute>
+                } />
+                <Route path="student-attendance" element={
+                  <ProtectedRoute pageKey="student_attendance"><StudentAttendance /></ProtectedRoute>
                 } />
 
                 <Route path="staff" element={

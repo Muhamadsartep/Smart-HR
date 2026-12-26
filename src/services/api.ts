@@ -1662,6 +1662,85 @@ export const studentsApi = {
 };
 
 // ─────────────────────────────────────────────────
+// Student Attendance (Biometric + Manual Overrides)
+// ─────────────────────────────────────────────────
+export interface StudentAttendanceRow {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentCode: string | null;
+  biometricEnrollId: string | null;
+  classId: string;
+  className: string;
+  classSection: string;
+  date: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  punchCount: number;
+  source: 'BIOMETRIC' | 'MANUAL';
+  status: 'PRESENT' | 'LATE' | 'ABSENT';
+  deviceName: string | null;
+  notes: string | null;
+  isManual: boolean;
+}
+
+export interface StudentAttendanceResponse {
+  rows: StudentAttendanceRow[];
+  summary: {
+    total: number;
+    present: number;
+    absent: number;
+    late: number;
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  classes: Array<{ id: string; name: string; section: string }>;
+  filters: {
+    startDate: string;
+    endDate: string;
+  };
+}
+
+export const studentAttendanceApi = {
+  getAll: (params?: {
+    startDate?: string;
+    endDate?: string;
+    classId?: string;
+    status?: 'ALL' | 'PRESENT' | 'ABSENT' | 'LATE';
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    if (params?.classId) qs.set('classId', params.classId);
+    if (params?.status) qs.set('status', params.status);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    return request<StudentAttendanceResponse>(`/students/attendance${query ? `?${query}` : ''}`);
+  },
+  saveManual: (data: {
+    studentId: string;
+    date: string;
+    checkIn?: string | null;
+    checkOut?: string | null;
+    status: 'PRESENT' | 'LATE' | 'ABSENT';
+    notes?: string | null;
+  }) =>
+    request<any>('/students/attendance/manual', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+};
+
+// ─────────────────────────────────────────────────
 // Overtime Management & Approval
 // ─────────────────────────────────────────────────
 export interface OvertimeRequestRow {

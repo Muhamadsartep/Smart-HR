@@ -138,7 +138,6 @@ const ADMIN_CATEGORIES: NavCategory[] = [
       { label: 'ئامێرەکانی پەنجەمۆر',      path: '/biometric',             icon: <Fingerprint size={15} />,    permissionKey: 'page:biometric',        featureKey: 'attendance' },
       { label: 'پەنجەمۆر',                  path: '/biometric-history',     icon: <Clock size={15} />,          permissionKey: 'page:biometric',        featureKey: 'attendance' },
       { label: 'وردەکاریی پەنجەمۆر و پشوو', path: '/reports/daily-punches', icon: <ClipboardCheck size={15} />, permissionKey: 'page:biometric',        featureKey: 'attendance' },
-      { label: 'پاسی خوێندکاران',           path: '/school-transport',      icon: <Bus size={15} />,            permissionKey: 'page:school-transport', featureKey: 'school-transport' },
     ],
   },
   {
@@ -150,9 +149,18 @@ const ADMIN_CATEGORIES: NavCategory[] = [
       { label: 'خشتەی کارمەندان',          path: '/roster',                icon: <LayoutList size={15} />,     permissionKey: 'page:roster',                featureKey: 'attendance' },
       { label: 'ئۆتۆماتیکی ئامادەبوون',    path: '/attendance/automation', icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance-automation', featureKey: 'attendance' },
       { label: 'بەڕێوەبردنی ئۆتۆمبێلەکان', path: '/fleet',                 icon: <Car size={15} />,            permissionKey: 'page:fleet',                 featureKey: 'fleet' },
-      { label: 'خوێندکاران و قستەکان',     path: '/students',              icon: <GraduationCap size={15} />,  permissionKey: 'page:students' },
       { label: 'شوێنەکانی پرۆژە',          path: '/project-sites',         icon: <MapPin size={15} />,         permissionKey: 'page:project-sites' },
       { label: 'ئاگادارییەکان',            path: '/announcements',         icon: <Megaphone size={15} />,      permissionKey: 'page:announcements',         featureKey: 'announcements' },
+    ],
+  },
+  {
+    id: 'students',
+    label: 'خوێندکاران',
+    icon: <GraduationCap size={14} />,
+    items: [
+      { label: 'خوێندکاران و قستەکان',   path: '/students',           icon: <GraduationCap size={15} />,  permissionKey: 'page:students' },
+      { label: 'ئامادەبوونی خوێندکاران', path: '/student-attendance', icon: <ClipboardCheck size={15} />, permissionKey: 'page:student_attendance' },
+      { label: 'پاسی مەکتەب',            path: '/school-transport',   icon: <Bus size={15} />,            permissionKey: 'page:school-transport', featureKey: 'school-transport' },
     ],
   },
   {

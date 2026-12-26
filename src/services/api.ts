@@ -567,9 +567,6 @@ export const employeesApi = {
 // ─────────────────────────────────────────────────
 // Attendance
 // ─────────────────────────────────────────────────
-/** Set by syncService when flushing the offline queue; absent on live punches. */
-type OfflineFlush = { offlineSync?: boolean; offlineTimestamp?: string };
-
 export const attendanceApi = {
   getAutomationSettings: (departmentId: string) => request<any>(`/attendance/automation-settings?departmentId=${departmentId}`),
   updateAutomationSettings: (data: any) => request<any>('/attendance/automation-settings', { method: 'PUT', body: JSON.stringify(data) }),
@@ -580,9 +577,7 @@ export const attendanceApi = {
     endDate?: string;
     status?: string;
     department?: string;
-    /** Restrict to device-timed punches awaiting HR review. */
-    offlineOnly?: boolean;
-    /** Filter by attendance source: BIOMETRIC | GPS | MANUAL */
+    /** Filter by attendance source: BIOMETRIC | MANUAL */
     source?: string;
   }) => {
     const cleanParams: Record<string, string> = {};
@@ -596,30 +591,9 @@ export const attendanceApi = {
     const qs = new URLSearchParams(cleanParams).toString();
     return request<any[]>(`/attendance${qs ? `?${qs}` : ''}`);
   },
-  /**
-   * Lightweight check: returns the single open session for today
-   * ({ record } where record is the DB row, or { record: null } when not clocked in).
-   * Use this on mount instead of getAll to avoid fetching the full paginated list.
-   */
-  getActiveSession: (employeeId: string) =>
-    request<{ record: { id: string; checkIn: string; checkOut: string | null; status: string; shiftType: string; breaks: { id: string; startTime: string; endTime: string | null }[] } | null }>(
-      `/attendance/active-session?employeeId=${encodeURIComponent(employeeId)}`
-    ),
   getHistory: (employeeId: string) =>
     request<any[]>(`/attendance/history?employeeId=${encodeURIComponent(employeeId)}`),
   getTodayStats: () => request<{ present: number; late: number; absent: number; onLeave: number }>('/attendance/stats/today'),
-  // A live punch sends no clock reading — the server stamps it. Only a queue
-  // flush may send `offlineTimestamp`, and only paired with `offlineSync`.
-  clockIn: (data: { employeeId: string; shiftType?: 'DAY' | 'NIGHT'; notes?: string; latitude?: number; longitude?: number } & OfflineFlush) =>
-    request<any>('/attendance/clock-in', { method: 'POST', body: JSON.stringify(data) }),
-  getGeofence: () =>
-    request<{ latitude: number | null; longitude: number | null; attendanceRadius: number | null }>('/attendance/geofence'),
-  clockOut: (data: { employeeId: string; latitude?: number; longitude?: number } & OfflineFlush) =>
-    request<any>('/attendance/clock-out', { method: 'POST', body: JSON.stringify(data) }),
-  pause: (data: { employeeId: string; latitude?: number; longitude?: number } & OfflineFlush) =>
-    request<any>('/attendance/pause', { method: 'POST', body: JSON.stringify(data) }),
-  resume: (data: { employeeId: string; latitude?: number; longitude?: number } & OfflineFlush) =>
-    request<any>('/attendance/resume', { method: 'POST', body: JSON.stringify(data) }),
   create: (data: any) => request<any>('/attendance', { method: 'POST', body: JSON.stringify(data) }),
   update: (id: string, data: any) => request<any>(`/attendance/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (id: string) => request<any>(`/attendance/${id}`, { method: 'DELETE' }),

@@ -3,7 +3,6 @@ import { User, UserRole } from '../types';
 import { getDefaultPagesForRole } from '../config/pages';
 import { authApi, primeCsrfToken } from '../services/api';
 import { sessionStore } from '../services/sessionStore';
-import { setCurrentUser } from '../services/syncService';
 import { useNavigate } from 'react-router-dom';
 
 /**
@@ -159,10 +158,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userRef = useRef<User | null>(null);
   useEffect(() => {
     userRef.current = user;
-    // Notify syncService of the current user so it only flushes that user's
-    // queued offline actions. Called on every auth state change (boot, login,
-    // logout, session expiry).
-    setCurrentUser(user?.id ?? null);
   }, [user]);
 
   // Boot: prime the CSRF cookie, then attempt to restore the session.

@@ -179,7 +179,7 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 | `/api/permission-groups` | `permissionGroups.ts` | Reusable permission group templates |
 | `/api/departments` | `departments.ts` | Department CRUD & per-department settings |
 | `/api/employees` | `employees.ts` | Staff CRUD, `?all=true` / `?limit=` up to 5000 (never truncate active roster lists), avatar upload, `isAttendanceExempt` |
-| `/api/attendance` | `attendance.ts` | `GET /` (`view:attendance`, enriches daily rows with `BiometricRawPunch` multi-punch `punchCount`, `source`/`method` `BIOMETRIC`\|`GPS`\|`MANUAL`, first/last punch `checkIn`/`checkOut`, intermediate `breaks`, `excessBreakMinutes`, `netWorkMinutes`, optional `source` filter), `GET /active-session`, `GET /history`, `GET /stats/today`, `GET/PUT /automation-settings`, self-punches disabled (`403 BIOMETRIC_ONLY`), manual HR CRUD (`action:attendance:edit`), early-leave approval. Top nav (`Header.tsx`) places `/attendance` at the top of the `پەنجەمۆر` dropdown. |
+| `/api/attendance` | `attendance.ts` | `GET /` (`view:attendance`, enriches daily rows with `BiometricRawPunch` multi-punch `punchCount`, `source`/`method` `BIOMETRIC`\|`MANUAL`, first/last punch `checkIn`/`checkOut`, intermediate `breaks`, `excessBreakMinutes`, `netWorkMinutes`, optional `source` filter), `GET /history`, `GET /stats/today`, `GET/PUT /automation-settings`, employee self-service GPS/offline routes disabled (`403 BIOMETRIC_ONLY` on `/clock-in`, `/check-in`, `/clock-out`, `/check-out`, `/pause`, `/resume`, `/offline-sync`; `/active-session` & `/geofence` removed), manual HR CRUD (`action:attendance:edit`), early-leave approval. Top nav (`Header.tsx`) places `/attendance` at the top of the `پەنجەمۆر` dropdown. |
 | `/iclock` | `iclock.ts` | Unauthenticated ZKTeco ADMS Push router (mounted before CSRF & `requireAuth`): `GET /cdata` (handshake + IP), `GET /getrequest` (heartbeat + dispatches up to 5 `PENDING` `DeviceCommand` rows as `C:<seq>:<cmd>`), `POST /devicecmd` (records `ACK_OK`/`ACK_ERROR` + `returnCode`), `POST /cdata` (`ATTLOG` Baghdad `+03:00` pairing + `OPERLOG`/`BIODATA`/`USERPIC` sync into `EmployeeBiometric`) |
 | `/api/biometric` | `biometric.ts` | Admin/HR (`requireAdmin`): `GET /devices` (exposes `ipAddress` + `lastIp` alias), `PATCH /devices/:id`, `GET /punches`, `GET /commands`, `GET /employee-biometrics`, `POST /sync-users` (bulk push users + FP/Face/UserPic), `POST /delete-user`, `POST /devices/command` (`SYNC_TIME`/`REBOOT`/`CLEAR_LOG`/`CLEAR_DATA` with mandatory `confirmClearData: true` guard) |
 | `/api/shifts` | `shifts.ts` | Roster queries, single/bulk shift assignment (`?all=true` employee lists), team colleagues |
@@ -259,16 +259,12 @@ Defined in `server/prisma/schema.prisma` (PostgreSQL via `@prisma/adapter-pg`).
 - **Payroll Forgiveness (`POST /api/payroll/forgive`)**: Saves `originalLatePenalty` / `originalAbsencePenalty`, zeroes `absencePenalty`, `latePenalty`, `otherDeductions`, sets `isDeductionForgiven = true`. Subsequent `/recalculate` runs preserve `isDeductionForgiven`.
 - **Rest Day Exemptions**: `isAttendanceExempt === true` sets `absentDays = 0`, `absencePenalty = 0`, `latePenalty = 0`. `OVERTIME` (rest-day voluntary work) never accrues lateness penalties.
 
-### E. Security, Geofencing & Offline Queue
-- **Server Geofence (`attendance.ts`)**:
-  - `enforceGeofence()` (clock-in): Requires valid GPS coords inside an active `ProjectSite` radius (`distanceMetres <= site.radius`). **Only bypasses**: `Employee.isAttendanceExempt === true` (applies even to Admins/HR!) or `offlineSync === true` (delayed queue flush).
-  - `enforceGeofenceCheckOut()` (clock-out / pause): Lenient — allows missing coords or `(0, 0)` desktop sentinel so clocked-in employees are never trapped unable to clock out.
-- **Web Geolocation (`getPosition.ts`, `GpsGuard.tsx`, `StaffAttendance.tsx`)**:
-  - Uses standard browser `navigator.geolocation` with a two-tier high-accuracy → low-accuracy fallback (`getPositionWithFallback()`).
-- **Offline Sync Queue (`offlineQueue.ts`, `syncService.ts`, `useOfflineClock.ts`)**:
-  - Network failures during clock-in/out/pause/resume enqueue actions into IndexedDB (`hris-db` → `offline-queue`, deduplicated per `userId + type`).
-  - `syncService` flushes oldest-first on `online`, `visibilitychange` (visible), `setCurrentUser()`, and every 60s.
-  - Uses `_authEpoch` snapshots before and after every async call so a user switch/logout mid-flush can never submit a queued punch under another user's token. `409` duplicate responses are treated as synced and removed from the queue.
+### E. Biometric-Only Employee Attendance (GPS Check-In Removed)
+- **Strict Biometric Policy**: Employee attendance is recorded strictly through ZKTeco ADMS / USB biometric fingerprint devices (`iclock.ts` / `biometricSync.ts`). All employee self-service GPS/offline punch UI and backend routes (`/clock-in`, `/check-in`, `/clock-out`, `/check-out`, `/pause`, `/resume`, `/offline-sync` return `403 BIOMETRIC_ONLY`; `/active-session` & `/geofence` removed) plus legacy files (`GpsGuard.tsx`, `useGeofence.ts`, `useOfflineClock.ts`, `offlineQueue.ts`, `syncService.ts`) have been removed.
+- **School Transport GPS Unchanged**: `DriverPortal.tsx`, `SchoolTransport.tsx`, `useDriverLiveTracking.ts`, `getPosition.ts`, and `schoolTransport.ts` remain completely untouched and continue using live browser geolocation.
+- **Read-Only Employee View (`src/pages/staff/StaffAttendance.tsx`)**: Employees view their own biometric attendance history (read-only); HR/Admin retain manual override CRUD (`POST`/`PUT`/`DELETE /api/attendance`).
+- **Shared Sprintly Minimal UI (`src/components/ui/SprintlyTable.tsx`)**: Reusable RTL + Dark-Mode + Print-safe primitives (`SprintlyPageShell`, `SprintlyUnderlineTabs`, `SprintlyFilterBar`, `SprintlyTable`, `SprintlyThead`, `SprintlyRow`, `SprintlyTd`, `SprintlyDotBadge`). Batch 1 migrated: `DailyPunchReport.tsx`, `BiometricHistory.tsx`, `Overtime.tsx`.
+- **Admin Attendance UI (`src/pages/Attendance.tsx`)**: Redesigned in the minimal "Sprintly" style (`bg-[#f4f8f6]` surface, breadcrumb `پەنجەمۆر / کات و ئامادەبوون`, emerald `#0d6e4f` `چاپکردن` button, underline status tabs with live counts, flat `rounded-lg` RTL filters, and floating row cards with dot-indicator pills and multi-punch break chips).
 
 ---
 

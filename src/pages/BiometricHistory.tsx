@@ -29,6 +29,19 @@ import {
 } from '../services/api';
 import { toast } from '../lib/toast';
 import BiometricEnrollModal from '../components/BiometricEnrollModal';
+import {
+  SprintlyPageShell,
+  SprintlyUnderlineTabs,
+  SprintlyFilterBar,
+  SprintlyTable,
+  SprintlyThead,
+  SprintlyRow,
+  SprintlyTd,
+  SprintlyDotBadge,
+  SPRINTLY_CONTROL_CLS,
+  SPRINTLY_PRIMARY_BTN_CLS,
+  SPRINTLY_SECONDARY_BTN_CLS,
+} from '../components/ui/SprintlyTable';
 
 type ActiveTab = 'punches' | 'employees';
 type SortDir = 'asc' | 'desc';
@@ -244,45 +257,7 @@ function DotBadge({
   tone: 'emerald' | 'amber' | 'rose' | 'slate' | 'blue' | 'violet' | 'cyan';
   label: string;
 }) {
-  const styles: Record<typeof tone, { wrap: string; dot: string }> = {
-    emerald: {
-      wrap: 'bg-emerald-50/80 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/60',
-      dot: 'bg-emerald-500',
-    },
-    amber: {
-      wrap: 'bg-amber-50/80 text-amber-700 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/60',
-      dot: 'bg-amber-500',
-    },
-    rose: {
-      wrap: 'bg-rose-50/80 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900/60',
-      dot: 'bg-rose-500',
-    },
-    slate: {
-      wrap: 'bg-slate-50 text-slate-600 border-slate-200/80 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700',
-      dot: 'bg-slate-400',
-    },
-    blue: {
-      wrap: 'bg-blue-50/80 text-blue-700 border-blue-200/80 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900/60',
-      dot: 'bg-blue-500',
-    },
-    violet: {
-      wrap: 'bg-violet-50/80 text-violet-700 border-violet-200/80 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900/60',
-      dot: 'bg-violet-500',
-    },
-    cyan: {
-      wrap: 'bg-cyan-50/80 text-cyan-700 border-cyan-200/80 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-900/60',
-      dot: 'bg-cyan-500',
-    },
-  };
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${styles[tone].wrap}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${styles[tone].dot}`} />
-      {label}
-    </span>
-  );
+  return <SprintlyDotBadge variant={tone} label={label} />;
 }
 
 function getPunchStatusMeta(punch: BiometricPunchRow): {
@@ -1326,833 +1301,779 @@ export default function BiometricHistory() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6" dir="rtl">
-      {/* Single Crisp SaaS Card */}
-      <div className="bg-white dark:bg-[#1a1d24] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
-        {/* Card Header: Title + Segmented Control + Compact Actions */}
-        <div className="px-5 py-4 rounded-t-2xl border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-10 w-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center flex-shrink-0">
-              <Fingerprint className="w-5 h-5 text-slate-700 dark:text-slate-200" />
-            </div>
-            <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100 leading-tight truncate">
-              پەنجەمۆر
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
-            {/* Segmented Control */}
-            <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-xl inline-flex items-center">
-              <button
-                type="button"
-                onClick={() => setActiveTab('punches')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'punches'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm font-medium'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+    <SprintlyPageShell
+      parentLabel="ئامێرەکانی پەنجەمۆر"
+      onParentClick={() => navigate('/biometric')}
+      title="پەنجەمۆر"
+      actions={
+        <>
+          <div className="relative" ref={exportMenuRef}>
+            <button
+              type="button"
+              disabled={totalItems === 0 || isLoading || exporting}
+              onClick={() => setExportMenuOpen((prev) => !prev)}
+              aria-expanded={exportMenuOpen}
+              aria-haspopup="menu"
+              className={SPRINTLY_SECONDARY_BTN_CLS}
+            >
+              {exporting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
+              ) : (
+                <Download className="w-3.5 h-3.5 text-slate-500" />
+              )}
+              دەرهێنان
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
+                  exportMenuOpen ? 'rotate-180' : ''
                 }`}
-              >
-                <Clock className="w-3.5 h-3.5" />
-                مێژووی پەنجەمۆرەکان
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('employees')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'employees'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm font-medium'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                بایۆمەتری کارمەندان
-              </button>
-            </div>
+              />
+            </button>
 
-            <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-
-            {/* Compact Actions */}
-            <div className="flex items-center gap-2">
-              <div className="relative" ref={exportMenuRef}>
+            {exportMenuOpen && (
+              <div
+                role="menu"
+                className="absolute top-full mt-1.5 end-0 z-40 min-w-[210px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg p-1.5"
+              >
                 <button
                   type="button"
-                  disabled={totalItems === 0 || isLoading || exporting}
-                  onClick={() => setExportMenuOpen((prev) => !prev)}
-                  aria-expanded={exportMenuOpen}
-                  aria-haspopup="menu"
-                  className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                  role="menuitem"
+                  onClick={handleExportExcel}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 text-right transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  {exporting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
-                  ) : (
-                    <Download className="w-3.5 h-3.5 text-slate-500" />
-                  )}
-                  دەرهێنان
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
-                      exportMenuOpen ? 'rotate-180' : ''
-                    }`}
-                  />
+                  <span className="h-7 w-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                  </span>
+                  <span>دەرهێنان بۆ Excel (.xlsx)</span>
                 </button>
-
-                {exportMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute top-full mt-1.5 end-0 z-40 min-w-[210px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg p-1.5"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={handleExportExcel}
-                      className="w-full px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 text-right transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <span className="h-7 w-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
-                        <FileSpreadsheet className="w-3.5 h-3.5" />
-                      </span>
-                      <span>دەرهێنان بۆ Excel (.xlsx)</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={handleExportPdf}
-                      className="w-full px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 text-right transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <span className="h-7 w-7 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
-                        <FileText className="w-3.5 h-3.5" />
-                      </span>
-                      <span>دەرهێنان بۆ PDF</span>
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleExportPdf}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 text-right transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span className="h-7 w-7 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
+                    <FileText className="w-3.5 h-3.5" />
+                  </span>
+                  <span>دەرهێنان بۆ PDF</span>
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => navigate('/biometric')}
-                className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                ئامێرەکانی پەنجەمۆر
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setLiveEnabled((prev) => !prev)}
-                aria-pressed={liveEnabled}
-                title={
-                  liveEnabled
-                    ? isAnyOverlayOpen || isDocumentHidden
-                      ? 'نوێکردنەوەی خۆکار کاتییە وەستاوە (پەنجەرە/فلتەر کراوەیە)'
-                      : 'نوێکردنەوەی خۆکاری هەر ٥ چرکە چالاکە'
-                    : 'نوێکردنەوەی خۆکار ناچالاکە'
-                }
-                className={`h-9 px-3 rounded-full border text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                  liveEnabled
-                    ? 'border-emerald-200/90 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60'
-                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className="relative flex h-2 w-2 flex-shrink-0">
-                  {liveEnabled && shouldPollLive && (
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  )}
-                  <span
-                    className={`relative inline-flex rounded-full h-2 w-2 ${
-                      liveEnabled
-                        ? shouldPollLive
-                          ? 'bg-emerald-500'
-                          : 'bg-emerald-400/70'
-                        : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
-                  />
-                </span>
-                <span>زیندوو (Live)</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleRefresh}
-                disabled={manualRefreshing}
-                title="نوێکردنەوە"
-                aria-label="نوێکردنەوە"
-                className="h-9 w-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 flex-shrink-0"
-              >
-                <RefreshCw className={`w-4 h-4 ${manualRefreshing ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => navigate('/biometric')}
+            className={SPRINTLY_SECONDARY_BTN_CLS}
+          >
+            ئامێرەکانی پەنجەمۆر
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLiveEnabled((prev) => !prev)}
+            aria-pressed={liveEnabled}
+            title={
+              liveEnabled
+                ? isAnyOverlayOpen || isDocumentHidden
+                  ? 'نوێکردنەوەی خۆکار کاتییە وەستاوە (پەنجەرە/فلتەر کراوەیە)'
+                  : 'نوێکردنەوەی خۆکاری هەر ٥ چرکە چالاکە'
+                : 'نوێکردنەوەی خۆکار ناچالاکە'
+            }
+            className={`h-9 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+              liveEnabled
+                ? 'border-emerald-200/90 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60'
+                : 'border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <span className="relative flex h-2 w-2 flex-shrink-0">
+              {liveEnabled && shouldPollLive && (
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              )}
+              <span
+                className={`relative inline-flex rounded-full h-2 w-2 ${
+                  liveEnabled
+                    ? shouldPollLive
+                      ? 'bg-emerald-500'
+                      : 'bg-emerald-400/70'
+                    : 'bg-slate-300 dark:bg-slate-600'
+                }`}
+              />
+            </span>
+            <span>زیندوو (Live)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={manualRefreshing}
+            title="نوێکردنەوە"
+            aria-label="نوێکردنەوە"
+            className="h-9 w-9 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 flex-shrink-0"
+          >
+            <RefreshCw className={`w-4 h-4 ${manualRefreshing ? 'animate-spin' : ''}`} />
+          </button>
+        </>
+      }
+    >
+      {/* Unified Underline Tabs + Toolbar Strip */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800">
+          <SprintlyUnderlineTabs<ActiveTab>
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            tabs={[
+              { key: 'punches', label: 'مێژووی پەنجەمۆرەکان', icon: <Clock className="w-3.5 h-3.5" />, count: activeTab === 'punches' ? totalItems : undefined },
+              { key: 'employees', label: 'بایۆمەتری کارمەندان', icon: <Users className="w-3.5 h-3.5" />, count: activeTab === 'employees' ? totalItems : undefined },
+            ]}
+          />
+
+          <SprintlyFilterBar className="pb-2.5">
+            {activeTab === 'employees' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTargetDeviceSns(devices.map((d) => d.serialNumber));
+                    setSyncModalOpen(true);
+                  }}
+                  className={SPRINTLY_PRIMARY_BTN_CLS}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  {selectedEnrollIds.length > 0
+                    ? `ناردنی ${selectedEnrollIds.length} کارمەند`
+                    : 'هاوکاتکردن بۆ ئامێرەکان'}
+                </button>
+                <select
+                  value={departmentFilter}
+                  onChange={(e) => setDepartmentFilter(e.target.value)}
+                  aria-label="فلتەری بەشەکان"
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[130px]`}
+                >
+                  <option value="">هەموو بەشەکان</option>
+                  {departmentOptions.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {hasActiveFilters && !filtersOpen && (
+              <button
+                type="button"
+                onClick={activeTab === 'punches' ? clearPunchFilters : clearBioFilters}
+                className="h-9 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs font-medium text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                پاککردنەوە
+              </button>
+            )}
+
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap px-1">
+              {totalItems} تۆمار
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              aria-expanded={filtersOpen}
+              className={`h-9 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                filtersOpen || hasActiveFilters
+                  ? 'border-[#0d6e4f]/40 bg-white dark:bg-slate-900 text-[#0d6e4f] dark:text-emerald-300'
+                  : 'border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              فلتەر
+              {hasActiveFilters && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-md bg-[#0d6e4f] text-white text-[10px] font-semibold tabular-nums">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </SprintlyFilterBar>
         </div>
 
-        {/* Collapsible Filter Toggle Strip */}
-        <div className="px-5 py-2.5 bg-slate-50/40 dark:bg-slate-800/20 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center justify-between gap-3">
-            {/* Right side (RTL start): bulk sync + department filter on employees tab */}
-            <div className="flex flex-wrap items-center gap-2">
-              {activeTab === 'employees' && (
-                <>
+        {/* Expandable Filter Controls (Hidden by default) */}
+        {filtersOpen && (
+          <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+            {activeTab === 'punches' ? (
+              <SprintlyFilterBar>
+                <div className="relative flex-1 min-w-[200px] sm:max-w-[260px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={punchSearch}
+                    onChange={(e) => setPunchSearch(e.target.value)}
+                    placeholder="گەڕان بە ناو یان #ID..."
+                    className={`${SPRINTLY_CONTROL_CLS} w-full pe-8`}
+                  />
+                </div>
+
+                <select
+                  value={departmentFilter}
+                  onChange={(e) => setDepartmentFilter(e.target.value)}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[130px]`}
+                  aria-label="فلتەری بەشەکان"
+                >
+                  <option value="">هەموو بەشەکان</option>
+                  {departmentOptions.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={punchDeviceFilter}
+                  onChange={(e) => setPunchDeviceFilter(e.target.value)}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[140px]`}
+                  aria-label="فلتەری ئامێر"
+                >
+                  <option value="">هەموو ئامێرەکان</option>
+                  {devices.map((d) => (
+                    <option key={d.id} value={d.serialNumber}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={punchStatusFilter}
+                  onChange={(e) => setPunchStatusFilter(e.target.value)}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[130px]`}
+                  aria-label="فلتەری بارودۆخ"
+                >
+                  <option value="">هەموو بارودۆخەکان</option>
+                  <option value="true">چارەسەرکراو</option>
+                  <option value="false">هەڵە / نەناسراو</option>
+                </select>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    title="لە بەرواری"
+                    aria-label="لە بەرواری"
+                    dir="ltr"
+                    className={`${SPRINTLY_CONTROL_CLS} tabular-nums`}
+                  />
+                  <span className="text-xs text-slate-400">—</span>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    title="تا بەرواری"
+                    aria-label="تا بەرواری"
+                    dir="ltr"
+                    className={`${SPRINTLY_CONTROL_CLS} tabular-nums`}
+                  />
+                </div>
+
+                {activePunchFilterCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setTargetDeviceSns(devices.map((d) => d.serialNumber));
-                      setSyncModalOpen(true);
-                    }}
-                    className="h-8 px-3 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium hover:bg-slate-800 dark:hover:bg-white inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    onClick={clearPunchFilters}
+                    className="h-9 px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 transition-colors cursor-pointer"
                   >
-                    <Users className="w-3.5 h-3.5" />
-                    {selectedEnrollIds.length > 0
-                      ? `ناردنی ${selectedEnrollIds.length} کارمەند`
-                      : 'هاوکاتکردن بۆ ئامێرەکان'}
+                    <X className="w-3.5 h-3.5" />
+                    پاککردنەوە
                   </button>
-                  <select
-                    value={departmentFilter}
-                    onChange={(e) => setDepartmentFilter(e.target.value)}
-                    aria-label="فلتەری بەشەکان"
-                    className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900/10 min-w-[130px]"
-                  >
-                    <option value="">هەموو بەشەکان</option>
-                    {departmentOptions.map((dept) => (
-                      <option key={dept.id} value={dept.id}>
-                        {dept.name}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-              {hasActiveFilters && !filtersOpen && (
-                <button
-                  type="button"
-                  onClick={activeTab === 'punches' ? clearPunchFilters : clearBioFilters}
-                  className="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  پاککردنەوە
-                </button>
-              )}
-            </div>
-
-            {/* Left side (RTL end): Filter toggle button + record count */}
-            <div className="flex items-center gap-2.5 ms-auto">
-              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                {totalItems} تۆمار
-              </span>
-              <button
-                type="button"
-                onClick={() => setFiltersOpen((prev) => !prev)}
-                aria-expanded={filtersOpen}
-                className={`h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                  filtersOpen || hasActiveFilters
-                    ? 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                فلتەر
-                {hasActiveFilters && (
-                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[10px] font-semibold tabular-nums">
-                    {activeFilterCount}
-                  </span>
                 )}
-              </button>
-            </div>
-          </div>
-
-          {/* Expandable Filter Controls (Hidden by default) */}
-          {filtersOpen && (
-            <div className="pt-3 mt-2.5 border-t border-slate-100 dark:border-slate-800">
-              {activeTab === 'punches' ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative flex-1 min-w-[200px] sm:max-w-[260px]">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={punchSearch}
-                      onChange={(e) => setPunchSearch(e.target.value)}
-                      placeholder="گەڕان بە ناو یان #ID..."
-                      className={`${CONTROL_CLS} w-full pe-8`}
-                    />
-                  </div>
-
-                  <select
-                    value={departmentFilter}
-                    onChange={(e) => setDepartmentFilter(e.target.value)}
-                    className={`${CONTROL_CLS} min-w-[130px]`}
-                    aria-label="فلتەری بەشەکان"
-                  >
-                    <option value="">هەموو بەشەکان</option>
-                    {departmentOptions.map((dept) => (
-                      <option key={dept.id} value={dept.id}>
-                        {dept.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={punchDeviceFilter}
-                    onChange={(e) => setPunchDeviceFilter(e.target.value)}
-                    className={`${CONTROL_CLS} min-w-[140px]`}
-                    aria-label="فلتەری ئامێر"
-                  >
-                    <option value="">هەموو ئامێرەکان</option>
-                    {devices.map((d) => (
-                      <option key={d.id} value={d.serialNumber}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={punchStatusFilter}
-                    onChange={(e) => setPunchStatusFilter(e.target.value)}
-                    className={`${CONTROL_CLS} min-w-[130px]`}
-                    aria-label="فلتەری بارودۆخ"
-                  >
-                    <option value="">هەموو بارودۆخەکان</option>
-                    <option value="true">چارەسەرکراو</option>
-                    <option value="false">هەڵە / نەناسراو</option>
-                  </select>
-
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="date"
-                      value={dateFrom}
-                      onChange={(e) => setDateFrom(e.target.value)}
-                      title="لە بەرواری"
-                      aria-label="لە بەرواری"
-                      dir="ltr"
-                      className={`${CONTROL_CLS} tabular-nums`}
-                    />
-                    <span className="text-xs text-slate-400">—</span>
-                    <input
-                      type="date"
-                      value={dateTo}
-                      onChange={(e) => setDateTo(e.target.value)}
-                      title="تا بەرواری"
-                      aria-label="تا بەرواری"
-                      dir="ltr"
-                      className={`${CONTROL_CLS} tabular-nums`}
-                    />
-                  </div>
-
-                  {activePunchFilterCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={clearPunchFilters}
-                      className="h-9 px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      پاککردنەوە
-                    </button>
-                  )}
+              </SprintlyFilterBar>
+            ) : (
+              <SprintlyFilterBar>
+                <div className="relative flex-1 min-w-[200px] sm:max-w-[260px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={bioSearch}
+                    onChange={(e) => setBioSearch(e.target.value)}
+                    placeholder="گەڕان بە ناو یان #ID..."
+                    className={`${SPRINTLY_CONTROL_CLS} w-full pe-8`}
+                  />
                 </div>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative flex-1 min-w-[200px] sm:max-w-[260px]">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={bioSearch}
-                      onChange={(e) => setBioSearch(e.target.value)}
-                      placeholder="گەڕان بە ناو یان #ID..."
-                      className={`${CONTROL_CLS} w-full pe-8`}
-                    />
-                  </div>
 
-                  <select
-                    value={bioDeviceFilter}
-                    onChange={(e) => setBioDeviceFilter(e.target.value)}
-                    className={`${CONTROL_CLS} min-w-[140px]`}
-                    aria-label="فلتەری ئامێر"
+                <select
+                  value={bioDeviceFilter}
+                  onChange={(e) => setBioDeviceFilter(e.target.value)}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[140px]`}
+                  aria-label="فلتەری ئامێر"
+                >
+                  <option value="">هەموو ئامێرەکان</option>
+                  {devices.map((d) => (
+                    <option key={d.id} value={d.serialNumber}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={bioTypeFilter}
+                  onChange={(e) => setBioTypeFilter(e.target.value)}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[130px]`}
+                  aria-label="فلتەری بایۆمەتری"
+                >
+                  <option value="">هەموو جۆرەکان</option>
+                  <option value="fp">پەنجەمۆر هەیە</option>
+                  <option value="face">ڕوخسار هەیە</option>
+                  <option value="palm">دەست (Palm) هەیە</option>
+                  <option value="none">بەبێ بایۆمەتری</option>
+                </select>
+
+                {activeBioFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearBioFilters}
+                    className="h-9 px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 inline-flex items-center gap-1 transition-colors cursor-pointer"
                   >
-                    <option value="">هەموو ئامێرەکان</option>
-                    {devices.map((d) => (
-                      <option key={d.id} value={d.serialNumber}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={bioTypeFilter}
-                    onChange={(e) => setBioTypeFilter(e.target.value)}
-                    className={`${CONTROL_CLS} min-w-[130px]`}
-                    aria-label="فلتەری بایۆمەتری"
-                  >
-                    <option value="">هەموو جۆرەکان</option>
-                    <option value="fp">پەنجەمۆر هەیە</option>
-                    <option value="face">ڕوخسار هەیە</option>
-                    <option value="palm">دەست (Palm) هەیە</option>
-                    <option value="none">بەبێ بایۆمەتری</option>
-                  </select>
-
-                  {activeBioFilterCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={clearBioFilters}
-                      className="h-9 px-2.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      پاککردنەوە
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Table Content */}
-        {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-2.5 text-slate-500">
-            <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
-            <span className="text-xs">خەریکی هێنانی داتایە...</span>
-          </div>
-        ) : totalItems === 0 ? (
-          <div className="py-20 px-6 flex flex-col items-center justify-center text-center">
-            <div className="h-12 w-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
-              {activeTab === 'punches' ? (
-                <Clock className="w-5 h-5 text-slate-400" />
-              ) : (
-                <Users className="w-5 h-5 text-slate-400" />
-              )}
-            </div>
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-              {activeTab === 'punches'
-                ? 'هیچ تۆمارێکی پەنجەمۆر نەدۆزرایەوە'
-                : 'هیچ کارمەندێکی بەستراو بە بایۆمەتری نەدۆزرایەوە'}
-            </p>
-            <p className="text-xs text-slate-400 mt-1">
-              {hasActiveFilters
-                ? 'فلتەرەکان بگۆڕە یان پاکیان بکەرەوە بۆ بینینی هەموو تۆمارەکان'
-                : 'کاتێک ئامێرەکان داتا دەنێرن لێرە دەردەکەون'}
-            </p>
-          </div>
-        ) : activeTab === 'punches' ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/30 whitespace-nowrap">
-                  <th className="py-3 px-4 font-medium">
-                    <button
-                      type="button"
-                      onClick={() => togglePunchSort('employee')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      کارمەند
-                      <SortIcon active={punchSort.key === 'employee'} dir={punchSort.dir} />
-                    </button>
-                  </th>
-                  <th className="py-3 px-4 font-medium">
-                    <button
-                      type="button"
-                      onClick={() => togglePunchSort('punchTime')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      کات
-                      <SortIcon active={punchSort.key === 'punchTime'} dir={punchSort.dir} />
-                    </button>
-                  </th>
-                  <th className="py-3 px-4 font-medium">
-                    <button
-                      type="button"
-                      onClick={() => togglePunchSort('device')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      ئامێر
-                      <SortIcon active={punchSort.key === 'device'} dir={punchSort.dir} />
-                    </button>
-                  </th>
-                  <th className="py-3 px-4 font-medium">شێوازی ناسینەوە</th>
-                  <th className="py-3 px-4 font-medium">
-                    <button
-                      type="button"
-                      onClick={() => togglePunchSort('status')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      بارودۆخ
-                      <SortIcon active={punchSort.key === 'status'} dir={punchSort.dir} />
-                    </button>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {pagedPunches.map((p) => {
-                  const fullName = p.employee
-                    ? `${p.employee.firstName} ${p.employee.lastName}`
-                    : 'نەبەستراوەتەوە';
-                  const dept = p.employee?.department?.name;
-                  const dt = fmtBaghdadParts(p.punchTime);
-                  const status = getPunchStatusMeta(p);
-                  const isFlashing = flashPunchIds.has(p.id);
-
-                  return (
-                    <tr
-                      key={p.id}
-                      className={`transition-colors duration-700 ${
-                        isFlashing
-                          ? 'bg-emerald-50/70 dark:bg-emerald-950/35 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
-                          : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
-                      }`}
-                    >
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-3">
-                          <EmployeeAvatar
-                            bioPhotoBase64={p.bioPhotoBase64}
-                            avatar={p.employee?.avatar}
-                            name={p.employee ? fullName : p.enrollId}
-                            muted={!p.employee}
-                          />
-                          <div className="min-w-0 leading-snug">
-                            <div
-                              className={`text-sm font-medium truncate ${
-                                p.employee
-                                  ? 'text-slate-900 dark:text-slate-100'
-                                  : 'text-rose-600 dark:text-rose-400'
-                              }`}
-                            >
-                              {fullName}
-                            </div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                              {dept && <span className="truncate">{dept}</span>}
-                              {dept && <span className="text-slate-300 dark:text-slate-600">·</span>}
-                              <span className="font-mono tabular-nums" dir="ltr">
-                                #{p.enrollId}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="leading-snug tabular-nums" dir="ltr">
-                          <div className="text-sm font-medium text-slate-800 dark:text-slate-200 text-right">
-                            {dt.time || '—'}
-                          </div>
-                          <div className="text-xs text-slate-400 text-right mt-0.5">{dt.date}</div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {renderDeviceCell(p.deviceSn, p.deviceName)}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="text-sm text-slate-700 dark:text-slate-300">
-                          {formatVerifyMode(p.verifyMode)}
-                        </div>
-                        {p.inOutState != null && (
-                          <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-                            State {p.inOutState}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <DotBadge tone={status.tone} label={status.label} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/30 whitespace-nowrap">
-                  <th className="py-3 px-4 w-10">
-                    <input
-                      type="checkbox"
-                      checked={allFilteredSelected}
-                      onChange={toggleAllBios}
-                      aria-label="دیاریکردنی هەمووان"
-                      className="h-4 w-4 rounded border-slate-300 accent-slate-900 dark:accent-slate-100 cursor-pointer align-middle"
-                    />
-                  </th>
-                  <th className="py-3 px-4 font-medium">
-                    <button
-                      type="button"
-                      onClick={() => toggleBioSort('employee')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      کارمەند
-                      <SortIcon active={bioSort.key === 'employee'} dir={bioSort.dir} />
-                    </button>
-                  </th>
-                  <th className="py-3 px-4 font-medium">کارت</th>
-                  <th className="py-3 px-4 font-medium">پەنجەمۆر (FP)</th>
-                  <th className="py-3 px-4 font-medium">ڕوخسار (Face)</th>
-                  <th className="py-3 px-4 font-medium">دەست (Palm)</th>
-                  <th className="py-3 px-4 font-medium">VL Face</th>
-                  <th className="py-3 px-4 font-medium">
-                    <button
-                      type="button"
-                      onClick={() => toggleBioSort('device')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      ئامێری تۆمارکردن
-                      <SortIcon active={bioSort.key === 'device'} dir={bioSort.dir} />
-                    </button>
-                  </th>
-                  <th className="py-3 px-4 font-medium">
-                    <button
-                      type="button"
-                      onClick={() => toggleBioSort('privilege')}
-                      className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      ئاست
-                      <SortIcon active={bioSort.key === 'privilege'} dir={bioSort.dir} />
-                    </button>
-                  </th>
-                  <th className="py-3 px-4 font-medium text-center">تۆمارکردن</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {pagedBios.map((b) => {
-                  const fullName = b.employee
-                    ? `${b.employee.firstName} ${b.employee.lastName}`
-                    : b.name || '—';
-                  const dept = b.employee?.department?.name;
-                  const checked = selectedEnrollIds.includes(b.enrollId);
-
-                  return (
-                    <tr
-                      key={b.id}
-                      className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors ${
-                        checked ? 'bg-slate-50/80 dark:bg-slate-800/30' : ''
-                      }`}
-                    >
-                      <td className="py-3.5 px-4 w-10">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleEnrollId(b.enrollId)}
-                          aria-label={`دیاریکردنی ${fullName}`}
-                          className="h-4 w-4 rounded border-slate-300 accent-slate-900 dark:accent-slate-100 cursor-pointer align-middle"
-                        />
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-3">
-                          <EmployeeAvatar
-                            bioPhotoBase64={b.bioPhotoBase64}
-                            avatar={b.employee?.avatar}
-                            name={fullName}
-                          />
-                          <div className="min-w-0 leading-snug">
-                            <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                              {fullName}
-                            </div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                              {dept && <span className="truncate">{dept}</span>}
-                              {dept && <span className="text-slate-300 dark:text-slate-600">·</span>}
-                              <span className="font-mono tabular-nums" dir="ltr">
-                                #{b.enrollId}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap text-sm font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                        {b.cardNo || <span className="text-slate-300 dark:text-slate-600">—</span>}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {b.hasFingerprint ? (
-                          <DotBadge
-                            tone="emerald"
-                            label={`${b.fingerprintCount}${b.fpVersion ? ` · v${b.fpVersion}` : ''}`}
-                          />
-                        ) : (
-                          <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {b.hasFace || b.hasVlFace || b.hasBioPhoto || Boolean(b.bioPhotoBase64) ? (
-                          <DotBadge
-                            tone="blue"
-                            label={
-                              b.faceVersion
-                                ? `v${b.faceVersion.replace(/^v/i, '')}`
-                                : b.faceMajorVer
-                                  ? `v${b.faceMajorVer}`
-                                  : 'هەیە'
-                            }
-                          />
-                        ) : (
-                          <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {b.hasPalm ? (
-                          <DotBadge tone="violet" label={`${b.palmCount || 1}`} />
-                        ) : (
-                          <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {b.hasVlFace || b.hasBioPhoto || Boolean(b.bioPhotoBase64) ? (
-                          <DotBadge
-                            tone="cyan"
-                            label={
-                              b.vlFaceVersion
-                                ? `v${b.vlFaceVersion.replace(/^v/i, '')}`
-                                : 'هەیە'
-                            }
-                          />
-                        ) : (
-                          <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {renderDeviceCell(b.sourceDeviceSn, b.deviceName)}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {b.privilege === 14 ? (
-                          <DotBadge tone="amber" label="Admin" />
-                        ) : (
-                          <DotBadge tone="slate" label="کارمەند" />
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap text-center">
-                        {b.employee?.id ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEnrollTarget({
-                                id: b.employee!.id,
-                                name: fullName,
-                                enrollId: b.enrollId,
-                              })
-                            }
-                            className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <Fingerprint className="w-3.5 h-3.5 text-slate-500" />
-                            تۆمارکردن
-                          </button>
-                        ) : (
-                          <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                    <X className="w-3.5 h-3.5" />
+                    پاککردنەوە
+                  </button>
+                )}
+              </SprintlyFilterBar>
+            )}
           </div>
         )}
+      </div>
 
-        {/* Pagination Footer (Numbered pagination with ellipsis & range indicator) */}
-        <div className="rounded-b-2xl border-t border-slate-100 dark:border-slate-800 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-[#1a1d24]">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-            <div className="flex items-center gap-2">
-              <span>پیشاندان:</span>
-              <select
-                value={pageSize}
-                onChange={(e) => setPageSize(Number(e.target.value))}
-                aria-label="ژمارەی دێڕ لە پەڕەیەکدا"
-                className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+      {/* Table Content */}
+      {isLoading ? (
+        <div className="py-24 flex flex-col items-center justify-center gap-2.5 text-slate-500">
+          <Loader2 className="w-6 h-6 animate-spin text-[#0d6e4f] dark:text-emerald-400" />
+          <span className="text-xs">خەریکی هێنانی داتایە...</span>
+        </div>
+      ) : totalItems === 0 ? (
+        <div className="py-24 px-6 flex flex-col items-center justify-center text-center bg-white/70 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
+          <div className="h-12 w-12 rounded-lg bg-[#f4f8f6] dark:bg-slate-800 flex items-center justify-center mb-3">
+            {activeTab === 'punches' ? (
+              <Clock className="w-5 h-5 text-slate-400" />
+            ) : (
+              <Users className="w-5 h-5 text-slate-400" />
+            )}
+          </div>
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            {activeTab === 'punches'
+              ? 'هیچ تۆمارێکی پەنجەمۆر نەدۆزرایەوە'
+              : 'هیچ کارمەندێکی بەستراو بە بایۆمەتری نەدۆزرایەوە'}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">
+            {hasActiveFilters
+              ? 'فلتەرەکان بگۆڕە یان پاکیان بکەرەوە بۆ بینینی هەموو تۆمارەکان'
+              : 'کاتێک ئامێرەکان داتا دەنێرن لێرە دەردەکەون'}
+          </p>
+        </div>
+      ) : activeTab === 'punches' ? (
+        <SprintlyTable minWidthClass="min-w-[820px]">
+          <SprintlyThead>
+            <th className="px-4 pb-1.5 font-medium">
+              <button
+                type="button"
+                onClick={() => togglePunchSort('employee')}
+                className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
               >
-                {PAGE_SIZE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
+                کارمەند
+                <SortIcon active={punchSort.key === 'employee'} dir={punchSort.dir} />
+              </button>
+            </th>
+            <th className="px-4 pb-1.5 font-medium">
+              <button
+                type="button"
+                onClick={() => togglePunchSort('punchTime')}
+                className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              >
+                کات
+                <SortIcon active={punchSort.key === 'punchTime'} dir={punchSort.dir} />
+              </button>
+            </th>
+            <th className="px-4 pb-1.5 font-medium">
+              <button
+                type="button"
+                onClick={() => togglePunchSort('device')}
+                className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              >
+                ئامێر
+                <SortIcon active={punchSort.key === 'device'} dir={punchSort.dir} />
+              </button>
+            </th>
+            <th className="px-4 pb-1.5 font-medium">شێوازی ناسینەوە</th>
+            <th className="px-4 pb-1.5 font-medium">
+              <button
+                type="button"
+                onClick={() => togglePunchSort('status')}
+                className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              >
+                بارودۆخ
+                <SortIcon active={punchSort.key === 'status'} dir={punchSort.dir} />
+              </button>
+            </th>
+          </SprintlyThead>
+          <tbody>
+            {pagedPunches.map((p) => {
+              const fullName = p.employee
+                ? `${p.employee.firstName} ${p.employee.lastName}`
+                : 'نەبەستراوەتەوە';
+              const dept = p.employee?.department?.name;
+              const dt = fmtBaghdadParts(p.punchTime);
+              const status = getPunchStatusMeta(p);
+              const isFlashing = flashPunchIds.has(p.id);
 
-            <span className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:inline-block" />
+              return (
+                <SprintlyRow key={p.id} tone={isFlashing ? 'emerald' : 'default'}>
+                  <SprintlyTd first className="whitespace-nowrap">
+                    <div className="flex items-center gap-3">
+                      <EmployeeAvatar
+                        bioPhotoBase64={p.bioPhotoBase64}
+                        avatar={p.employee?.avatar}
+                        name={p.employee ? fullName : p.enrollId}
+                        muted={!p.employee}
+                      />
+                      <div className="min-w-0 leading-snug">
+                        <div
+                          className={`text-sm font-semibold truncate ${
+                            p.employee
+                              ? 'text-slate-900 dark:text-slate-100'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {fullName}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+                          {dept && <span className="truncate">{dept}</span>}
+                          {dept && <span className="text-slate-300 dark:text-slate-600">·</span>}
+                          <span className="font-mono tabular-nums" dir="ltr">
+                            #{p.enrollId}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </SprintlyTd>
 
-            <div className="flex flex-wrap items-center gap-2 tabular-nums">
-              <span>
-                {totalItems > 0 ? (
-                  <>
-                    پیشاندانی{' '}
-                    <span className="font-medium text-slate-700 dark:text-slate-200" dir="ltr">
-                      {rangeStart}–{rangeEnd}
-                    </span>{' '}
-                    لە{' '}
-                    <span className="font-medium text-slate-700 dark:text-slate-200">
-                      {totalItems}
-                    </span>
-                  </>
-                ) : (
-                  '0 تۆمار'
-                )}
-              </span>
-              {totalItems > 0 && (
+                  <SprintlyTd className="whitespace-nowrap">
+                    <div className="leading-snug tabular-nums" dir="ltr">
+                      <div className="text-sm font-medium text-slate-800 dark:text-slate-200 text-right">
+                        {dt.time || '—'}
+                      </div>
+                      <div className="text-xs text-slate-400 text-right mt-0.5">{dt.date}</div>
+                    </div>
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    {renderDeviceCell(p.deviceSn, p.deviceName)}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    <div className="text-sm text-slate-700 dark:text-slate-300">
+                      {formatVerifyMode(p.verifyMode)}
+                    </div>
+                    {p.inOutState != null && (
+                      <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
+                        State {p.inOutState}
+                      </div>
+                    )}
+                  </SprintlyTd>
+
+                  <SprintlyTd last className="whitespace-nowrap">
+                    <DotBadge tone={status.tone} label={status.label} />
+                  </SprintlyTd>
+                </SprintlyRow>
+              );
+            })}
+          </tbody>
+        </SprintlyTable>
+      ) : (
+        <SprintlyTable minWidthClass="min-w-[1020px]">
+          <SprintlyThead>
+            <th className="px-4 pb-1.5 w-10">
+              <input
+                type="checkbox"
+                checked={allFilteredSelected}
+                onChange={toggleAllBios}
+                aria-label="دیاریکردنی هەمووان"
+                className="h-4 w-4 rounded border-slate-300 accent-[#0d6e4f] cursor-pointer align-middle"
+              />
+            </th>
+            <th className="px-4 pb-1.5 font-medium">
+              <button
+                type="button"
+                onClick={() => toggleBioSort('employee')}
+                className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              >
+                کارمەند
+                <SortIcon active={bioSort.key === 'employee'} dir={bioSort.dir} />
+              </button>
+            </th>
+            <th className="px-4 pb-1.5 font-medium">کارت</th>
+            <th className="px-4 pb-1.5 font-medium">پەنجەمۆر (FP)</th>
+            <th className="px-4 pb-1.5 font-medium">ڕوخسار (Face)</th>
+            <th className="px-4 pb-1.5 font-medium">دەست (Palm)</th>
+            <th className="px-4 pb-1.5 font-medium">VL Face</th>
+            <th className="px-4 pb-1.5 font-medium">
+              <button
+                type="button"
+                onClick={() => toggleBioSort('device')}
+                className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              >
+                ئامێری تۆمارکردن
+                <SortIcon active={bioSort.key === 'device'} dir={bioSort.dir} />
+              </button>
+            </th>
+            <th className="px-4 pb-1.5 font-medium">
+              <button
+                type="button"
+                onClick={() => toggleBioSort('privilege')}
+                className="inline-flex items-center gap-1.5 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+              >
+                ئاست
+                <SortIcon active={bioSort.key === 'privilege'} dir={bioSort.dir} />
+              </button>
+            </th>
+            <th className="px-4 pb-1.5 font-medium text-center">تۆمارکردن</th>
+          </SprintlyThead>
+          <tbody>
+            {pagedBios.map((b) => {
+              const fullName = b.employee
+                ? `${b.employee.firstName} ${b.employee.lastName}`
+                : b.name || '—';
+              const dept = b.employee?.department?.name;
+              const checked = selectedEnrollIds.includes(b.enrollId);
+
+              return (
+                <SprintlyRow key={b.id} selected={checked}>
+                  <SprintlyTd first className="w-10">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleEnrollId(b.enrollId)}
+                      aria-label={`دیاریکردنی ${fullName}`}
+                      className="h-4 w-4 rounded border-slate-300 accent-[#0d6e4f] cursor-pointer align-middle"
+                    />
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    <div className="flex items-center gap-3">
+                      <EmployeeAvatar
+                        bioPhotoBase64={b.bioPhotoBase64}
+                        avatar={b.employee?.avatar}
+                        name={fullName}
+                      />
+                      <div className="min-w-0 leading-snug">
+                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {fullName}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+                          {dept && <span className="truncate">{dept}</span>}
+                          {dept && <span className="text-slate-300 dark:text-slate-600">·</span>}
+                          <span className="font-mono tabular-nums" dir="ltr">
+                            #{b.enrollId}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap text-sm font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    {b.cardNo || <span className="text-slate-300 dark:text-slate-600">—</span>}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    {b.hasFingerprint ? (
+                      <DotBadge
+                        tone="emerald"
+                        label={`${b.fingerprintCount}${b.fpVersion ? ` · v${b.fpVersion}` : ''}`}
+                      />
+                    ) : (
+                      <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
+                    )}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    {b.hasFace || b.hasVlFace || b.hasBioPhoto || Boolean(b.bioPhotoBase64) ? (
+                      <DotBadge
+                        tone="blue"
+                        label={
+                          b.faceVersion
+                            ? `v${b.faceVersion.replace(/^v/i, '')}`
+                            : b.faceMajorVer
+                              ? `v${b.faceMajorVer}`
+                              : 'هەیە'
+                        }
+                      />
+                    ) : (
+                      <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
+                    )}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    {b.hasPalm ? (
+                      <DotBadge tone="violet" label={`${b.palmCount || 1}`} />
+                    ) : (
+                      <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
+                    )}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    {b.hasVlFace || b.hasBioPhoto || Boolean(b.bioPhotoBase64) ? (
+                      <DotBadge
+                        tone="cyan"
+                        label={
+                          b.vlFaceVersion
+                            ? `v${b.vlFaceVersion.replace(/^v/i, '')}`
+                            : 'هەیە'
+                        }
+                      />
+                    ) : (
+                      <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
+                    )}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    {renderDeviceCell(b.sourceDeviceSn, b.deviceName)}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    {b.privilege === 14 ? (
+                      <DotBadge tone="amber" label="Admin" />
+                    ) : (
+                      <DotBadge tone="slate" label="کارمەند" />
+                    )}
+                  </SprintlyTd>
+
+                  <SprintlyTd last className="whitespace-nowrap text-center">
+                    {b.employee?.id ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEnrollTarget({
+                            id: b.employee!.id,
+                            name: fullName,
+                            enrollId: b.enrollId,
+                          })
+                        }
+                        className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-[#0d6e4f]/40 hover:text-[#0d6e4f] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Fingerprint className="w-3.5 h-3.5" />
+                        تۆمارکردن
+                      </button>
+                    ) : (
+                      <span className="text-slate-300 dark:text-slate-600 text-xs">—</span>
+                    )}
+                  </SprintlyTd>
+                </SprintlyRow>
+              );
+            })}
+          </tbody>
+        </SprintlyTable>
+      )}
+
+      {/* Pagination Footer (Numbered pagination with ellipsis & range indicator) */}
+      <div className="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2">
+            <span>پیشاندان:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              aria-label="ژمارەی دێڕ لە پەڕەیەکدا"
+              className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 tabular-nums focus:outline-none focus:border-[#0d6e4f]"
+            >
+              {PAGE_SIZE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:inline-block" />
+
+          <div className="flex flex-wrap items-center gap-2 tabular-nums">
+            <span>
+              {totalItems > 0 ? (
                 <>
-                  <span className="text-slate-300 dark:text-slate-600">·</span>
-                  <span>
-                    پەڕەی{' '}
-                    <span className="font-medium text-slate-700 dark:text-slate-200">
-                      {safePage}
-                    </span>{' '}
-                    لە{' '}
-                    <span className="font-medium text-slate-700 dark:text-slate-200">
-                      {totalPages}
-                    </span>
+                  پیشاندانی{' '}
+                  <span className="font-medium text-slate-700 dark:text-slate-200" dir="ltr">
+                    {rangeStart}–{rangeEnd}
+                  </span>{' '}
+                  لە{' '}
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {totalItems}
                   </span>
                 </>
+              ) : (
+                '0 تۆمار'
               )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={safePage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-              پێشوو
-            </button>
-
-            <div className="flex items-center gap-1">
-              {pageNumbers.map((item, idx) =>
-                item === 'ellipsis' ? (
-                  <span
-                    key={`ellipsis-${idx}`}
-                    className="h-8 min-w-[28px] px-1 inline-flex items-center justify-center text-xs text-slate-400 dark:text-slate-500 select-none"
-                    aria-hidden="true"
-                  >
-                    ...
+            </span>
+            {totalItems > 0 && (
+              <>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span>
+                  پەڕەی{' '}
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {safePage}
+                  </span>{' '}
+                  لە{' '}
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    {totalPages}
                   </span>
-                ) : (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => setPage(item)}
-                    aria-current={safePage === item ? 'page' : undefined}
-                    aria-label={`پەڕەی ${item}`}
-                    className={`h-8 min-w-[32px] px-2 rounded-lg border text-xs font-medium tabular-nums inline-flex items-center justify-center transition-colors cursor-pointer ${
-                      safePage === item
-                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100 shadow-sm'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    {item}
-                  </button>
-                ),
-              )}
-            </div>
-
-            <button
-              type="button"
-              disabled={safePage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              دواتر
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
+                </span>
+              </>
+            )}
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={safePage <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="h-8 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+            پێشوو
+          </button>
+
+          <div className="flex items-center gap-1">
+            {pageNumbers.map((item, idx) =>
+              item === 'ellipsis' ? (
+                <span
+                  key={`ellipsis-${idx}`}
+                  className="h-8 min-w-[28px] px-1 inline-flex items-center justify-center text-xs text-slate-400 dark:text-slate-500 select-none"
+                  aria-hidden="true"
+                >
+                  ...
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setPage(item)}
+                  aria-current={safePage === item ? 'page' : undefined}
+                  aria-label={`پەڕەی ${item}`}
+                  className={`h-8 min-w-[32px] px-2 rounded-lg border text-xs font-medium tabular-nums inline-flex items-center justify-center transition-colors cursor-pointer ${
+                    safePage === item
+                      ? 'bg-[#0d6e4f] text-white border-[#0d6e4f]'
+                      : 'bg-white text-slate-700 border-slate-200/80 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {item}
+                </button>
+              ),
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={safePage >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            className="h-8 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            دواتر
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
@@ -2259,6 +2180,6 @@ export default function BiometricHistory() {
         onClose={() => setEnrollTarget(null)}
         employee={enrollTarget}
       />
-    </div>
+    </SprintlyPageShell>
   );
 }

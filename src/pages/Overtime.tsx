@@ -21,6 +21,18 @@ import {
 } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from '../lib/toast';
+import {
+  SprintlyPageShell,
+  SprintlyUnderlineTabs,
+  SprintlyFilterBar,
+  SprintlyTable,
+  SprintlyThead,
+  SprintlyRow,
+  SprintlyTd,
+  SprintlyDotBadge,
+  SPRINTLY_CONTROL_CLS,
+  SPRINTLY_PRIMARY_BTN_CLS,
+} from '../components/ui/SprintlyTable';
 
 const KU_MONTHS = [
   'کانوونی دووەم',
@@ -66,32 +78,9 @@ function getInitials(first?: string, last?: string): string {
 }
 
 function StatusBadge({ status }: { status: OvertimeRequestRow['status'] }) {
-  const map = {
-    PENDING: {
-      cls: 'bg-amber-50/90 text-amber-700 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/70',
-      dot: 'bg-amber-500',
-      label: 'چاوەڕوانە',
-    },
-    APPROVED: {
-      cls: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/70',
-      dot: 'bg-emerald-500',
-      label: 'پەسەندکراو',
-    },
-    REJECTED: {
-      cls: 'bg-rose-50/90 text-rose-700 border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/70',
-      dot: 'bg-rose-500',
-      label: 'ڕەتکراوەتەوە',
-    },
-  };
-  const s = map[status];
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${s.cls}`}
-    >
-      <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} />
-      {s.label}
-    </span>
-  );
+  if (status === 'PENDING') return <SprintlyDotBadge variant="amber" label="چاوەڕوانە" />;
+  if (status === 'APPROVED') return <SprintlyDotBadge variant="emerald" label="پەسەندکراو" />;
+  return <SprintlyDotBadge variant="rose" label="ڕەتکراوەتەوە" />;
 }
 
 const CONTROL_CLS =
@@ -264,117 +253,75 @@ export default function Overtime() {
     roleUpper === 'SUPER_ADMIN';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5" dir="rtl">
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-[#1a1d24] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between gap-3 shadow-xs">
-          <div>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              چاوەڕوانی پەسەندکردن
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                {summary.pendingCount}
+    <SprintlyPageShell
+      parentLabel="دارایی و مووچە"
+      title="زیادەکاری"
+      subtitle={
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          {cycleConfig && (
+            <span className="tabular-nums" dir="ltr">
+              {cycleConfig.startKey} → {cycleConfig.endKey}
+            </span>
+          )}
+          <span className="text-slate-300 dark:text-slate-700">·</span>
+          <span className="tabular-nums">
+            پەسەندکراو: <strong className="text-[#0d6e4f] dark:text-emerald-400">{summary.totalApprovedHours}</strong> کاتژمێر
+          </span>
+          {summary.totalPendingHours > 0 && (
+            <>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="tabular-nums">
+                چاوەڕوانە: <strong className="text-amber-600 dark:text-amber-400">{summary.totalPendingHours}</strong> کاتژمێر
               </span>
-              <span className="text-xs text-amber-600 dark:text-amber-400 tabular-nums">
-                ({summary.totalPendingHours} کاتژمێر)
-              </span>
-            </div>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800/60 flex items-center justify-center flex-shrink-0">
-            <AlertCircle className="w-5 h-5" />
-          </div>
+            </>
+          )}
         </div>
+      }
+      actions={
+        <>
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className={SPRINTLY_PRIMARY_BTN_CLS}
+          >
+            <Plus className="w-4 h-4" />
+            {isLikelyHrOrAdmin ? 'زیادکردنی زیادەکاری (HR)' : 'داواکردنی زیادەکاری'}
+          </button>
+          <button
+            type="button"
+            onClick={() => overtimeQuery.refetch()}
+            disabled={overtimeQuery.isFetching}
+            title="نوێکردنەوە"
+            aria-label="نوێکردنەوە"
+            className="h-9 w-9 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${overtimeQuery.isFetching ? 'animate-spin' : ''}`} />
+          </button>
+        </>
+      }
+    >
+      {/* Unified Underline Tabs + Compact Filter Toolbar */}
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800">
+        <SprintlyUnderlineTabs
+          activeTab={statusFilter || 'ALL'}
+          onChange={(k) => setStatusFilter(k === 'ALL' ? '' : k)}
+          tabs={[
+            { key: 'ALL', label: 'هەمووی', count: statusFilter === '' ? records.length : undefined },
+            { key: 'PENDING', label: 'چاوەڕوانە', count: summary.pendingCount },
+            { key: 'APPROVED', label: 'پەسەندکراو', count: summary.approvedCount },
+            { key: 'REJECTED', label: 'ڕەتکراوەتەوە' },
+          ]}
+        />
 
-        <div className="bg-white dark:bg-[#1a1d24] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between gap-3 shadow-xs">
-          <div>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              پەسەندکراو ئەم مانگە
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                {summary.approvedCount}
-              </span>
-              <span className="text-xs text-emerald-600 dark:text-emerald-400">
-                داواکاری
-              </span>
-            </div>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-center flex-shrink-0">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#1a1d24] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex items-center justify-between gap-3 shadow-xs">
-          <div>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              کۆی کاتژمێرەکان (پەسەندکراو)
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                {summary.totalApprovedHours}
-              </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">کاتژمێر</span>
-            </div>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-center flex-shrink-0">
-            <Timer className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
-
-      {/* Main SaaS Card */}
-      <div className="bg-white dark:bg-[#1a1d24] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-10 w-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center flex-shrink-0">
-              <Clock className="w-5 h-5 text-slate-700 dark:text-slate-200" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100 leading-tight">
-                زیادەکاری (Overtime)
-              </h1>
-              {cycleConfig && (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums" dir="ltr">
-                  {cycleConfig.startKey} → {cycleConfig.endKey}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(true)}
-              className="h-9 px-3.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium hover:bg-slate-800 dark:hover:bg-white inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              {isLikelyHrOrAdmin ? 'زیادکردنی زیادەکاری (HR)' : 'داواکردنی زیادەکاری'}
-            </button>
-            <button
-              type="button"
-              onClick={() => overtimeQuery.refetch()}
-              disabled={overtimeQuery.isFetching}
-              title="نوێکردنەوە"
-              aria-label="نوێکردنەوە"
-              className="h-9 w-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${overtimeQuery.isFetching ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
-        </div>
-
-        {/* Filters */}
-        <div className="px-5 py-3 bg-slate-50/40 dark:bg-slate-800/20 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[180px] sm:max-w-[240px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
+        <SprintlyFilterBar className="pb-2.5">
+          <div className="relative w-full sm:w-48">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-2.5 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="گەڕان بە ناو یان #ID..."
-              className={`${CONTROL_CLS} w-full pe-8`}
+              className={`${SPRINTLY_CONTROL_CLS} w-full pe-8`}
             />
           </div>
 
@@ -382,7 +329,7 @@ export default function Overtime() {
             value={month}
             onChange={(e) => setMonth(Number(e.target.value))}
             aria-label="مانگ"
-            className={CONTROL_CLS}
+            className={SPRINTLY_CONTROL_CLS}
           >
             {KU_MONTHS.map((label, idx) => (
               <option key={idx + 1} value={idx + 1}>
@@ -395,7 +342,7 @@ export default function Overtime() {
             value={year}
             onChange={(e) => setYear(Number(e.target.value))}
             aria-label="ساڵ"
-            className={`${CONTROL_CLS} tabular-nums`}
+            className={`${SPRINTLY_CONTROL_CLS} tabular-nums`}
           >
             {yearOptions.map((y) => (
               <option key={y} value={y}>
@@ -409,7 +356,7 @@ export default function Overtime() {
               value={departmentFilter}
               onChange={(e) => setDepartmentFilter(e.target.value)}
               aria-label="بەش"
-              className={`${CONTROL_CLS} min-w-[130px]`}
+              className={`${SPRINTLY_CONTROL_CLS} min-w-[130px]`}
             >
               <option value="">هەموو بەشەکان</option>
               {departments.map((d: any) => (
@@ -419,190 +366,162 @@ export default function Overtime() {
               ))}
             </select>
           )}
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="دۆخ"
-            className={`${CONTROL_CLS} min-w-[130px]`}
-          >
-            <option value="">هەموو دۆخەکان</option>
-            <option value="PENDING">چاوەڕوانە</option>
-            <option value="APPROVED">پەسەندکراو</option>
-            <option value="REJECTED">ڕەتکراوەتەوە</option>
-          </select>
-
-          <span className="text-xs text-slate-500 dark:text-slate-400 ms-auto tabular-nums whitespace-nowrap">
-            {records.length} تۆمار
-          </span>
-        </div>
-
-        {/* Table */}
-        {overtimeQuery.isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-2.5 text-slate-500">
-            <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
-            <span className="text-xs">خەریکی هێنانی داتایە...</span>
-          </div>
-        ) : overtimeQuery.isError ? (
-          <div className="py-20 px-6 flex flex-col items-center justify-center text-center">
-            <AlertCircle className="w-8 h-8 text-rose-400 mb-2" />
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-              {(overtimeQuery.error as any)?.message || 'دەسەڵاتی بینینی ئەم پەڕەیەت نییە'}
-            </p>
-          </div>
-        ) : records.length === 0 ? (
-          <div className="py-20 px-6 flex flex-col items-center justify-center text-center">
-            <div className="h-12 w-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
-              <Clock className="w-5 h-5 text-slate-400" />
-            </div>
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-              هیچ داواکارییەکی زیادەکاری نەدۆزرایەوە
-            </p>
-            <p className="text-xs text-slate-400 mt-1">
-              بۆ ئەم مانگە هیچ زیادەکارییەک تۆمار نەکراوە.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/30 whitespace-nowrap">
-                  <th className="py-3 px-4 font-medium">کارمەند</th>
-                  <th className="py-3 px-4 font-medium">بەش</th>
-                  <th className="py-3 px-4 font-medium">بەروار</th>
-                  <th className="py-3 px-4 font-medium">کاتژمێر</th>
-                  <th className="py-3 px-4 font-medium">نرخ</th>
-                  <th className="py-3 px-4 font-medium">هۆکار</th>
-                  <th className="py-3 px-4 font-medium">دۆخ</th>
-                  <th className="py-3 px-4 font-medium text-center">کردارەکان</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {records.map((r) => {
-                  const fullName = r.employee
-                    ? `${r.employee.firstName} ${r.employee.lastName}`
-                    : '—';
-                  const canDeleteRow = canApprove || r.status === 'PENDING';
-
-                  return (
-                    <tr
-                      key={r.id}
-                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
-                    >
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-3">
-                          {r.employee?.avatar ? (
-                            <img
-                              src={r.employee.avatar}
-                              alt={fullName}
-                              className="h-9 w-9 rounded-lg object-cover object-top border border-slate-200 dark:border-slate-700"
-                            />
-                          ) : (
-                            <div className="h-9 w-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
-                              {getInitials(r.employee?.firstName, r.employee?.lastName)}
-                            </div>
-                          )}
-                          <div className="leading-snug min-w-0">
-                            <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                              {fullName}
-                            </div>
-                            <div className="text-[11px] text-slate-400 font-mono tabular-nums" dir="ltr">
-                              {r.employee?.employeeId || ''}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">
-                        {r.employee?.department?.name || '—'}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap text-xs font-medium text-slate-700 dark:text-slate-200 tabular-nums" dir="ltr">
-                        <div className="text-right">{fmtDateKey(r.date)}</div>
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                        {r.hours} کاتژمێر
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span
-                          dir="ltr"
-                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold tabular-nums border ${
-                            r.rateMultiplier >= 2
-                              ? 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          {r.rateMultiplier}×
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 max-w-[220px]">
-                        <div className="text-xs text-slate-600 dark:text-slate-300 truncate" title={r.reason || ''}>
-                          {r.reason || <span className="text-slate-300 dark:text-slate-600">—</span>}
-                        </div>
-                        {r.status === 'REJECTED' && r.rejectionNote && (
-                          <div className="text-[11px] text-rose-500 mt-0.5 truncate" title={r.rejectionNote}>
-                            هۆکاری ڕەتکردنەوە: {r.rejectionNote}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <StatusBadge status={r.status} />
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
-                          {canApprove && r.status === 'PENDING' && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={approveMutation.isPending}
-                                onClick={() => approveMutation.mutate(r.id)}
-                                title="پەسەندکردن"
-                                aria-label="پەسەندکردن"
-                                className="h-8 w-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                <Check className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRejectTarget(r);
-                                  setRejectionNote('');
-                                }}
-                                title="ڕەتکردنەوە"
-                                aria-label="ڕەتکردنەوە"
-                                className="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800 inline-flex items-center justify-center transition-colors cursor-pointer"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </>
-                          )}
-                          {canDeleteRow && (
-                            <button
-                              type="button"
-                              disabled={deleteMutation.isPending}
-                              onClick={() => deleteMutation.mutate(r.id)}
-                              title="سڕینەوە"
-                              aria-label="سڕینەوە"
-                              className="h-8 w-8 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-600 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        </SprintlyFilterBar>
       </div>
+
+      {/* Table */}
+      {overtimeQuery.isLoading ? (
+        <div className="py-24 flex flex-col items-center justify-center gap-2.5 text-slate-500">
+          <Loader2 className="w-6 h-6 animate-spin text-[#0d6e4f] dark:text-emerald-400" />
+          <span className="text-xs">خەریکی هێنانی داتایە...</span>
+        </div>
+      ) : overtimeQuery.isError ? (
+        <div className="py-24 px-6 flex flex-col items-center justify-center text-center bg-white/70 dark:bg-slate-900/50 rounded-lg border border-dashed border-rose-200 dark:border-rose-900/60">
+          <AlertCircle className="w-8 h-8 text-rose-400 mb-2" />
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            {(overtimeQuery.error as any)?.message || 'دەسەڵاتی بینینی ئەم پەڕەیەت نییە'}
+          </p>
+        </div>
+      ) : records.length === 0 ? (
+        <div className="py-24 px-6 flex flex-col items-center justify-center text-center bg-white/70 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
+          <div className="h-12 w-12 rounded-lg bg-[#f4f8f6] dark:bg-slate-800 flex items-center justify-center mb-3">
+            <Clock className="w-5 h-5 text-slate-400" />
+          </div>
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            هیچ داواکارییەکی زیادەکاری نەدۆزرایەوە
+          </p>
+          <p className="text-xs text-slate-400 mt-1">
+            بۆ ئەم مانگە هیچ زیادەکارییەک تۆمار نەکراوە.
+          </p>
+        </div>
+      ) : (
+        <SprintlyTable minWidthClass="min-w-[880px]">
+          <SprintlyThead>
+            <th className="px-4 pb-1.5 font-medium">کارمەند</th>
+            <th className="px-4 pb-1.5 font-medium">بەش</th>
+            <th className="px-4 pb-1.5 font-medium">بەروار</th>
+            <th className="px-4 pb-1.5 font-medium">کاتژمێر</th>
+            <th className="px-4 pb-1.5 font-medium">نرخ</th>
+            <th className="px-4 pb-1.5 font-medium">هۆکار</th>
+            <th className="px-4 pb-1.5 font-medium">دۆخ</th>
+            <th className="px-4 pb-1.5 font-medium text-center">کردارەکان</th>
+          </SprintlyThead>
+          <tbody>
+            {records.map((r) => {
+              const fullName = r.employee
+                ? `${r.employee.firstName} ${r.employee.lastName}`
+                : '—';
+              const canDeleteRow = canApprove || r.status === 'PENDING';
+
+              return (
+                <SprintlyRow key={r.id}>
+                  <SprintlyTd first className="whitespace-nowrap">
+                    <div className="flex items-center gap-3">
+                      {r.employee?.avatar ? (
+                        <img
+                          src={r.employee.avatar}
+                          alt={fullName}
+                          className="h-9 w-9 rounded-lg object-cover object-top border border-slate-200 dark:border-slate-700"
+                        />
+                      ) : (
+                        <div className="h-9 w-9 rounded-lg bg-[#f4f8f6] dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center justify-center flex-shrink-0">
+                          {getInitials(r.employee?.firstName, r.employee?.lastName)}
+                        </div>
+                      )}
+                      <div className="leading-snug min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {fullName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono tabular-nums" dir="ltr">
+                          {r.employee?.employeeId || ''}
+                        </div>
+                      </div>
+                    </div>
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">
+                    {r.employee?.department?.name || '—'}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap text-xs font-medium text-slate-700 dark:text-slate-200 tabular-nums" dir="ltr">
+                    <div className="text-right">{fmtDateKey(r.date)}</div>
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                    {r.hours} کاتژمێر
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    <SprintlyDotBadge
+                      variant={r.rateMultiplier >= 2 ? 'violet' : 'slate'}
+                      label={`${r.rateMultiplier}×`}
+                      className="tabular-nums font-semibold"
+                    />
+                  </SprintlyTd>
+
+                  <SprintlyTd className="max-w-[220px]">
+                    <div className="text-xs text-slate-600 dark:text-slate-300 truncate" title={r.reason || ''}>
+                      {r.reason || <span className="text-slate-300 dark:text-slate-600">—</span>}
+                    </div>
+                    {r.status === 'REJECTED' && r.rejectionNote && (
+                      <div className="text-[11px] text-rose-500 mt-0.5 truncate" title={r.rejectionNote}>
+                        هۆکاری ڕەتکردنەوە: {r.rejectionNote}
+                      </div>
+                    )}
+                  </SprintlyTd>
+
+                  <SprintlyTd className="whitespace-nowrap">
+                    <StatusBadge status={r.status} />
+                  </SprintlyTd>
+
+                  <SprintlyTd last className="whitespace-nowrap">
+                    <div className="flex items-center justify-center gap-1.5">
+                      {canApprove && r.status === 'PENDING' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={approveMutation.isPending}
+                            onClick={() => approveMutation.mutate(r.id)}
+                            title="پەسەندکردن"
+                            aria-label="پەسەندکردن"
+                            className="h-8 w-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectTarget(r);
+                              setRejectionNote('');
+                            }}
+                            title="ڕەتکردنەوە"
+                            aria-label="ڕەتکردنەوە"
+                            className="h-8 w-8 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800 inline-flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                      {canDeleteRow && (
+                        <button
+                          type="button"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => deleteMutation.mutate(r.id)}
+                          title="سڕینەوە"
+                          aria-label="سڕینەوە"
+                          className="h-8 w-8 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-400 hover:text-rose-600 border border-slate-200/80 dark:border-slate-700 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </SprintlyTd>
+                </SprintlyRow>
+              );
+            })}
+          </tbody>
+        </SprintlyTable>
+      )}
 
       {/* Add / Request Overtime Modal */}
       {modalOpen && (
@@ -825,6 +744,6 @@ export default function Overtime() {
           </div>
         </div>
       )}
-    </div>
+    </SprintlyPageShell>
   );
 }

@@ -51,22 +51,38 @@ const KALAR_DEFAULT: [number, number] = [34.6289, 45.3219];
 
 const busIcon = L.divIcon({
   html: renderToStaticMarkup(
-    <div
-      style={{
-        background: '#059669',
-        color: '#fff',
-        borderRadius: '50%',
-        padding: 7,
-        border: '3px solid #fff',
-        boxShadow: '0 4px 14px rgba(5,150,105,0.45)',
-      }}
-    >
-      <Bus size={18} />
+    <div style={{ position: 'relative', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <span
+        className="animate-ping"
+        style={{
+          position: 'absolute',
+          inset: 2,
+          borderRadius: '50%',
+          background: 'rgba(5,150,105,0.4)',
+        }}
+      />
+      <div
+        style={{
+          position: 'relative',
+          background: '#059669',
+          color: '#fff',
+          borderRadius: '50%',
+          width: 38,
+          height: 38,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          border: '3px solid #fff',
+          boxShadow: '0 4px 14px rgba(5,150,105,0.5)',
+        }}
+      >
+        <Bus size={18} />
+      </div>
     </div>,
   ),
   className: '',
-  iconSize: [38, 38],
-  iconAnchor: [19, 19],
+  iconSize: [48, 48],
+  iconAnchor: [24, 24],
 });
 
 const stopIconCache = new Map<number, L.DivIcon>();
@@ -228,8 +244,10 @@ export default function DriverPortal() {
       let startLng: number | undefined;
       try {
         const pos = await getPositionWithFallback();
-        startLat = pos.latitude;
-        startLng = pos.longitude;
+        if (pos.accuracy == null || pos.accuracy <= 100) {
+          startLat = pos.latitude;
+          startLng = pos.longitude;
+        }
       } catch {
         /* optional on desktop/indoor */
       }
@@ -255,8 +273,10 @@ export default function DriverPortal() {
       let endLng: number | undefined;
       try {
         const pos = await getPositionWithFallback();
-        endLat = pos.latitude;
-        endLng = pos.longitude;
+        if (pos.accuracy == null || pos.accuracy <= 100) {
+          endLat = pos.latitude;
+          endLng = pos.longitude;
+        }
       } catch {
         /* optional */
       }
@@ -467,7 +487,7 @@ export default function DriverPortal() {
                 />
 
                 {busPosition && (
-                  <Marker position={busPosition} icon={busIcon}>
+                  <Marker position={busPosition} icon={busIcon} zIndexOffset={1000}>
                     <Popup>
                       <strong>{vehicle?.plateNumber}</strong>
                       {gps.liveSpeedKmh != null && <div>خێرایی: {gps.liveSpeedKmh} کم/ک</div>}

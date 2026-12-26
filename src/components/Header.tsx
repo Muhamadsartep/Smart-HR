@@ -11,7 +11,7 @@ import {
   Users, ClipboardCheck, CalendarDays, Calendar, ArrowLeftRight,
   LayoutList, Network, Wallet, BarChart2, BookOpen, ShieldCheck,
   Lock, Printer, HardDrive, FileCheck, Star, Megaphone, UserPlus,
-  MapPin, Building2, LayoutDashboard, Car, Bus, Fingerprint, DollarSign, TrendingDown, Package,
+  MapPin, Building2, LayoutDashboard, Car, Bus, GraduationCap, Fingerprint, DollarSign, TrendingDown, Package,
 } from 'lucide-react';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useNotifications, NotificationType } from '../contexts/NotificationContext';
@@ -65,6 +65,7 @@ interface SubItem {
 interface NavCategory {
   id: string;
   label: string;
+  icon?: React.ReactNode;
   path?: string; // single link (no dropdown)
   items?: SubItem[];
 }
@@ -130,6 +131,17 @@ const ADMIN_CATEGORIES: NavCategory[] = [
     ],
   },
   {
+    id: 'biometric',
+    label: 'پەنجەمۆر',
+    icon: <Fingerprint size={14} />,
+    items: [
+      { label: 'ئامێرەکانی پەنجەمۆر', path: '/biometric',             icon: <Fingerprint size={15} />, permissionKey: 'page:biometric',        featureKey: 'attendance' },
+      { label: 'پەنجەمۆر',             path: '/biometric-history',     icon: <Clock size={15} />,       permissionKey: 'page:biometric',        featureKey: 'attendance' },
+      { label: 'وردەکاریی پەنجەمۆر و پشوو', path: '/reports/daily-punches', icon: <ClipboardCheck size={15} />, permissionKey: 'page:biometric', featureKey: 'attendance' },
+      { label: 'پاسی خوێندکاران',      path: '/school-transport',      icon: <Bus size={15} />,         permissionKey: 'page:school-transport', featureKey: 'school-transport' },
+    ],
+  },
+  {
     id: 'schedules',
     label: 'خشتەکان',
     items: [
@@ -137,9 +149,8 @@ const ADMIN_CATEGORIES: NavCategory[] = [
       { label: 'گۆڕینەوەی شفتەکان',       path: '/shift-swaps',           icon: <ArrowLeftRight size={15} />, permissionKey: 'page:shift-swaps',           featureKey: 'attendance' },
       { label: 'خشتەی کارمەندان',          path: '/roster',                icon: <LayoutList size={15} />,     permissionKey: 'page:roster',                featureKey: 'attendance' },
       { label: 'ئۆتۆماتیکی ئامادەبوون',    path: '/attendance/automation', icon: <ClipboardCheck size={15} />, permissionKey: 'page:attendance-automation', featureKey: 'attendance' },
-      { label: 'ئامێرەکانی پەنجەمۆر',     path: '/biometric',             icon: <Fingerprint size={15} />,    permissionKey: 'page:biometric',             featureKey: 'attendance' },
       { label: 'بەڕێوەبردنی ئۆتۆمبێلەکان', path: '/fleet',                 icon: <Car size={15} />,            permissionKey: 'page:fleet',                 featureKey: 'fleet' },
-      { label: 'پاسی مەکتەب',              path: '/school-transport',      icon: <Bus size={15} />,            permissionKey: 'page:school-transport',      featureKey: 'school-transport' },
+      { label: 'خوێندکاران و قستەکان',     path: '/students',              icon: <GraduationCap size={15} />,  permissionKey: 'page:students' },
       { label: 'شوێنەکانی پرۆژە',          path: '/project-sites',         icon: <MapPin size={15} />,         permissionKey: 'page:project-sites' },
       { label: 'ئاگادارییەکان',            path: '/announcements',         icon: <Megaphone size={15} />,      permissionKey: 'page:announcements',         featureKey: 'announcements' },
     ],
@@ -149,6 +160,7 @@ const ADMIN_CATEGORIES: NavCategory[] = [
     label: 'دارایی و مووچە',
     items: [
       { label: 'مووچە',              path: '/payroll',             icon: <Wallet size={15} />,      permissionKey: 'page:payroll',    featureKey: 'payroll' },
+      { label: 'زیادەکاری',           path: '/overtime',            icon: <Clock size={15} />,       permissionKey: 'page:overtime' },
       { label: 'پاداشتەکان',          path: '/bonuses',             icon: <DollarSign size={15} />,  permissionKey: 'page:payroll',    featureKey: 'payroll' },
       { label: 'بڕینەکان',            path: '/deductions',          icon: <TrendingDown size={15} />,permissionKey: 'page:payroll',    featureKey: 'payroll' },
       { label: 'ڕاپۆرتەکان',         path: '/reports',             icon: <BarChart2 size={15} />,   permissionKey: 'page:reports',    featureKey: 'reports' },
@@ -343,10 +355,11 @@ export default function Header() {
       <div className="relative">
         <button
           onClick={() => setOpenMenu(isOpen ? null : cat.id)}
-          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
             active || isOpen ? pillActive : `${textMuted} ${isDark ? 'hover:text-gray-200 hover:bg-white/[0.06]' : 'hover:text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:bg-gray-800'}`
           }`}
         >
+          {cat.icon}
           {cat.label}
           <ChevronDown
             size={13}

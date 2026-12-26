@@ -7,7 +7,8 @@ import { Checkbox, FormControlLabel } from '@mui/material';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useThemeMode } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
-import { employeesApi, departmentsApi, documentsApi, rolesApi, ApiError } from '../services/api';
+import { employeesApi, departmentsApi, documentsApi, rolesApi, biometricApi, ApiError } from '../services/api';
+import BiometricEnrollModal, { InlineUsbEnrollBox, InlineUsbCaptureValue } from '../components/BiometricEnrollModal';
 import imageCompression from 'browser-image-compression';
 
 // Map of backend payload keys → onboarding step index, so when the server
@@ -38,6 +39,17 @@ export default function AddEmployee() {
   const { mode } = useThemeMode();
   const { user } = useAuth();
   const isDeptHead = user?.role === 'DEPT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPARTMENT_HEAD' || (user?.roleName || '').toUpperCase() === 'DEPT_HEAD';
+  // Auto-suggest next non-overlapping employee Enroll ID (1..9999)
+  useEffect(() => {
+    biometricApi.getNextEnrollId('employee')
+      .then((res) => {
+        if (res?.nextEnrollId) {
+          setFormData((f) => (f.biometricEnrollId ? f : { ...f, biometricEnrollId: res.nextEnrollId }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const steps = [t('personalInfo'), t('jobDetails'), t('documents'), t('review')];
   const [activeStep, setActiveStep] = useState(0);
   const [declaration, setDeclaration] = useState(false);
@@ -46,6 +58,18 @@ export default function AddEmployee() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [usbEnroll, setUsbEnroll] = useState<InlineUsbCaptureValue>({
+    usbTemplateBase64: '',
+    fingerIndex: 6,
+    cardNo: '',
+    fpVersion: '10.0',
+    autoSyncBiometrics: true,
+  });
+  const [createdForRemoteEnroll, setCreatedForRemoteEnroll] = useState<{
+    id: string;
+    name: string;
+    enrollId?: string | null;
+  } | null>(null);
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -319,6 +343,13 @@ export default function AddEmployee() {
         jobTitle:         formData.jobRole.trim(),
         employeeId:       opt(formData.employeeId),
         biometricEnrollId: opt(formData.biometricEnrollId),
+        ...(usbEnroll.usbTemplateBase64.trim()
+          ? { usbTemplateBase64: usbEnroll.usbTemplateBase64.trim() }
+          : {}),
+        ...(usbEnroll.cardNo.trim() ? { cardNo: usbEnroll.cardNo.trim() } : {}),
+        fingerIndex: usbEnroll.fingerIndex,
+        fpVersion: usbEnroll.fpVersion || '10.0',
+        autoSyncBiometrics: usbEnroll.autoSyncBiometrics,
         joiningDate:      formData.joiningDate,
         employmentType:   formData.employmentType,
         baseSalary:       toNumber(formData.baseSalary, 0),
@@ -778,11 +809,18 @@ export default function AddEmployee() {
                     <TextField
                       fullWidth
                       label="ژمارەی پەنجەمۆر / ID"
-                      placeholder="PIN لە ئامێری ZKTeco (بۆ نموونە: 101)"
+                      placeholder="Auto (1..9999)"
                       value={formData.biometricEnrollId}
                       onChange={handleInputChange('biometricEnrollId')}
                       error={!!stepErrors.biometricEnrollId}
-                      helperText={stepErrors.biometricEnrollId}
+                      helperText={stepErrors.biometricEnrollId || 'ئۆتۆماتیک: ١ تا ٩٩٩٩ (جیاواز لە خوێندکاران)'}
+                    />
+                  </Grid>
+                  <Grid size={{ xs: 12 }} sx={{ my: 0.5 }}>
+                    <InlineUsbEnrollBox
+                      value={usbEnroll}
+                      onChange={setUsbEnroll}
+                      enrollHint="دەتوانیت پەنجەمۆر بە USB (ZK8500R) لێرە وەربگریت پێش کلیککردن لە پاشەکەوتکردن."
                     />
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6 }}>
@@ -1058,6 +1096,15 @@ export default function AddEmployee() {
           </Button>
         )}
       </div>
+      <BiometricEnrollModal
+        open={Boolean(createdForRemoteEnroll)}
+        onClose={() => {
+          setCreatedForRemoteEnroll(null);
+          navigate('/staff');
+        }}
+        entityType="employee"
+        employee={createdForRemoteEnroll}
+      />
     </Box>
   );
 }

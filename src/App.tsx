@@ -23,7 +23,6 @@ import { useAuth } from './contexts/AuthContext';
 import lazyWithRetry from './utils/lazyWithRetry';
 import SplashScreen from './components/SplashScreen';
 import { startSyncService } from './services/syncService';
-import GpsGuard from './components/GpsGuard';
 
 const Login               = lazyWithRetry(() => import('./pages/Login'));
 const SuperAdminLogin      = lazyWithRetry(() => import('./pages/super-admin/SuperAdminLogin'));
@@ -38,11 +37,13 @@ const Departments         = lazyWithRetry(() => import('./pages/Departments'));
 const Attendance          = lazyWithRetry(() => import('./pages/Attendance'));
 const AttendanceAutomation= lazyWithRetry(() => import('./pages/AttendanceAutomation'));
 const BiometricDevices    = lazyWithRetry(() => import('./pages/BiometricDevices'));
+const BiometricHistory    = lazyWithRetry(() => import('./pages/BiometricHistory'));
 const StaffAttendance     = lazyWithRetry(() => import('./pages/staff/StaffAttendance'));
 const Payroll             = lazyWithRetry(() => import('./pages/Payroll'));
 const PayrollAdjustments  = lazyWithRetry(() => import('./pages/PayrollAdjustments'));
 const Bonuses             = lazyWithRetry(() => import('./pages/Bonuses'));
 const Deductions          = lazyWithRetry(() => import('./pages/Deductions'));
+const Overtime            = lazyWithRetry(() => import('./pages/Overtime'));
 const Settings            = lazyWithRetry(() => import('./pages/Settings'));
 const UserManagement      = lazyWithRetry(() => import('./pages/UserManagement'));
 const LeaveManagement     = lazyWithRetry(() => import('./pages/staff/LeaveManagement'));
@@ -55,6 +56,7 @@ const ShiftManagement     = lazyWithRetry(() => import('./pages/ShiftManagement'
 const ShiftSwaps          = lazyWithRetry(() => import('./pages/ShiftSwaps'));
 const Recruitment         = lazyWithRetry(() => import('./pages/Recruitment'));
 const Reports             = lazyWithRetry(() => import('./pages/Reports'));
+const DailyPunchReport    = lazyWithRetry(() => import('./pages/DailyPunchReport'));
 const OrganizationChart   = lazyWithRetry(() => import('./pages/OrganizationChart'));
 const Performance         = lazyWithRetry(() => import('./pages/Performance'));
 const Announcements       = lazyWithRetry(() => import('./pages/Announcements'));
@@ -66,6 +68,7 @@ const SystemBackup        = lazyWithRetry(() => import('./pages/SystemBackup'));
 const ProjectSites        = lazyWithRetry(() => import('./pages/ProjectSites'));
 const FleetManagement     = lazyWithRetry(() => import('./pages/FleetManagement'));
 const SchoolTransport     = lazyWithRetry(() => import('./pages/SchoolTransport'));
+const Students            = lazyWithRetry(() => import('./pages/Students'));
 const DriverPortal        = lazyWithRetry(() => import('./pages/driver/DriverPortal'));
 const YardInventory       = lazyWithRetry(() => import('./pages/YardInventory'));
 const AddMaterial         = lazyWithRetry(() => import('./pages/AddMaterial'));
@@ -189,7 +192,7 @@ function AppRoutes() {
                   platform admins, otherwise bounce to the regular app. */}
               <Route path="/super-admin" element={<SuperAdminGuard />} />
 
-              <Route path="/" element={<GpsGuard><MainLayout /></GpsGuard>}>
+              <Route path="/" element={<MainLayout />}>
                 <Route index element={<DashboardRouter />} />
                 <Route path="not-subscribed" element={<NotSubscribed />} />
                 
@@ -198,6 +201,9 @@ function AppRoutes() {
                 } />
                 <Route path="school-transport" element={
                   <FeatureGuard feature="school-transport"><ProtectedRoute pageKey="school-transport"><SchoolTransport /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="students" element={
+                  <ProtectedRoute pageKey="students"><Students /></ProtectedRoute>
                 } />
 
                 <Route path="staff" element={
@@ -245,6 +251,9 @@ function AppRoutes() {
                 <Route path="biometric" element={
                   <ProtectedRoute pageKey="biometric"><BiometricDevices /></ProtectedRoute>
                 } />
+                <Route path="biometric-history" element={
+                  <ProtectedRoute pageKey="biometric"><BiometricHistory /></ProtectedRoute>
+                } />
                 <Route path="payroll" element={
                   <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:view" pageKey="payroll"><PayrollRouter /></ProtectedRoute></FeatureGuard>
                 } />
@@ -257,6 +266,9 @@ function AppRoutes() {
                 } />
                 <Route path="deductions" element={
                   <FeatureGuard feature="payroll"><ProtectedRoute permission="payroll:manage" pageKey="payroll"><Deductions /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="overtime" element={
+                  <ProtectedRoute pageKey="overtime"><Overtime /></ProtectedRoute>
                 } />
                 <Route path="compliance" element={
                   <FeatureGuard feature="compliance"><ProtectedRoute permission="compliance:view" pageKey="compliance"><Compliance /></ProtectedRoute></FeatureGuard>
@@ -281,6 +293,9 @@ function AppRoutes() {
                 } />
                 <Route path="reports" element={
                   <FeatureGuard feature="reports"><ProtectedRoute permission="reports:view" pageKey="reports"><Reports /></ProtectedRoute></FeatureGuard>
+                } />
+                <Route path="reports/daily-punches" element={
+                  <ProtectedRoute><DailyPunchReport /></ProtectedRoute>
                 } />
                 <Route path="org-chart" element={
                   <FeatureGuard feature="orgchart"><ProtectedRoute permission="orgchart:view" pageKey="orgchart"><OrganizationChart /></ProtectedRoute></FeatureGuard>

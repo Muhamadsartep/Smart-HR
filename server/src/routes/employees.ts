@@ -16,6 +16,12 @@ import { isStrictAdmin, isHrManager, isDeptHead, requireAdmin, requireSelfOrAdmi
 import { validate } from '../middleware/validate.js';
 import { auditMiddleware } from '../middleware/audit.js';
 import { createEmployeeSchema, updateEmployeeSchema } from '../schemas/index.js';
+import {
+  checkGlobalEnrollIdAvailable,
+  getNextEnrollId,
+  queueAutoSyncForNewEmployee,
+  upsertUsbTemplateAndSync,
+} from '../lib/biometricSync.js';
 
 const router = Router();
 
@@ -213,7 +219,8 @@ router.post(
       licenseNumber, issuingAuthority, licenseExpiryDate,
       employeeId, experience,
       annualLeaveBalance, sickLeaveBalance,
-      avatar, isAttendanceExempt, canDriveFleet, biometricEnrollId } = req.body;
+      avatar, isAttendanceExempt, canDriveFleet, biometricEnrollId,
+      usbTemplateBase64, fingerIndex, cardNo, fpVersion, autoSyncBiometrics } = req.body;
 
     const isDeptHead = (req.user.role || '').toUpperCase() === 'DEPARTMENT_HEAD' || (req.user.role || '').toUpperCase() === 'DEPT_HEAD';
     if (isDeptHead && departmentId !== req.user.departmentId) {
@@ -269,10 +276,28 @@ router.post(
       return res.status(400).json({ error: 'Invalid baseSalary — must be a number' });
     }
 
-    const cleanBiometricEnrollId =
+    const hasUsbPayload =
+      (typeof usbTemplateBase64 === 'string' && usbTemplateBase64.trim() !== '') ||
+      (typeof cardNo === 'string' && cardNo.trim() !== '');
+
+    let cleanBiometricEnrollId =
       typeof biometricEnrollId === 'string' && biometricEnrollId.trim() !== ''
         ? biometricEnrollId.trim()
         : null;
+
+    if (!cleanBiometricEnrollId && hasUsbPayload) {
+      cleanBiometricEnrollId = await getNextEnrollId('employee');
+    }
+
+    if (cleanBiometricEnrollId) {
+      const avail = await checkGlobalEnrollIdAvailable(cleanBiometricEnrollId);
+      if ('conflictType' in avail) {
+        return res.status(409).json({
+          error: `ئەم Enroll ID=${cleanBiometricEnrollId} پێشتر بۆ ${avail.conflictType === 'STUDENT' ? 'خوێندکار' : 'کارمەند'} (${avail.conflictName}) بەکارهێنراوە.`,
+          code: 'DUPLICATE_ENROLL_ID',
+        });
+      }
+    }
 
     const employee = await (prisma.employee as any).create({
       data: {
@@ -308,6 +333,38 @@ router.post(
         department: true } });
 
     cache.invalidate(CacheKeys.departments());
+
+    // Auto-save USB template (if captured during create) & queue ADMS sync
+    if (cleanBiometricEnrollId) {
+      try {
+        const hasUsbData =
+          (typeof usbTemplateBase64 === 'string' && usbTemplateBase64.trim() !== '') ||
+          (typeof cardNo === 'string' && cardNo.trim() !== '');
+        if (hasUsbData) {
+          await upsertUsbTemplateAndSync({
+            enrollId: cleanBiometricEnrollId,
+            employeeId: employee.id,
+            displayName: `${employee.firstName} ${employee.lastName}`,
+            templateBase64: usbTemplateBase64,
+            fingerIndex,
+            version: fpVersion || '10.0',
+            cardNo,
+            autoSync: autoSyncBiometrics !== false,
+            createdByUserId: req.user?.id ?? null,
+          });
+        } else if (autoSyncBiometrics !== false) {
+          await queueAutoSyncForNewEmployee({
+            employeeId: employee.id,
+            enrollId: cleanBiometricEnrollId,
+            displayName: `${employee.firstName} ${employee.lastName}`,
+            createdByUserId: req.user?.id ?? null,
+          });
+        }
+      } catch (syncErr) {
+        console.warn('[POST /employees] Biometric auto-sync queue skipped:', syncErr);
+      }
+    }
+
     res.status(201).json(employee);
   } catch (error: any) {
     // Unique constraint violation — identify the offending field(s)
@@ -369,7 +426,8 @@ router.put(
       firstName, lastName, email, phone, gender, address,
       roleId, jobTitle, employmentType, status,
       departmentId, baseSalary, experience, password, permissionGroupId,
-      isAttendanceExempt, canDriveFleet, biometricEnrollId
+      isAttendanceExempt, canDriveFleet, biometricEnrollId,
+      usbTemplateBase64, fingerIndex, cardNo, fpVersion, autoSyncBiometrics
     } = req.body;
 
     if (!isAdmin) {
@@ -392,6 +450,18 @@ router.put(
         : (typeof biometricEnrollId === 'string' && biometricEnrollId.trim() !== ''
             ? biometricEnrollId.trim()
             : null);
+
+    if (cleanBiometricEnrollId) {
+      const avail = await checkGlobalEnrollIdAvailable(cleanBiometricEnrollId, {
+        employeeId: String(req.params.id),
+      });
+      if ('conflictType' in avail) {
+        return res.status(409).json({
+          error: `ئەم Enroll ID=${cleanBiometricEnrollId} پێشتر بۆ ${avail.conflictType === 'STUDENT' ? 'خوێندکار' : 'کارمەند'} (${avail.conflictName}) بەکارهێنراوە.`,
+          code: 'DUPLICATE_ENROLL_ID',
+        });
+      }
+    }
 
     // Hash the password if provided (10 rounds as per security requirement)
     let passwordHash: string | undefined = undefined;
@@ -421,6 +491,30 @@ router.put(
         department: true } });
 
     cache.invalidate(CacheKeys.departments());
+
+    if (
+      isAdmin &&
+      employee.biometricEnrollId &&
+      ((typeof usbTemplateBase64 === 'string' && usbTemplateBase64.trim() !== '') ||
+        (typeof cardNo === 'string' && cardNo.trim() !== ''))
+    ) {
+      try {
+        await upsertUsbTemplateAndSync({
+          enrollId: employee.biometricEnrollId,
+          employeeId: employee.id,
+          displayName: `${employee.firstName} ${employee.lastName}`,
+          templateBase64: usbTemplateBase64,
+          fingerIndex,
+          version: fpVersion || '10.0',
+          cardNo,
+          autoSync: autoSyncBiometrics !== false,
+          createdByUserId: req.user?.id ?? null,
+        });
+      } catch (syncErr) {
+        console.warn('[PUT /employees/:id] Biometric sync skipped:', syncErr);
+      }
+    }
+
     res.json(employee);
   } catch (error: any) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {

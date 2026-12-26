@@ -7,7 +7,6 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  Drawer,
   CircularProgress,
   Tooltip,
   Checkbox,
@@ -63,7 +62,6 @@ import { vehiclesApi } from '../services/vehiclesApi';
 import { useAuth } from '../contexts/AuthContext';
 import { UserRole } from '../types';
 import { getPositionWithFallback } from '../utils/getPosition';
-import { useDriverLiveTracking } from '../hooks/useDriverLiveTracking';
 import { toast } from '../lib/toast';
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -75,22 +73,38 @@ L.Icon.Default.mergeOptions({
 
 const busMapIcon = L.divIcon({
   html: renderToStaticMarkup(
-    <div
-      style={{
-        background: '#d97706',
-        color: '#fff',
-        borderRadius: '50%',
-        padding: 6,
-        border: '2px solid #fff',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
-      }}
-    >
-      <Bus size={18} />
+    <div style={{ position: 'relative', width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <span
+        className="animate-ping"
+        style={{
+          position: 'absolute',
+          inset: 2,
+          borderRadius: '50%',
+          background: 'rgba(217,119,6,0.4)',
+        }}
+      />
+      <div
+        style={{
+          position: 'relative',
+          background: '#d97706',
+          color: '#fff',
+          borderRadius: '50%',
+          width: 34,
+          height: 34,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          border: '3px solid #fff',
+          boxShadow: '0 4px 12px rgba(217,119,6,0.5)',
+        }}
+      >
+        <Bus size={18} />
+      </div>
     </div>,
   ),
   className: '',
-  iconSize: [32, 32],
-  iconAnchor: [16, 16],
+  iconSize: [44, 44],
+  iconAnchor: [22, 22],
 });
 
 const stopMapIcon = L.divIcon({
@@ -113,7 +127,15 @@ const stopMapIcon = L.divIcon({
   iconAnchor: [12, 12],
 });
 
-function LiveMapBounds({ points, fitKey }: { points: Array<[number, number]>; fitKey: string }) {
+function LiveMapBounds({
+  points,
+  fitKey,
+  maxZoom = 17,
+}: {
+  points: Array<[number, number]>;
+  fitKey: string;
+  maxZoom?: number;
+}) {
   const map = useMap();
   const lastFittedKeyRef = React.useRef<string | null>(null);
   useEffect(() => {
@@ -121,11 +143,11 @@ function LiveMapBounds({ points, fitKey }: { points: Array<[number, number]>; fi
     if (lastFittedKeyRef.current === fitKey) return;
     lastFittedKeyRef.current = fitKey;
     if (points.length === 1) {
-      map.setView(points[0], 15);
+      map.setView(points[0], Math.min(16, maxZoom));
     } else {
-      map.fitBounds(L.latLngBounds(points), { padding: [40, 40] });
+      map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom });
     }
-  }, [fitKey, points, map]);
+  }, [fitKey, points, map, maxZoom]);
   return null;
 }
 
@@ -147,16 +169,41 @@ const playbackEndIcon = L.divIcon({
   iconAnchor: [9, 9],
 });
 
-const playbackBusIcon = L.divIcon({
-  html: renderToStaticMarkup(
-    <div style={{ background: '#2563eb', color: '#fff', borderRadius: '50%', padding: 6, border: '3px solid #fff', boxShadow: '0 4px 14px rgba(37,99,235,0.5)' }}>
-      <Bus size={16} />
-    </div>,
-  ),
-  className: '',
-  iconSize: [34, 34],
-  iconAnchor: [17, 17],
-});
+function computeBearingDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const toDeg = (r: number) => (r * 180) / Math.PI;
+  const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+  const x =
+    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+
+const playbackBusIconCache = new Map<number, L.DivIcon>();
+function getDirectionalPlaybackBusIcon(headingDeg: number): L.DivIcon {
+  const q = ((Math.round(headingDeg / 5) * 5) % 360 + 360) % 360;
+  const cached = playbackBusIconCache.get(q);
+  if (cached) return cached;
+  const busSvgMarkup = renderToStaticMarkup(<Bus size={16} />);
+  const icon = L.divIcon({
+    html: `<div style="position:relative;width:54px;height:54px;display:flex;align-items:center;justify-content:center;">
+      <span class="animate-ping" style="position:absolute;inset:6px;border-radius:50%;background:rgba(37,99,235,0.35);"></span>
+      <div style="position:absolute;inset:0;transform:rotate(${q}deg);display:flex;justify-content:center;align-items:flex-start;pointer-events:none;">
+        <svg width="16" height="12" viewBox="0 0 16 12" style="margin-top:-2px;filter:drop-shadow(0 1px 2px rgba(15,23,42,0.45));">
+          <path d="M8 0 L15 11 L8 8 L1 11 Z" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <div style="position:relative;background:#2563eb;color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 14px rgba(37,99,235,0.55);">
+        ${busSvgMarkup}
+      </div>
+    </div>`,
+    className: '',
+    iconSize: [54, 54],
+    iconAnchor: [27, 27],
+  });
+  playbackBusIconCache.set(q, icon);
+  return icon;
+}
 
 const playbackStopIconCache = new Map<number, L.DivIcon>();
 function getPlaybackStopIcon(num: number): L.DivIcon {
@@ -189,54 +236,170 @@ function fmtBaghdadTimeOnly(iso: string | null | undefined): string {
   });
 }
 
-function TripPlaybackSection({ details }: { details: any }) {
+function PlaybackFollowBus({
+  center,
+  enabled,
+  instantTrigger,
+}: {
+  center: [number, number] | null;
+  enabled: boolean;
+  instantTrigger: number;
+}) {
+  const map = useMap();
+  const lastPanAtRef = React.useRef(0);
+  const lastTriggerRef = React.useRef(instantTrigger);
+  const lat = center?.[0] ?? null;
+  const lng = center?.[1] ?? null;
+
+  useEffect(() => {
+    if (!enabled || lat == null || lng == null) return;
+    const now = performance.now();
+    const isManualJump = lastTriggerRef.current !== instantTrigger;
+    lastTriggerRef.current = instantTrigger;
+    if (!isManualJump && now - lastPanAtRef.current < 220) return;
+    lastPanAtRef.current = now;
+    map.panTo([lat, lng], { animate: true, duration: 0.25 });
+  }, [map, enabled, lat, lng, instantTrigger]);
+  return null;
+}
+
+function TripPlaybackSection({
+  details,
+  playbackIdx,
+  onPlaybackIdxChange,
+}: {
+  details: any;
+  playbackIdx: number;
+  onPlaybackIdxChange: React.Dispatch<React.SetStateAction<number>>;
+}) {
   const logs: any[] = details?.locationLogs ?? [];
   const stops: any[] = details?.route?.stops ?? [];
-  const [playbackIdx, setPlaybackIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [followBus, setFollowBus] = useState(true);
   const [speed, setSpeed] = useState<1 | 2 | 5 | 10>(1);
+  // Continuous float progress (0 .. logs.length - 1) for 60fps linear interpolation
+  const [progress, setProgress] = useState(0);
+  const [manualJumpSignal, setManualJumpSignal] = useState(0);
+  const progressRef = React.useRef(0);
+  const totalPointsRef = React.useRef(logs.length);
+  const lastSyncedIdxRef = React.useRef(0);
+  const lastHeadingRef = React.useRef(0);
+  totalPointsRef.current = logs.length;
 
-  // Reset & pause when switching trip ID
+  // Reset & pause ONLY when switching trip ID (never on refetch/re-render)
   useEffect(() => {
-    setPlaybackIdx(0);
+    progressRef.current = 0;
+    lastSyncedIdxRef.current = 0;
+    lastHeadingRef.current = 0;
+    setProgress(0);
+    onPlaybackIdxChange(0);
     setIsPlaying(false);
     setSpeed(1);
-  }, [details?.id]);
+    setFollowBus(true);
+  }, [details?.id, onPlaybackIdxChange]);
 
-  // Playback timer; auto-pause at the last point
+  // Keep continuous progress synced when user clicks a GPS table row externally
   useEffect(() => {
-    if (!isPlaying || logs.length <= 1) return;
-    if (playbackIdx >= logs.length - 1) {
+    if (playbackIdx !== lastSyncedIdxRef.current) {
+      const clamped = Math.max(0, Math.min(playbackIdx, Math.max(0, totalPointsRef.current - 1)));
+      lastSyncedIdxRef.current = clamped;
+      progressRef.current = clamped;
+      setProgress(clamped);
       setIsPlaying(false);
-      return;
+      setManualJumpSignal((s) => s + 1);
     }
-    const intervalMs = Math.max(80, Math.round(900 / speed));
-    const timer = window.setInterval(() => {
-      setPlaybackIdx((prev) => {
-        if (prev + 1 >= logs.length - 1) {
-          setIsPlaying(false);
-          return logs.length - 1;
-        }
-        return prev + 1;
-      });
-    }, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, speed, logs.length, playbackIdx]);
+  }, [playbackIdx]);
+
+  // 60fps requestAnimationFrame loop driving linear interpolation between consecutive points
+  useEffect(() => {
+    if (!isPlaying || logs.length < 2) return;
+    let rafId = 0;
+    let prevTime = performance.now();
+    // Base duration per GPS segment at 1x speed = 1000ms (smooth 60fps interpolation)
+    const tick = (now: number) => {
+      const dtMs = Math.min(100, Math.max(0, now - prevTime));
+      prevTime = now;
+      const lastIdx = Math.max(0, totalPointsRef.current - 1);
+      const next = Math.min(lastIdx, progressRef.current + (dtMs / 1000) * speed);
+      progressRef.current = next;
+      setProgress(next);
+
+      const floorIdx = Math.floor(next);
+      if (floorIdx !== lastSyncedIdxRef.current) {
+        lastSyncedIdxRef.current = floorIdx;
+        onPlaybackIdxChange(floorIdx);
+      }
+
+      if (next >= lastIdx) {
+        setIsPlaying(false);
+        return;
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying, speed, logs.length, onPlaybackIdxChange]);
 
   if (logs.length === 0) return null;
 
-  const safeIdx = Math.min(playbackIdx, logs.length - 1);
+  const canPlay = logs.length >= 2;
+  const maxIdx = Math.max(0, logs.length - 1);
+  const clampedProgress = Math.max(0, Math.min(progress, maxIdx));
+  const segIdx = Math.min(Math.floor(clampedProgress), Math.max(0, maxIdx - 1));
+  const segFrac = canPlay ? Math.max(0, Math.min(1, clampedProgress - segIdx)) : 0;
+  const safeIdx = Math.min(Math.floor(clampedProgress), maxIdx);
   const currentPt = logs[safeIdx];
+  const fromPt = logs[segIdx];
+  const toPt = canPlay ? logs[Math.min(segIdx + 1, maxIdx)] : fromPt;
+
+  const interpLat = fromPt.latitude + (toPt.latitude - fromPt.latitude) * segFrac;
+  const interpLng = fromPt.longitude + (toPt.longitude - fromPt.longitude) * segFrac;
+  const interpolatedPos: [number, number] = [interpLat, interpLng];
+
+  // Update heading only when consecutive points differ meaningfully
+  const segChanged =
+    Math.abs(toPt.latitude - fromPt.latitude) > 1e-6 ||
+    Math.abs(toPt.longitude - fromPt.longitude) > 1e-6;
+  if (segChanged) {
+    lastHeadingRef.current = computeBearingDeg(
+      fromPt.latitude,
+      fromPt.longitude,
+      toPt.latitude,
+      toPt.longitude,
+    );
+  }
+  const headingDeg = lastHeadingRef.current;
+
   const fullPath: Array<[number, number]> = logs.map((l) => [l.latitude, l.longitude]);
-  const traversedPath: Array<[number, number]> = logs.slice(0, safeIdx + 1).map((l) => [l.latitude, l.longitude]);
-  const fitPoints: Array<[number, number]> = [
-    ...fullPath,
-    ...stops.map((s) => [s.latitude, s.longitude] as [number, number]),
-  ];
+  const traversedPath: Array<[number, number]> = canPlay
+    ? [
+        ...fullPath.slice(0, Math.floor(clampedProgress) + 1),
+        ...(segFrac > 0.001 ? [interpolatedPos] : []),
+      ]
+    : [fullPath[0]];
+  const fitPoints: Array<[number, number]> =
+    fullPath.length >= 2
+      ? fullPath
+      : [...fullPath, ...stops.map((s) => [s.latitude, s.longitude] as [number, number])];
+
+  const jumpToIndex = (targetIdx: number) => {
+    const clamped = Math.max(0, Math.min(targetIdx, maxIdx));
+    setIsPlaying(false);
+    progressRef.current = clamped;
+    lastSyncedIdxRef.current = clamped;
+    setProgress(clamped);
+    onPlaybackIdxChange(clamped);
+    setManualJumpSignal((s) => s + 1);
+  };
 
   const handleTogglePlay = () => {
-    if (safeIdx >= logs.length - 1) {
-      setPlaybackIdx(0);
+    if (!canPlay) return;
+    if (progressRef.current >= maxIdx - 0.001) {
+      progressRef.current = 0;
+      lastSyncedIdxRef.current = 0;
+      setProgress(0);
+      onPlaybackIdxChange(0);
+      setManualJumpSignal((s) => s + 1);
       setIsPlaying(true);
     } else {
       setIsPlaying((p) => !p);
@@ -269,23 +432,28 @@ function TripPlaybackSection({ details }: { details: any }) {
       <div className="h-[360px] w-full">
         <MapContainer
           center={fullPath[0]}
-          zoom={14}
+          zoom={16}
           style={{ height: '100%', width: '100%' }}
         >
           <TileLayer
             attribution="&copy; OpenStreetMap"
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          <LiveMapBounds fitKey={`playback-${details.id}`} points={fitPoints} />
+          <LiveMapBounds fitKey={`playback-${details.id}`} points={fitPoints} maxZoom={17} />
+          <PlaybackFollowBus
+            center={interpolatedPos}
+            enabled={isPlaying && followBus}
+            instantTrigger={manualJumpSignal}
+          />
 
           {/* Full path dashed slate-blue */}
           {fullPath.length > 1 && (
             <Polyline positions={fullPath} pathOptions={{ color: '#64748b', weight: 3, opacity: 0.65, dashArray: '6 8' }} />
           )}
 
-          {/* Traversed path bold solid blue */}
+          {/* Smoothly extending traversed path bold solid blue */}
           {traversedPath.length > 1 && (
-            <Polyline positions={traversedPath} pathOptions={{ color: '#2563eb', weight: 4, opacity: 0.95 }} />
+            <Polyline positions={traversedPath} pathOptions={{ color: '#2563eb', weight: 4.5, opacity: 0.95 }} />
           )}
 
           {/* Numbered route stops */}
@@ -308,31 +476,47 @@ function TripPlaybackSection({ details }: { details: any }) {
             </Marker>
           )}
 
-          {/* Moving Bus Marker */}
-          {currentPt && (
-            <Marker position={[currentPt.latitude, currentPt.longitude]} icon={playbackBusIcon}>
-              <Popup>
-                <div><strong>{fmtBaghdadTimeOnly(currentPt.recordedAt)}</strong></div>
-                <div>{currentPt.speed != null ? `${currentPt.speed} کم/ک` : '—'}</div>
-              </Popup>
-            </Marker>
-          )}
+          {/* High-Visibility Directional Moving Bus Marker (ALWAYS on top) */}
+          <Marker
+            position={interpolatedPos}
+            icon={getDirectionalPlaybackBusIcon(headingDeg)}
+            zIndexOffset={1000}
+          >
+            <Popup>
+              <div><strong>{fmtBaghdadTimeOnly(currentPt.recordedAt)}</strong></div>
+              <div>{currentPt.speed != null ? `${currentPt.speed} کم/ک` : '—'}</div>
+            </Popup>
+          </Marker>
         </MapContainer>
       </div>
 
       {/* Controls Bar */}
       <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-t border-[#E2E8F0] space-y-2">
+        {!canPlay && (
+          <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-[6px] px-2.5 py-1.5">
+            بۆ لێدانەوە لانیکەم ٢ خاڵی GPS پێویستە.
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <input
             type="range"
             min={0}
-            max={Math.max(0, logs.length - 1)}
-            value={safeIdx}
+            max={maxIdx}
+            step={0.01}
+            value={clampedProgress}
+            disabled={!canPlay}
             onChange={(e) => {
+              const v = Number(e.target.value);
               setIsPlaying(false);
-              setPlaybackIdx(Number(e.target.value));
+              progressRef.current = v;
+              setProgress(v);
+              const fIdx = Math.floor(v);
+              if (fIdx !== lastSyncedIdxRef.current) {
+                lastSyncedIdxRef.current = fIdx;
+                onPlaybackIdxChange(fIdx);
+              }
             }}
-            className="flex-1 accent-indigo-600 cursor-pointer"
+            className="flex-1 accent-indigo-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           />
         </div>
 
@@ -340,8 +524,8 @@ function TripPlaybackSection({ details }: { details: any }) {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              disabled={safeIdx <= 0}
-              onClick={() => { setIsPlaying(false); setPlaybackIdx((p) => Math.max(0, p - 1)); }}
+              disabled={!canPlay || safeIdx <= 0}
+              onClick={() => jumpToIndex(safeIdx - 1)}
               className="inline-flex items-center justify-center w-8 h-8 rounded-[6px] border border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
               title="هەنگاوی پێشوو"
             >
@@ -350,8 +534,9 @@ function TripPlaybackSection({ details }: { details: any }) {
 
             <button
               type="button"
+              disabled={!canPlay}
               onClick={handleTogglePlay}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[6px] bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[6px] bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               <span>{isPlaying ? 'وەستان' : 'لێدان'}</span>
@@ -359,12 +544,26 @@ function TripPlaybackSection({ details }: { details: any }) {
 
             <button
               type="button"
-              disabled={safeIdx >= logs.length - 1}
-              onClick={() => { setIsPlaying(false); setPlaybackIdx((p) => Math.min(logs.length - 1, p + 1)); }}
+              disabled={!canPlay || safeIdx >= maxIdx}
+              onClick={() => jumpToIndex(safeIdx + 1)}
               className="inline-flex items-center justify-center w-8 h-8 rounded-[6px] border border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
               title="هەنگاوی دواتر"
             >
               <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFollowBus((f) => !f)}
+              className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-[6px] text-[11px] font-bold border cursor-pointer transition-colors ${
+                followBus
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  : 'bg-white text-slate-600 border-[#CBD5E1] hover:bg-slate-100'
+              }`}
+              title="شوێنکەوتنی پاس لەسەر نەخشە لە کاتی لێدانەوەدا"
+            >
+              <LocateFixed className="w-3.5 h-3.5" />
+              <span>شوێنکەوتنی پاس</span>
             </button>
           </div>
 
@@ -528,10 +727,8 @@ export default function SchoolTransport() {
   // Live map modal state (ONLY opened for buses with an ACTIVE trip)
   const [liveMapBusId, setLiveMapBusId] = useState<string | null>(null);
 
-  // Start trip modal
-  const [startTripBus, setStartTripBus] = useState<any | null>(null);
-  const [startTripRouteId, setStartTripRouteId] = useState('');
-  const [startTripNotes, setStartTripNotes] = useState('');
+  // Admin emergency force-end trip confirmation
+  const [forceEndTarget, setForceEndTarget] = useState<{ tripId: string; plateNumber: string } | null>(null);
 
   // Route create/edit modal
   const [routeModalOpen, setRouteModalOpen] = useState(false);
@@ -549,51 +746,6 @@ export default function SchoolTransport() {
     shiftDays: [0, 1, 2, 3, 4, 6] as number[],
     startMinDistanceMeters: 40,
     startMinSpeedKmh: 8,
-  });
-
-  // Driver Browser Live Mode target (shared hook: watchPosition + Wake Lock + offline queue)
-  const [driverModeTarget, setDriverModeTarget] = useState<{
-    bus: any;
-    routeId?: string;
-    mode: 'TRIP' | 'AUTO_WATCH';
-    tripId?: string;
-  } | null>(null);
-
-  const liveTrackingTarget = useMemo(
-    () =>
-      driverModeTarget
-        ? {
-            vehicleId: driverModeTarget.bus?.id,
-            routeId: driverModeTarget.routeId,
-            mode: driverModeTarget.mode,
-            tripId: driverModeTarget.tripId,
-          }
-        : null,
-    [driverModeTarget],
-  );
-
-  const {
-    isTracking: isDriverTracking,
-    setIsTracking: setIsDriverTracking,
-    wakeLockActive,
-    wakeLockSupported,
-    liveAccuracyM,
-    liveSpeedKmh,
-    lastSentAt,
-    lastStatus: lastDriverStatus,
-    gpsError: driverGpsError,
-    offlineCount,
-    flushQueue: flushOfflineGpsQueue,
-  } = useDriverLiveTracking({
-    target: liveTrackingTarget,
-    onAutoStarted: (tripId) => {
-      toast.success('گەشت بە شێوەی خۆکار دەستی پێکرد!');
-      setDriverModeTarget((prev) => (prev ? { ...prev, mode: 'TRIP', tripId } : prev));
-      invalidateAll();
-    },
-    onTripLogged: (tripId) => {
-      setDriverModeTarget((prev) => (prev ? { ...prev, mode: 'TRIP', tripId } : prev));
-    },
   });
 
   // Stops modal (Interactive Map Picker)
@@ -619,19 +771,6 @@ export default function SchoolTransport() {
   });
   const [selectedAlert, setSelectedAlert] = useState<any | null>(null);
 
-  // Student slide-over drawer
-  const [studentDrawerOpen, setStudentDrawerOpen] = useState(false);
-  const [studentDrawerRouteId, setStudentDrawerRouteId] = useState<string>('');
-  const [studentDrawerTitle, setStudentDrawerTitle] = useState<string>('بەڕێوەبردنی خوێندکاران');
-  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
-  const [studentForm, setStudentForm] = useState({
-    studentName: '',
-    guardianName: '',
-    guardianPhone: '',
-    routeId: '',
-    stopId: '',
-  });
-
   // History filters & detail dialog
   const [histFilter, setHistFilter] = useState({
     routeId: '',
@@ -642,6 +781,7 @@ export default function SchoolTransport() {
   });
   const [selectedHistoryTrip, setSelectedHistoryTrip] = useState<any | null>(null);
   const [showRawGpsTable, setShowRawGpsTable] = useState(false);
+  const [playbackIdx, setPlaybackIdx] = useState(0);
 
   // Reward form
   const [rewardForm, setRewardForm] = useState({
@@ -684,12 +824,6 @@ export default function SchoolTransport() {
     queryFn: () => schoolTransportApi.getDrivers(),
   });
 
-  const studentsQuery = useQuery({
-    queryKey: ['st-students', studentDrawerRouteId],
-    queryFn: () => schoolTransportApi.getStudents(studentDrawerRouteId || undefined),
-    enabled: studentDrawerOpen,
-  });
-
   const historyQuery = useQuery({
     queryKey: ['st-history', histFilter],
     queryFn: () => schoolTransportApi.getHistory(histFilter),
@@ -712,94 +846,29 @@ export default function SchoolTransport() {
     queryKey: ['st-trip-details', selectedHistoryTrip?.id],
     queryFn: () => schoolTransportApi.getTripDetails(selectedHistoryTrip!.id),
     enabled: Boolean(selectedHistoryTrip?.id),
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
   });
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['st-buses'] });
     queryClient.invalidateQueries({ queryKey: ['st-routes'] });
-    queryClient.invalidateQueries({ queryKey: ['st-students'] });
     queryClient.invalidateQueries({ queryKey: ['st-history'] });
     queryClient.invalidateQueries({ queryKey: ['st-rewards'] });
     queryClient.invalidateQueries({ queryKey: ['st-alerts'] });
   };
 
   // ── Mutations ──────────────────────────────────────────────────────────────
-  const startTripMut = useMutation({
-    mutationFn: async () => {
-      if (!startTripBus) return;
-      let startLat: number | undefined;
-      let startLng: number | undefined;
-      try {
-        const pos = await getPositionWithFallback();
-        startLat = pos.latitude;
-        startLng = pos.longitude;
-      } catch {
-        // Optional when GPS unavailable on desktop
-      }
-      return schoolTransportApi.startTrip({
-        vehicleId: startTripBus.id,
-        routeId: startTripRouteId || null,
-        startLat,
-        startLng,
-        notes: startTripNotes || undefined,
-      });
-    },
-    onSuccess: (createdTrip: any) => {
-      toast.success('گەشت دەستی پێکرد');
-      const busRef = startTripBus;
-      const routeRef = startTripRouteId;
-      setStartTripBus(null);
-      setStartTripRouteId('');
-      setStartTripNotes('');
-      invalidateAll();
-      if (busRef && createdTrip?.id) {
-        setDriverModeTarget({
-          bus: busRef,
-          routeId: routeRef || createdTrip.routeId || undefined,
-          mode: 'TRIP',
-          tripId: createdTrip.id,
-        });
-        setIsDriverTracking(true);
-      }
-    },
-    onError: (e: any) => toast.error(e?.message || 'دەستپێکردنی گەشت سەرکەوتوو نەبوو'),
-  });
-
+  // Admin emergency force-end only (does NOT send admin's desk GPS coordinates)
   const endTripMut = useMutation({
-    mutationFn: async (tripId: string) => {
-      let endLat: number | undefined;
-      let endLng: number | undefined;
-      try {
-        const pos = await getPositionWithFallback();
-        endLat = pos.latitude;
-        endLng = pos.longitude;
-      } catch {
-        /* desktop optional */
-      }
-      return schoolTransportApi.endTrip(tripId, { endLat, endLng });
-    },
+    mutationFn: (tripId: string) => schoolTransportApi.endTrip(tripId, {}),
     onSuccess: () => {
-      toast.success('گەشت کۆتایی هات و مەودا هەژمارکرا');
+      toast.success('گەشت بە زۆرەملێ داخرا و مەودا هەژمارکرا');
+      setForceEndTarget(null);
       setLiveMapBusId(null);
       invalidateAll();
     },
-    onError: (e: any) => toast.error(e?.message || 'کۆتاییهێنانی گەشت سەرکەوتوو نەبوو'),
-  });
-
-  const pingLocationMut = useMutation({
-    mutationFn: async (tripId: string) => {
-      const pos = await getPositionWithFallback();
-      return schoolTransportApi.logLocation(tripId, {
-        latitude: pos.latitude,
-        longitude: pos.longitude,
-        accuracy: pos.accuracy,
-      });
-    },
-    onSuccess: () => {
-      toast.success('شوێنی GPS تۆمارکرا');
-      invalidateAll();
-    },
-    onError: (e: any) => toast.error(e?.message || 'ناردنی شوێن سەرکەوتوو نەبوو'),
+    onError: (e: any) => toast.error(e?.message || 'داخستنی گەشت سەرکەوتوو نەبوو'),
   });
 
   const saveRouteMut = useMutation({
@@ -892,43 +961,6 @@ export default function SchoolTransport() {
     onError: (e: any) => toast.error(e?.message || 'سڕینەوە سەرکەوتوو نەبوو'),
   });
 
-  const saveStudentMut = useMutation({
-    mutationFn: () => {
-      const payload = {
-        routeId: studentForm.routeId,
-        stopId: studentForm.stopId || null,
-        studentName: studentForm.studentName.trim(),
-        guardianName: studentForm.guardianName.trim() || undefined,
-        guardianPhone: studentForm.guardianPhone.trim() || undefined,
-      };
-      return editingStudentId
-        ? schoolTransportApi.updateStudent(editingStudentId, payload)
-        : schoolTransportApi.createStudent(payload);
-    },
-    onSuccess: () => {
-      toast.success(editingStudentId ? 'زانیاری خوێندکار نوێکرایەوە' : 'خوێندکار زیادکرا');
-      setEditingStudentId(null);
-      setStudentForm((prev) => ({
-        studentName: '',
-        guardianName: '',
-        guardianPhone: '',
-        routeId: studentDrawerRouteId || prev.routeId,
-        stopId: '',
-      }));
-      invalidateAll();
-    },
-    onError: (e: any) => toast.error(e?.message || 'پاشەکەوتکردنی خوێندکار سەرکەوتوو نەبوو'),
-  });
-
-  const deleteStudentMut = useMutation({
-    mutationFn: (id: string) => schoolTransportApi.deleteStudent(id),
-    onSuccess: () => {
-      toast.success('خوێندکار سڕایەوە');
-      invalidateAll();
-    },
-    onError: (e: any) => toast.error(e?.message || 'سڕینەوە سەرکەوتوو نەبوو'),
-  });
-
   const awardRewardMut = useMutation({
     mutationFn: () =>
       schoolTransportApi.awardReward({
@@ -958,7 +990,6 @@ export default function SchoolTransport() {
   const buses = busesQuery.data ?? [];
   const routes = routesQuery.data ?? [];
   const drivers = driversQuery.data ?? [];
-  const students = studentsQuery.data ?? [];
   const fleetVehicles = fleetVehiclesQuery.data?.length ? fleetVehiclesQuery.data : buses;
   const historyTrips = historyQuery.data?.trips ?? [];
   const historySummary = historyQuery.data?.summary ?? {
@@ -981,11 +1012,6 @@ export default function SchoolTransport() {
   const currentStopRoute = useMemo(
     () => (stopRouteId ? routes.find((r: any) => r.id === stopRouteId) ?? null : null),
     [routes, stopRouteId],
-  );
-
-  const selectedStudentFormRoute = useMemo(
-    () => routes.find((r: any) => r.id === studentForm.routeId) ?? null,
-    [routes, studentForm.routeId],
   );
 
   const liveMapPoints = useMemo(() => {
@@ -1056,32 +1082,6 @@ export default function SchoolTransport() {
   const closeRouteModal = () => {
     setRouteModalOpen(false);
     setEditingRouteId(null);
-  };
-
-  const openStudentsDrawer = (opts?: { routeId?: string; title?: string }) => {
-    const rId = opts?.routeId ?? '';
-    setStudentDrawerRouteId(rId);
-    setStudentDrawerTitle(opts?.title ?? 'بەڕێوەبردنی خوێندکاران');
-    setEditingStudentId(null);
-    setStudentForm({
-      studentName: '',
-      guardianName: '',
-      guardianPhone: '',
-      routeId: rId || routes[0]?.id || '',
-      stopId: '',
-    });
-    setStudentDrawerOpen(true);
-  };
-
-  const startEditStudent = (s: any) => {
-    setEditingStudentId(s.id);
-    setStudentForm({
-      studentName: s.studentName || '',
-      guardianName: s.guardianName || '',
-      guardianPhone: s.guardianPhone || '',
-      routeId: s.routeId || '',
-      stopId: s.stopId || '',
-    });
   };
 
   const openStopsModal = (route: any) => {
@@ -1176,25 +1176,14 @@ export default function SchoolTransport() {
           </button>
 
           {canManage && (
-            <>
-              <button
-                type="button"
-                onClick={() => openStudentsDrawer()}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200/80 dark:border-indigo-700/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors cursor-pointer"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>خوێندکاری نوێ</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={openCreateRouteModal}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[10px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>زیادکردنی هێڵ</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={openCreateRouteModal}
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[10px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>زیادکردنی هێڵ</span>
+            </button>
           )}
         </div>
       </div>
@@ -1203,7 +1192,7 @@ export default function SchoolTransport() {
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="inline-flex p-1 rounded-[10px] bg-[#F1F5F9] dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700/70 w-fit max-w-full overflow-x-auto">
           {[
-            { id: 0 as const, label: 'پاسەکان و خوێندکاران', icon: Bus, count: buses.length, alertBadge: false },
+            { id: 0 as const, label: 'پاسەکان و هێڵەکان', icon: Bus, count: buses.length, alertBadge: false },
             { id: 1 as const, label: 'مێژووی ورد', icon: History, alertBadge: false },
             { id: 2 as const, label: 'خەڵات و تۆمارەکان', icon: Award, alertBadge: false },
             { id: 3 as const, label: 'ئاگادارییەکان', icon: Bell, count: unreadAlertsCount, alertBadge: true },
@@ -1432,9 +1421,9 @@ export default function SchoolTransport() {
                       )}
                     </div>
 
-                    {/* Row 3: Actions Footer */}
+                    {/* Row 3: Actions Footer (Admin monitoring only — driver controls live in /driver) */}
                     <div className="px-4 py-3 bg-[#F8FAFC] dark:bg-slate-900/50 border-t border-[#E2E8F0] dark:border-slate-800 flex items-center gap-2 flex-wrap">
-                      {isOutOnTrip ? (
+                      {isOutOnTrip && (
                         <>
                           <button
                             type="button"
@@ -1446,68 +1435,32 @@ export default function SchoolTransport() {
                             <span>نەخشەی زیندوو</span>
                           </button>
 
-                          <Tooltip title="ناردنی شوێنی ئێستای GPS">
-                            <button
-                              type="button"
-                              onClick={() => pingLocationMut.mutate(activeTrip.id)}
-                              disabled={pingLocationMut.isPending}
-                              className="inline-flex items-center justify-center w-9 h-9 rounded-[8px] text-indigo-700 dark:text-indigo-300 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 hover:bg-indigo-50 cursor-pointer disabled:opacity-50"
-                            >
-                              <Navigation className="w-4 h-4" />
-                            </button>
-                          </Tooltip>
-
-                          <button
-                            type="button"
-                            onClick={() => endTripMut.mutate(activeTrip.id)}
-                            disabled={endTripMut.isPending}
-                            className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-[8px] text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-700/50 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Square className="w-3 h-3" />
-                            <span>کۆتاییهێنان</span>
-                          </button>
+                          {canManage && (
+                            <Tooltip title="داخستنی زۆرەملێی گەشتی گیرخواردوو">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForceEndTarget({ tripId: activeTrip.id, plateNumber: bus.plateNumber })
+                                }
+                                disabled={endTripMut.isPending}
+                                className="inline-flex items-center justify-center gap-1 h-9 px-2.5 rounded-[8px] text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-700/50 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Square className="w-3 h-3" />
+                                <span>داخستنی زۆرەملێ</span>
+                              </button>
+                            </Tooltip>
+                          )}
                         </>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStartTripBus(bus);
-                            setStartTripRouteId(primaryRoute?.id ?? '');
-                          }}
-                          className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
-                        >
-                          <Play className="w-3.5 h-3.5" />
-                          <span>دەستپێکردنی گەشت</span>
-                        </button>
                       )}
 
                       <button
                         type="button"
-                        onClick={() => {
-                          setDriverModeTarget({
-                            bus,
-                            routeId: primaryRoute?.id ?? undefined,
-                            mode: isOutOnTrip ? 'TRIP' : 'AUTO_WATCH',
-                            tripId: isOutOnTrip ? activeTrip.id : undefined,
-                          });
-                        }}
-                        className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[8px] text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/50 hover:bg-emerald-100 transition-colors cursor-pointer"
-                      >
-                        <Radio className="w-3.5 h-3.5" />
-                        <span>دۆخی شۆفێر</span>
-                      </button>
-
-                      <button
-                        type="button"
                         onClick={() =>
-                          openStudentsDrawer({
-                            routeId: primaryRoute?.id ?? '',
-                            title: primaryRoute
-                              ? `خوێندکارانی ${primaryRoute.name} (${bus.plateNumber})`
-                              : `خوێندکارانی ${bus.plateNumber}`,
-                          })
+                          navigate(primaryRoute?.id ? `/students?routeId=${primaryRoute.id}` : '/students')
                         }
-                        className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[8px] text-xs font-bold text-[#334155] dark:text-slate-200 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 hover:bg-[#F1F5F9] dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[8px] text-xs font-bold text-[#334155] dark:text-slate-200 bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 hover:bg-[#F1F5F9] dark:hover:bg-slate-700 transition-colors cursor-pointer ${
+                          isOutOnTrip ? '' : 'flex-1'
+                        }`}
                       >
                         <Users className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
                         <span>خوێندکاران</span>
@@ -1604,12 +1557,7 @@ export default function SchoolTransport() {
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <button
                               type="button"
-                              onClick={() =>
-                                openStudentsDrawer({
-                                  routeId: route.id,
-                                  title: `خوێندکارانی ${route.name}`,
-                                })
-                              }
+                              onClick={() => navigate(`/students?routeId=${route.id}`)}
                               className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 cursor-pointer"
                             >
                               <Users className="w-3.5 h-3.5" />
@@ -2348,266 +2296,6 @@ export default function SchoolTransport() {
       )}
 
       {/* ════════════════════════════════════════════════════════════════════ */}
-      {/* SLIDE-OVER STUDENT MANAGEMENT DRAWER                                */}
-      {/* ════════════════════════════════════════════════════════════════════ */}
-      <Drawer
-        anchor="left"
-        open={studentDrawerOpen}
-        onClose={() => setStudentDrawerOpen(false)}
-        PaperProps={{
-          sx: {
-            width: { xs: '100%', sm: 460 },
-            borderRadius: 0,
-            borderRight: '1px solid #E2E8F0',
-            boxShadow: '-12px 0 40px rgba(15,23,42,0.12)',
-          },
-        }}
-      >
-        <div className="h-full flex flex-col bg-white dark:bg-[#1a1d24] text-[#0F172A] dark:text-slate-100" dir="rtl">
-          {/* Drawer Header */}
-          <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-slate-700/70 bg-[#F8FAFC] dark:bg-slate-900/70 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-[8px] bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center flex-shrink-0">
-                <Users className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold truncate">{studentDrawerTitle}</h3>
-                <p className="text-[11px] text-slate-500">
-                  {students.length} خوێندکار تۆمارکراوە
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStudentDrawerOpen(false)}
-              className="w-8 h-8 rounded-[8px] inline-flex items-center justify-center text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-5 space-y-5">
-            {/* Add / Edit Student Form */}
-            {canManage && (
-              <div className="p-4 rounded-[10px] border border-[#E2E8F0] dark:border-slate-700/70 bg-[#F8FAFC] dark:bg-slate-900/50 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-[#0F172A] dark:text-slate-100">
-                    {editingStudentId ? 'دەستکاریکردنی خوێندکار' : 'زیادکردنی خوێندکاری نوێ'}
-                  </h4>
-                  {editingStudentId && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingStudentId(null);
-                        setStudentForm({
-                          studentName: '',
-                          guardianName: '',
-                          guardianPhone: '',
-                          routeId: studentDrawerRouteId || routes[0]?.id || '',
-                          stopId: '',
-                        });
-                      }}
-                      className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                    >
-                      پاشگەزبوونەوە
-                    </button>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    ناوی خوێندکار *
-                  </label>
-                  <input
-                    type="text"
-                    value={studentForm.studentName}
-                    onChange={(e) => setStudentForm({ ...studentForm, studentName: e.target.value })}
-                    placeholder="نموونە: ئەحمەد عومەر"
-                    className={INPUT_CLS}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      ناوی دایک/باوک
-                    </label>
-                    <input
-                      type="text"
-                      value={studentForm.guardianName}
-                      onChange={(e) => setStudentForm({ ...studentForm, guardianName: e.target.value })}
-                      placeholder="ناوی سەرپەرشتیار"
-                      className={INPUT_CLS}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      ژمارە مۆبایل
-                    </label>
-                    <input
-                      type="tel"
-                      dir="ltr"
-                      value={studentForm.guardianPhone}
-                      onChange={(e) => setStudentForm({ ...studentForm, guardianPhone: e.target.value })}
-                      placeholder="0750xxxxxxx"
-                      className={`${INPUT_CLS} text-right`}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      هێڵ/پاس *
-                    </label>
-                    <select
-                      value={studentForm.routeId}
-                      onChange={(e) =>
-                        setStudentForm({ ...studentForm, routeId: e.target.value, stopId: '' })
-                      }
-                      className={INPUT_CLS}
-                    >
-                      <option value="">هەڵبژاردنی هێڵ...</option>
-                      {routes.map((r: any) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                          {r.vehicle ? ` (${r.vehicle.plateNumber})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      وێستگە/گەڕەک
-                    </label>
-                    <select
-                      value={studentForm.stopId}
-                      onChange={(e) => setStudentForm({ ...studentForm, stopId: e.target.value })}
-                      className={INPUT_CLS}
-                    >
-                      <option value="">بێ وێستگەی دیاریکراو</option>
-                      {(selectedStudentFormRoute?.stops ?? []).map((s: any) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                          {s.scheduledTime ? ` (${s.scheduledTime})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {routes.length === 0 && (
-                  <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                    سەرەتا هێڵێک زیاد بکە بۆ ئەوەی بتوانیت خوێندکار تۆمار بکەیت.
-                  </p>
-                )}
-
-                <button
-                  type="button"
-                  disabled={
-                    !studentForm.studentName.trim() ||
-                    !studentForm.routeId ||
-                    saveStudentMut.isPending
-                  }
-                  onClick={() => saveStudentMut.mutate()}
-                  className="w-full inline-flex items-center justify-center gap-1.5 h-9 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
-                >
-                  {editingStudentId ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                  <span>{editingStudentId ? 'نوێکردنەوە' : 'زیادکردنی خوێندکار'}</span>
-                </button>
-              </div>
-            )}
-
-            {/* Route Filter */}
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-xs font-bold text-[#0F172A] dark:text-slate-100">لیستی خوێندکاران</h4>
-              <select
-                value={studentDrawerRouteId}
-                onChange={(e) => setStudentDrawerRouteId(e.target.value)}
-                className="h-8 px-2.5 text-xs rounded-[8px] border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900"
-              >
-                <option value="">هەموو هێڵەکان</option>
-                {routes.map((r: any) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Student Rows */}
-            {studentsQuery.isLoading ? (
-              <div className="py-8 flex justify-center">
-                <CircularProgress size={22} />
-              </div>
-            ) : students.length === 0 ? (
-              <div className="py-8 text-center rounded-[10px] border border-dashed border-[#CBD5E1] dark:border-slate-700 text-xs text-slate-500">
-                هیچ خوێندکارێک لەم هێڵەدا تۆمار نەکراوە.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {students.map((s: any) => (
-                  <div
-                    key={s.id}
-                    className="p-3 rounded-[10px] border border-[#E2E8F0] dark:border-slate-700/70 bg-white dark:bg-slate-900/40 flex items-start justify-between gap-2 hover:border-[#CBD5E1] transition-colors"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <div className="text-sm font-bold text-[#0F172A] dark:text-slate-100 truncate">
-                        {s.studentName}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        {s.guardianName && <span>{s.guardianName}</span>}
-                        {s.guardianPhone && (
-                          <span className="inline-flex items-center gap-1 font-mono" dir="ltr">
-                            <Phone className="w-3 h-3" />
-                            {s.guardianPhone}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                        {s.route?.name && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] text-[10px] font-bold bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
-                            {s.route.name}
-                          </span>
-                        )}
-                        {s.stop?.name && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-bold bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300">
-                            <MapPin className="w-2.5 h-2.5" />
-                            {s.stop.name}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {canManage && (
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => startEditStudent(s)}
-                          title="دەستکاری"
-                          className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteStudentMut.mutate(s.id)}
-                          title="سڕینەوە"
-                          className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </Drawer>
-
-      {/* ════════════════════════════════════════════════════════════════════ */}
       {/* MODALS (explicitly overriding ThemeContext's 28px dialog radius)    */}
       {/* ════════════════════════════════════════════════════════════════════ */}
 
@@ -2658,6 +2346,7 @@ export default function SchoolTransport() {
                     <Marker
                       position={[liveBus.currentLatitude, liveBus.currentLongitude]}
                       icon={busMapIcon}
+                      zIndexOffset={1000}
                     >
                       <Popup>
                         <strong>{liveBus.plateNumber}</strong>
@@ -2700,17 +2389,6 @@ export default function SchoolTransport() {
           )}
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
-          {liveBus?.activeTrip && (
-            <button
-              type="button"
-              onClick={() => pingLocationMut.mutate(liveBus.activeTrip.id)}
-              disabled={pingLocationMut.isPending}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[8px] text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 cursor-pointer disabled:opacity-50"
-            >
-              <Navigation className="w-3.5 h-3.5" />
-              <span>نوێکردنەوەی GPS</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setLiveMapBusId(null)}
@@ -2721,234 +2399,42 @@ export default function SchoolTransport() {
         </DialogActions>
       </Dialog>
 
-      {/* Driver Browser Live Tracking Modal (watchPosition + Wake Lock + Offline Queue) */}
+      {/* Admin Emergency Force-End Trip Confirmation Modal */}
       <Dialog
-        open={Boolean(driverModeTarget)}
-        onClose={() => {
-          setIsDriverTracking(false);
-          setDriverModeTarget(null);
-        }}
-        maxWidth="xs"
-        fullWidth
-        PaperProps={{ sx: DIALOG_PAPER_SX }}
-      >
-        <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span className="inline-flex items-center gap-2">
-            <Radio className={`w-4 h-4 ${isDriverTracking ? 'text-emerald-600 animate-pulse' : 'text-slate-400'}`} />
-            <span>
-              دۆخی شۆفێر — <span dir="ltr">{driverModeTarget?.bus?.plateNumber}</span>
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              setIsDriverTracking(false);
-              setDriverModeTarget(null);
-            }}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </DialogTitle>
-        <DialogContent dividers>
-          <div className="space-y-3.5" dir="rtl">
-            {/* Big Live Status Banner */}
-            <div
-              className={`p-3.5 rounded-[10px] border text-center ${
-                isDriverTracking
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-700'
-              }`}
-            >
-              <div className="flex items-center justify-center gap-2 font-bold text-sm">
-                <LiveDot color={isDriverTracking ? 'bg-emerald-500' : 'bg-slate-400'} ping={isDriverTracking} />
-                <span>
-                  {isDriverTracking
-                    ? 'لە ئەرکدایە — شاشەکە بە کراوەیی بهێڵەوە'
-                    : driverModeTarget?.mode === 'TRIP'
-                    ? 'ئامادەیە بۆ ناردنی شوێنی گەشت'
-                    : 'چاودێری خۆکار لە کاتی دەوامدا'}
-                </span>
-              </div>
-              {lastDriverStatus && (
-                <p className="text-xs mt-1 font-medium opacity-85">{lastDriverStatus}</p>
-              )}
-            </div>
-
-            {/* Telemetry Grid */}
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <div className="p-2.5 rounded-[8px] border border-[#E2E8F0] bg-white">
-                <div className="text-slate-500 mb-0.5 flex items-center gap-1">
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span>Wake Lock</span>
-                </div>
-                <div className={`font-bold ${wakeLockActive ? 'text-emerald-700' : 'text-slate-600'}`}>
-                  {wakeLockActive ? 'شاشە بە کراوەییە' : wakeLockSupported ? 'ناچالاکە' : 'بێ پشتگیری'}
-                </div>
-              </div>
-
-              <div className="p-2.5 rounded-[8px] border border-[#E2E8F0] bg-white">
-                <div className="text-slate-500 mb-0.5 flex items-center gap-1">
-                  <LocateFixed className="w-3.5 h-3.5" />
-                  <span>دەقەتی GPS</span>
-                </div>
-                <div
-                  className={`font-bold tabular-nums ${
-                    liveAccuracyM == null
-                      ? 'text-slate-500'
-                      : liveAccuracyM <= 30
-                      ? 'text-emerald-700'
-                      : liveAccuracyM <= 100
-                      ? 'text-amber-700'
-                      : 'text-rose-700'
-                  }`}
-                >
-                  {liveAccuracyM != null ? `±${liveAccuracyM} م` : '—'}
-                </div>
-              </div>
-
-              <div className="p-2.5 rounded-[8px] border border-[#E2E8F0] bg-white">
-                <div className="text-slate-500 mb-0.5 flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>دوا ناردن</span>
-                </div>
-                <div className="font-bold font-mono tabular-nums text-[11px]" dir="ltr">
-                  {lastSentAt || '—'}
-                </div>
-              </div>
-
-              <div className="p-2.5 rounded-[8px] border border-[#E2E8F0] bg-white">
-                <div className="text-slate-500 mb-0.5 flex items-center gap-1">
-                  <Wifi className="w-3.5 h-3.5" />
-                  <span>خاڵی ئۆفلاین</span>
-                </div>
-                <div className={`font-bold tabular-nums ${offlineCount > 0 ? 'text-amber-700' : 'text-slate-700'}`}>
-                  {offlineCount} خاڵ
-                  {liveSpeedKmh != null ? ` • ${liveSpeedKmh} کم/ک` : ''}
-                </div>
-              </div>
-            </div>
-
-            {driverGpsError && (
-              <div className="p-2.5 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-                {driverGpsError}
-              </div>
-            )}
-
-            {/* Short Kurdish Reminder */}
-            <div className="p-2.5 rounded-[8px] bg-amber-50 border border-amber-200 text-amber-800 text-[11px] flex items-start gap-2">
-              <ShieldAlert className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <span>
-                تکایە لە کاتی گەشتدا شاشەی مۆبایلەکە بە کراوەیی بهێڵەوە، پەیوەندی HTTPS بپارێزە و ئەگەر دەکرێت مۆبایلەکە لە شەحندا بێت.
-              </span>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => setIsDriverTracking((prev) => !prev)}
-                className={`w-full inline-flex items-center justify-center gap-2 h-10 rounded-[8px] text-xs font-bold text-white cursor-pointer transition-colors ${
-                  isDriverTracking
-                    ? 'bg-amber-600 hover:bg-amber-700'
-                    : 'bg-emerald-600 hover:bg-emerald-700'
-                }`}
-              >
-                {isDriverTracking ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>
-                  {isDriverTracking
-                    ? 'ڕاگرتنی ناردنی GPS'
-                    : driverModeTarget?.mode === 'TRIP'
-                    ? 'دەستپێکردنی ناردنی زیندوو'
-                    : 'چاودێری خۆکار لە کاتی دەوامدا'}
-                </span>
-              </button>
-
-              {offlineCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => flushOfflineGpsQueue()}
-                  className="w-full h-9 rounded-[8px] text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
-                >
-                  ناردنەوەی {offlineCount} خاڵی ئۆفلاین
-                </button>
-              )}
-
-              {driverModeTarget?.mode === 'TRIP' && driverModeTarget.tripId && (
-                <button
-                  type="button"
-                  disabled={endTripMut.isPending}
-                  onClick={() => {
-                    const tid = driverModeTarget.tripId!;
-                    setIsDriverTracking(false);
-                    endTripMut.mutate(tid);
-                    setDriverModeTarget(null);
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 h-9 rounded-[8px] text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 cursor-pointer disabled:opacity-50"
-                >
-                  <Square className="w-3.5 h-3.5" />
-                  <span>کۆتاییهێنانی گەشت</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Start Trip Modal */}
-      <Dialog
-        open={Boolean(startTripBus)}
-        onClose={() => setStartTripBus(null)}
+        open={Boolean(forceEndTarget)}
+        onClose={() => setForceEndTarget(null)}
         maxWidth="xs"
         fullWidth
         PaperProps={{ sx: DIALOG_PAPER_SX }}
       >
         <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem' }}>
-          دەستپێکردنی گەشت — <span dir="ltr">{startTripBus?.plateNumber}</span>
+          داخستنی زۆرەملێی گەشت — <span dir="ltr">{forceEndTarget?.plateNumber}</span>
         </DialogTitle>
         <DialogContent dividers>
-          <div className="space-y-3" dir="rtl">
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">هێڵی گەشت</label>
-              <select
-                value={startTripRouteId}
-                onChange={(e) => setStartTripRouteId(e.target.value)}
-                className={INPUT_CLS}
-              >
-                <option value="">بێ هێڵی دیاریکراو</option>
-                {routes.map((r: any) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} ({r.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">تێبینی (ئارەزوومەندانە)</label>
-              <textarea
-                rows={2}
-                value={startTripNotes}
-                onChange={(e) => setStartTripNotes(e.target.value)}
-                className="w-full p-3 text-sm rounded-[8px] border border-[#CBD5E1] bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-              />
-            </div>
+          <div className="space-y-2.5 text-sm text-slate-700" dir="rtl">
+            <p className="font-semibold text-[#0F172A]">
+              دڵنیایت دەتەوێت ئەم گەشتە بە زۆرەملێ دابخەیت؟
+            </p>
+            <p className="text-xs text-slate-500">
+              تەنها کاتێک بەکاری بهێنە کە مۆبایلی شۆفێر کوژاوەتەوە یان گەشتەکە بە چالاکی گیرخواردووە. مەوداکە لە دواین خاڵی باوەڕپێکراوی GPS هەژمار دەکرێت.
+            </p>
           </div>
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
           <button
             type="button"
-            onClick={() => setStartTripBus(null)}
+            onClick={() => setForceEndTarget(null)}
             className="h-9 px-4 rounded-[8px] text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
           >
             پاشگەزبوونەوە
           </button>
           <button
             type="button"
-            onClick={() => startTripMut.mutate()}
-            disabled={startTripMut.isPending}
-            className="h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+            onClick={() => forceEndTarget && endTripMut.mutate(forceEndTarget.tripId)}
+            disabled={endTripMut.isPending}
+            className="h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
           >
-            دەستپێکردن
+            داخستنی زۆرەملێ
           </button>
         </DialogActions>
       </Dialog>
@@ -3455,6 +2941,7 @@ export default function SchoolTransport() {
         onClose={() => {
           setSelectedHistoryTrip(null);
           setShowRawGpsTable(false);
+          setPlaybackIdx(0);
         }}
         maxWidth="md"
         fullWidth
@@ -3519,7 +3006,12 @@ export default function SchoolTransport() {
 
                 {/* Interactive Step-by-Step Playback Map */}
                 {!tripDetailsQuery.isLoading && detailLogs.length > 0 && (
-                  <TripPlaybackSection key={details.id} details={details} />
+                  <TripPlaybackSection
+                    key={details.id}
+                    details={details}
+                    playbackIdx={playbackIdx}
+                    onPlaybackIdxChange={setPlaybackIdx}
+                  />
                 )}
 
                 {/* Student Attendance Section */}
@@ -3599,6 +3091,7 @@ export default function SchoolTransport() {
                         <table className="w-full text-right border-collapse">
                           <thead className="sticky top-0 z-10">
                             <tr>
+                              <th className={TH_CLS}>#</th>
                               <th className={TH_CLS}>کات</th>
                               <th className={TH_CLS}>Latitude</th>
                               <th className={TH_CLS}>Longitude</th>
@@ -3607,25 +3100,41 @@ export default function SchoolTransport() {
                             </tr>
                           </thead>
                           <tbody>
-                            {detailLogs.map((l: any) => (
-                              <tr key={l.id} className="hover:bg-[#F8FAFC]">
-                                <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
-                                  {fmtBaghdad(l.recordedAt)}
-                                </td>
-                                <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
-                                  {Number(l.latitude).toFixed(5)}
-                                </td>
-                                <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
-                                  {Number(l.longitude).toFixed(5)}
-                                </td>
-                                <td className={`${TD_CLS} tabular-nums`}>
-                                  {l.speed != null ? `${l.speed} کم/ک` : '—'}
-                                </td>
-                                <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
-                                  {l.accuracy != null ? `±${Math.round(l.accuracy)}m` : '—'}
-                                </td>
-                              </tr>
-                            ))}
+                            {detailLogs.map((l: any, idx: number) => {
+                              const isActiveRow = idx === Math.min(playbackIdx, detailLogs.length - 1);
+                              return (
+                                <tr
+                                  key={l.id}
+                                  onClick={() => setPlaybackIdx(idx)}
+                                  className={`cursor-pointer transition-colors ${
+                                    isActiveRow
+                                      ? 'bg-indigo-50 dark:bg-indigo-900/30 font-bold ring-1 ring-inset ring-indigo-300'
+                                      : 'hover:bg-[#F8FAFC]'
+                                  }`}
+                                >
+                                  <td className={`${TD_CLS} tabular-nums text-xs`}>
+                                    <span className={`inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded text-[11px] font-bold ${isActiveRow ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                      {idx + 1}
+                                    </span>
+                                  </td>
+                                  <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
+                                    {fmtBaghdad(l.recordedAt)}
+                                  </td>
+                                  <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
+                                    {Number(l.latitude).toFixed(5)}
+                                  </td>
+                                  <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
+                                    {Number(l.longitude).toFixed(5)}
+                                  </td>
+                                  <td className={`${TD_CLS} tabular-nums`}>
+                                    {l.speed != null ? `${l.speed} کم/ک` : '—'}
+                                  </td>
+                                  <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
+                                    {l.accuracy != null ? `±${Math.round(l.accuracy)}m` : '—'}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -3642,6 +3151,7 @@ export default function SchoolTransport() {
             onClick={() => {
               setSelectedHistoryTrip(null);
               setShowRawGpsTable(false);
+              setPlaybackIdx(0);
             }}
             className="h-9 px-4 rounded-[8px] text-xs font-bold text-slate-700 bg-[#F1F5F9] hover:bg-slate-200 cursor-pointer"
           >

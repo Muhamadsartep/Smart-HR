@@ -41,8 +41,15 @@ const DEFAULT_AUTOMATION_SETTINGS = {
   lateDeductionsEnabled: true,
   earlyLeavePenaltiesEnabled: true,
   fridayRestDayExclusion: true,
-  allowedBreakMinutes: 0,
+  allowedBreakMinutes: 60,
   deductExcessBreakOnly: false,
+  payrollCycleMode: 'CALENDAR',
+  payrollCycleStartDay: 1,
+  payrollCycleEndDay: 31,
+  graceMode: 'CLIFF',
+  multiPunchMode: 'FIRST_LAST_WITH_BREAKS',
+  missingCheckoutPolicy: 'AUTO_CLOSE_NO_PENALTY',
+  overtimeMode: 'APPROVAL_ONLY',
 };
 
 function parseBool(value: unknown, fallback: boolean): boolean {
@@ -74,8 +81,18 @@ function toAutomationPayload(data: any) {
     lateDeductionsEnabled: parseBool(data.lateDeductionsEnabled, true),
     earlyLeavePenaltiesEnabled: parseBool(data.earlyLeavePenaltiesEnabled, true),
     fridayRestDayExclusion: parseBool(data.fridayRestDayExclusion, true),
-    allowedBreakMinutes: parseIntClamped(data.allowedBreakMinutes, 0, 0, 240),
+    allowedBreakMinutes: parseIntClamped(data.allowedBreakMinutes, 60, 0, 240),
     deductExcessBreakOnly: parseBool(data.deductExcessBreakOnly, false),
+    payrollCycleMode: data.payrollCycleMode === 'CUSTOM' ? 'CUSTOM' : 'CALENDAR',
+    payrollCycleStartDay: parseIntClamped(data.payrollCycleStartDay, 1, 1, 28),
+    payrollCycleEndDay: parseIntClamped(data.payrollCycleEndDay, 31, 1, 31),
+    graceMode: data.graceMode === 'EXCESS_ONLY' ? 'EXCESS_ONLY' : 'CLIFF',
+    multiPunchMode: data.multiPunchMode === 'FIRST_LAST_ONLY' ? 'FIRST_LAST_ONLY' : 'FIRST_LAST_WITH_BREAKS',
+    missingCheckoutPolicy:
+      data.missingCheckoutPolicy === 'HALF_DAY_DEDUCT' || data.missingCheckoutPolicy === 'FLAG_FOR_HR'
+        ? data.missingCheckoutPolicy
+        : 'AUTO_CLOSE_NO_PENALTY',
+    overtimeMode: data.overtimeMode === 'AUTO_FROM_PUNCH' ? 'AUTO_FROM_PUNCH' : 'APPROVAL_ONLY',
   };
 }
 
@@ -539,7 +556,32 @@ router.get('/history', async (req: Request, res: Response) => {
       take: 90, // last 90 days of history
     });
 
-    res.json(records);
+    // Resolve ZKTeco device names referenced via `biometric:<SN>` in notes (single batched query)
+    const sns = new Set<string>();
+    for (const r of records) {
+      const m = r.notes?.match(/biometric:([^\s;,]+)/i);
+      if (m?.[1]) sns.add(m[1].trim());
+    }
+    const devMap = new Map<string, string>();
+    if (sns.size > 0) {
+      const devs = await prisma.biometricDevice.findMany({
+        where: { serialNumber: { in: Array.from(sns) } },
+        select: { serialNumber: true, name: true },
+      });
+      for (const d of devs) devMap.set(d.serialNumber, d.name);
+    }
+
+    const enriched = records.map((r) => {
+      const m = r.notes?.match(/biometric:([^\s;,]+)/i);
+      const deviceSn = m?.[1]?.trim() || null;
+      return {
+        ...r,
+        biometricDeviceSn: deviceSn,
+        biometricDeviceName: deviceSn ? devMap.get(deviceSn) ?? deviceSn : null,
+      };
+    });
+
+    res.json(enriched);
   } catch (error) {
     console.error('GET /attendance/history error:', error);
     res.status(500).json({ error: 'Failed to fetch attendance history' });
@@ -787,345 +829,28 @@ async function enforceGeofenceCheckOut(
   return { projectSiteId: '', offlineBypass: true };
 }
 
-// ── CLOCK IN ──────────────────────────────────────────────────────────────────
+// ── EMPLOYEE SELF-SERVICE PUNCHES DISABLED (100% BIOMETRIC) ───────────────────
+const BIOMETRIC_ONLY_ERROR =
+  'تۆمارکردنی ئامادەبوون تەنها لە ڕێگەی ئامێرەکانی پەنجەمۆر و ڕوخسارەوە دەبێت';
+
+function rejectEmployeeSelfPunch(_req: Request, res: Response) {
+  return res.status(403).json({
+    error: BIOMETRIC_ONLY_ERROR,
+    code: 'BIOMETRIC_ONLY',
+  });
+}
+
 // POST /api/attendance/clock-in
-router.post('/clock-in', stripClientTimestamps, async (req: Request, res: Response) => {
-  try {
-    const { shiftType = 'DAY', notes } = req.body;
-    const employeeId = req.user.id;
+router.post('/clock-in', rejectEmployeeSelfPunch);
 
-    const geo = await enforceGeofence(req, res);
-    if (geo === null) return;
-
-    const punch = resolvePunchTime(req.body);
-    if (punch.kind === 'invalid') return res.status(400).json({ error: punch.error });
-    const now = punch.at;
-
-    const today = baghdadDayStart(now);
-    const todayEnd = new Date(today.getTime() + 24 * 60 * 60 * 1000);
-
-    const [existing, window] = await Promise.all([
-      prisma.attendance.findFirst({
-        where: { employeeId, date: { gte: today, lt: todayEnd } } }),
-      resolveShiftWindow(employeeId, today),
-    ]);
-
-    const baseNotes = [notes].filter(Boolean) as string[];
-    if (punch.isOfflineRecord) baseNotes.push('offline-sync');
-
-    const { resolvedShiftType, status, lateMinutes, mergedNotes } = computeClockInDetails({
-      now,
-      window,
-      requestedShiftType: shiftType,
-      baseNotes,
-    });
-
-    const siteData = geo.projectSiteId ? { projectSiteId: geo.projectSiteId } : {};
-
-    // If the employee has an unclosed shift from a previous day, auto-close it before starting a new one
-    const openPastShift = await prisma.attendance.findFirst({
-      where: {
-        employeeId,
-        date: { lt: today },
-        checkIn: { not: null },
-        checkOut: null,
-      },
-      orderBy: { checkIn: 'desc' },
-      include: {
-        breaks: true,
-        employee: { select: { departmentId: true } },
-      },
-    });
-    if (openPastShift && openPastShift.checkIn) {
-      await closeIfOverdue(openPastShift, now);
-    }
-
-    // The first punch of the day stands. A later flush cannot rewrite it.
-    if (existing?.checkIn) {
-      return res.status(409).json({ error: 'Already clocked in today', record: existing });
-    }
-
-    let record;
-    if (existing) {
-      record = await prisma.attendance.update({
-        where: { id: existing.id },
-        data: {
-          checkIn: now,
-          status,
-          lateMinutes,
-          breakMinutes: 0,
-          excessBreakMinutes: 0,
-          notes: mergedNotes,
-          shiftType: resolvedShiftType,
-          isOfflineRecord: punch.isOfflineRecord,
-          ...siteData } });
-    } else {
-      try {
-        record = await prisma.attendance.create({
-          data: {
-            employeeId,
-            date: today,
-            checkIn: now,
-            shiftType: resolvedShiftType,
-            status,
-            lateMinutes,
-            breakMinutes: 0,
-            excessBreakMinutes: 0,
-            notes: mergedNotes,
-            isOfflineRecord: punch.isOfflineRecord,
-            ...siteData } as any });
-      } catch (createErr: any) {
-        if (createErr?.code === 'P2002') {
-          const dup = await prisma.attendance.findUnique({
-            where: { employeeId_date: { employeeId, date: today } },
-          });
-          return res.status(409).json({ error: 'Already clocked in today', record: dup });
-        }
-        throw createErr;
-      }
-    }
-
-    res.status(201).json({ message: 'Clock-in recorded.', record });
-  } catch (error) {
-    console.error('POST /attendance/clock-in error:', error);
-    res.status(500).json({ error: 'Failed to record clock-in' });
-  }
-});
-
-// ── CLOCK OUT ─────────────────────────────────────────────────────────────────
 // POST /api/attendance/clock-out & /api/attendance/check-out
-router.post(['/clock-out', '/check-out'], stripClientTimestamps, async (req: Request, res: Response) => {
-  if (!req.user?.id) {
-    return res.status(401).json({ error: 'Authentication required' });
-  }
+router.post(['/clock-out', '/check-out'], rejectEmployeeSelfPunch);
 
-  // Clock-out uses the lenient geofence helper — never blocks an already-clocked-in user.
-  const geo = await enforceGeofenceCheckOut(req, res);
-  if (geo === null) return;
-
-  try {
-    const employeeId = req.user.id;
-
-    const punch = resolvePunchTime(req.body);
-    if (punch.kind === 'invalid') return res.status(400).json({ error: punch.error });
-    const now = punch.at;
-    const today = baghdadDayStart(now);
-
-    // Query the user's currently active/open attendance record, regardless of creation date
-    let existing = null;
-    if (req.body?.attendanceId) {
-      existing = await prisma.attendance.findFirst({
-        where: { id: String(req.body.attendanceId), employeeId },
-        include: { breaks: true, employee: { select: { departmentId: true } } }
-      });
-    }
-
-    if (!existing || existing.checkOut !== null) {
-      existing = await prisma.attendance.findFirst({
-        where: {
-          employeeId,
-          checkIn: { not: null },
-          checkOut: null,
-        },
-        orderBy: { checkIn: 'desc' },
-        include: { breaks: true, employee: { select: { departmentId: true } } }
-      });
-    }
-
-    if (!existing) {
-      // Check if there is an already closed record for today or recent (repeat flush / duplicate click / auto-closed)
-      const recentClosed = req.body?.attendanceId
-        ? await prisma.attendance.findFirst({
-            where: { id: String(req.body.attendanceId), employeeId, checkOut: { not: null } },
-          })
-        : await prisma.attendance.findFirst({
-            where: { employeeId, checkOut: { not: null } },
-            orderBy: { checkIn: 'desc' },
-          });
-
-      if (recentClosed?.notes?.includes(AUTO_CHECKOUT_SCHEDULE_NOTE)) {
-        return res.status(400).json({
-          error: 'Your previous shift was already closed based on schedule. Please clock in for today.',
-          autoClosed: true,
-          record: recentClosed,
-        });
-      }
-
-      if (recentClosed && recentClosed.date.getTime() === today.getTime()) {
-        return res.json({ message: 'Clock-out already recorded.', record: recentClosed, conflict: 'kept-earlier' });
-      }
-      return res.status(400).json({ error: 'No active clock-in record found' });
-    }
-
-    if (!existing.checkIn) {
-      return res.status(400).json({ error: 'No clock-in record' });
-    }
-
-    // A repeat flush of an already-closed record must not re-stamp the checkout.
-    if (existing.checkOut) {
-      return res.json({ message: 'Clock-out already recorded.', record: existing, conflict: 'kept-earlier' });
-    }
-
-    // Check if the open record has already expired past its shift schedule cutoff
-    const result = await closeIfOverdue(existing, now);
-    if (result.closed) {
-      // Shift is expired past its scheduled end + grace period. Auto-close it cleanly at scheduledEnd!
-      return res.status(400).json({
-        error: 'Your previous shift was already closed based on schedule. Please clock in for today.',
-        autoClosed: true,
-        record: result.record,
-      });
-    }
-
-    const record = await closeAttendancePunch({
-      existing: {
-        ...existing,
-        checkIn: existing.checkIn,
-        date: existing.date || today,
-      },
-      now,
-      extraUpdateData: punch.isOfflineRecord ? { isOfflineRecord: true } : {},
-    });
-
-    res.json({ message: 'Clock-out recorded.', record });
-  } catch (error) {
-    console.error('POST /attendance/clock-out error:', error);
-    res.status(500).json({ error: 'Failed to record clock-out' });
-  }
-});
-
-// ── PAUSE / BREAK ─────────────────────────────────────────────────────────────
 // POST /api/attendance/pause
-router.post('/pause', stripClientTimestamps, async (req: Request, res: Response) => {
-  if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
+router.post('/pause', rejectEmployeeSelfPunch);
 
-  // Use lenient clock-out helper for pause too (exit action — don't trap the user).
-  const geo = await enforceGeofenceCheckOut(req, res);
-  if (geo === null) return;
-
-  try {
-    const { latitude, longitude } = req.body;
-    const employeeId = req.user.id;
-
-    const punch = resolvePunchTime(req.body);
-    if (punch.kind === 'invalid') return res.status(400).json({ error: punch.error });
-    const now = punch.at;
-    const today = baghdadDayStart(now);
-
-    const existing = await prisma.attendance.findFirst({ 
-      where: {
-        employeeId,
-        checkIn: { not: null },
-        checkOut: null,
-      },
-      orderBy: { checkIn: 'desc' },
-      include: { breaks: true } 
-    });
-    
-    if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
-    if (existing.checkOut) return res.status(400).json({ error: 'Already clocked out' });
-
-    // Reject and auto-close if shift grace cutoff has already passed
-    const pauseResult = await closeIfOverdue(existing, now);
-    if (pauseResult.closed) {
-      return res.status(400).json({
-        error: 'Your previous shift was already closed based on schedule. Please clock in for today.',
-        autoClosed: true,
-        record: pauseResult.record,
-      });
-    }
-
-    const activeBreak = existing.breaks.find(b => b.endTime === null);
-    if (activeBreak) return res.status(409).json({ error: 'Already on a break' });
-
-    await prisma.attendanceBreak.create({
-      data: {
-        attendanceId: existing.id,
-        startTime: now,
-        latitude: latitude ? parseFloat(latitude) : null,
-        longitude: longitude ? parseFloat(longitude) : null }
-    });
-
-    // The break bounds the day's paid hours, so a device-timed one is auditable.
-    if (punch.isOfflineRecord) {
-      await prisma.attendance.update({
-        where: { id: existing.id },
-        data: { isOfflineRecord: true },
-      });
-    }
-
-    res.json({ message: 'Break started.' });
-  } catch (error) {
-    console.error('POST /attendance/pause error:', error);
-    res.status(500).json({ error: 'Failed to start break' });
-  }
-});
-
-// ── RESUME ───────────────────────────────────────────────────────────────────
 // POST /api/attendance/resume
-router.post('/resume', stripClientTimestamps, async (req: Request, res: Response) => {
-  if (!req.user?.id) return res.status(401).json({ error: 'Authentication required' });
-
-  // Use lenient helper for resume too (re-entry action; strict geofence applies at clock-in).
-  const geo = await enforceGeofenceCheckOut(req, res);
-  if (geo === null) return;
-
-  try {
-    const employeeId = req.user.id;
-
-    const punch = resolvePunchTime(req.body);
-    if (punch.kind === 'invalid') return res.status(400).json({ error: punch.error });
-    const now = punch.at;
-    const today = baghdadDayStart(now);
-
-    const existing = await prisma.attendance.findFirst({ 
-      where: {
-        employeeId,
-        checkIn: { not: null },
-        checkOut: null,
-      },
-      orderBy: { checkIn: 'desc' },
-      include: { breaks: true } 
-    });
-    
-    if (!existing?.checkIn) return res.status(400).json({ error: 'No clock-in record' });
-
-    // Reject and auto-close if shift grace cutoff has already passed
-    const resumeResult = await closeIfOverdue(existing, now);
-    if (resumeResult.closed) {
-      return res.status(400).json({
-        error: 'Your previous shift was already closed based on schedule. Please clock in for today.',
-        autoClosed: true,
-        record: resumeResult.record,
-      });
-    }
-    
-    const activeBreak = existing.breaks.find(b => b.endTime === null);
-    if (!activeBreak) return res.status(400).json({ error: 'Not currently on a break' });
-
-    const elapsed = Math.floor((now.getTime() - activeBreak.startTime.getTime()) / 60000);
-    const newTotalBreaks = existing.breakMinutes + Math.max(0, elapsed);
-
-    await prisma.$transaction([
-      prisma.attendanceBreak.update({
-        where: { id: activeBreak.id },
-        data: { endTime: now }
-      }),
-      prisma.attendance.update({
-        where: { id: existing.id },
-        data: {
-          breakMinutes: newTotalBreaks,
-          ...(punch.isOfflineRecord ? { isOfflineRecord: true } : {}),
-        }
-      })
-    ]);
-
-    res.json({ message: 'Break ended.' });
-  } catch (error) {
-    console.error('POST /attendance/resume error:', error);
-    res.status(500).json({ error: 'Failed to resume shift' });
-  }
-});
+router.post('/resume', rejectEmployeeSelfPunch);
 
 // ── CREATE (admin manual entry) ───────────────────────────────────────────────
 // POST /api/attendance

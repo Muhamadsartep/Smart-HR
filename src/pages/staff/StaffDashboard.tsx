@@ -4,7 +4,7 @@ import { Box, Typography, Chip, Skeleton, Grid } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useThemeMode } from '../../contexts/ThemeContext';
 import {
-  Clock, Umbrella, CalendarClock, Users, Briefcase,
+  Clock, Umbrella, CalendarClock, Users, Briefcase, Fingerprint,
   CalendarX, CheckCircle2, XCircle, AlertCircle, ArrowLeft, ClipboardList, ScanLine, Car, MapPin, Search, Plus
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -255,7 +255,7 @@ export default function StaffDashboard() {
   const quickActions = [
     { label: t('requestLeave'), icon: Umbrella,      color: '#7c3aed', bg: 'rgba(124,58,237,0.08)', border: 'rgba(124,58,237,0.18)', path: '/leave'        },
     { label: t('swapShift'),    icon: Users,          color: '#d97706', bg: 'rgba(217,119,6,0.08)',  border: 'rgba(217,119,6,0.18)',  path: '/roster'       },
-    { label: t('clockIn'),      icon: Clock,          color: '#059669', bg: 'rgba(5,150,105,0.08)',  border: 'rgba(5,150,105,0.18)', path: '/attendance'   },
+    { label: 'ئامادەبوون',      icon: Fingerprint,    color: '#059669', bg: 'rgba(5,150,105,0.08)',  border: 'rgba(5,150,105,0.18)', path: '/attendance'   },
     { label: 'داواکارییەکانم',  icon: ClipboardList,  color: '#0284c7', bg: 'rgba(2,132,199,0.08)',  border: 'rgba(2,132,199,0.18)', path: '/shift-swaps'  },
   ];
 

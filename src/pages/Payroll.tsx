@@ -1252,8 +1252,8 @@ const ForgiveDeductionsModal = ({
 
 const DEFAULT_CYCLE_START_DAY = 26;
 const DEFAULT_CYCLE_END_DAY = 25;
-const CYCLE_STORAGE_KEY = 'gmc.payrollCycle';
 const DAY_OPTS = Array.from({ length: 31 }, (_, i) => i + 1);
+void DAY_OPTS;
 
 function clampDay(year: number, month: number, day: number): number {
   const last = new Date(year, month, 0).getDate();
@@ -1283,18 +1283,8 @@ function resolveCycleWindow(year: number, month: number, startDay: number, endDa
   };
 }
 
-function loadCyclePrefs() {
-  try {
-    const raw = localStorage.getItem(CYCLE_STORAGE_KEY);
-    if (!raw) return { cycleStartDay: DEFAULT_CYCLE_START_DAY, cycleEndDay: DEFAULT_CYCLE_END_DAY, fridayAsRest: true };
-    const parsed = JSON.parse(raw);
-    const cycleStartDay = Math.min(31, Math.max(1, Number(parsed.cycleStartDay) || DEFAULT_CYCLE_START_DAY));
-    const cycleEndDay = Math.min(31, Math.max(1, Number(parsed.cycleEndDay) || DEFAULT_CYCLE_END_DAY));
-    return { cycleStartDay, cycleEndDay, fridayAsRest: parsed.fridayAsRest !== false };
-  } catch {
-    return { cycleStartDay: DEFAULT_CYCLE_START_DAY, cycleEndDay: DEFAULT_CYCLE_END_DAY, fridayAsRest: true };
-  }
-}
+// Payroll cycle preferences are now persisted in PostgreSQL (AttendanceSetting)
+// and returned via GET /api/payroll -> cycleConfig.
 
 export const PAGE_SIZE = 8;
 
@@ -1361,9 +1351,13 @@ export default function Payroll() {
   const [summary, setSummary] = useState<any>(null);
   const [processing, setProcessing] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
-  const [cycleStartDay, setCycleStartDay] = useState(() => loadCyclePrefs().cycleStartDay);
-  const [cycleEndDay, setCycleEndDay] = useState(() => loadCyclePrefs().cycleEndDay);
-  const [fridayAsRest, setFridayAsRest] = useState(() => loadCyclePrefs().fridayAsRest);
+  const [cycleConfig, setCycleConfig] = useState<{
+    mode: 'CALENDAR' | 'CUSTOM';
+    startDay: number;
+    endDay: number;
+    startKey: string;
+    endKey: string;
+  } | null>(null);
   const [notification, setNotification] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'current' | 'history'>('current');
   const [payPage, setPayPage] = useState(1);
@@ -1405,11 +1399,14 @@ export default function Payroll() {
         payrollApi.getAll({ month: periodMonth, year: periodYear, limit: 500 }),
         departmentsApi.getAll().catch(() => []),
         adjustmentsApi.getBonuses(undefined, periodMonth, periodYear).catch(() => []),
-        adjustmentsApi.getDeductions().catch(() => []),
+        adjustmentsApi.getDeductions(undefined, periodMonth, periodYear).catch(() => []),
         adjustmentsApi.getSalaryIncreases().catch(() => []),
       ]);
       // A newer request was kicked off — discard this stale payload.
       if (seq !== reqSeqRef.current) return;
+      if ((result as any)?.cycleConfig) {
+        setCycleConfig((result as any).cycleConfig);
+      }
       const rawRecords = result.records || [];
       const records = rawRecords.filter((r: any) => !isTestFixtureUser(r));
       setPayrollData(records);
@@ -1423,8 +1420,12 @@ export default function Payroll() {
       };
       for (const b of bonuses as any[]) {
         if (!b?.employeeId) continue;
+        const taggedThisPeriod =
+          Number(b.periodYear) === periodYear && Number(b.periodMonth) === periodMonth;
         const d = b.date ? new Date(b.date) : null;
-        if (d && d.getUTCFullYear() === periodYear && d.getUTCMonth() + 1 === periodMonth) {
+        const inCalendarMonth =
+          d && d.getUTCFullYear() === periodYear && d.getUTCMonth() + 1 === periodMonth;
+        if (taggedThisPeriod || inCalendarMonth) {
           ensure(b.employeeId).bonusTotal += parseFloat(b.amount?.toString() ?? '0');
         }
       }
@@ -1472,10 +1473,6 @@ export default function Payroll() {
   };
 
   useEffect(() => {
-    localStorage.setItem(CYCLE_STORAGE_KEY, JSON.stringify({ cycleStartDay, cycleEndDay, fridayAsRest }));
-  }, [cycleStartDay, cycleEndDay, fridayAsRest]);
-
-  useEffect(() => {
     loadPayroll();
     setPayPage(1);
   }, [periodMonth, periodYear]);
@@ -1519,11 +1516,11 @@ export default function Payroll() {
   const handleProcessAll = async () => { };
 
   const handleRecalculate = async () => {
-    // Build a strict calendar-month range: 1st → last day of the selected month.
+    // Use the authoritative DB-configured cycle window when available.
     const pad = (n: number) => String(n).padStart(2, '0');
     const lastDay = new Date(periodYear, periodMonth, 0).getDate();
-    const startKey = `${periodYear}-${pad(periodMonth)}-01`;
-    const endKey   = `${periodYear}-${pad(periodMonth)}-${pad(lastDay)}`;
+    const startKey = cycleConfig?.startKey || `${periodYear}-${pad(periodMonth)}-01`;
+    const endKey   = cycleConfig?.endKey   || `${periodYear}-${pad(periodMonth)}-${pad(lastDay)}`;
     const range = `${startKey} → ${endKey}`;
     const ok = await confirm({
       title: t('recalculatePayroll'),
@@ -1537,10 +1534,10 @@ export default function Payroll() {
       const result = await payrollApi.recalculate({
         month: periodMonth,
         year: periodYear,
-        cycleStartDay,
-        cycleEndDay,
-        includeFridays: !fridayAsRest,
       });
+      if ((result as any)?.cycleConfig) {
+        setCycleConfig((result as any).cycleConfig);
+      }
       toast.success(t('recalculatePayrollDone'));
       setNotification(
         result?.message
@@ -1574,7 +1571,15 @@ export default function Payroll() {
   const isCurrentPeriod = periodMonth === today.getMonth() + 1 && periodYear === today.getFullYear();
   const periodLongLabel = `${(language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG)[periodMonth - 1]} ${periodYear}`;
   const monthNames = language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG;
-  const cycleWindow = resolveCycleWindow(periodYear, periodMonth, cycleStartDay, cycleEndDay);
+  const cycleWindow = cycleConfig
+    ? {
+        startKey: cycleConfig.startKey,
+        endKey: cycleConfig.endKey,
+        startDay: cycleConfig.startDay,
+        endDay: cycleConfig.endDay,
+      }
+    : resolveCycleWindow(periodYear, periodMonth, 1, new Date(periodYear, periodMonth, 0).getDate());
+  void cycleWindow;
   const yearOpts = Array.from({ length: 5 }, (_, i) => today.getFullYear() - 2 + i);
   const monthOpts = language === 'ku' ? KU_MONTHS : EN_MONTHS_LONG;
   const saveDisabled = isLoading || payrollData.length === 0 || isLocked;
@@ -1608,26 +1613,22 @@ export default function Payroll() {
             </button>
           </div>
 
-          {/* Compact Friday Toggle */}
+          {/* Active DB Payroll Cycle Badge */}
           {activeTab === 'current' && (
             <div className="h-10 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block mx-2" />
           )}
           {activeTab === 'current' && (
-            <label
-              title={t('countFridayAsRestHint')}
-              className="inline-flex items-center gap-3 h-10 px-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer select-none hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            <button
+              type="button"
+              onClick={() => navigate('/attendance/automation')}
+              title="گۆڕینی سووڕی مووچە و یاساکان لە ئۆتۆماتیکی ئامادەبوون"
+              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
-              <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t('countFridayAsRest')}</span>
-              <div className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={fridayAsRest}
-                  onChange={(e) => setFridayAsRest(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white dark:bg-gray-800 after:border-slate-300 dark:border-slate-600 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-slate-800 dark:peer-checked:bg-slate-100" />
-              </div>
-            </label>
+              <span>سووڕی مووچە:</span>
+              <span className="font-mono tabular-nums text-blue-700 dark:text-blue-400" dir="ltr">
+                {cycleWindow.startKey} → {cycleWindow.endKey}
+              </span>
+            </button>
           )}
         </div>
 

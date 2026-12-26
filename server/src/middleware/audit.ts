@@ -21,7 +21,7 @@ import prisma from '../prisma.js';
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-type EntityName = 'Employee' | 'Payroll' | 'Leave';
+type EntityName = 'Employee' | 'Payroll' | 'Leave' | 'OvertimeRequest';
 
 /** Map entityName → Prisma model accessor for old-state lookup. */
 const ENTITY_MODEL: Record<EntityName, (id: string) => Promise<any>> = {
@@ -30,7 +30,9 @@ const ENTITY_MODEL: Record<EntityName, (id: string) => Promise<any>> = {
   Payroll: (id) =>
     prisma.payroll.findFirst({ where: { id } }),
   Leave: (id) =>
-    prisma.leave.findFirst({ where: { id } }) };
+    prisma.leave.findFirst({ where: { id } }),
+  OvertimeRequest: (id) =>
+    prisma.overtimeRequest.findFirst({ where: { id } }) };
 
 /**
  * Keys whose values must NEVER be persisted into AuditLog JSON.

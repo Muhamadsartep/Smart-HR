@@ -17,6 +17,7 @@
     "attendance:verify-absence": "tsx scripts/verify-absence-baseline.ts",
     "attendance:simulate-24h": "tsx scripts/simulate-24h-shift.ts",
     "attendance:simulate-auto-checkout": "tsx scripts/simulate-auto-checkout.ts",
+    "sim:trip": "tsx src/scripts/simulateBusTrip.ts",
     "payroll:clear-history": "tsx clear-history.ts"
   },
   "keywords": [],

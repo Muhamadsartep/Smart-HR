@@ -6,17 +6,19 @@ import {
   summarizeAttendanceForPayroll,
   countLeaveWeekdays,
   attendanceRulesFromSetting,
+  resolveEffectivePayrollCycle,
+  OVERTIME_RATE,
 } from '../businessLogic.js';
 
 /**
  * Fully recalculates payroll for all active employees for a given month/year.
  *
- * - Reads live attendance, bonuses, deductions and leaves.
- * - Delegates to `calculatePayroll()` which already contains the
- *   `min(cycleEnd, today)` future-date guard — so future days are NEVER
- *   counted as absences during a mid-month recalculation.
- * - Passes `cycleStartDay` / `cycleEndDay` / `includeFridays` through so the
- *   attendance window matches the UI settings.
+ * - Reads `payrollCycleMode` / `payrollCycleStartDay` / `payrollCycleEndDay`
+ *   directly from `AttendanceSetting` in PostgreSQL (CALENDAR or CUSTOM).
+ * - Uses that exact cycle window across ALL DB queries (attendance, shifts,
+ *   leaves, bonuses) so e.g. a 26→25 custom cycle really queries prevMonth-26..currMonth-25.
+ * - Passes `graceMode`, `overtimeMode`, `multiPunchMode`, `shortfallDayFraction`,
+ *   and `averageShiftDurationMinutes` through to `calculatePayroll()`.
  * - Updates existing UNPROCESSED/READY rows; skips PROCESSED (locked) ones.
  */
 export async function recalculatePayrollMonth(
@@ -28,36 +30,35 @@ export async function recalculatePayrollMonth(
   const periodMonth = month;
   const periodYear  = year;
 
-  // ── Query bounds: ALWAYS the strict calendar month ────────────────────────
-  //
-  // CRITICAL: DB queries for attendance, bonuses, deductions, shifts and leaves
-  // must use the exact calendar month boundaries (day 1 → last day of month),
-  // completely ignoring cycleStartDay/cycleEndDay.
-  //
-  // Reason: a cycle window of Sep 26 → Oct 25 would make `startDate` fall on
-  // Sep 26, pulling in Sep 26-30 attendance, a Sep 30 bonus, and Sep deductions
-  // into October's payroll. Calendar-month scoping is the only correct anchor.
-  //
-  // cycleStartDay/cycleEndDay are still forwarded to calculatePayroll() below
-  // so the daily-rate denominator and mid-month today-cap use the right window.
-  const queryStart = new Date(`${periodYear}-${String(periodMonth).padStart(2, '0')}-01T00:00:00.000Z`);
-  const lastDayOfMonth = new Date(Date.UTC(periodYear, periodMonth, 0)).getUTCDate();
-  const queryEnd = new Date(
-    `${periodYear}-${String(periodMonth).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}T23:59:59.999Z`,
-  );
-  // Aliases used by leave clamping logic below (preserved for readability).
-  const startDate = queryStart;
-  const endDate   = queryEnd;
+  // Read settings first so the DB cycle config governs ALL queries below.
+  const allSettings = await prisma.attendanceSetting.findMany({});
+  const primaryCycleSetting =
+    allSettings.find((s) => s.payrollCycleMode === 'CUSTOM') || allSettings[0] || null;
+
+  const cycleSettingForWindow =
+    options.cycleStartDay != null || options.cycleEndDay != null
+      ? {
+          payrollCycleMode: 'CUSTOM',
+          payrollCycleStartDay: options.cycleStartDay ?? primaryCycleSetting?.payrollCycleStartDay ?? 26,
+          payrollCycleEndDay: options.cycleEndDay ?? primaryCycleSetting?.payrollCycleEndDay ?? 25,
+        }
+      : primaryCycleSetting;
+
+  const cycle = resolveEffectivePayrollCycle(periodYear, periodMonth, cycleSettingForWindow);
+  const queryStart = cycle.queryStart;
+  const queryEnd   = cycle.queryEnd;
+  const startDate  = queryStart;
+  const endDate    = queryEnd;
 
   // ── Fetch all data in parallel ────────────────────────────────────────────
   const [
     employees,
     allAttendance,
-    allSettings,
     allBonuses,
     allDeductions,
     allLeaves,
     allShifts,
+    allOvertimeRequests,
     templates,
     existingPayrolls,
   ] = await Promise.all([
@@ -81,7 +82,7 @@ export async function recalculatePayrollMonth(
         department: { select: { name: true } },
       },
     }),
-    // Attendance: strict calendar-month date range.
+    // Attendance: exact resolved cycle window (CALENDAR or CUSTOM)
     prisma.attendance.findMany({
       where: { date: { gte: queryStart, lte: queryEnd } },
       select: {
@@ -90,23 +91,28 @@ export async function recalculatePayrollMonth(
         shiftType: true,
         lateMinutes: true,
         earlyLeaveMinutes: true,
+        excessBreakMinutes: true,
         date: true,
         checkIn: true,
         checkOut: true,
         breakMinutes: true,
         status: true,
+        isEarlyLeaveApproved: true,
       },
     }),
-    prisma.attendanceSetting.findMany({}),
-    // Bonus: filter by periodMonth/periodYear — the schema's authoritative
-    // indexed fields. A bonus.date on Sep 30 with periodMonth=10 belongs to
-    // October; using the date range would incorrectly exclude or include it.
+    // Bonus: include period-tagged bonuses (and date-window matches for CUSTOM cycles)
     prisma.bonus.findMany({
-      where: { periodMonth, periodYear },
+      where:
+        cycle.mode === 'CUSTOM'
+          ? {
+              OR: [
+                { periodMonth, periodYear },
+                { date: { gte: queryStart, lte: queryEnd } },
+              ],
+            }
+          : { periodMonth, periodYear },
     }),
-    // RecurringDeduction: filter by periodMonth/periodYear — NOT createdAt.
-    // createdAt is the row-creation timestamp and has no semantic relationship
-    // to the payroll period the deduction targets.
+    // RecurringDeduction: authoritative periodMonth/periodYear fields
     prisma.recurringDeduction.findMany({
       where: { active: true, periodMonth, periodYear },
     }),
@@ -119,10 +125,18 @@ export async function recalculatePayrollMonth(
         endDate:   { gte: queryStart },
       },
     }),
-    // Shifts: strict calendar-month date range.
+    // Shifts: exact resolved cycle window
     prisma.shift.findMany({
       where: { date: { gte: queryStart, lte: queryEnd } },
       select: { employeeId: true, date: true, type: true },
+    }),
+    // Approved OvertimeRequest entries within the active cycle window
+    prisma.overtimeRequest.findMany({
+      where: {
+        status: 'APPROVED',
+        date: { gte: queryStart, lte: queryEnd },
+      },
+      select: { employeeId: true, hours: true, rateMultiplier: true },
     }),
     prisma.shiftTemplate.findMany({ select: { name: true, startTime: true, endTime: true } }),
     prisma.payroll.findMany({
@@ -131,10 +145,8 @@ export async function recalculatePayrollMonth(
     }),
   ]);
 
-
   const existingPayrollsByEmp = new Map(existingPayrolls.map(p => [p.employeeId, p]));
 
-  // ── Index by employee for O(1) lookup ─────────────────────────────────────
   const attendanceByEmployee = new Map<string, typeof allAttendance>();
   for (const a of allAttendance) {
     const list = attendanceByEmployee.get(a.employeeId) ?? [];
@@ -149,10 +161,20 @@ export async function recalculatePayrollMonth(
     shiftsByEmployee.set(s.employeeId, list);
   }
 
+  const overtimeByEmployee = new Map<string, { hours: number; weighted: number }>();
+  for (const ot of allOvertimeRequests) {
+    const h = Number(ot.hours) || 0;
+    const mult = Number(ot.rateMultiplier) || OVERTIME_RATE;
+    const prev = overtimeByEmployee.get(ot.employeeId) ?? { hours: 0, weighted: 0 };
+    overtimeByEmployee.set(ot.employeeId, {
+      hours: prev.hours + h,
+      weighted: prev.weighted + h * mult,
+    });
+  }
+
   const templatesByName = Object.fromEntries(templates.map(t => [t.name, t]));
   const settingsByDept  = new Map(allSettings.map(s => [s.departmentId, s]));
 
-  // ── Per-employee calculation ───────────────────────────────────────────────
   let updatedCount = 0;
   const CHUNK = 50;
 
@@ -169,7 +191,6 @@ export async function recalculatePayrollMonth(
       const setting          = employee.departmentId ? settingsByDept.get(employee.departmentId) : undefined;
       const rules            = attendanceRulesFromSetting(setting);
 
-      // If options.includeFridays is provided from UI, it overrides department setting
       const excludeFridays = options.includeFridays !== undefined
         ? !options.includeFridays
         : rules.fridayRestDayExclusion;
@@ -180,28 +201,22 @@ export async function recalculatePayrollMonth(
         templatesByName,
         overtimeThreshold:         rules.overtimeThreshold,
         overtimeRulesEnabled:      rules.overtimeRulesEnabled,
+        overtimeMode:              rules.overtimeMode,
         graceMinutes:              rules.graceMinutes,
+        graceMode:                 rules.graceMode,
         lateDeductionsEnabled:     rules.lateDeductionsEnabled,
         earlyLeavePenaltiesEnabled: rules.earlyLeavePenaltiesEnabled,
         fridayRestDayExclusion:    excludeFridays,
         allowedBreakMinutes:       rules.allowedBreakMinutes,
         deductExcessBreakOnly:     rules.deductExcessBreakOnly,
+        multiPunchMode:            rules.multiPunchMode,
       });
 
-      // Bonuses & deductions for the period: take ONLY period-scoped DB records.
-      // We do NOT fall back to the previously stored payroll values because:
-      //  1. Those values may belong to a different (prior) month's adjustments.
-      //  2. The queries above are now date-filtered to [startDate, endDate] so
-      //     period-specific bonuses/deductions are already complete.
-      const bonusTotal          = allBonuses.filter(b => b.employeeId === employee.id)
-                                             .reduce((s, b) => s + Number(b.amount), 0);
-      const cleanBonusTotal     = bonusTotal;
-
-      const deductionTotal      = allDeductions.filter(d => d.employeeId === employee.id)
+      const cleanBonusTotal     = allBonuses.filter(b => b.employeeId === employee.id)
+                                            .reduce((s, b) => s + Number(b.amount), 0);
+      const cleanDeductionTotal = allDeductions.filter(d => d.employeeId === employee.id)
                                                .reduce((s, d) => s + Number(d.amount), 0);
-      const cleanDeductionTotal = deductionTotal;
 
-      // Approved paid leaves (full-day only; UNPAID leaves must never credit +dailyRate)
       const restDaySet = new Set(summary.restDayKeys);
       let approvedFullDayLeaves = 0;
       for (const l of allLeaves.filter(l => l.employeeId === employee.id && !l.isHourly && l.type !== 'UNPAID')) {
@@ -212,17 +227,28 @@ export async function recalculatePayrollMonth(
         }
       }
 
-      // calculatePayroll already caps the expected-working-days window to
-      // today, so future days are never counted as absences.
-      // otherAllowances strictly takes cleanBonusTotal — overtimePay is computed
-      // separately from summary.overtimeHours and NEVER mixed into otherAllowances.
+      const approvedOt = overtimeByEmployee.get(employee.id) ?? { hours: 0, weighted: 0 };
+      const finalOvertimeHours = parseFloat(
+        (rules.overtimeMode === 'AUTO_FROM_PUNCH'
+          ? approvedOt.hours + summary.overtimeHours
+          : approvedOt.hours
+        ).toFixed(2),
+      );
+      const finalWeightedOvertimeHours =
+        rules.overtimeMode === 'AUTO_FROM_PUNCH'
+          ? approvedOt.weighted + summary.overtimeHours * OVERTIME_RATE
+          : approvedOt.weighted;
+
       const calc = calculatePayroll({
         baseSalary,
-        overtimeHours:              summary.overtimeHours,
+        overtimeHours:              finalOvertimeHours,
+        weightedOvertimeHours:      finalWeightedOvertimeHours,
         nightShiftDays:             summary.nightShiftDays,
         includeHazardPay,
         totalLateMinutes:           summary.totalPenalizableLateMinutes,
         totalEarlyLeaveMinutes:     summary.totalEarlyLeaveMinutes,
+        shortfallDayFraction:       summary.shortfallDayFraction,
+        shiftDurationMinutes:       summary.averageShiftDurationMinutes,
         otherAllowances:            cleanBonusTotal,
         otherDeductions:            cleanDeductionTotal,
         periodMonth,
@@ -233,17 +259,13 @@ export async function recalculatePayrollMonth(
         fridayOverrideDateKeys:     summary.fridayOverrideKeys,
         restDayKeys:                summary.restDayKeys,
         excludeFridays,
-        isAttendanceExempt: employee.isAttendanceExempt,
+        isAttendanceExempt:         employee.isAttendanceExempt,
         includeFridays:             options.includeFridays,
-        // Cycle params from the UI — critical for the today-cap to use the
-        // correct window boundaries.
-        cycleStartDay:              options.cycleStartDay,
-        cycleEndDay:                options.cycleEndDay,
+        cycleMode:                  cycle.mode,
+        cycleStartDay:              cycle.startDay,
+        cycleEndDay:                cycle.endDay,
       });
 
-      // Look up the existing payroll row solely to check if deductions were forgiven by HR.
-      // We deliberately do NOT use existingRecord.otherAllowances / otherDeductions here —
-      // period-scoped bonus and deduction totals come exclusively from the DB queries above.
       const existingRecord = existingPayrollsByEmp.get(employee.id);
       const isForgiven = Boolean(existingRecord?.isDeductionForgiven);
       const finalAbsencePenalty = isForgiven ? 0 : calc.absencePenalty;
@@ -264,7 +286,7 @@ export async function recalculatePayrollMonth(
           periodMonth,
           periodYear,
           baseSalary,
-          overtimeHours: summary.overtimeHours,
+          overtimeHours: finalOvertimeHours,
           ...dbCalc,
           absencePenalty: finalAbsencePenalty,
           latePenalty: finalLatePenalty,
@@ -274,13 +296,12 @@ export async function recalculatePayrollMonth(
         } as any,
         update: {
           baseSalary,
-          overtimeHours: summary.overtimeHours,
+          overtimeHours: finalOvertimeHours,
           ...dbCalc,
           absencePenalty: finalAbsencePenalty,
           latePenalty: finalLatePenalty,
           otherDeductions: finalOtherDeductions,
           netPay: finalNetPay,
-          // Keep status as READY (not PROCESSED) so HR can still review
           status: 'READY',
           processedAt: null,
         } as any,
@@ -291,5 +312,15 @@ export async function recalculatePayrollMonth(
     updatedCount += results.length;
   }
 
-  return { updatedCount, success: true };
+  return {
+    updatedCount,
+    success: true,
+    cycleConfig: {
+      mode: cycle.mode,
+      startDay: cycle.startDay,
+      endDay: cycle.endDay,
+      startKey: cycle.startKey,
+      endKey: cycle.endKey,
+    },
+  };
 }

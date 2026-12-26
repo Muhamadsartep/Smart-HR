@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS = {
   overtimeRules: true,
   overtimeThresholdHours: 8,
   lateGracePeriod: 15,
+  graceMode: 'CLIFF' as 'CLIFF' | 'EXCESS_ONLY',
   lateNotifications: true,
   lateAlertMinutes: 30,
   enableMissedPunchAlert: false,
@@ -43,8 +44,14 @@ const DEFAULT_SETTINGS = {
   lateDeductionsEnabled: true,
   earlyLeavePenaltiesEnabled: true,
   fridayRestDayExclusion: true,
-  allowedBreakMinutes: 0,
+  allowedBreakMinutes: 60,
   deductExcessBreakOnly: false,
+  payrollCycleMode: 'CALENDAR' as 'CALENDAR' | 'CUSTOM',
+  payrollCycleStartDay: 1,
+  payrollCycleEndDay: 31,
+  multiPunchMode: 'FIRST_LAST_WITH_BREAKS' as 'FIRST_LAST_WITH_BREAKS' | 'FIRST_LAST_ONLY',
+  missingCheckoutPolicy: 'AUTO_CLOSE_NO_PENALTY' as 'AUTO_CLOSE_NO_PENALTY' | 'HALF_DAY_DEDUCT' | 'FLAG_FOR_HR',
+  overtimeMode: 'APPROVAL_ONLY' as 'APPROVAL_ONLY' | 'AUTO_FROM_PUNCH',
 };
 
 type AutomationSettings = typeof DEFAULT_SETTINGS;
@@ -114,8 +121,8 @@ export default function AttendanceAutomation() {
   const handleChange = (field: keyof AutomationSettings, value: any, immediate = false) => {
     setSettings(prev => {
       const next = { ...prev, [field]: value };
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      if (immediate || typeof value === 'boolean') {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+      if (immediate || typeof value === 'boolean' || (typeof value === 'string' && field !== 'lateGracePeriod')) {
         void persist(next, { silent: true });
       } else {
         debounceRef.current = setTimeout(() => {
@@ -239,13 +246,101 @@ export default function AttendanceAutomation() {
                 </Box>
 
                 <Grid container spacing={3}>
+                  {/* Payroll Cycle Mode */}
+                  <Grid size={{ xs: 12 }}>
+                    <Box sx={{ p: 2.5, border: '1px solid #dbeafe', borderRadius: 3, bgcolor: '#f8fbff', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
+                        <Box>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#1e293b' }}>سووڕی مووچە (Payroll Cycle)</Typography>
+                          <Typography variant="caption" sx={{ color: '#64748b' }}>
+                            دیاریکردنی ماوەی هەژمارکردنی ئامادەبوون، مۆڵەت، بۆنەس و مووچە بۆ هەموو بەشەکان.
+                          </Typography>
+                        </Box>
+                        <Chip
+                          label={
+                            settings.payrollCycleMode === 'CUSTOM'
+                              ? `${settings.payrollCycleStartDay} تا ${settings.payrollCycleEndDay}`
+                              : 'مانگی ڕۆژژمێری (١–٣٠/٣١)'
+                          }
+                          sx={{ bgcolor: '#dbeafe', color: '#1d4ed8', fontWeight: 700 }}
+                          size="small"
+                        />
+                      </Box>
+                      <Grid container spacing={2}>
+                        <Grid size={{ xs: 12, sm: settings.payrollCycleMode === 'CUSTOM' ? 6 : 12 }}>
+                          <FormControl fullWidth size="small" sx={{ bgcolor: 'white' }}>
+                            <InputLabel>شێوازی سووڕی مووچە</InputLabel>
+                            <Select
+                              value={settings.payrollCycleMode}
+                              label="شێوازی سووڕی مووچە"
+                              disabled={saving}
+                              onChange={(e) => {
+                                const mode = e.target.value as 'CALENDAR' | 'CUSTOM';
+                                setSettings((prev) => {
+                                  const next = {
+                                    ...prev,
+                                    payrollCycleMode: mode,
+                                    payrollCycleStartDay: mode === 'CUSTOM' ? (prev.payrollCycleStartDay === 1 ? 26 : prev.payrollCycleStartDay) : 1,
+                                    payrollCycleEndDay: mode === 'CUSTOM' ? (prev.payrollCycleEndDay === 31 ? 25 : prev.payrollCycleEndDay) : 31,
+                                  };
+                                  void persist(next, { silent: true });
+                                  return next;
+                                });
+                              }}
+                            >
+                              <MenuItem value="CALENDAR">مانگی ڕۆژژمێری (ڕۆژی ١ تا کۆتا ڕۆژی مانگ)</MenuItem>
+                              <MenuItem value="CUSTOM">سووڕی تایبەت (بۆ نموونە ٢٦ی مانگی پێشوو تا ٢٥ی ئێستا)</MenuItem>
+                            </Select>
+                          </FormControl>
+                        </Grid>
+                        {settings.payrollCycleMode === 'CUSTOM' && (
+                          <>
+                            <Grid size={{ xs: 6, sm: 3 }}>
+                              <TextField
+                                type="number"
+                                size="small"
+                                fullWidth
+                                label="ڕۆژی دەستپێک"
+                                value={settings.payrollCycleStartDay}
+                                disabled={saving}
+                                onChange={(e) => {
+                                  const n = parseInt(e.target.value, 10);
+                                  handleChange('payrollCycleStartDay', Number.isFinite(n) ? Math.min(28, Math.max(1, n)) : 26);
+                                }}
+                                InputProps={{ inputProps: { min: 1, max: 28 } }}
+                                sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2, bgcolor: 'white' } }}
+                              />
+                            </Grid>
+                            <Grid size={{ xs: 6, sm: 3 }}>
+                              <TextField
+                                type="number"
+                                size="small"
+                                fullWidth
+                                label="ڕۆژی کۆتایی"
+                                value={settings.payrollCycleEndDay}
+                                disabled={saving}
+                                onChange={(e) => {
+                                  const n = parseInt(e.target.value, 10);
+                                  handleChange('payrollCycleEndDay', Number.isFinite(n) ? Math.min(31, Math.max(1, n)) : 25);
+                                }}
+                                InputProps={{ inputProps: { min: 1, max: 31 } }}
+                                sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2, bgcolor: 'white' } }}
+                              />
+                            </Grid>
+                          </>
+                        )}
+                      </Grid>
+                    </Box>
+                  </Grid>
+
+                  {/* Grace Period + Mode */}
                   <Grid size={{ xs: 12 }}>
                     <Box sx={{ p: 2.5, border: '1px solid #e0e7ff', borderRadius: 3, bgcolor: '#eef2ff' }}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                           <Clock size={18} className="text-indigo-600" />
                           <Box>
-                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#1e293b' }}>ماوەی لێبوردن (خولەک)</Typography>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#1e293b' }}>ماوەی لێخۆشبوون (Grace Period)</Typography>
                             <Typography variant="caption" sx={{ color: '#64748b' }}>
                               بۆ چێک-ئێن و چێک-ئاوت. خولەکەکان لەم ماوەیەدا درەنگ/زوو ڕۆشتن حیساب ناکرێن.
                             </Typography>
@@ -253,20 +348,39 @@ export default function AttendanceAutomation() {
                         </Box>
                         <Chip label={`${settings.lateGracePeriod} خولەک`} sx={{ bgcolor: '#e0e7ff', color: '#4f46e5', fontWeight: 700 }} size="small" />
                       </Box>
-                      <TextField
-                        type="number"
-                        size="small"
-                        fullWidth
-                        value={settings.lateGracePeriod}
-                        disabled={saving}
-                        onChange={(e) => {
-                          const n = parseInt(e.target.value, 10);
-                          handleChange('lateGracePeriod', Number.isFinite(n) ? Math.min(180, Math.max(0, n)) : 0);
-                        }}
-                        InputProps={{ inputProps: { min: 0, max: 180 } }}
-                        helperText="٠–١٨٠ خولەک. پاش گۆڕین ڕاستەوخۆ پاشەکەوت دەبێت."
-                        sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2, bgcolor: 'white' } }}
-                      />
+                      <Grid container spacing={2}>
+                        <Grid size={{ xs: 12, sm: 5 }}>
+                          <TextField
+                            type="number"
+                            size="small"
+                            fullWidth
+                            label="ژمارەی خولەکی لێخۆشبوون"
+                            value={settings.lateGracePeriod}
+                            disabled={saving}
+                            onChange={(e) => {
+                              const n = parseInt(e.target.value, 10);
+                              handleChange('lateGracePeriod', Number.isFinite(n) ? Math.min(180, Math.max(0, n)) : 0);
+                            }}
+                            InputProps={{ inputProps: { min: 0, max: 180 } }}
+                            helperText="٠–١٨٠ خولەک"
+                            sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2, bgcolor: 'white' } }}
+                          />
+                        </Grid>
+                        <Grid size={{ xs: 12, sm: 7 }}>
+                          <FormControl fullWidth size="small" sx={{ bgcolor: 'white' }}>
+                            <InputLabel>شێوازی بڕین دوای تێپەڕاندنی لێخۆشبوون</InputLabel>
+                            <Select
+                              value={settings.graceMode}
+                              label="شێوازی بڕین دوای تێپەڕاندنی لێخۆشبوون"
+                              disabled={saving}
+                              onChange={(e) => handleChange('graceMode', e.target.value as 'CLIFF' | 'EXCESS_ONLY', true)}
+                            >
+                              <MenuItem value="CLIFF">هەموو خولەکەکانی دواکەوتن ببڕە (CLIFF)</MenuItem>
+                              <MenuItem value="EXCESS_ONLY">تەنها خولەکە زیادەکان ببڕە (دواکەوتن − لێخۆشبوون)</MenuItem>
+                            </Select>
+                          </FormControl>
+                        </Grid>
+                      </Grid>
                     </Box>
                   </Grid>
 
@@ -312,96 +426,146 @@ export default function AttendanceAutomation() {
                     </Box>
                   </Grid>
 
+                  {/* Missing Checkout Policy & Auto Checkout */}
                   <Grid size={{ xs: 12 }}>
                     <Box sx={{ p: 2.5, border: '1px solid #f1f5f9', borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2, bgcolor: '#fafafa' }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                         <Box>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1e293b' }}>کۆتایی ئۆتۆماتیکی</Typography>
-                          <Typography variant="caption" sx={{ color: '#64748b' }}>دوای {settings.autoCheckOutHours} کاتژمێر لە تەواوبوونی کاتی دیاریکراوی دەوام، بە ئۆتۆماتیکی کۆتایی دەوام تۆمار دەکرێت.</Typography>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1e293b' }}>سیاسەتی لەبیرچوونی پەنجەمۆری دەرچوون</Typography>
+                          <Typography variant="caption" sx={{ color: '#64748b' }}>
+                            دوای {settings.autoCheckOutHours} کاتژمێر لە تەواوبوونی شفت، چی بکرێت ئەگەر پەنجەمۆری دەرچوون تۆمار نەکرابێت؟
+                          </Typography>
                         </Box>
                         <Switch disabled={saving} checked={settings.autoCheckOut} onChange={(e) => handleChange('autoCheckOut', e.target.checked, true)} />
                       </Box>
-                      {settings.autoCheckOut && (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pl: 1 }}>
-                          <Typography variant="body2" sx={{ color: '#475569' }}>ژمارەی کاتژمێرەکان:</Typography>
+                      <Grid container spacing={2} alignItems="center">
+                        <Grid size={{ xs: 12, sm: 8 }}>
+                          <FormControl fullWidth size="small" sx={{ bgcolor: 'white' }}>
+                            <InputLabel>سیاسەتی دەرچوونی لەبیرکراو</InputLabel>
+                            <Select
+                              value={settings.missingCheckoutPolicy}
+                              label="سیاسەتی دەرچوونی لەبیرکراو"
+                              disabled={saving}
+                              onChange={(e) => handleChange('missingCheckoutPolicy', e.target.value, true)}
+                            >
+                              <MenuItem value="AUTO_CLOSE_NO_PENALTY">داخستنی خۆکار لە کۆتایی شفت (بێ لێبڕین)</MenuItem>
+                              <MenuItem value="HALF_DAY_DEDUCT">داخستنی خۆکار + لێبڕینی نیو ڕۆژ</MenuItem>
+                              <MenuItem value="FLAG_FOR_HR">نیشانەکردن بۆ پێداچوونەوەی HR (بێ داخستنی خۆکار)</MenuItem>
+                            </Select>
+                          </FormControl>
+                        </Grid>
+                        <Grid size={{ xs: 12, sm: 4 }}>
                           <TextField
                             type="number"
                             size="small"
+                            fullWidth
+                            label="دوای چەند کاتژمێر"
                             value={settings.autoCheckOutHours}
-                            onChange={(e) => handleChange('autoCheckOutHours', parseInt(e.target.value, 10) || 0)}
-                            sx={{ width: 100, bgcolor: 'white' }}
+                            disabled={saving || !settings.autoCheckOut}
+                            onChange={(e) => handleChange('autoCheckOutHours', parseInt(e.target.value, 10) || 1)}
+                            sx={{ bgcolor: 'white' }}
                             InputProps={{ inputProps: { min: 1, max: 24 } }}
                           />
-                        </Box>
-                      )}
+                        </Grid>
+                      </Grid>
                     </Box>
                   </Grid>
 
+                  {/* Overtime Policy */}
                   <Grid size={{ xs: 12 }}>
                     <Box sx={{ p: 2.5, border: '1px solid #f1f5f9', borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2, bgcolor: '#fafafa' }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                         <Box>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1e293b' }}>هەژمارکردنی کاتی زیادە</Typography>
-                          <Typography variant="caption" sx={{ color: '#64748b' }}>بە ئۆتۆماتیکی کاتی زیادە کە لە {settings.overtimeThresholdHours} کاتژمێر/ڕۆژ تێپەڕێت هەژمار دەکرێت.</Typography>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1e293b' }}>سیاسەتی زیادەکاری (Overtime)</Typography>
+                          <Typography variant="caption" sx={{ color: '#64748b' }}>
+                            دیاریکردنی ئەوەی زیادەکاری تەنها بە پەسەندکردنی HR بێت یان بە خۆکار لە پەنجەمۆرەکانەوە هەژمار بکرێت.
+                          </Typography>
                         </Box>
                         <Switch disabled={saving} checked={settings.overtimeRules} onChange={(e) => handleChange('overtimeRules', e.target.checked, true)} />
                       </Box>
-                      {settings.overtimeRules && (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pl: 1 }}>
-                          <Typography variant="body2" sx={{ color: '#475569' }}>سنووری کاتژمێرەکان:</Typography>
+                      <Grid container spacing={2} alignItems="center">
+                        <Grid size={{ xs: 12, sm: 8 }}>
+                          <FormControl fullWidth size="small" sx={{ bgcolor: 'white' }}>
+                            <InputLabel>شێوازی زیادەکاری</InputLabel>
+                            <Select
+                              value={settings.overtimeMode}
+                              label="شێوازی زیادەکاری"
+                              disabled={saving}
+                              onChange={(e) => handleChange('overtimeMode', e.target.value, true)}
+                            >
+                              <MenuItem value="APPROVAL_ONLY">تەنها پەسەندکراوی HR (ئۆتۆماتیکی ناچالاکە)</MenuItem>
+                              <MenuItem value="AUTO_FROM_PUNCH">هەژمارکردنی خۆکار لە پەنجەمۆرەکانەوە</MenuItem>
+                            </Select>
+                          </FormControl>
+                        </Grid>
+                        <Grid size={{ xs: 12, sm: 4 }}>
                           <TextField
                             type="number"
                             size="small"
+                            fullWidth
+                            label="سنووری کاتژمێر/ڕۆژ"
                             value={settings.overtimeThresholdHours}
-                            onChange={(e) => handleChange('overtimeThresholdHours', parseInt(e.target.value, 10) || 0)}
-                            sx={{ width: 100, bgcolor: 'white' }}
+                            disabled={saving || !settings.overtimeRules || settings.overtimeMode !== 'AUTO_FROM_PUNCH'}
+                            onChange={(e) => handleChange('overtimeThresholdHours', parseInt(e.target.value, 10) || 8)}
+                            sx={{ bgcolor: 'white' }}
                             InputProps={{ inputProps: { min: 1, max: 24 } }}
                           />
-                        </Box>
-                      )}
+                        </Grid>
+                      </Grid>
                     </Box>
                   </Grid>
 
+                  {/* Multi-Punch & Break Allowance */}
                   <Grid size={{ xs: 12 }}>
-                    <Box sx={{ p: 2.5, border: '1px solid #f1f5f9', borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2, bgcolor: '#fafafa' }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+                    <Box sx={{ p: 2.5, border: '1px solid #d1fae5', borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 2, bgcolor: '#f0fdf4' }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
                         <Box>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1e293b' }}>
-                            بڕینی تەنها کاتی زیادەی پشوو (برەیک)
+                          <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#1e293b' }}>
+                            پەنجەمۆری چەندجارە و پشوو (Break / Rest)
                           </Typography>
                           <Typography variant="caption" sx={{ color: '#64748b' }}>
-                            ئەگەر چالاک بێت، تەنها کاتی زیادەی پشوو لە سەرووی ماوەی ڕێگەپێدراو لە کاتی کارکردن دەبڕدرێت.
+                            پشتگیری ٢، ٤، ٦+ پەنجەمۆر لە ڕۆژێکدا: یەکەم پەنجەمۆر = هاتن، کۆتا = دەرچوون، جووتەکانی ناوەڕاست = پشوو. تەنها زیادەی سەرووی {settings.allowedBreakMinutes} خولەک دەبێتە لێبڕین.
                           </Typography>
                         </Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                          <Chip
-                            label={`${settings.allowedBreakMinutes} خولەک`}
-                            sx={{ bgcolor: '#e0e7ff', color: '#4f46e5', fontWeight: 700 }}
-                            size="small"
-                          />
-                          <Switch
-                            disabled={saving}
-                            checked={settings.deductExcessBreakOnly}
-                            onChange={(e) => handleChange('deductExcessBreakOnly', e.target.checked, true)}
-                          />
-                        </Box>
-                      </Box>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', pl: 1 }}>
-                        <TextField
-                          type="number"
+                        <Chip
+                          label={`${settings.allowedBreakMinutes} خولەک ڕێگەپێدراو`}
+                          sx={{ bgcolor: '#dcfce7', color: '#15803d', fontWeight: 700 }}
                           size="small"
-                          label="کاتی پشووی ڕێگەپێدراو (خولەک)"
-                          value={settings.allowedBreakMinutes}
-                          disabled={saving}
-                          onChange={(e) => {
-                            const n = parseInt(e.target.value, 10);
-                            handleChange('allowedBreakMinutes', Number.isFinite(n) ? Math.min(240, Math.max(0, n)) : 0);
-                          }}
-                          InputProps={{ inputProps: { min: 0, max: 240 } }}
-                          helperText="٠–٢٤٠ خولەک"
-                          sx={{ minWidth: 220, '& .MuiOutlinedInput-root': { borderRadius: 2, bgcolor: 'white' } }}
                         />
                       </Box>
+                      <Grid container spacing={2} alignItems="center">
+                        <Grid size={{ xs: 12, sm: 7 }}>
+                          <FormControl fullWidth size="small" sx={{ bgcolor: 'white' }}>
+                            <InputLabel>شێوازی پەنجەمۆری چەندجارە</InputLabel>
+                            <Select
+                              value={settings.multiPunchMode}
+                              label="شێوازی پەنجەمۆری چەندجارە"
+                              disabled={saving}
+                              onChange={(e) => handleChange('multiPunchMode', e.target.value, true)}
+                            >
+                              <MenuItem value="FIRST_LAST_WITH_BREAKS">یەکەم و کۆتا + هەژمارکردنی پشووی ناوەڕاست (٢، ٤، ٦+)</MenuItem>
+                              <MenuItem value="FIRST_LAST_ONLY">تەنها یەکەم و کۆتا (بێ هەژمارکردنی پشوو)</MenuItem>
+                            </Select>
+                          </FormControl>
+                        </Grid>
+                        <Grid size={{ xs: 12, sm: 5 }}>
+                          <TextField
+                            type="number"
+                            size="small"
+                            fullWidth
+                            label="کاتی پشووی ڕێگەپێدراو (خولەک)"
+                            value={settings.allowedBreakMinutes}
+                            disabled={saving}
+                            onChange={(e) => {
+                              const n = parseInt(e.target.value, 10);
+                              handleChange('allowedBreakMinutes', Number.isFinite(n) ? Math.min(240, Math.max(0, n)) : 60);
+                            }}
+                            InputProps={{ inputProps: { min: 0, max: 240 } }}
+                            helperText="نموونە: ٦٠ خولەک (٠–٢٤٠)"
+                            sx={{ '& .MuiOutlinedInput-root': { borderRadius: 2, bgcolor: 'white' } }}
+                          />
+                        </Grid>
+                      </Grid>
                     </Box>
                   </Grid>
                 </Grid>

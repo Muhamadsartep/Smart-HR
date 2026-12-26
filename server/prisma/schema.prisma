@@ -108,11 +108,43 @@ model Employee {
   inventoryMovementsUser     InventoryMovement[]  @relation("MovementUser")
   inventoryMovementsAssigned InventoryMovement[]  @relation("MovementAssignedTo")
   itemsAdded                 InventoryItem[]      @relation("ItemAddedBy")
+  overtimeRequests           OvertimeRequest[]    @relation("OvertimeEmployee")
+  overtimeRequested          OvertimeRequest[]    @relation("OvertimeRequestedBy")
+  overtimeApproved           OvertimeRequest[]    @relation("OvertimeApprovedBy")
 
   @@index([departmentId])
   @@index([roleId])
   @@index([status])
   @@index([createdAt])
+}
+
+enum OvertimeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model OvertimeRequest {
+  id             String                @id @default(cuid())
+  employeeId     String
+  date           DateTime              @db.Date
+  hours          Float
+  rateMultiplier Float                 @default(1.5)
+  reason         String?
+  status         OvertimeRequestStatus @default(PENDING)
+  requestedById  String
+  approvedById   String?
+  approvedAt     DateTime?
+  rejectionNote  String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  employee       Employee              @relation("OvertimeEmployee", fields: [employeeId], references: [id], onDelete: Cascade)
+  requestedBy    Employee              @relation("OvertimeRequestedBy", fields: [requestedById], references: [id])
+  approvedBy     Employee?             @relation("OvertimeApprovedBy", fields: [approvedById], references: [id])
+
+  @@index([employeeId, date])
+  @@index([status, date])
 }
 
 model Attendance {
@@ -463,8 +495,15 @@ model AttendanceSetting {
   lateDeductionsEnabled      Boolean    @default(true)
   earlyLeavePenaltiesEnabled Boolean    @default(true)
   fridayRestDayExclusion     Boolean    @default(true)
-  allowedBreakMinutes        Int        @default(0)
+  allowedBreakMinutes        Int        @default(60)
   deductExcessBreakOnly      Boolean    @default(false)
+  payrollCycleMode           String     @default("CALENDAR")
+  payrollCycleStartDay       Int        @default(1)
+  payrollCycleEndDay         Int        @default(31)
+  graceMode                  String     @default("CLIFF")
+  multiPunchMode             String     @default("FIRST_LAST_WITH_BREAKS")
+  missingCheckoutPolicy      String     @default("AUTO_CLOSE_NO_PENALTY")
+  overtimeMode               String     @default("APPROVAL_ONLY")
   department                 Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
 }
 
@@ -709,14 +748,24 @@ model InventoryItem {
 }
 
 model BiometricDevice {
-  id           String    @id @default(cuid())
-  serialNumber String    @unique
-  name         String
-  location     String?
-  isActive     Boolean   @default(true)
-  lastSeenAt   DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  serialNumber    String    @unique
+  name            String
+  location        String?
+  area            String?
+  ipAddress       String?
+  timezone        Int       @default(3)
+  firmwareVersion String?
+  fpQty           Int       @default(0)
+  faceQty         Int       @default(0)
+  palmQty         Int       @default(0)
+  transactionQty      Int       @default(0)
+  isActive            Boolean   @default(true)
+  isEnrollmentStation Boolean   @default(false)
+  autoSyncBiometrics  Boolean   @default(true)
+  lastSeenAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 }
 
 model BiometricRawPunch {
@@ -728,11 +777,71 @@ model BiometricRawPunch {
   verifyMode Int?
   processed  Boolean  @default(false)
   employeeId String?
+  studentId  String?
   error      String?
   createdAt  DateTime @default(now())
 
   @@unique([deviceSn, enrollId, punchTime])
   @@index([deviceSn, createdAt])
+  @@index([studentId])
+}
+
+enum DeviceCommandStatus {
+  PENDING
+  SENT
+  ACK_OK
+  ACK_ERROR
+}
+
+model DeviceCommand {
+  id              String              @id @default(cuid())
+  seq             Int                 @unique @default(autoincrement())
+  deviceSn        String
+  commandType     String
+  commandText     String
+  status          DeviceCommandStatus @default(PENDING)
+  returnCode      Int?
+  rawAck          String?
+  createdByUserId String?
+  sentAt          DateTime?
+  ackedAt         DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([deviceSn, status, seq])
+}
+
+model EmployeeBiometric {
+  id                   String    @id @default(cuid())
+  enrollId             String    @unique
+  employeeId           String?
+  studentId            String?
+  name                 String?
+  privilege            Int       @default(0)
+  password             String?
+  cardNo               String?
+  hasFingerprint       Boolean   @default(false)
+  fingerprintCount     Int       @default(0)
+  fpVersion            String?
+  fingerprintTemplates Json?
+  hasFace              Boolean   @default(false)
+  faceTemplate         String?
+  faceMajorVer         String?
+  faceMinorVer         String?
+  faceFormat           String?
+  hasPalm              Boolean   @default(false)
+  palmCount            Int       @default(0)
+  palmTemplate         String?
+  hasVlFace            Boolean   @default(false)
+  vlFaceVersion        String?
+  userPicBase64        String?
+  userPicSize          Int?
+  userPicRegisteredAt  DateTime?
+  sourceDeviceSn       String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([employeeId])
 }
 
 // ── School Transport (Isolated Module) ───────────────────────────────────────
@@ -801,6 +910,7 @@ model StudentPassenger {
   id            String                 @id @default(cuid())
   routeId       String
   stopId        String?
+  studentId     String?                @unique
   studentName   String
   guardianName  String?
   guardianPhone String?
@@ -809,6 +919,7 @@ model StudentPassenger {
   updatedAt     DateTime               @updatedAt
   route         SchoolRoute            @relation(fields: [routeId], references: [id], onDelete: Cascade)
   stop          BusStop?               @relation(fields: [stopId], references: [id], onDelete: SetNull)
+  student       Student?               @relation(fields: [studentId], references: [id], onDelete: SetNull)
   boardingLogs  TransportBoardingLog[]
 
   @@index([routeId])
@@ -904,6 +1015,126 @@ model TransportAlert {
   @@index([tripId, type, createdAt])
   @@index([tripId, type, resolvedAt])
   @@index([isRead, createdAt])
+}
+
+// ── Students, Classes & Tuition Installments ────────────────────────────────
+
+enum StudentStatus {
+  ACTIVE
+  INACTIVE
+  GRADUATED
+}
+
+enum InstallmentStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+}
+
+enum StudentPaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+}
+
+model SchoolClass {
+  id              String    @id @default(cuid())
+  tenantId        String    @default("default")
+  name            String
+  section         String    @default("A")
+  academicYear    String
+  capacity        Int       @default(30)
+  homeroomTeacher String?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  students        Student[]
+
+  @@index([tenantId, academicYear])
+}
+
+model Student {
+  id                 String               @id @default(cuid())
+  tenantId           String               @default("default")
+  studentCode        String?
+  biometricEnrollId  String?              @unique
+  fullName           String
+  classId            String
+  guardianName       String
+  guardianPhone      String
+  secondaryPhone     String?
+  address            String?
+  status             StudentStatus        @default(ACTIVE)
+  notes              String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  schoolClass        SchoolClass          @relation(fields: [classId], references: [id], onDelete: Restrict)
+  transportPassenger StudentPassenger?
+  feePlans           StudentFeePlan[]
+  installments       StudentInstallment[]
+  payments           StudentPayment[]
+
+  @@index([tenantId, classId])
+  @@index([tenantId, status])
+}
+
+model StudentFeePlan {
+  id             String               @id @default(cuid())
+  tenantId       String               @default("default")
+  studentId      String
+  academicYear   String
+  tuitionAmount  Float
+  transportFee   Float                @default(0)
+  discountAmount Float                @default(0)
+  netTotal       Float
+  notes          String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  student        Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  installments   StudentInstallment[]
+
+  @@unique([tenantId, studentId, academicYear])
+  @@index([tenantId, studentId])
+}
+
+model StudentInstallment {
+  id                String            @id @default(cuid())
+  tenantId          String            @default("default")
+  feePlanId         String
+  studentId         String
+  installmentNumber Int
+  title             String
+  dueDate           DateTime
+  amount            Float
+  paidAmount        Float             @default(0)
+  status            InstallmentStatus @default(PENDING)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  feePlan           StudentFeePlan    @relation(fields: [feePlanId], references: [id], onDelete: Cascade)
+  student           Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  payments          StudentPayment[]
+
+  @@index([tenantId, studentId, status])
+  @@index([tenantId, dueDate, status])
+}
+
+model StudentPayment {
+  id               String               @id @default(cuid())
+  tenantId         String               @default("default")
+  installmentId    String
+  studentId        String
+  amount           Float
+  paymentMethod    StudentPaymentMethod @default(CASH)
+  receiptNumber    String?
+  paidAt           DateTime             @default(now())
+  recordedByUserId String?
+  notes            String?
+  installment      StudentInstallment   @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+  student          Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, studentId, paidAt])
+  @@index([tenantId, installmentId])
 }
 
 model InventoryMovement {

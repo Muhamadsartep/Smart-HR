@@ -312,22 +312,95 @@ export function countLeaveWeekdays(
   return count;
 }
 
+export type GraceMode = 'CLIFF' | 'EXCESS_ONLY';
+export type PayrollCycleMode = 'CALENDAR' | 'CUSTOM';
+export type MultiPunchMode = 'FIRST_LAST_WITH_BREAKS' | 'FIRST_LAST_ONLY';
+export type MissingCheckoutPolicy = 'AUTO_CLOSE_NO_PENALTY' | 'HALF_DAY_DEDUCT' | 'FLAG_FOR_HR';
+export type OvertimeMode = 'APPROVAL_ONLY' | 'AUTO_FROM_PUNCH';
+
 /**
- * Grace is a threshold, not a discount.
- *
- * Inside the window the miss is forgiven entirely. Once the window is
- * exceeded the billed minutes are the full miss (`actual − scheduled`),
- * never `miss − grace`.
+ * Resolves the authoritative payroll cycle window from AttendanceSetting fields.
+ * - `CALENDAR`: strictly day 1 → last day of the period month.
+ * - `CUSTOM`: uses `payrollCycleStartDay` → `payrollCycleEndDay` (wraps to previous month when start > end).
  */
-export function graceThresholdMinutes(missedMinutes: number, grace = GRACE_PERIOD_MINUTES): number {
+export function resolveEffectivePayrollCycle(
+  periodYear: number,
+  periodMonth: number,
+  setting?: {
+    payrollCycleMode?: string | null;
+    payrollCycleStartDay?: number | null;
+    payrollCycleEndDay?: number | null;
+  } | null,
+): {
+  mode: PayrollCycleMode;
+  startDay: number;
+  endDay: number;
+  start: Date;
+  end: Date;
+  startKey: string;
+  endKey: string;
+  queryStart: Date;
+  queryEnd: Date;
+} {
+  const mode: PayrollCycleMode = setting?.payrollCycleMode === 'CUSTOM' ? 'CUSTOM' : 'CALENDAR';
+  const lastDayOfMonth = new Date(Date.UTC(periodYear, periodMonth, 0)).getUTCDate();
+
+  if (mode === 'CUSTOM') {
+    const startDay = Math.min(28, Math.max(1, Math.round(Number(setting?.payrollCycleStartDay) || 26)));
+    const endDay = Math.min(31, Math.max(1, Math.round(Number(setting?.payrollCycleEndDay) || 25)));
+    const bounds = resolvePayrollCycleBounds(periodYear, periodMonth, startDay, endDay);
+    return {
+      mode,
+      startDay,
+      endDay,
+      start: bounds.start,
+      end: bounds.end,
+      startKey: bounds.startKey,
+      endKey: bounds.endKey,
+      queryStart: new Date(`${bounds.startKey}T00:00:00.000Z`),
+      queryEnd: new Date(`${bounds.endKey}T23:59:59.999Z`),
+    };
+  }
+
+  const startKey = isoDay(periodYear, periodMonth, 1);
+  const endKey = isoDay(periodYear, periodMonth, lastDayOfMonth);
+  return {
+    mode: 'CALENDAR',
+    startDay: 1,
+    endDay: lastDayOfMonth,
+    start: new Date(`${startKey}T00:00:00.000Z`),
+    end: new Date(`${endKey}T00:00:00.000Z`),
+    startKey,
+    endKey,
+    queryStart: new Date(`${startKey}T00:00:00.000Z`),
+    queryEnd: new Date(`${endKey}T23:59:59.999Z`),
+  };
+}
+
+/**
+ * Resolve a grace-window penalty:
+ * - Inside grace (`missedMinutes <= grace`) → 0 (forgiven).
+ * - `CLIFF` (default): bills the full miss (`missedMinutes`).
+ * - `EXCESS_ONLY`: bills only the minutes beyond grace (`missedMinutes - grace`).
+ */
+export function graceThresholdMinutes(
+  missedMinutes: number,
+  grace = GRACE_PERIOD_MINUTES,
+  graceMode: GraceMode = 'CLIFF',
+): number {
   if (!Number.isFinite(missedMinutes) || missedMinutes <= 0) return 0;
   const gate = Number.isFinite(grace) ? Math.max(0, grace) : GRACE_PERIOD_MINUTES;
-  return missedMinutes <= gate ? 0 : missedMinutes;
+  if (missedMinutes <= gate) return 0;
+  return graceMode === 'EXCESS_ONLY' ? missedMinutes - gate : missedMinutes;
 }
 
 /** @deprecated Use {@link graceThresholdMinutes}. Kept as the payroll alias. */
-export function penalizableLateMinutes(lateMinutes: number, grace = GRACE_PERIOD_MINUTES): number {
-  return graceThresholdMinutes(lateMinutes, grace);
+export function penalizableLateMinutes(
+  lateMinutes: number,
+  grace = GRACE_PERIOD_MINUTES,
+  graceMode: GraceMode = 'CLIFF',
+): number {
+  return graceThresholdMinutes(lateMinutes, grace, graceMode);
 }
 
 function pad2(n: number): string {
@@ -383,6 +456,7 @@ export type AttendanceCalcStatus =
 export type BreakAllowanceSetting = {
   allowedBreakMinutes?: number | null;
   deductExcessBreakOnly?: boolean | null;
+  multiPunchMode?: string | null;
 };
 
 /**
@@ -396,7 +470,10 @@ export function computeDeductibleBreakMinutes(
   const safeTotal = Math.max(0, Number.isFinite(totalBreakMinutes) ? totalBreakMinutes : 0);
   const allowed = Math.max(0, Number(setting?.allowedBreakMinutes ?? 0) || 0);
   const excessBreakMinutes = Math.max(0, safeTotal - allowed);
-  const deductibleBreakMinutes = setting?.deductExcessBreakOnly ? excessBreakMinutes : safeTotal;
+  const excessOnly =
+    setting?.deductExcessBreakOnly === true ||
+    setting?.multiPunchMode === 'FIRST_LAST_WITH_BREAKS';
+  const deductibleBreakMinutes = excessOnly ? excessBreakMinutes : safeTotal;
   return { excessBreakMinutes, deductibleBreakMinutes };
 }
 
@@ -458,6 +535,7 @@ export function calculateAttendance(
   shiftEndMinute?: number,
   graceMinutes: number = GRACE_PERIOD_MINUTES,
   breakSetting?: BreakAllowanceSetting | null,
+  graceMode: GraceMode = 'CLIFF',
 ): AttendanceCalc {
   const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(breakMinutes, breakSetting);
   const startMins = shiftStartHour * 60 + shiftStartMinute;
@@ -470,7 +548,7 @@ export function calculateAttendance(
 
   const actualCheckInMinutes = baghdadWallMinutes(checkIn);
   const calculatedLateMinutes = actualCheckInMinutes - startMins;
-  const lateMinutes = graceThresholdMinutes(calculatedLateMinutes, graceMinutes);
+  const lateMinutes = graceThresholdMinutes(calculatedLateMinutes, graceMinutes, graceMode);
 
   let arrivalStatus: AttendanceArrivalStatus = 'ON_TIME';
   if (calculatedLateMinutes < 0) arrivalStatus = 'EARLY';
@@ -494,7 +572,7 @@ export function calculateAttendance(
     );
 
     const minutesBeforeEnd = Math.round((shiftEndAbs.getTime() - checkOut.getTime()) / 60000);
-    earlyLeaveMinutes = graceThresholdMinutes(minutesBeforeEnd, graceMinutes);
+    earlyLeaveMinutes = graceThresholdMinutes(minutesBeforeEnd, graceMinutes, graceMode);
 
     if (earlyLeaveMinutes === 0) {
       hoursWorked = Math.max(actualHours, scheduledHours);
@@ -546,6 +624,8 @@ export function roundCurrency(value: number): number {
 export function calculatePayroll(params: {
   baseSalary: number;
   overtimeHours: number;
+  /** Optional weighted overtime hours (`sum(hours * rateMultiplier)`) for exact per-request multipliers. */
+  weightedOvertimeHours?: number;
   nightShiftDays: number;
   includeHazardPay: boolean;
   otherAllowances?: number;
@@ -568,6 +648,12 @@ export function calculatePayroll(params: {
   cycleStartDay?: number;
   /** Day-of-month the cycle ends in the selected period month. */
   cycleEndDay?: number;
+  /** `CALENDAR` (1st→last day of month) or `CUSTOM` (e.g. 26th prev month→25th curr month). */
+  cycleMode?: PayrollCycleMode;
+  /** Weighted shortfall fraction `sum(dayShortfallMinutes / dayShiftDurationMinutes)` for variable shift lengths. */
+  shortfallDayFraction?: number;
+  /** Employee's typical scheduled shift duration in minutes (fallback 480). */
+  shiftDurationMinutes?: number;
   /** Optional reference date for mid-month calculation capping (defaults to current date). */
   asOfDate?: Date;
   isAttendanceExempt?: boolean;
@@ -641,193 +727,119 @@ export function calculatePayroll(params: {
   const excludeFridays = params.includeFridays !== undefined
     ? !params.includeFridays
     : params.excludeFridays !== false;
-  const useCycle = params.cycleStartDay != null || params.cycleEndDay != null;
-  const cycle = useCycle
+  const isCustomCycle =
+    params.cycleMode === 'CUSTOM' ||
+    (params.cycleMode == null && (params.cycleStartDay != null || params.cycleEndDay != null));
+  const cycle = isCustomCycle
     ? resolvePayrollCycleBounds(periodYear, periodMonth, params.cycleStartDay, params.cycleEndDay)
     : null;
   const overrideKeys = excludeFridays ? fridayOverrideKeys : undefined;
 
-  // ── Two separate working-day counts ───────────────────────────────────────
-  //
-  // totalCycleDays   — total contracted period used as the denominator for
-  //                    daily rate (dailyBase) and hourly wage. If excludeFridays
-  //                    is true, the number of Fridays in that cycle is subtracted
-  //                    from totalCycleDays so the daily rate is divided by ~26
-  //                    instead of 30.
-  //
-  // elapsedWorkingDays — working days within the cycle window capped at TODAY,
-  //                    ensuring future days are not penalized as absences.
-  //
+  // Always read the current calendar day in Asia/Baghdad (never host OS TZ).
   const now = params.asOfDate ?? new Date();
-  const isCurrentMonth = periodYear === now.getFullYear() && periodMonth === (now.getMonth() + 1);
+  const todayBaghdadKey = baghdadDateKey(now);
+  const [bYear, bMonth, bDay] = todayBaghdadKey.split('-').map(Number);
+  const todayBaghdadDate = new Date(`${todayBaghdadKey}T00:00:00.000Z`);
 
-  // Exact calendar days in the payroll month — used as the daily-rate denominator
-  // so the rate is always proportional to the real month length (28–31 days).
   const daysInMonth = new Date(periodYear, periodMonth, 0).getDate();
 
   const cycleStart = cycle
     ? cycle.start
     : new Date(`${isoDay(periodYear, periodMonth, 1)}T00:00:00.000Z`);
-  const totalDays  = daysInMonth;
-  const cycleEnd   = cycle
+  const cycleEnd = cycle
     ? cycle.end
-    : new Date(`${isoDay(periodYear, periodMonth, totalDays)}T00:00:00.000Z`);
+    : new Date(`${isoDay(periodYear, periodMonth, daysInMonth)}T00:00:00.000Z`);
 
-  // Strip time components before taking the difference to prevent overcounting if cycleEnd is 23:59:59
-  const cleanCycleStart = stripTimeToZero(cycleStart);
-  const cleanCycleEnd = stripTimeToZero(cycleEnd);
+  const cleanCycleStart = baghdadDayStart(stripTimeToZero(cycleStart));
+  const cleanCycleEnd = baghdadDayStart(stripTimeToZero(cycleEnd));
+  const cycleStartKey = baghdadDateKey(cleanCycleStart);
+  const cycleEndKey = baghdadDateKey(cleanCycleEnd);
 
-  // If the cycle spans the exact calendar month (or when no custom cycle bounds are provided),
-  // raw calendar days is strictly daysInMonth. Otherwise, calculate days between stripped dates.
-  // CRITICAL: A month calculation must NEVER exceed daysInMonth (e.g. 30 days in September).
-  const isExactCalendarMonth = !cycle || (cycle.startKey === isoDay(periodYear, periodMonth, 1) && cycle.endKey === isoDay(periodYear, periodMonth, daysInMonth));
-  const rawCalendarDays = Math.min(
-    daysInMonth,
-    isExactCalendarMonth
-      ? daysInMonth
-      : Math.max(1, Math.round((cleanCycleEnd.getTime() - cleanCycleStart.getTime()) / (24 * 60 * 60 * 1000)) + 1)
-  );
+  // Use real length of the resolved cycle (strictly `daysInMonth` for CALENDAR mode).
+  const rawCalendarDays = cycle
+    ? Math.max(1, Math.round((cleanCycleEnd.getTime() - cleanCycleStart.getTime()) / (24 * 60 * 60 * 1000)) + 1)
+    : daysInMonth;
+
+  // Active cycle check in Baghdad time
+  const isCurrentCycle = cycle
+    ? todayBaghdadKey >= cycleStartKey && todayBaghdadKey <= cycleEndKey
+    : periodYear === bYear && periodMonth === bMonth;
+  const isFutureCycle = todayBaghdadKey < cycleStartKey;
 
   let cycleFridays = 0;
-  let cursor = baghdadDayStart(cleanCycleStart);
-  const cycleEndMs = baghdadDayStart(cleanCycleEnd).getTime();
+  let cursor = cleanCycleStart;
+  const cycleEndMs = cleanCycleEnd.getTime();
   while (cursor.getTime() <= cycleEndMs) {
     if (isBaghdadFriday(cursor)) cycleFridays++;
     cursor = addBaghdadDays(cursor, 1);
   }
 
-  const totalCycleDays = Math.min(
-    daysInMonth,
-    Math.max(1, excludeFridays ? rawCalendarDays - cycleFridays : rawCalendarDays)
-  );
+  const totalCycleDays = Math.max(1, excludeFridays ? rawCalendarDays - cycleFridays : rawCalendarDays);
 
-  // ── Elapsed-days window ────────────────────────────────────────────────────
-  //
-  // SCOPE RULE: elapsed-day counts for absence purposes must be anchored to the
-  // START of periodMonth (day 1), not to cleanCycleStart which may fall in the
-  // previous calendar month when cycleStartDay > cycleEndDay (e.g. 26 → 25).
-  //
-  // The cross-month window (Aug 26 → Oct 25) is only used for the daily-rate
-  // denominator (totalCycleDays). Absence scoring must never charge an employee
-  // for days that belong to the prior calendar month.
-  //
-  // effectiveCycleEnd: cap to today when mid-month, never past the cycle end.
-  const todayDate = Math.min(now.getDate(), daysInMonth);
-  const todayCycleEnd = new Date(`${isoDay(periodYear, periodMonth, todayDate)}T00:00:00.000Z`);
-  const effectiveCycleEnd = isCurrentMonth
-    ? new Date(Math.min(todayCycleEnd.getTime(), cleanCycleEnd.getTime()))
-    : cleanCycleEnd;
+  // Elapsed window: for CUSTOM mode, strictly spans [cycleStart, min(today, cycleEnd)].
+  // For CALENDAR mode, strictly spans [1st of month, min(today, last day of month)].
+  const elapsedStart = cleanCycleStart;
+  const clampedElapsedEnd = isFutureCycle
+    ? addBaghdadDays(elapsedStart, -1)
+    : isCurrentCycle
+      ? new Date(Math.min(todayBaghdadDate.getTime(), cleanCycleEnd.getTime()))
+      : cleanCycleEnd;
 
-  // elapsedStart: always the first day of the period month so prior-month days
-  // (Sep 26-30 in a cycle running Aug 26 → Oct 25) are never counted.
-  const periodMonthStart = new Date(`${isoDay(periodYear, periodMonth, 1)}T00:00:00.000Z`);
-  // For a non-current month the elapsed window is the full calendar month
-  // (or the portion of the cycle inside this month, whichever is smaller).
-  const elapsedStart = periodMonthStart;
-  const elapsedEnd   = isCurrentMonth ? effectiveCycleEnd : cleanCycleEnd;
-  // Clamp elapsedEnd to within the period month so it never trails into next month.
-  const periodMonthEnd = new Date(`${isoDay(periodYear, periodMonth, daysInMonth)}T00:00:00.000Z`);
-  const clampedElapsedEnd = new Date(Math.min(elapsedEnd.getTime(), periodMonthEnd.getTime()));
-
-  const rawElapsedWorkingDays = clampedElapsedEnd.getTime() < elapsedStart.getTime()
+  // Compute expectedDaysToDate skipping rostered OFF days (`restDayKeys`) REGARDLESS of `excludeFridays`.
+  const expectedDaysToDate = clampedElapsedEnd.getTime() < elapsedStart.getTime()
     ? 0
     : countExpectedWorkingDaysBetween(elapsedStart, clampedElapsedEnd, overrideKeys, excludeFridays, restDayKeys);
-  const elapsedWorkingDays = Math.min(rawElapsedWorkingDays, totalCycleDays, daysInMonth);
-  // ─────────────────────────────────────────────────────────────────────────
 
-  // Missing attendance data must NOT be treated as "zero days worked" —
-  // that used to set absencePenalty ≈ baseSalary and wipe net pay down
-  // to (bonuses − deductions). Omit uniqueAttendanceDays → assume present.
   const attendanceProvided =
     params.uniqueAttendanceDays !== undefined && params.uniqueAttendanceDays !== null;
 
-  // workedDays strictly represents the number of distinct days the employee actually checked in
-  const workedDays = attendanceProvided
-    ? n(params.uniqueAttendanceDays)
-    : elapsedWorkingDays;
+  // Exempt employees are always treated as having worked every expected day so
+  // earnedBaseSalary stays equal to full baseSalary even with 0 punches.
+  const workedDays = params.isAttendanceExempt
+    ? expectedDaysToDate
+    : attendanceProvided
+      ? n(params.uniqueAttendanceDays)
+      : expectedDaysToDate;
 
-  // ── expectedDaysToDate ────────────────────────────────────────────────────
-  //
-  // This is the number of days the employee was EXPECTED to work up to today
-  // (or up to the end of the period for a completed month).
-  //
-  // Calendar-days cap: strictly the days elapsed inside the current period month
-  // (not the cross-month cycle window).
-  // CRITICAL: Neither elapsedCalendarDays nor expectedDaysToDate may ever exceed daysInMonth.
-  //
-  // For excludeFridays=true: count working days (Mon-Thu, Sat-Sun) from day 1
-  //   of periodMonth up to today (or last day if complete). elapsedWorkingDays
-  //   was already computed using elapsedStart=periodMonth day 1, so it is correct.
-  //
-  // For excludeFridays=false: count all calendar days elapsed this period month.
-  const elapsedCalendarDays = Math.min(
-    daysInMonth,
-    isCurrentMonth ? Math.min(now.getDate(), daysInMonth) : daysInMonth
-  );
-  const expectedDaysToDate = Math.min(
-    daysInMonth,
-    excludeFridays ? elapsedWorkingDays : elapsedCalendarDays
-  );
-
-  // Absence = expectedDaysToDate - workedDays (and approved leaves so they aren't penalized for HR-approved time off).
-  // CRITICAL: absentDays must never exceed expectedDaysToDate or daysInMonth.
   let absentDays = params.isAttendanceExempt
     ? 0
     : Math.min(
         expectedDaysToDate,
-        daysInMonth,
-        Math.max(0, expectedDaysToDate - workedDays - approvedFullDayLeaves)
+        Math.max(0, expectedDaysToDate - workedDays - approvedFullDayLeaves),
       );
 
-  // ── In-progress shift adjustment ────────────────────────────────────────────────
-  // Problem: when payroll is viewed mid-day for the current month, an employee
-  // who hasn't clocked in yet (but whose shift is still ongoing) gets charged
-  // a full-day absence even though the shift window hasn't closed.
-  //
-  // Fix: if today is inside the current period, the shift is still in progress,
-  // and there is no clock-in, remove today from absentDays and instead bill
-  // a provisional late penalty for the elapsed time since shift start.
-  // Once the shift end time passes (or the employee clocks in), standard rules
-  // take over.
   let provisionalLateMinutes = 0;
   if (
     !params.isAttendanceExempt &&
-    isCurrentMonth &&
+    isCurrentCycle &&
     !params.todayHasClockIn &&
     params.todayShiftStartMins != null &&
-    params.todayShiftEndMins   != null
+    params.todayShiftEndMins != null
   ) {
     const nowWallMins = baghdadWallMinutes(now);
     const shiftStillOngoing = nowWallMins < params.todayShiftEndMins;
 
     if (shiftStillOngoing) {
-      // Shift hasn't ended — do NOT count today as an absent day yet.
-      // Charge only the elapsed late minutes so far (capped at 0 if still before
-      // shift start, which handles overnight runs and grace windows).
-      if (absentDays > 0) absentDays -= 1; // un-count today
+      if (absentDays > 0) absentDays -= 1;
       const elapsedSinceStart = Math.max(0, nowWallMins - params.todayShiftStartMins);
       provisionalLateMinutes = elapsedSinceStart;
     }
-    // If shiftStillOngoing is false: shift has ended with no clock-in → treat
-    // as a full absent day (standard behaviour, absentDays unchanged).
   }
 
-  // ── Rates ─────────────────────────────────────────────────────────────────
-  //
-  // dailyRate  — baseSalary ÷ exact calendar days of the month (28‒31).
-  //              This is the canonical per-day deduction unit used for absence
-  //              and night-shift calculations.
-  //
-  // hourlyWage — baseSalary ÷ scheduled hours (totalCycleDays × 8), which
-  //              excludes Fridays/rest days so overtime billing reflects actual contracted hours.
-  const dailyRate      = baseSalary / Math.max(1, daysInMonth);
-  // Keep the old alias so downstream references inside this function still compile.
+  // Keep reference to bDay for clarity (suppresses unused lint if strict)
+  void bDay;
+
+  // Rates: dailyRate is strictly baseSalary ÷ real calendar days of the active cycle.
+  const dailyRate      = baseSalary / Math.max(1, rawCalendarDays);
   const dailyBase      = dailyRate;
   const scheduledHours = Math.max(1, totalCycleDays) * 8;
-  const hourlyWage     = baseSalary / scheduledHours;
+  void scheduledHours;
 
   const hourlyRate = baseSalary / HOURLY_OVERTIME_DIVISOR;
-  const overtimePay = n((overtimeHours * hourlyRate * OVERTIME_RATE).toFixed(2));
+  const overtimePay =
+    params.weightedOvertimeHours != null && Number.isFinite(params.weightedOvertimeHours)
+      ? n((Math.max(0, params.weightedOvertimeHours) * hourlyRate).toFixed(2))
+      : n((overtimeHours * hourlyRate * OVERTIME_RATE).toFixed(2));
 
   const nightShiftAllowance = n((nightShiftDays * dailyBase * NIGHT_SHIFT_ALLOWANCE_RATE).toFixed(2));
 
@@ -837,35 +849,39 @@ export function calculatePayroll(params: {
 
   const allowances = overtimePay + nightShiftAllowance + hazardAllowance;
 
-  // ── Strict Pay-Per-Minute Daily Earnings & Partial Day Logic ───────────────
-  // For any day an employee clocks in, their exact daily earnings are:
-  // (actualWorkedMinutes / shiftDurationMinutes) * dailyRate
-  const timeShortfallMinutes = params.isAttendanceExempt ? 0 : (totalLateMinutes + totalEarlyLeaveMinutes + provisionalLateMinutes);
-  const shiftDurationMinutes = 8 * 60; // Standard 8-hour shift = 480 minutes
+  // Pay-per-minute daily shortfall using employee's actual scheduled shift duration (fallback 480 min)
+  const shiftDurationMinutes =
+    params.shiftDurationMinutes != null && Number.isFinite(params.shiftDurationMinutes) && params.shiftDurationMinutes > 0
+      ? params.shiftDurationMinutes
+      : 8 * 60;
 
-  // Across all worked days, the partial day shortfall cannot exceed workedDays * dailyRate,
-  // and total shortfall minutes cannot exceed workedDays * shiftDurationMinutes.
+  const timeShortfallMinutes = params.isAttendanceExempt
+    ? 0
+    : totalLateMinutes + totalEarlyLeaveMinutes + provisionalLateMinutes;
+
   const maxAllowedMinutes = workedDays > 0 ? workedDays * shiftDurationMinutes : 0;
   const effectiveTimeShortfallMinutes = Math.min(timeShortfallMinutes, maxAllowedMinutes);
 
-  const rawPartialDayShortfall = (effectiveTimeShortfallMinutes / shiftDurationMinutes) * dailyRate;
+  const hasWeightedFraction =
+    params.shortfallDayFraction != null && Number.isFinite(params.shortfallDayFraction);
+  const rawPartialDayShortfall = hasWeightedFraction
+    ? (Math.max(0, params.shortfallDayFraction!) + provisionalLateMinutes / shiftDurationMinutes) * dailyRate
+    : (effectiveTimeShortfallMinutes / shiftDurationMinutes) * dailyRate;
+
   const maxAllowedShortfall = Math.max(0, workedDays * dailyRate);
-  const partialDayShortfall = params.isAttendanceExempt ? 0 : Math.min(rawPartialDayShortfall, maxAllowedShortfall);
+  const partialDayShortfall = params.isAttendanceExempt
+    ? 0
+    : Math.min(rawPartialDayShortfall, maxAllowedShortfall);
   const latePenalty = params.isAttendanceExempt ? 0 : roundCurrency(partialDayShortfall);
   const absencePenalty = params.isAttendanceExempt ? 0 : Math.round(absentDays * dailyBase);
 
-  // Exact daily earnings for all days the employee clocked in:
-  const totalWorkedDaysEarnings = Math.max(0, (workedDays * dailyRate) - partialDayShortfall);
+  const totalWorkedDaysEarnings = Math.max(0, workedDays * dailyRate - partialDayShortfall);
+  const paidRestDays = Math.max(0, rawCalendarDays - expectedDaysToDate);
+  const paidNonWorkingDaysEarnings = (paidRestDays + (params.isAttendanceExempt ? 0 : approvedFullDayLeaves)) * dailyRate;
 
-  // Paid non-working days (paid rest days / Fridays outside expected working window) + approved full-day leaves
-  const paidRestDays = Math.max(0, daysInMonth - expectedDaysToDate);
-  const paidNonWorkingDaysEarnings = (paidRestDays + approvedFullDayLeaves) * dailyRate;
-
-  // Total earned base salary for the month
-  const earnedBaseSalary = Math.max(
-    0,
-    Math.min(baseSalary, totalWorkedDaysEarnings + paidNonWorkingDaysEarnings)
-  );
+  const earnedBaseSalary = params.isAttendanceExempt
+    ? baseSalary
+    : Math.max(0, Math.min(baseSalary, totalWorkedDaysEarnings + paidNonWorkingDaysEarnings));
 
   const taxDeduction = n(((baseSalary + bonuses + allowances) * TAX_RATE).toFixed(2));
   const insuranceDeduction = n((baseSalary * INSURANCE_RATE).toFixed(2));
@@ -907,6 +923,7 @@ export type PeriodAttendanceRow = {
   hoursWorked?: unknown;
   lateMinutes?: number | null;
   earlyLeaveMinutes?: number | null;
+  excessBreakMinutes?: number | null;
   shiftType?: string | null;
   checkIn?: Date | null;
   checkOut?: Date | null;
@@ -920,24 +937,38 @@ export type ShiftTemplateTimes = { startTime: string; endTime: string };
 
 export type AttendanceSettingRules = {
   graceMinutes: number;
+  graceMode: GraceMode;
   overtimeRulesEnabled: boolean;
   overtimeThreshold: number;
+  overtimeMode: OvertimeMode;
   lateDeductionsEnabled: boolean;
   earlyLeavePenaltiesEnabled: boolean;
   fridayRestDayExclusion: boolean;
   allowedBreakMinutes: number;
   deductExcessBreakOnly: boolean;
+  multiPunchMode: MultiPunchMode;
+  missingCheckoutPolicy: MissingCheckoutPolicy;
+  payrollCycleMode: PayrollCycleMode;
+  payrollCycleStartDay: number;
+  payrollCycleEndDay: number;
 };
 
 export function attendanceRulesFromSetting(setting?: {
   lateGracePeriod?: number | null;
+  graceMode?: string | null;
   overtimeRules?: boolean | null;
   overtimeThresholdHours?: number | null;
+  overtimeMode?: string | null;
   lateDeductionsEnabled?: boolean | null;
   earlyLeavePenaltiesEnabled?: boolean | null;
   fridayRestDayExclusion?: boolean | null;
   allowedBreakMinutes?: number | null;
   deductExcessBreakOnly?: boolean | null;
+  multiPunchMode?: string | null;
+  missingCheckoutPolicy?: string | null;
+  payrollCycleMode?: string | null;
+  payrollCycleStartDay?: number | null;
+  payrollCycleEndDay?: number | null;
 } | null): AttendanceSettingRules {
   const graceRaw = setting?.lateGracePeriod;
   const graceMinutes = graceRaw != null && Number.isFinite(Number(graceRaw))
@@ -946,30 +977,41 @@ export function attendanceRulesFromSetting(setting?: {
   const breakRaw = setting?.allowedBreakMinutes;
   const allowedBreakMinutes = breakRaw != null && Number.isFinite(Number(breakRaw))
     ? Math.max(0, Math.min(240, Math.round(Number(breakRaw))))
-    : 0;
+    : 60;
+  const missingRaw = setting?.missingCheckoutPolicy;
+  const missingCheckoutPolicy: MissingCheckoutPolicy =
+    missingRaw === 'HALF_DAY_DEDUCT' || missingRaw === 'FLAG_FOR_HR'
+      ? missingRaw
+      : 'AUTO_CLOSE_NO_PENALTY';
+  const startDayRaw = Number(setting?.payrollCycleStartDay);
+  const endDayRaw = Number(setting?.payrollCycleEndDay);
   return {
     graceMinutes,
+    graceMode: setting?.graceMode === 'EXCESS_ONLY' ? 'EXCESS_ONLY' : 'CLIFF',
     overtimeRulesEnabled: setting?.overtimeRules !== false,
     overtimeThreshold: setting?.overtimeThresholdHours ?? 8,
+    overtimeMode: setting?.overtimeMode === 'AUTO_FROM_PUNCH' ? 'AUTO_FROM_PUNCH' : 'APPROVAL_ONLY',
     lateDeductionsEnabled: setting?.lateDeductionsEnabled !== false,
     earlyLeavePenaltiesEnabled: setting?.earlyLeavePenaltiesEnabled !== false,
     fridayRestDayExclusion: setting?.fridayRestDayExclusion !== false,
     allowedBreakMinutes,
     deductExcessBreakOnly: setting?.deductExcessBreakOnly === true,
+    multiPunchMode: setting?.multiPunchMode === 'FIRST_LAST_ONLY' ? 'FIRST_LAST_ONLY' : 'FIRST_LAST_WITH_BREAKS',
+    missingCheckoutPolicy,
+    payrollCycleMode: setting?.payrollCycleMode === 'CUSTOM' ? 'CUSTOM' : 'CALENDAR',
+    payrollCycleStartDay: Number.isFinite(startDayRaw) ? Math.min(28, Math.max(1, Math.round(startDayRaw))) : 1,
+    payrollCycleEndDay: Number.isFinite(endDayRaw) ? Math.min(31, Math.max(1, Math.round(endDayRaw))) : 31,
   };
 }
 
 /**
  * Daily / weekly payroll aggregation:
  *  - skip Fridays unless a working roster shift (weekend override) is assigned
- *  - unscheduled Friday hours become overtime, not presence credit
- *  - a rest-day shift is owed in full: no threshold, no lateness, no early leave
- *  - late / early-leave minutes come from the Attendance row (already
- *    grace-thresholded at punch time); both are summed for the month
- *
- * `restDayKeys` is the set of dates that fall outside the expected-work
- * baseline. It must be handed to {@link calculatePayroll} so the same days are
- * removed from both sides of the absence subtraction.
+ *  - unscheduled weekday punches count as normal presence (NOT 1.5x overtime)
+ *  - when `overtimeMode === 'APPROVAL_ONLY'`, only explicit HR-approved `OVERTIME` rows accrue OT
+ *  - `graceMode` (`CLIFF` vs `EXCESS_ONLY`) respected when deriving from raw punches
+ *  - `excessBreakMinutes` beyond `allowedBreakMinutes` is added to shortfall/deductions
+ *  - shortfall day fraction uses each day's actual scheduled shift duration (fallback 480m)
  */
 export function summarizeAttendanceForPayroll(params: {
   attendances: PeriodAttendanceRow[];
@@ -977,7 +1019,9 @@ export function summarizeAttendanceForPayroll(params: {
   templatesByName: Record<string, ShiftTemplateTimes>;
   overtimeThreshold: number;
   overtimeRulesEnabled: boolean;
+  overtimeMode?: OvertimeMode;
   graceMinutes?: number;
+  graceMode?: GraceMode;
   lateDeductionsEnabled?: boolean;
   earlyLeavePenaltiesEnabled?: boolean;
   fridayRestDayExclusion?: boolean;
@@ -985,6 +1029,7 @@ export function summarizeAttendanceForPayroll(params: {
   strictFridayExclusion?: boolean;
   allowedBreakMinutes?: number;
   deductExcessBreakOnly?: boolean;
+  multiPunchMode?: MultiPunchMode;
 }): {
   uniqueAttendanceDays: number;
   fridayOverrideCount: number;
@@ -995,17 +1040,25 @@ export function summarizeAttendanceForPayroll(params: {
   overtimeHours: number;
   totalPenalizableLateMinutes: number;
   totalEarlyLeaveMinutes: number;
+  totalExcessBreakMinutes: number;
+  shortfallDayFraction: number;
+  averageShiftDurationMinutes: number;
   nightShiftDays: number;
 } {
   const grace = params.graceMinutes ?? GRACE_PERIOD_MINUTES;
+  const graceMode: GraceMode = params.graceMode === 'EXCESS_ONLY' ? 'EXCESS_ONLY' : 'CLIFF';
+  const overtimeMode: OvertimeMode = params.overtimeMode === 'AUTO_FROM_PUNCH' ? 'AUTO_FROM_PUNCH' : 'APPROVAL_ONLY';
   const excludeFridays = params.fridayRestDayExclusion !== false;
   const strictFridayExclusion = params.strictFridayExclusion === true && excludeFridays;
   const billLate = params.lateDeductionsEnabled !== false;
   const billEarly = params.earlyLeavePenaltiesEnabled !== false;
+  const breakSetting: BreakAllowanceSetting = {
+    allowedBreakMinutes: params.allowedBreakMinutes,
+    deductExcessBreakOnly: params.deductExcessBreakOnly,
+    multiPunchMode: params.multiPunchMode,
+  };
   const shiftByDate = new Map<string, string>();
   const fridayOverrideKeys = new Set<string>();
-  // Days outside the expected-work baseline. Seeded from the roster so a day
-  // off the employee never turned up for is still recognised as not-expected.
   const restDayKeys = new Set<string>();
   for (const s of params.shifts) {
     const key = baghdadDateKey(s.date);
@@ -1023,6 +1076,10 @@ export function summarizeAttendanceForPayroll(params: {
   let overtimeHours = 0;
   let totalPenalizableLateMinutes = 0;
   let totalEarlyLeaveMinutes = 0;
+  let totalExcessBreakMinutes = 0;
+  let shortfallDayFraction = 0;
+  let shiftMinutesSum = 0;
+  let shiftDaysCount = 0;
   let nightShiftDays = 0;
 
   for (const a of params.attendances) {
@@ -1030,10 +1087,16 @@ export function summarizeAttendanceForPayroll(params: {
     const rosterType = shiftByDate.get(key);
     const friday = isBaghdadFriday(a.date);
     const override = fridayOverrideKeys.has(key);
-    const { deductibleBreakMinutes } = computeDeductibleBreakMinutes(a.breakMinutes ?? 0, {
-      allowedBreakMinutes: params.allowedBreakMinutes,
-      deductExcessBreakOnly: params.deductExcessBreakOnly,
-    });
+    const { excessBreakMinutes: computedExcess, deductibleBreakMinutes } = computeDeductibleBreakMinutes(
+      a.breakMinutes ?? 0,
+      breakSetting,
+    );
+    const dayExcessBreak = a.excessBreakMinutes != null && a.excessBreakMinutes > 0
+      ? a.excessBreakMinutes
+      : (params.deductExcessBreakOnly === true || params.multiPunchMode === 'FIRST_LAST_WITH_BREAKS'
+          ? computedExcess
+          : 0);
+
     const hours = a.hoursWorked != null
       ? Number(a.hoursWorked || 0)
       : (a.checkIn && a.checkOut
@@ -1044,45 +1107,46 @@ export function summarizeAttendanceForPayroll(params: {
     const template = rosterType ? params.templatesByName[rosterType] : undefined;
     const window = resolveTemplateWindow(template, rosterType);
 
-    // Voluntary work on a day off. The roster is checked alongside the status so
-    // records written before OVERTIME existed are still paid correctly.
     const fridayRest = excludeFridays && friday && (strictFridayExclusion || !override);
     const restDay = fridayRest || a.status === 'OVERTIME' || window.kind === 'rest';
 
     if (restDay) {
-      // Nothing was scheduled, so there is no shift to work off before overtime
-      // starts and no start time to be late against. The day is dropped from the
-      // presence tally because it is also dropped from the expected-days
-      // baseline — counting it on one side only would hide a real absence.
       restDayKeys.add(key);
-      if (params.overtimeRulesEnabled && hours > 0) overtimeHours += hours;
+      // In APPROVAL_ONLY mode, only explicit HR-approved OVERTIME rows count.
+      const approvedOt = overtimeMode === 'AUTO_FROM_PUNCH' || a.status === 'OVERTIME';
+      if (params.overtimeRulesEnabled && approvedOt && hours > 0) overtimeHours += hours;
       continue;
     }
 
     if (present) presenceKeys.add(key);
     if (a.shiftType === 'NIGHT') nightShiftDays++;
 
-    if (params.overtimeRulesEnabled && hours > params.overtimeThreshold) {
+    // Only auto-calculate overtime from hours > threshold in AUTO_FROM_PUNCH mode.
+    if (overtimeMode === 'AUTO_FROM_PUNCH' && params.overtimeRulesEnabled && hours > params.overtimeThreshold) {
       overtimeHours += hours - params.overtimeThreshold;
     }
 
+    // Determine this day's actual scheduled shift duration in minutes (fallback 480).
+    const dayShiftMinutes = window.kind === 'window' && window.endMins != null
+      ? Math.max(60, Math.min(1440, shiftDurationMinutes(window.startMins, window.endMins)))
+      : 480;
+    shiftMinutesSum += dayShiftMinutes;
+    shiftDaysCount++;
+
     let dayLate = 0;
     if (billLate) {
-      // Stored lateMinutes is already 0 inside grace. Re-apply the threshold
-      // so older rows that recorded the raw miss are not billed for it.
-      dayLate = graceThresholdMinutes(a.lateMinutes ?? 0, grace);
+      // Stored lateMinutes is already grace-adjusted at punch time. Do NOT re-subtract
+      // grace here or EXCESS_ONLY rows would have grace subtracted twice.
+      dayLate = Math.max(0, a.lateMinutes ?? 0);
     }
 
     let dayEarly = 0;
     if (billEarly) {
-      if (a.isEarlyLeaveApproved) {
-        // If HR approved the early leave, do not accumulate its penalty.
-      } else {
+      if (!a.isEarlyLeaveApproved) {
         const storedEarly = a.earlyLeaveMinutes;
         if (storedEarly != null && storedEarly > 0) {
           dayEarly = storedEarly;
         } else if (a.checkIn && a.checkOut && window.kind === 'window' && window.endMins != null) {
-          // Rows written before earlyLeaveMinutes existed: derive from the punches.
           const { startMins, endMins } = window;
           const calc = calculateAttendance(
             a.checkIn,
@@ -1090,37 +1154,36 @@ export function summarizeAttendanceForPayroll(params: {
             (a.shiftType === 'NIGHT' ? 'NIGHT' : 'DAY'),
             Math.floor(startMins / 60),
             startMins % 60,
-            deductibleBreakMinutes,
+            a.breakMinutes ?? 0,
             Math.floor(endMins / 60),
             endMins % 60,
             grace,
+            breakSetting,
+            graceMode,
           );
           dayEarly = calc.earlyLeaveMinutes;
         }
       }
     }
 
-    // Actual worked minutes on this day
+    // Actual worked minutes on this day (already excluding deductible breaks)
     const actualWorkedMinutes = a.checkIn && a.checkOut
       ? Math.max(0, Math.round((a.checkOut.getTime() - a.checkIn.getTime()) / 60000) - deductibleBreakMinutes)
       : (hours > 0 ? Math.round(hours * 60) : 0);
 
-    // For any single attended day, total unworked minutes (lateMinutes + earlyLeaveMinutes)
-    // must never exceed the shift duration (480 minutes minus actual worked minutes, clamped at [0, 480]).
-    const shiftMinutes = 480;
-    const maxUnworkedMinutes = Math.max(0, Math.min(shiftMinutes, shiftMinutes - actualWorkedMinutes));
-
-    if (dayLate + dayEarly > maxUnworkedMinutes) {
-      if (dayLate >= maxUnworkedMinutes) {
-        dayLate = maxUnworkedMinutes;
-        dayEarly = 0;
-      } else {
-        dayEarly = maxUnworkedMinutes - dayLate;
-      }
-    }
+    // Cap total unworked minutes (late + early + excessBreak) to actual shift duration.
+    const maxUnworkedMinutes = Math.max(0, Math.min(dayShiftMinutes, dayShiftMinutes - actualWorkedMinutes));
+    let remainingBudget = maxUnworkedMinutes;
+    if (dayLate > remainingBudget) dayLate = remainingBudget;
+    remainingBudget -= dayLate;
+    if (dayEarly > remainingBudget) dayEarly = remainingBudget;
+    remainingBudget -= dayEarly;
+    const billedExcessBreak = Math.min(Math.max(0, dayExcessBreak), remainingBudget);
 
     totalPenalizableLateMinutes += dayLate;
     totalEarlyLeaveMinutes += dayEarly;
+    totalExcessBreakMinutes += billedExcessBreak;
+    shortfallDayFraction += (dayLate + dayEarly + billedExcessBreak) / dayShiftMinutes;
   }
 
   return {
@@ -1129,8 +1192,11 @@ export function summarizeAttendanceForPayroll(params: {
     fridayOverrideKeys: [...fridayOverrideKeys],
     restDayKeys: [...restDayKeys],
     overtimeHours: parseFloat(overtimeHours.toFixed(2)),
-    totalPenalizableLateMinutes,
+    totalPenalizableLateMinutes: totalPenalizableLateMinutes + totalExcessBreakMinutes,
     totalEarlyLeaveMinutes,
+    totalExcessBreakMinutes,
+    shortfallDayFraction,
+    averageShiftDurationMinutes: shiftDaysCount > 0 ? Math.round(shiftMinutesSum / shiftDaysCount) : 480,
     nightShiftDays,
   };
 }

@@ -5,7 +5,8 @@ import {
   DialogContent, DialogActions, Snackbar, Alert, CircularProgress, Skeleton,
   Checkbox, FormControlLabel
 } from '@mui/material';
-import { Camera, Save, Phone, User as UserIcon, Star, MapPin, ShieldCheck, Eye, Download, Upload, X, Trash2, FileText } from 'lucide-react';
+import { Camera, Save, Phone, User as UserIcon, Star, MapPin, ShieldCheck, Eye, Download, Upload, X, Trash2, FileText, Fingerprint } from 'lucide-react';
+import BiometricEnrollModal from '../../components/BiometricEnrollModal';
 import { motion } from 'motion/react';
 import { useLocation } from 'react-router-dom';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -50,6 +51,7 @@ export default function StaffProfile() {
   const [previewOpen,  setPreviewOpen]  = useState(false);
   const [selectedDoc,  setSelectedDoc]  = useState<any>(null);
   const [pdfFailed,    setPdfFailed]    = useState(false);
+  const [enrollModalOpen, setEnrollModalOpen] = useState(false);
   const [snackbar,     setSnackbar]     = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' | 'info' });
 
   const isMobile = useMemo(() => typeof window !== 'undefined' && window.innerWidth < 768, []);
@@ -443,6 +445,17 @@ export default function StaffProfile() {
                         disabled={!canEditCore}
                         InputProps={{ readOnly: !canEditCore }}
                       />
+                      {canEditCore && targetUser?.id && (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<Fingerprint size={14} />}
+                          onClick={() => setEnrollModalOpen(true)}
+                          sx={{ mt: 1, borderRadius: 2, fontWeight: 600 }}
+                        >
+                          تۆمارکردنی پەنجەمۆر
+                        </Button>
+                      )}
                     </Grid>
                     { canEditCore && (
                       <Grid size={{ xs: 12 }}>
@@ -781,6 +794,20 @@ export default function StaffProfile() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <BiometricEnrollModal
+        open={enrollModalOpen}
+        onClose={() => setEnrollModalOpen(false)}
+        employee={
+          targetUser?.id
+            ? {
+                id: targetUser.id,
+                name: `${form.firstName} ${form.lastName}`.trim() || empData?.name || targetUser.name || '',
+                enrollId: form.biometricEnrollId || empData?.biometricEnrollId || null,
+              }
+            : null
+        }
+      />
 
       {/* ─── Snackbar ─── */}
       <Snackbar

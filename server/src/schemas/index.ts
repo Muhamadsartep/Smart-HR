@@ -45,7 +45,13 @@ export const createEmployeeSchema = z.object({
   isAttendanceExempt: z.boolean().optional(),
   canDriveFleet: z.boolean().optional(),
   permissionGroupId: z.string().optional().nullable(),
-  biometricEnrollId: z.string().trim().max(64).optional().nullable() }).strict();
+  biometricEnrollId: z.string().trim().max(64).optional().nullable(),
+  usbTemplateBase64: z.string().trim().max(50000).optional().nullable(),
+  fingerIndex: z.union([z.number().int().min(0).max(9), z.string()]).optional(),
+  cardNo: z.string().trim().max(64).optional().nullable(),
+  fpVersion: z.string().trim().max(24).optional().nullable(),
+  autoSyncBiometrics: z.boolean().optional(),
+}).strict();
 
 export const updateEmployeeSchema = createEmployeeSchema.partial().extend({
   email: z.string().trim().toLowerCase().email().max(254).optional() });

@@ -94,7 +94,7 @@ export const PAGE_REGISTRY: PageEntry[] = [
   {
     key: 'biometric',
     labelKu: 'ئامێرەکانی پەنجەمۆر',
-    paths: ['/biometric'],
+    paths: ['/biometric', '/biometric-history'],
     roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
     group: 'کارپێکردنەکان',
   },
@@ -117,6 +117,13 @@ export const PAGE_REGISTRY: PageEntry[] = [
     labelKu: 'پاسی مەکتەب',
     paths: ['/school-transport'],
     roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
+    group: 'کارپێکردنەکان',
+  },
+  {
+    key: 'students',
+    labelKu: 'خوێندکاران و قستەکان',
+    paths: ['/students'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.ACCOUNTING],
     group: 'کارپێکردنەکان',
   },
   {
@@ -173,6 +180,13 @@ export const PAGE_REGISTRY: PageEntry[] = [
     group: 'دارایی',
   },
   {
+    key: 'overtime',
+    labelKu: 'زیادەکاری (Overtime)',
+    paths: ['/overtime'],
+    roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER, UserRole.DEPT_HEAD],
+    group: 'دارایی',
+  },
+  {
     key: 'payroll-adjustments',
     labelKu: 'گۆڕانکاری مووچەکان',
     paths: ['/payroll/adjustments'],
@@ -191,7 +205,7 @@ export const PAGE_REGISTRY: PageEntry[] = [
   {
     key: 'reports',
     labelKu: 'ڕاپۆرتەکان و شیکاری',
-    paths: ['/reports'],
+    paths: ['/reports', '/reports/daily-punches'],
     roles: [UserRole.SUPER_ADMIN, UserRole.HR_MANAGER],
     group: 'ئامار و ڕاپۆرت',
   },

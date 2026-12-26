@@ -21,6 +21,8 @@ export const DEFAULT_AUTOMATION_SETTINGS = {
 };
 
 export const AUTO_CHECKOUT_SCHEDULE_NOTE = 'Auto-checkout applied based on shift schedule.';
+export const AUTO_CHECKOUT_HALF_DAY_NOTE = 'Auto-checkout (half-day deducted): missing checkout.';
+export const FLAGGED_MISSING_CHECKOUT_NOTE = 'FLAGGED_FOR_HR: missing checkout.';
 
 export interface AutoCheckOutOptions {
   /** Configurable grace period in hours after scheduled shift end before auto-checkout triggers (default: 1) */
@@ -330,6 +332,22 @@ export async function autoCloseAttendanceRecord(
   const setting = deptId
     ? await prisma.attendanceSetting.findUnique({ where: { departmentId: deptId } })
     : null;
+  const policy = setting?.missingCheckoutPolicy || 'AUTO_CLOSE_NO_PENALTY';
+  const currentNotes = record.notes ? record.notes.trim() : '';
+
+  if (policy === 'FLAG_FOR_HR') {
+    const flaggedNotes = currentNotes.includes(FLAGGED_MISSING_CHECKOUT_NOTE)
+      ? currentNotes
+      : (currentNotes ? `${currentNotes}; ${FLAGGED_MISSING_CHECKOUT_NOTE}` : FLAGGED_MISSING_CHECKOUT_NOTE);
+    if (flaggedNotes !== currentNotes) {
+      return prisma.attendance.update({
+        where: { id: record.id },
+        data: { notes: flaggedNotes },
+      });
+    }
+    return record;
+  }
+
   const { excessBreakMinutes, deductibleBreakMinutes } = computeDeductibleBreakMinutes(
     finalBreakMinutes,
     setting,
@@ -337,20 +355,29 @@ export async function autoCloseAttendanceRecord(
 
   // Calculate hours worked strictly up to scheduled end time, minus deductible breaks
   const rawHours = Math.max(0, (checkOutTime.getTime() - checkInTime.getTime()) / (1000 * 60 * 60));
-  const worked = Math.max(0, rawHours - deductibleBreakMinutes / 60);
-  const hoursWorked = parseFloat(worked.toFixed(2));
+  const scheduledShiftMinutes = Math.max(
+    60,
+    Math.min(1440, Math.round((resolvedSchedule.scheduledEnd.getTime() - resolvedSchedule.scheduledStart.getTime()) / 60000)),
+  );
+  const fullWorked = Math.max(0, rawHours - deductibleBreakMinutes / 60);
+  const isHalfDay = policy === 'HALF_DAY_DEDUCT';
+  const hoursWorked = parseFloat((isHalfDay ? fullWorked / 2 : fullWorked).toFixed(2));
+  const earlyLeaveMinutes = isHalfDay ? Math.round(scheduledShiftMinutes / 2) : 0;
 
   // Resolve final status: preserve LATE arrival if applicable, otherwise COMPLETED
   let finalStatus: AttendanceStatus = AttendanceStatus.COMPLETED;
-  if (record.status === AttendanceStatus.LATE || (record.status as string) === 'LATE') {
+  if (isHalfDay) {
+    finalStatus = (record.status === AttendanceStatus.LATE || (record.status as string) === 'LATE')
+      ? AttendanceStatus.LATE_AND_EARLY_LEAVE
+      : AttendanceStatus.EARLY_LEAVE;
+  } else if (record.status === AttendanceStatus.LATE || (record.status as string) === 'LATE') {
     finalStatus = AttendanceStatus.LATE;
   }
 
-  // Append note strictly as requested: "Auto-checkout applied based on shift schedule."
-  const currentNotes = record.notes ? record.notes.trim() : '';
-  const updatedNotes = currentNotes.includes(AUTO_CHECKOUT_SCHEDULE_NOTE)
+  const noteToAdd = isHalfDay ? AUTO_CHECKOUT_HALF_DAY_NOTE : AUTO_CHECKOUT_SCHEDULE_NOTE;
+  const updatedNotes = currentNotes.includes(noteToAdd)
     ? currentNotes
-    : (currentNotes ? `${currentNotes}; ${AUTO_CHECKOUT_SCHEDULE_NOTE}` : AUTO_CHECKOUT_SCHEDULE_NOTE);
+    : (currentNotes ? `${currentNotes}; ${noteToAdd}` : noteToAdd);
 
   const updatedRecord = await prisma.attendance.update({
     where: { id: record.id },
@@ -359,7 +386,7 @@ export async function autoCloseAttendanceRecord(
       hoursWorked,
       breakMinutes: finalBreakMinutes,
       excessBreakMinutes,
-      earlyLeaveMinutes: 0,
+      earlyLeaveMinutes,
       status: finalStatus,
       notes: updatedNotes,
     },
@@ -418,12 +445,12 @@ export async function closeIfOverdue(
   );
 
   if (isOverdue(referenceTime)) {
-    const closedRecord = await autoCloseAttendanceRecord(record, schedule);
+    const updatedRecord = await autoCloseAttendanceRecord(record, schedule);
     return {
       isOverdue: true,
-      closed: true,
+      closed: Boolean(updatedRecord?.checkOut),
       schedule,
-      record: closedRecord,
+      record: updatedRecord,
     };
   }
 

@@ -246,14 +246,34 @@ describe('School Transport & DB-backed Feature Flags', () => {
     const activeBus = busesActive.body.find((b: any) => b.id === testVehicleId);
     expect(activeBus.activeTrip?.id).toBe(tripId);
 
-    // Log location & boarding
+    // Log locations (two valid points + one impossible teleport jump >140 km/h) & boarding
+    const t0 = new Date(Date.now() - 120_000).toISOString();
+    const t1 = new Date(Date.now() - 60_000).toISOString();
+    const tJump = new Date(Date.now() - 55_000).toISOString();
     const locRes = await request(app)
       .post(`/api/school-transport/trips/${tripId}/location`)
       .set('Authorization', `Bearer ${authToken}`)
       .set('Cookie', [`csrf_token=${csrfToken}`])
       .set('X-CSRF-Token', csrfToken)
-      .send({ latitude: 34.6350, longitude: 45.3280, speed: 38 });
+      .send({ latitude: 34.6289, longitude: 45.3219, speed: 30, accuracy: 12, timestamp: t0 });
     expect(locRes.status).toBe(201);
+
+    const locRes2 = await request(app)
+      .post(`/api/school-transport/trips/${tripId}/location`)
+      .set('Authorization', `Bearer ${authToken}`)
+      .set('Cookie', [`csrf_token=${csrfToken}`])
+      .set('X-CSRF-Token', csrfToken)
+      .send({ latitude: 34.6350, longitude: 45.3280, speed: 38, accuracy: 12, timestamp: t1 });
+    expect(locRes2.status).toBe(201);
+
+    // Teleport jump (~50km in 5s = >36,000 km/h) must NOT inflate distanceKm
+    const jumpRes = await request(app)
+      .post(`/api/school-transport/trips/${tripId}/location`)
+      .set('Authorization', `Bearer ${authToken}`)
+      .set('Cookie', [`csrf_token=${csrfToken}`])
+      .set('X-CSRF-Token', csrfToken)
+      .send({ latitude: 35.1000, longitude: 45.8000, speed: 40, accuracy: 15, timestamp: tJump });
+    expect(jumpRes.status).toBe(201);
 
     const boardRes = await request(app)
       .post(`/api/school-transport/trips/${tripId}/boarding`)
@@ -263,7 +283,7 @@ describe('School Transport & DB-backed Feature Flags', () => {
       .send({ studentId: studentRes.body.id, eventType: 'BOARDED' });
     expect(boardRes.status).toBe(201);
 
-    // End trip
+    // End trip (also verify distant endLat/endLng does NOT inflate distanceKm)
     const endRes = await request(app)
       .post(`/api/school-transport/trips/${tripId}/end`)
       .set('Authorization', `Bearer ${authToken}`)
@@ -272,7 +292,9 @@ describe('School Transport & DB-backed Feature Flags', () => {
       .send({ endLat: 34.6400, endLng: 45.3320 });
     expect(endRes.status).toBe(200);
     expect(endRes.body.status).toBe('COMPLETED');
-    expect(endRes.body.distanceKm).toBeGreaterThan(0);
+    // Distance between (34.6289,45.3219) and (34.6350,45.3280) is ~0.88 km (teleport jump ignored)
+    expect(endRes.body.distanceKm).toBeGreaterThan(0.5);
+    expect(endRes.body.distanceKm).toBeLessThan(2);
 
     // Location update on completed trip is rejected (and never updates vehicle)
     const deadLocRes = await request(app)
@@ -290,7 +312,7 @@ describe('School Transport & DB-backed Feature Flags', () => {
     expect(histRes.status).toBe(200);
     expect(histRes.body.trips.length).toBe(1);
     expect(histRes.body.trips[0].boardedCount).toBe(1);
-    expect(histRes.body.trips[0].locationLogs.length).toBe(2);
+    expect(histRes.body.trips[0].locationLogs.length).toBe(4);
 
     // Award driver reward + sync to payroll Bonus
     const rewardRes = await request(app)

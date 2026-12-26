@@ -1574,32 +1574,45 @@ router.post('/trips/:id/end', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Invalid end coordinates' });
     }
 
-    const points: Array<{ lat: number; lng: number }> = [];
-    if (trip.startLat != null && trip.startLng != null) {
-      points.push({ lat: trip.startLat, lng: trip.startLng });
-    }
-    for (const log of trip.locationLogs) {
-      points.push({ lat: log.latitude, lng: log.longitude });
-    }
-    if (coords) {
-      points.push({ lat: coords.lat, lng: coords.lng });
-    }
-
+    const validLogs = trip.locationLogs.filter(
+      (log) => log.accuracy == null || log.accuracy <= 100,
+    );
+    const MAX_REALISTIC_SPEED_KMH = 140;
     let totalMeters = 0;
-    for (let i = 1; i < points.length; i++) {
-      totalMeters += distanceMetres(points[i - 1].lat, points[i - 1].lng, points[i].lat, points[i].lng);
+    let prevLog: (typeof validLogs)[number] | null = null;
+    for (const log of validLogs) {
+      if (!prevLog) {
+        prevLog = log;
+        continue;
+      }
+      const segMeters = distanceMetres(
+        prevLog.latitude,
+        prevLog.longitude,
+        log.latitude,
+        log.longitude,
+      );
+      const dtSeconds = (log.recordedAt.getTime() - prevLog.recordedAt.getTime()) / 1000;
+      if (dtSeconds <= 0) {
+        if (segMeters > 50) continue; // ignore simultaneous GPS teleport jitter
+      } else {
+        const impliedSpeedKmh = (segMeters / 1000) / (dtSeconds / 3600);
+        if (impliedSpeedKmh > MAX_REALISTIC_SPEED_KMH) continue; // ignore GPS teleport jump
+      }
+      totalMeters += segMeters;
+      prevLog = log;
     }
     const distanceKm = parseFloat((totalMeters / 1000).toFixed(2));
     const endedAt = new Date();
     const durationMinutes = Math.max(0, Math.round((endedAt.getTime() - trip.startedAt.getTime()) / 60000));
+    const lastValidLog = validLogs.length > 0 ? validLogs[validLogs.length - 1] : null;
 
     const updated = await prisma.transportTrip.update({
       where: { id: trip.id },
       data: {
         status: 'COMPLETED',
         endedAt,
-        endLat: coords?.lat ?? (points.length > 0 ? points[points.length - 1].lat : null),
-        endLng: coords?.lng ?? (points.length > 0 ? points[points.length - 1].lng : null),
+        endLat: coords?.lat ?? lastValidLog?.latitude ?? null,
+        endLng: coords?.lng ?? lastValidLog?.longitude ?? null,
         distanceKm,
         ...(notes !== undefined && { notes: notes ? String(notes).trim() : null }),
       },

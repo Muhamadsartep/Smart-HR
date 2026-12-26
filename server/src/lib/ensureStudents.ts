@@ -1,0 +1,137 @@
+import prisma from '../prisma.js';
+
+let ready = false;
+
+/**
+ * Idempotent boot DDL for Students, Classes & Tuition Installments tables
+ * and the StudentPassenger.studentId sync link.
+ */
+export async function ensureStudentsSchema(): Promise<void> {
+  if (ready) return;
+  const statements = [
+    `DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'StudentStatus') THEN
+        CREATE TYPE "StudentStatus" AS ENUM ('ACTIVE', 'INACTIVE', 'GRADUATED');
+      END IF;
+    END $$`,
+    `DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'InstallmentStatus') THEN
+        CREATE TYPE "InstallmentStatus" AS ENUM ('PENDING', 'PARTIAL', 'PAID', 'OVERDUE');
+      END IF;
+    END $$`,
+    `DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'StudentPaymentMethod') THEN
+        CREATE TYPE "StudentPaymentMethod" AS ENUM ('CASH', 'CARD', 'TRANSFER');
+      END IF;
+    END $$`,
+    `CREATE TABLE IF NOT EXISTS "SchoolClass" (
+      "id" TEXT NOT NULL,
+      "tenantId" TEXT NOT NULL DEFAULT 'default',
+      "name" TEXT NOT NULL,
+      "section" TEXT NOT NULL DEFAULT 'A',
+      "academicYear" TEXT NOT NULL,
+      "capacity" INTEGER NOT NULL DEFAULT 30,
+      "homeroomTeacher" TEXT,
+      "isActive" BOOLEAN NOT NULL DEFAULT true,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "SchoolClass_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE INDEX IF NOT EXISTS "SchoolClass_tenantId_academicYear_idx" ON "SchoolClass"("tenantId", "academicYear")`,
+    `CREATE TABLE IF NOT EXISTS "Student" (
+      "id" TEXT NOT NULL,
+      "tenantId" TEXT NOT NULL DEFAULT 'default',
+      "studentCode" TEXT,
+      "fullName" TEXT NOT NULL,
+      "classId" TEXT NOT NULL,
+      "guardianName" TEXT NOT NULL,
+      "guardianPhone" TEXT NOT NULL,
+      "secondaryPhone" TEXT,
+      "address" TEXT,
+      "status" "StudentStatus" NOT NULL DEFAULT 'ACTIVE',
+      "notes" TEXT,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "Student_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "Student_classId_fkey" FOREIGN KEY ("classId") REFERENCES "SchoolClass"("id") ON DELETE RESTRICT ON UPDATE CASCADE
+    )`,
+    `CREATE INDEX IF NOT EXISTS "Student_tenantId_classId_idx" ON "Student"("tenantId", "classId")`,
+    `CREATE INDEX IF NOT EXISTS "Student_tenantId_status_idx" ON "Student"("tenantId", "status")`,
+    `ALTER TABLE "Student" ADD COLUMN IF NOT EXISTS "biometricEnrollId" TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "Student_biometricEnrollId_key" ON "Student"("biometricEnrollId")`,
+    `ALTER TABLE "StudentPassenger" ADD COLUMN IF NOT EXISTS "studentId" TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "StudentPassenger_studentId_key" ON "StudentPassenger"("studentId")`,
+    `DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'StudentPassenger_studentId_fkey'
+      ) THEN
+        ALTER TABLE "StudentPassenger"
+          ADD CONSTRAINT "StudentPassenger_studentId_fkey"
+          FOREIGN KEY ("studentId") REFERENCES "Student"("id")
+          ON DELETE SET NULL ON UPDATE CASCADE;
+      END IF;
+    END $$`,
+    `CREATE TABLE IF NOT EXISTS "StudentFeePlan" (
+      "id" TEXT NOT NULL,
+      "tenantId" TEXT NOT NULL DEFAULT 'default',
+      "studentId" TEXT NOT NULL,
+      "academicYear" TEXT NOT NULL,
+      "tuitionAmount" DOUBLE PRECISION NOT NULL,
+      "transportFee" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "discountAmount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "netTotal" DOUBLE PRECISION NOT NULL,
+      "notes" TEXT,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "StudentFeePlan_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "StudentFeePlan_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "StudentFeePlan_tenantId_studentId_academicYear_key" ON "StudentFeePlan"("tenantId", "studentId", "academicYear")`,
+    `CREATE INDEX IF NOT EXISTS "StudentFeePlan_tenantId_studentId_idx" ON "StudentFeePlan"("tenantId", "studentId")`,
+    `CREATE TABLE IF NOT EXISTS "StudentInstallment" (
+      "id" TEXT NOT NULL,
+      "tenantId" TEXT NOT NULL DEFAULT 'default',
+      "feePlanId" TEXT NOT NULL,
+      "studentId" TEXT NOT NULL,
+      "installmentNumber" INTEGER NOT NULL,
+      "title" TEXT NOT NULL,
+      "dueDate" TIMESTAMP(3) NOT NULL,
+      "amount" DOUBLE PRECISION NOT NULL,
+      "paidAmount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "status" "InstallmentStatus" NOT NULL DEFAULT 'PENDING',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "StudentInstallment_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "StudentInstallment_feePlanId_fkey" FOREIGN KEY ("feePlanId") REFERENCES "StudentFeePlan"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "StudentInstallment_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    )`,
+    `CREATE INDEX IF NOT EXISTS "StudentInstallment_tenantId_studentId_status_idx" ON "StudentInstallment"("tenantId", "studentId", "status")`,
+    `CREATE INDEX IF NOT EXISTS "StudentInstallment_tenantId_dueDate_status_idx" ON "StudentInstallment"("tenantId", "dueDate", "status")`,
+    `CREATE TABLE IF NOT EXISTS "StudentPayment" (
+      "id" TEXT NOT NULL,
+      "tenantId" TEXT NOT NULL DEFAULT 'default',
+      "installmentId" TEXT NOT NULL,
+      "studentId" TEXT NOT NULL,
+      "amount" DOUBLE PRECISION NOT NULL,
+      "paymentMethod" "StudentPaymentMethod" NOT NULL DEFAULT 'CASH',
+      "receiptNumber" TEXT,
+      "paidAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "recordedByUserId" TEXT,
+      "notes" TEXT,
+      CONSTRAINT "StudentPayment_pkey" PRIMARY KEY ("id"),
+      CONSTRAINT "StudentPayment_installmentId_fkey" FOREIGN KEY ("installmentId") REFERENCES "StudentInstallment"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+      CONSTRAINT "StudentPayment_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE CASCADE ON UPDATE CASCADE
+    )`,
+    `CREATE INDEX IF NOT EXISTS "StudentPayment_tenantId_studentId_paidAt_idx" ON "StudentPayment"("tenantId", "studentId", "paidAt")`,
+    `CREATE INDEX IF NOT EXISTS "StudentPayment_tenantId_installmentId_idx" ON "StudentPayment"("tenantId", "installmentId")`,
+  ];
+
+  for (const sql of statements) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } catch (err) {
+      console.warn('ensureStudentsSchema:', err);
+    }
+  }
+  ready = true;
+}

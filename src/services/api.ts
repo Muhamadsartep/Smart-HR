@@ -956,6 +956,69 @@ export const performanceApi = {
 // ─────────────────────────────────────────────────
 // Reports
 // ─────────────────────────────────────────────────
+export interface DailyPunchBreakInterval {
+  outTime: string;
+  inTime: string;
+  minutes: number;
+}
+
+export interface DailyPunchReportRow {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  departmentId: string;
+  departmentName: string;
+  date: string;
+  punchCount: number;
+  checkIn: string | null;
+  checkOut: string | null;
+  allPunches: string[];
+  breaks: DailyPunchBreakInterval[];
+  totalBreakMinutes: number;
+  allowedBreakMinutes: number;
+  excessBreakMinutes: number;
+  lateMinutes: number;
+  earlyLeaveMinutes: number;
+  graceMinutes: number;
+  graceMode: string;
+  shiftDurationMinutes: number;
+  breakDeductionIqd: number;
+  estimatedDeductionIqd: number;
+  status: string;
+  source: 'BIOMETRIC' | 'ATTENDANCE';
+}
+
+export interface DailyPunchReportResponse {
+  rows: DailyPunchReportRow[];
+  summary: {
+    totalRows: number;
+    totalPunches: number;
+    totalBreakMinutes: number;
+    totalExcessBreakMinutes: number;
+    totalLateMinutes: number;
+    totalEarlyLeaveMinutes: number;
+    totalDeductionIqd: number;
+    totalBreakDeductionIqd: number;
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  cycleConfig: {
+    mode: 'CALENDAR' | 'CUSTOM';
+    startDay: number;
+    endDay: number;
+    startKey: string;
+    endKey: string;
+  };
+  permissions: {
+    scope: 'ALL' | 'DEPT' | 'SELF';
+  };
+}
+
 export const reportsApi = {
   getHR: () => request<any>('/reports/hr'),
   getPayroll: (params?: { month?: number; year?: number }) => {
@@ -968,6 +1031,34 @@ export const reportsApi = {
     let url = `/reports/advanced?type=${params.type}&month=${params.month}&year=${params.year}`;
     if (params.departmentId) url += `&departmentId=${params.departmentId}`;
     return request<any>(url);
+  },
+  getDailyPunches: (params?: {
+    employeeId?: string;
+    departmentId?: string;
+    month?: number;
+    year?: number;
+    startDate?: string;
+    endDate?: string;
+    onlyMultiPunch?: boolean;
+    onlyExcessBreak?: boolean;
+    page?: number;
+    limit?: number;
+    all?: boolean;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.employeeId) qs.set('employeeId', params.employeeId);
+    if (params?.departmentId) qs.set('departmentId', params.departmentId);
+    if (params?.month) qs.set('month', String(params.month));
+    if (params?.year) qs.set('year', String(params.year));
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    if (params?.onlyMultiPunch) qs.set('onlyMultiPunch', 'true');
+    if (params?.onlyExcessBreak) qs.set('onlyExcessBreak', 'true');
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.all) qs.set('all', 'true');
+    const query = qs.toString();
+    return request<DailyPunchReportResponse>(`/reports/daily-punches${query ? `?${query}` : ''}`);
   },
 };
 
@@ -1162,15 +1253,96 @@ export interface BiometricDeviceRow {
   serialNumber: string;
   name: string;
   location: string | null;
+  area?: string | null;
+  ipAddress: string | null;
+  lastIp?: string | null;
+  timezone?: number;
+  firmwareVersion?: string | null;
+  fpQty?: number;
+  faceQty?: number;
+  palmQty?: number;
+  transactionQty?: number;
+  pendingCmdQty?: number;
+  totalCmdQty?: number;
   isActive: boolean;
+  isEnrollmentStation?: boolean;
+  autoSyncBiometrics?: boolean;
   lastSeenAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface DeviceCommandRow {
+  id: string;
+  seq: number;
+  deviceSn: string;
+  deviceName?: string | null;
+  commandType: string;
+  commandText: string;
+  status: 'PENDING' | 'SENT' | 'ACK_OK' | 'ACK_ERROR';
+  returnCode: number | null;
+  rawAck: string | null;
+  sentAt: string | null;
+  ackedAt: string | null;
+  createdAt: string;
+}
+
+export interface EmployeeBiometricRow {
+  id: string;
+  enrollId: string;
+  employeeId: string | null;
+  name: string | null;
+  privilege: number;
+  cardNo: string | null;
+  hasFingerprint: boolean;
+  fingerprintCount: number;
+  fpVersion?: string | null;
+  hasFace: boolean;
+  faceVersion?: string | null;
+  faceMajorVer?: string | null;
+  faceMinorVer?: string | null;
+  hasPalm?: boolean;
+  palmCount?: number;
+  hasVlFace?: boolean;
+  vlFaceVersion?: string | null;
+  hasBioPhoto?: boolean;
+  hasUserPic: boolean;
+  bioPhotoBase64?: string | null;
+  userPicSize: number | null;
+  userPicRegisteredAt?: string | null;
+  sourceDeviceSn: string | null;
+  deviceName?: string | null;
+  updatedAt: string;
+  employee?: {
+    id: string;
+    employeeId: string;
+    firstName: string;
+    lastName: string;
+    avatar?: string | null;
+    biometricEnrollId: string | null;
+    department?: { id: string; name: string } | null;
+  } | null;
+}
+
+export interface BioPhotoComparisonRow {
+  id: string;
+  enrollId: string;
+  employeeCode: string | null;
+  employeeName: string;
+  departmentName: string | null;
+  userPhotoUrl: string | null;
+  bioPhotoDataUrl: string | null;
+  serialNumber: string | null;
+  deviceName: string | null;
+  area: string | null;
+  registeredAt: string;
+}
+
 export interface BiometricPunchRow {
   id: string;
   deviceSn: string;
+  deviceName?: string | null;
+  bioPhotoBase64?: string | null;
   enrollId: string;
   punchTime: string;
   inOutState: number | null;
@@ -1184,6 +1356,7 @@ export interface BiometricPunchRow {
     employeeId: string;
     firstName: string;
     lastName: string;
+    avatar?: string | null;
     biometricEnrollId: string | null;
     department?: { id: string; name: string } | null;
   } | null;
@@ -1191,18 +1364,143 @@ export interface BiometricPunchRow {
 
 export const biometricApi = {
   getDevices: () => request<BiometricDeviceRow[]>('/biometric/devices'),
-  updateDevice: (id: string, data: { name?: string; location?: string | null; isActive?: boolean }) =>
+  createDevice: (data: {
+    serialNumber: string;
+    name: string;
+    area?: string | null;
+    ipAddress?: string | null;
+    timezone?: number;
+    isActive?: boolean;
+    isEnrollmentStation?: boolean;
+    autoSyncBiometrics?: boolean;
+  }) =>
+    request<BiometricDeviceRow>('/biometric/devices', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  updateDevice: (
+    id: string,
+    data: {
+      name?: string;
+      location?: string | null;
+      area?: string | null;
+      ipAddress?: string | null;
+      timezone?: number;
+      isActive?: boolean;
+      isEnrollmentStation?: boolean;
+      autoSyncBiometrics?: boolean;
+    },
+  ) =>
     request<BiometricDeviceRow>(`/biometric/devices/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),
-  getPunches: (params?: { deviceSn?: string; processed?: string }) => {
+  deleteDevice: (id: string) =>
+    request<{ ok: boolean; serialNumber: string }>(`/biometric/devices/${id}`, {
+      method: 'DELETE',
+    }),
+  getPunches: (params?: {
+    deviceSn?: string;
+    processed?: string;
+    search?: string;
+    from?: string;
+    to?: string;
+    limit?: number;
+  }) => {
     const clean: Record<string, string> = {};
     if (params?.deviceSn) clean.deviceSn = params.deviceSn;
-    if (params?.processed !== undefined && params.processed !== '') clean.processed = params.processed;
+    if (params?.processed !== undefined && params?.processed !== '') clean.processed = params.processed;
+    if (params?.search) clean.search = params.search;
+    if (params?.from) clean.from = params.from;
+    if (params?.to) clean.to = params.to;
+    if (params?.limit) clean.limit = String(params.limit);
     const qs = new URLSearchParams(clean).toString();
     return request<BiometricPunchRow[]>(`/biometric/punches${qs ? `?${qs}` : ''}`);
   },
+  getCommands: (params?: { deviceSn?: string; status?: string }) => {
+    const clean: Record<string, string> = {};
+    if (params?.deviceSn) clean.deviceSn = params.deviceSn;
+    if (params?.status) clean.status = params.status;
+    const qs = new URLSearchParams(clean).toString();
+    return request<DeviceCommandRow[]>(`/biometric/commands${qs ? `?${qs}` : ''}`);
+  },
+  getCommand: (id: string) =>
+    request<DeviceCommandRow>(`/biometric/commands/${encodeURIComponent(id)}`),
+  getNextEnrollId: (type: 'employee' | 'student') =>
+    request<{ nextEnrollId: string; type: 'employee' | 'student'; range: string }>(
+      `/biometric/next-enroll-id?type=${type}`,
+    ),
+  enrollRemote: (data: {
+    employeeId?: string;
+    studentId?: string;
+    biometricEnrollId?: string;
+    deviceSn: string;
+    fingerIndex: number;
+  }) =>
+    request<{
+      commandId: string;
+      seq: number;
+      commandType: string;
+      deviceSn: string;
+      deviceName: string;
+      enrollId: string;
+      fingerIndex: number;
+      status: DeviceCommandRow['status'];
+    }>('/biometric/enroll-remote', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  enrollUsb: (data: {
+    employeeId?: string;
+    studentId?: string;
+    biometricEnrollId?: string;
+    templateBase64?: string;
+    fingerIndex?: number;
+    version?: string;
+    cardNo?: string;
+    autoSync?: boolean;
+  }) =>
+    request<{
+      ok: boolean;
+      enrollId: string;
+      fingerIndex: number;
+      version: string;
+      fingerprintCount: number;
+      cardNo: string | null;
+      queuedCount: number;
+      deviceCount: number;
+    }>('/biometric/enroll-usb', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  clearPendingCommands: (deviceSns?: string[]) =>
+    request<{ deletedCount: number }>('/biometric/commands/clear-pending', {
+      method: 'POST',
+      body: JSON.stringify({ deviceSns }),
+    }),
+  getEmployeeBiometrics: () =>
+    request<EmployeeBiometricRow[]>('/biometric/employee-biometrics'),
+  getBioPhotos: () =>
+    request<BioPhotoComparisonRow[]>('/biometric/bio-photos'),
+  syncUsers: (data: { deviceSns: string[]; employeeIds?: string[]; enrollIds?: string[]; includeBiometrics?: boolean }) =>
+    request<{ queuedCount: number; deviceCount: number; userCount: number }>('/biometric/sync-users', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  deleteUser: (data: { enrollId: string; deviceSns?: string[] }) =>
+    request<{ queuedCount: number; deviceCount: number; enrollId: string }>('/biometric/delete-user', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  sendCommand: (data: {
+    deviceSns: string[];
+    action: 'SYNC_TIME' | 'REBOOT' | 'CLEAR_LOG' | 'CLEAR_DATA' | 'INFO' | 'DATA_QUERY' | 'UPLOAD_TRANSACTION';
+    confirmClearData?: boolean;
+  }) =>
+    request<{ queuedCount: number; deviceCount: number; action: string; commandText: string }>('/biometric/devices/command', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
 };
 
 // ─────────────────────────────────────────────────
@@ -1304,5 +1602,175 @@ export const schoolTransportApi = {
     request<any>(`/school-transport/alerts/${id}/read`, { method: 'PATCH' }),
   markAllAlertsRead: () =>
     request<any>('/school-transport/alerts/read-all', { method: 'PATCH' }),
+};
+
+// ─────────────────────────────────────────────────
+// Students, Classes & Tuition Installments API
+// ─────────────────────────────────────────────────
+export const studentsApi = {
+  getClasses: (academicYear?: string) =>
+    request<any[]>(`/students/classes${academicYear ? `?academicYear=${encodeURIComponent(academicYear)}` : ''}`),
+  getClassDetails: (id: string) =>
+    request<any>(`/students/classes/${id}`),
+  createClass: (data: {
+    name: string;
+    section?: string;
+    academicYear: string;
+    capacity?: number;
+    homeroomTeacher?: string;
+    isActive?: boolean;
+  }) => request<any>('/students/classes', { method: 'POST', body: JSON.stringify(data) }),
+  updateClass: (id: string, data: any) =>
+    request<any>(`/students/classes/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteClass: (id: string) =>
+    request<any>(`/students/classes/${id}`, { method: 'DELETE' }),
+
+  getStudents: (params?: {
+    classId?: string;
+    routeId?: string;
+    status?: string;
+    paymentStatus?: string;
+    search?: string;
+  }) => {
+    const clean: Record<string, string> = {};
+    if (params) {
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== '' && v !== 'ALL') clean[k] = v;
+      });
+    }
+    const qs = new URLSearchParams(clean).toString();
+    return request<any[]>(`/students${qs ? `?${qs}` : ''}`);
+  },
+  createStudent: (data: any) =>
+    request<any>('/students', { method: 'POST', body: JSON.stringify(data) }),
+  updateStudent: (id: string, data: any) =>
+    request<any>(`/students/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteStudent: (id: string) =>
+    request<any>(`/students/${id}`, { method: 'DELETE' }),
+
+  saveFeePlan: (
+    studentId: string,
+    data: {
+      academicYear: string;
+      tuitionAmount: number;
+      transportFee?: number;
+      discountAmount?: number;
+      installmentCount: number;
+      firstDueDate: string;
+      dueDates?: string[];
+      notes?: string;
+    },
+  ) => request<any>(`/students/${studentId}/fee-plan`, { method: 'POST', body: JSON.stringify(data) }),
+  getInstallments: (studentId: string) =>
+    request<any>(`/students/${studentId}/installments`),
+  payInstallment: (
+    installmentId: string,
+    data: {
+      amount: number;
+      paymentMethod: 'CASH' | 'CARD' | 'TRANSFER';
+      receiptNumber?: string;
+      paidAt?: string;
+      notes?: string;
+    },
+  ) => request<any>(`/students/installments/${installmentId}/pay`, { method: 'POST', body: JSON.stringify(data) }),
+  getFinanceSummary: (filter: 'ALL' | 'UNPAID' | 'OVERDUE' = 'ALL') =>
+    request<{ kpis: any; installments: any[] }>(`/students/finance/summary?filter=${filter}`),
+};
+
+// ─────────────────────────────────────────────────
+// Overtime Management & Approval
+// ─────────────────────────────────────────────────
+export interface OvertimeRequestRow {
+  id: string;
+  employeeId: string;
+  date: string;
+  hours: number;
+  rateMultiplier: number;
+  reason: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  requestedById: string;
+  approvedById: string | null;
+  approvedAt: string | null;
+  rejectionNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  employee?: {
+    id: string;
+    employeeId: string;
+    firstName: string;
+    lastName: string;
+    jobTitle: string;
+    avatar?: string | null;
+    departmentId: string;
+    department?: { id: string; name: string } | null;
+  };
+  requestedBy?: { id: string; firstName: string; lastName: string } | null;
+  approvedBy?: { id: string; firstName: string; lastName: string } | null;
+}
+
+export interface OvertimeListResponse {
+  records: OvertimeRequestRow[];
+  summary: {
+    pendingCount: number;
+    approvedCount: number;
+    totalApprovedHours: number;
+    totalPendingHours: number;
+    totalHours: number;
+  };
+  cycleConfig: {
+    mode: 'CALENDAR' | 'CUSTOM';
+    startDay: number;
+    endDay: number;
+    startKey: string;
+    endKey: string;
+  };
+  permissions: {
+    canApprove: boolean;
+    canCreate: boolean;
+    departmentLockedId: string | null;
+  };
+}
+
+export const overtimeApi = {
+  getAll: (params?: {
+    month?: number;
+    year?: number;
+    status?: string;
+    departmentId?: string;
+    employeeId?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.month) qs.set('month', String(params.month));
+    if (params?.year) qs.set('year', String(params.year));
+    if (params?.status) qs.set('status', params.status);
+    if (params?.departmentId) qs.set('departmentId', params.departmentId);
+    if (params?.employeeId) qs.set('employeeId', params.employeeId);
+    const query = qs.toString();
+    return request<OvertimeListResponse>(`/overtime${query ? `?${query}` : ''}`);
+  },
+  create: (data: {
+    employeeId: string;
+    date: string;
+    hours: number;
+    rateMultiplier: number;
+    reason?: string | null;
+  }) =>
+    request<OvertimeRequestRow>('/overtime', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  approve: (id: string) =>
+    request<OvertimeRequestRow>(`/overtime/${id}/approve`, {
+      method: 'PATCH',
+    }),
+  reject: (id: string, rejectionNote?: string) =>
+    request<OvertimeRequestRow>(`/overtime/${id}/reject`, {
+      method: 'PATCH',
+      body: JSON.stringify({ rejectionNote: rejectionNote || null }),
+    }),
+  remove: (id: string) =>
+    request<{ success: boolean; id: string }>(`/overtime/${id}`, {
+      method: 'DELETE',
+    }),
 };
 

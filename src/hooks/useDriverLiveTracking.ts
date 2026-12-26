@@ -120,6 +120,8 @@ export function useDriverLiveTracking({
   const [offlineCount, setOfflineCount] = useState<number>(() => loadGpsQueue().length);
 
   const watchIdRef = useRef<number | null>(null);
+  const watchdogTimerRef = useRef<number | null>(null);
+  const lastFixReceivedAtRef = useRef<number>(0);
   const wakeLockRef = useRef<any>(null);
   const lastSentMetaRef = useRef<{ time: number; lat: number; lng: number } | null>(null);
   const flushingQueueRef = useRef(false);
@@ -216,13 +218,18 @@ export function useDriverLiveTracking({
     setWakeLockActive(false);
   }, []);
 
+  const helpersRef = useRef({ acquireWakeLock, releaseWakeLock, flushQueue });
+  useEffect(() => {
+    helpersRef.current = { acquireWakeLock, releaseWakeLock, flushQueue };
+  }, [acquireWakeLock, releaseWakeLock, flushQueue]);
+
   useEffect(() => {
     const onOnline = () => {
-      flushQueue();
+      helpersRef.current.flushQueue();
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [flushQueue]);
+  }, []);
 
   const targetVehicleId = target?.vehicleId;
   const targetMode = target?.mode;
@@ -230,11 +237,15 @@ export function useDriverLiveTracking({
 
   useEffect(() => {
     if (!isTracking || !targetRef.current) {
+      if (watchdogTimerRef.current != null) {
+        window.clearInterval(watchdogTimerRef.current);
+        watchdogTimerRef.current = null;
+      }
       if (watchIdRef.current != null && typeof navigator !== 'undefined' && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
       }
-      releaseWakeLock();
+      helpersRef.current.releaseWakeLock();
       return;
     }
 
@@ -244,137 +255,198 @@ export function useDriverLiveTracking({
       return;
     }
 
+    let cancelled = false;
     setGpsError('');
-    acquireWakeLock();
+    helpersRef.current.acquireWakeLock();
     lastSentMetaRef.current = null;
+    lastFixReceivedAtRef.current = Date.now();
+
+    const geoOptions: PositionOptions = {
+      enableHighAccuracy: true,
+      maximumAge: 5_000,
+      timeout: 15_000,
+    };
+
+    const handleGeoPosition = async (pos: GeolocationPosition) => {
+      if (cancelled) return;
+      lastFixReceivedAtRef.current = Date.now();
+
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const accuracy = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : undefined;
+      const speedKmh =
+        pos.coords.speed != null && Number.isFinite(pos.coords.speed) && pos.coords.speed >= 0
+          ? Number((pos.coords.speed * 3.6).toFixed(1))
+          : undefined;
+
+      setLiveAccuracyM(accuracy != null ? Math.round(accuracy) : null);
+      setLiveSpeedKmh(speedKmh ?? null);
+      setLastCoords({ latitude: lat, longitude: lng });
+      setGpsError('');
+
+      if (accuracy != null && accuracy > 100) {
+        setLastStatus('دەقێکی کەم (±>100م) — فەرامۆش کرا');
+        return;
+      }
+
+      const nowMs = Date.now();
+      const prev = lastSentMetaRef.current;
+      if (prev) {
+        const elapsed = nowMs - prev.time;
+        const moved = localDistanceMeters(prev.lat, prev.lng, lat, lng);
+        if (elapsed < 10_000 && moved < 20) {
+          return;
+        }
+      }
+      lastSentMetaRef.current = { time: nowMs, lat, lng };
+
+      const curTarget = targetRef.current;
+      if (!curTarget) return;
+      const timestamp = new Date(pos.timestamp || nowMs).toISOString();
+
+      if (loadGpsQueue().length > 0 && navigator.onLine) {
+        await helpersRef.current.flushQueue();
+        if (cancelled) return;
+      }
+
+      try {
+        if (curTarget.mode === 'TRIP' && curTarget.tripId) {
+          await schoolTransportApi.logLocation(curTarget.tripId, {
+            latitude: lat,
+            longitude: lng,
+            accuracy,
+            speedKmh,
+            timestamp,
+          });
+          if (cancelled) return;
+          setLastStatus('شوێن نێردرا');
+          callbacksRef.current.onLocationSent?.();
+        } else {
+          const resp = await schoolTransportApi.driverPing({
+            routeId: curTarget.routeId,
+            vehicleId: curTarget.vehicleId,
+            latitude: lat,
+            longitude: lng,
+            accuracy,
+            speedKmh,
+            timestamp,
+          });
+          if (cancelled) return;
+          if (resp?.status === 'AUTO_STARTED' && resp.tripId) {
+            setLastStatus('گەشت بە خۆکار دەستی پێکرد');
+            callbacksRef.current.onAutoStarted?.(resp.tripId);
+          } else if (resp?.status === 'LOGGED' && resp.tripId) {
+            setLastStatus('شوێن نێردرا');
+            callbacksRef.current.onTripLogged?.(resp.tripId);
+          } else if (resp?.status === 'ARMED') {
+            setLastStatus('خاڵی دەستپێک تۆمارکرا — چاوەڕێی جووڵەیە');
+          } else if (resp?.status === 'MOTION_DETECTED') {
+            setLastStatus('جووڵە دۆزرایەوە — دڵنیابوونەوە...');
+          } else if (resp?.status === 'STATIONARY') {
+            setLastStatus('پاس وەستاوە');
+          } else if (resp?.status === 'OUTSIDE_SHIFT_WINDOW') {
+            setLastStatus('لە دەرەوەی کاتی دەوامدایە');
+          } else if (resp?.status === 'AUTO_START_DISABLED') {
+            setLastStatus('دەستپێکردنی خۆکار ناچالاکە بۆ ئەم هێڵە');
+          } else {
+            setLastStatus(resp?.status || 'چالاکە');
+          }
+        }
+        setLastSentAt(fmtBaghdadTime(new Date().toISOString()));
+      } catch (err: any) {
+        if (cancelled) return;
+        const status = Number(err?.status ?? 0);
+        if (!PERMANENT_CLIENT_STATUSES.has(status) && (status === 0 || status >= 500 || !navigator.onLine)) {
+          const count = enqueueGpsPoint({
+            tripId: curTarget.mode === 'TRIP' ? curTarget.tripId : undefined,
+            routeId: curTarget.routeId,
+            vehicleId: curTarget.vehicleId,
+            latitude: lat,
+            longitude: lng,
+            accuracy,
+            speedKmh,
+            timestamp,
+          });
+          setOfflineCount(count);
+          setLastStatus(`ئۆفلاین — ${count} خاڵ پاشەکەوتکرا`);
+        } else {
+          setGpsError(err?.message || 'ناردنی شوێن سەرکەوتوو نەبوو');
+        }
+      }
+    };
+
+    const handleGeoError = (err: GeolocationPositionError) => {
+      if (cancelled) return;
+      if (err.code === 1) {
+        setGpsError('مۆڵەتی GPS ڕەتکرایەوە. تکایە لە ڕێکخستنی وێبگەڕ ڕێگەی پێبدە.');
+      } else {
+        setGpsError('چاوەڕێی سیگناڵی ڕوونی GPS...');
+      }
+    };
+
+    const startWatch = () => {
+      if (watchIdRef.current != null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        handleGeoPosition,
+        handleGeoError,
+        geoOptions,
+      );
+    };
+
+    const pollOnceIfStale = (thresholdMs: number) => {
+      if (cancelled) return;
+      if (Date.now() - lastFixReceivedAtRef.current < thresholdMs) return;
+      navigator.geolocation.getCurrentPosition(
+        handleGeoPosition,
+        (err) => {
+          if (err.code === 1) handleGeoError(err);
+        },
+        geoOptions,
+      );
+    };
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        acquireWakeLock();
+        helpersRef.current.acquireWakeLock();
+        pollOnceIfStale(15_000);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
 
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const accuracy = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : undefined;
-        const speedKmh =
-          pos.coords.speed != null && Number.isFinite(pos.coords.speed) && pos.coords.speed >= 0
-            ? Number((pos.coords.speed * 3.6).toFixed(1))
-            : undefined;
+    startWatch();
 
-        setLiveAccuracyM(accuracy != null ? Math.round(accuracy) : null);
-        setLiveSpeedKmh(speedKmh ?? null);
-        setLastCoords({ latitude: lat, longitude: lng });
-        setGpsError('');
-
-        if (accuracy != null && accuracy > 100) {
-          setLastStatus('دەقێکی کەم (±>100م) — فەرامۆش کرا');
-          return;
-        }
-
-        const nowMs = Date.now();
-        const prev = lastSentMetaRef.current;
-        if (prev) {
-          const elapsed = nowMs - prev.time;
-          const moved = localDistanceMeters(prev.lat, prev.lng, lat, lng);
-          if (elapsed < 10_000 && moved < 20) {
-            return;
-          }
-        }
-        lastSentMetaRef.current = { time: nowMs, lat, lng };
-
-        const curTarget = targetRef.current;
-        if (!curTarget) return;
-        const timestamp = new Date(pos.timestamp || nowMs).toISOString();
-
-        if (loadGpsQueue().length > 0 && navigator.onLine) {
-          await flushQueue();
-        }
-
-        try {
-          if (curTarget.mode === 'TRIP' && curTarget.tripId) {
-            await schoolTransportApi.logLocation(curTarget.tripId, {
-              latitude: lat,
-              longitude: lng,
-              accuracy,
-              speedKmh,
-              timestamp,
-            });
-            setLastStatus('شوێن نێردرا');
-            callbacksRef.current.onLocationSent?.();
-          } else {
-            const resp = await schoolTransportApi.driverPing({
-              routeId: curTarget.routeId,
-              vehicleId: curTarget.vehicleId,
-              latitude: lat,
-              longitude: lng,
-              accuracy,
-              speedKmh,
-              timestamp,
-            });
-            if (resp?.status === 'AUTO_STARTED' && resp.tripId) {
-              setLastStatus('گەشت بە خۆکار دەستی پێکرد');
-              callbacksRef.current.onAutoStarted?.(resp.tripId);
-            } else if (resp?.status === 'LOGGED' && resp.tripId) {
-              setLastStatus('شوێن نێردرا');
-              callbacksRef.current.onTripLogged?.(resp.tripId);
-            } else if (resp?.status === 'ARMED') {
-              setLastStatus('خاڵی دەستپێک تۆمارکرا — چاوەڕێی جووڵەیە');
-            } else if (resp?.status === 'MOTION_DETECTED') {
-              setLastStatus('جووڵە دۆزرایەوە — دڵنیابوونەوە...');
-            } else if (resp?.status === 'STATIONARY') {
-              setLastStatus('پاس وەستاوە');
-            } else if (resp?.status === 'OUTSIDE_SHIFT_WINDOW') {
-              setLastStatus('لە دەرەوەی کاتی دەوامدایە');
-            } else if (resp?.status === 'AUTO_START_DISABLED') {
-              setLastStatus('دەستپێکردنی خۆکار ناچالاکە بۆ ئەم هێڵە');
-            } else {
-              setLastStatus(resp?.status || 'چالاکە');
-            }
-          }
-          setLastSentAt(fmtBaghdadTime(new Date().toISOString()));
-        } catch (err: any) {
-          const status = Number(err?.status ?? 0);
-          if (!PERMANENT_CLIENT_STATUSES.has(status) && (status === 0 || status >= 500 || !navigator.onLine)) {
-            const count = enqueueGpsPoint({
-              tripId: curTarget.mode === 'TRIP' ? curTarget.tripId : undefined,
-              routeId: curTarget.routeId,
-              vehicleId: curTarget.vehicleId,
-              latitude: lat,
-              longitude: lng,
-              accuracy,
-              speedKmh,
-              timestamp,
-            });
-            setOfflineCount(count);
-            setLastStatus(`ئۆفلاین — ${count} خاڵ پاشەکەوتکرا`);
-          } else {
-            setGpsError(err?.message || 'ناردنی شوێن سەرکەوتوو نەبوو');
-          }
-        }
-      },
-      (err) => {
-        if (err.code === 1) {
-          setGpsError('مۆڵەتی GPS ڕەتکرایەوە. تکایە لە ڕێکخستنی وێبگەڕ ڕێگەی پێبدە.');
-        } else {
-          setGpsError('چاوەڕێی سیگناڵی ڕوونی GPS...');
-        }
-      },
-      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 15_000 },
-    );
+    // Watchdog: mobile browsers occasionally stop firing watchPosition callbacks
+    // when stationary or after a transient timeout; trigger a gentle one-shot poll
+    // (and refresh watchPosition after >45s silence) so pings never stall at ~20s.
+    watchdogTimerRef.current = window.setInterval(() => {
+      if (cancelled) return;
+      const silenceMs = Date.now() - lastFixReceivedAtRef.current;
+      if (silenceMs >= 45_000) {
+        lastFixReceivedAtRef.current = Date.now() - 20_000;
+        startWatch();
+        pollOnceIfStale(15_000);
+      } else if (silenceMs >= 20_000) {
+        pollOnceIfStale(20_000);
+      }
+    }, 15_000);
 
     return () => {
+      cancelled = true;
       document.removeEventListener('visibilitychange', onVisibility);
+      if (watchdogTimerRef.current != null) {
+        window.clearInterval(watchdogTimerRef.current);
+        watchdogTimerRef.current = null;
+      }
       if (watchIdRef.current != null && typeof navigator !== 'undefined' && navigator.geolocation) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
       }
-      releaseWakeLock();
+      helpersRef.current.releaseWakeLock();
     };
-  }, [isTracking, targetVehicleId, targetMode, targetTripId, acquireWakeLock, releaseWakeLock, flushQueue]);
+  }, [isTracking, targetVehicleId, targetMode, targetTripId]);
 
   return {
     isTracking,

@@ -5,6 +5,7 @@ import { startBackupScheduler } from './services/backupScheduler.js';
 import { startAttendanceAutomation } from './services/attendanceAutomation.js';
 import { ensureAttendanceSettingColumns } from './lib/ensureAttendanceSettings.js';
 import { ensureSchoolTransportSchema } from './lib/ensureSchoolTransport.js';
+import { ensureStudentsSchema } from './lib/ensureStudents.js';
 import { startSchoolTransportAlertsMonitor } from './routes/schoolTransport.js';
 import prisma from './prisma.js';
 
@@ -20,6 +21,7 @@ server.listen(PORT, '0.0.0.0', async () => {
   console.log(`✅ HRIS API server running on http://0.0.0.0:${PORT}`);
   await ensureAttendanceSettingColumns();
   await ensureSchoolTransportSchema();
+  await ensureStudentsSchema();
   startBackupScheduler();
   startAttendanceAutomation();
   startSchoolTransportAlertsMonitor();

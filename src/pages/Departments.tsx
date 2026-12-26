@@ -3,7 +3,19 @@ import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   TextField, MenuItem, Avatar, Divider, Alert, Chip,
 } from '@mui/material';
-import { Building2, Users, Plus, Briefcase, BarChart3, Layers, Cog, X, Trash2, RefreshCw, Crown, ArrowLeft, ChevronDown, Search, Filter } from 'lucide-react';
+import { Building2, Users, Plus, Briefcase, BarChart3, Layers, Cog, X, Trash2, RefreshCw, Crown, ArrowLeft, ChevronDown, LayoutGrid, List as ListIcon, Search } from 'lucide-react';
+import {
+  SprintlyPageShell,
+  SprintlyUnderlineTabs,
+  SprintlyFilterBar,
+  SprintlyTable,
+  SprintlyThead,
+  SprintlyRow,
+  SprintlyTd,
+  SprintlyDotBadge,
+  SPRINTLY_CONTROL_CLS,
+  SPRINTLY_PRIMARY_BTN_CLS,
+} from '../components/ui/SprintlyTable';
 import { motion } from 'motion/react';
 import { departmentsApi, employeesApi } from '../services/api';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -38,38 +50,35 @@ interface Department {
 }
 
 const DEPT_STYLES: Record<string, { color: string; icon: React.ReactNode }> = {
-  // Kurdish names
-  'بÛ•شÛŒ کارگÛŽÚ•ÛŒ':      { color: '#64748b', icon: <Building2 size={20} /> },
-  'بÛ•شÛŒ تÛ•کÙ†Û•Ù„Û†جÛŒا':   { color: '#06b6d4', icon: <Layers size={20} /> },
-  'بÛ•شÛŒ داراÛŒÛŒ':       { color: '#10b981', icon: <BarChart3 size={20} /> },
-  'بÛ•شÛŒ کارÙ…Û•Ù†دÛŒ':     { color: '#8b5cf6', icon: <Users size={20} /> },
-  'بÛ•شÛŒ کارگÛ•ÛŒÛŒ':      { color: '#f59e0b', icon: <Cog size={20} /> },
-  'بÛ•شÛŒ فرÛ†شتÙ†':       { color: '#ef4444', icon: <Briefcase size={20} /> },
-  'بÛ•شÛŒ Ù…ارکÛ•تÛŒÙ†گ':    { color: '#ec4899', icon: <Briefcase size={20} /> },
-  'بÛ•شÛŒ Ù‡Û•ڵگرتÙ†':      { color: '#f97316', icon: <Users size={20} /> },
-  // English fallbacks (codes / legacy)
-  Administration: { color: '#64748b', icon: <Building2 size={20} /> },
-  ADMIN:          { color: '#64748b', icon: <Building2 size={20} /> },
-  HR:             { color: '#8b5cf6', icon: <Users size={20} /> },
-  Finance:        { color: '#10b981', icon: <BarChart3 size={20} /> },
-  Operations:     { color: '#f59e0b', icon: <Cog size={20} /> },
-  Engineering:    { color: '#06b6d4', icon: <Layers size={20} /> },
-  Sales:          { color: '#ef4444', icon: <Briefcase size={20} /> },
-  Marketing:      { color: '#ec4899', icon: <Briefcase size={20} /> },
+  'بەشی کارگێڕی':   { color: '#64748b', icon: <Building2 size={18} /> },
+  'بەشی تەکنەلۆجیا': { color: '#06b6d4', icon: <Layers size={18} /> },
+  'بەشی دارایی':     { color: '#10b981', icon: <BarChart3 size={18} /> },
+  'بەشی کارمەندی':   { color: '#8b5cf6', icon: <Users size={18} /> },
+  'بەشی کارگەیی':    { color: '#f59e0b', icon: <Cog size={18} /> },
+  'بەشی فرۆشتن':     { color: '#ef4444', icon: <Briefcase size={18} /> },
+  'بەشی مارکەتینگ':  { color: '#ec4899', icon: <Briefcase size={18} /> },
+  Administration: { color: '#64748b', icon: <Building2 size={18} /> },
+  ADMIN:          { color: '#64748b', icon: <Building2 size={18} /> },
+  HR:             { color: '#8b5cf6', icon: <Users size={18} /> },
+  Finance:        { color: '#10b981', icon: <BarChart3 size={18} /> },
+  Operations:     { color: '#f59e0b', icon: <Cog size={18} /> },
+  Engineering:    { color: '#06b6d4', icon: <Layers size={18} /> },
+  Sales:          { color: '#ef4444', icon: <Briefcase size={18} /> },
+  Marketing:      { color: '#ec4899', icon: <Briefcase size={18} /> },
 };
 
 function getDeptStyle(name: string, code: string) {
   return (
     DEPT_STYLES[name] ||
     DEPT_STYLES[code] ||
-    { color: '#2b7cee', icon: <Building2 size={20} /> }
+    { color: '#0d6e4f', icon: <Building2 size={18} /> }
   );
 }
 
 const ROLE_LABELS: Record<string, string> = {
-  SUPER_ADMIN: 'بÛ•Ú•ÛŽÙˆÛ•بÛ•رÛŒ سÛŒستÛ•Ù…',
-  HR_MANAGER: 'بÛ•Ú•ÛŽÙˆÛ•بÛ•رÛŒ HR',
-  DEPT_HEAD: 'سÛ•رÛ†کÛŒ بÛ•ش',
+  SUPER_ADMIN: 'بەڕێوەبەری سیستەم',
+  HR_MANAGER: 'بەڕێوەبەری HR',
+  DEPT_HEAD: 'سەرۆکی بەش',
   STAFF: 'ستاف',
 };
 
@@ -262,20 +271,29 @@ export default function Departments() {
   const [filterOpen, setFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
   const [sortBy, setSortBy] = useState<'name' | 'capacity'>('name');
+  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
+  const [deptTab, setDeptTab] = useState<'all' | 'withHead' | 'empty'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const deptCounts = useMemo(() => ({
+    all: departments.length,
+    withHead: departments.filter(d => Boolean(d.headId)).length,
+    empty: departments.filter(d => (d._count?.employees ?? 0) === 0).length,
+  }), [departments]);
 
   const sortedDepartments = useMemo(() => {
-    const sorted = [...departments];
-    if (sortBy === 'name') {
-      return sorted.sort((a, b) => a.name.localeCompare(b.name, 'ku'));
-    } else if (sortBy === 'capacity') {
-      return sorted.sort((a, b) => {
-        const countA = a._count?.employees ?? 0;
-        const countB = b._count?.employees ?? 0;
-        return countB - countA;
-      });
+    let list = [...departments];
+    if (deptTab === 'withHead') list = list.filter(d => Boolean(d.headId));
+    else if (deptTab === 'empty') list = list.filter(d => (d._count?.employees ?? 0) === 0);
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      list = list.filter(d => d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q));
     }
-    return sorted;
-  }, [departments, sortBy]);
+    if (sortBy === 'name') {
+      return list.sort((a, b) => a.name.localeCompare(b.name, 'ku'));
+    }
+    return list.sort((a, b) => (b._count?.employees ?? 0) - (a._count?.employees ?? 0));
+  }, [departments, deptTab, searchQuery, sortBy]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -373,107 +391,185 @@ export default function Departments() {
   ];
 
   return (
-    <div className="p-4 md:p-6 lg:p-8" dir="rtl">
-
-      {/* â”€â”€ Page header â”€â”€ */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-7">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200">{t('departments')}</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            {loading ? '...' : `${departments.length} ${t('departmentSingle') || 'بەش'}`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="relative" ref={filterRef}>
-            <button
-              type="button"
-              onClick={() => setFilterOpen(!filterOpen)}
-              className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:bg-slate-800 rounded-md transition-colors"
-            >
-              <Filter size={20} />
-            </button>
-            {filterOpen && (
-              <div className="absolute top-full left-0 rtl:right-auto rtl:left-0 z-50 bg-white dark:bg-gray-800 border border-slate-200 dark:border-slate-700 shadow-xl rounded-lg p-4 w-64 mt-2">
-                <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">پۆلێنکردن (Sort)</h4>
-                <div className="space-y-3">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-600 dark:text-slate-400">
-                    <input type="radio" name="sort" className="w-4 h-4 text-blue-600" checked={sortBy === 'name'} onChange={() => setSortBy('name')} />
-                    <span>بەپێی ناو (Name)</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-600 dark:text-slate-400">
-                    <input type="radio" name="sort" className="w-4 h-4 text-blue-600" checked={sortBy === 'capacity'} onChange={() => setSortBy('capacity')} />
-                    <span>بەپێی توانای ستاف (Capacity)</span>
-                  </label>
-                </div>
-              </div>
-            )}
-          </div>
+    <SprintlyPageShell
+      parentLabel="کارمەندان"
+      title={t('departments')}
+      actions={
+        <>
           <button
             type="button"
             onClick={fetchDepartments}
             disabled={loading}
             title={t('refresh')}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-gray-800 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:bg-slate-900 hover:text-slate-700 dark:text-slate-300 transition-colors disabled:opacity-50 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="h-9 w-9 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>
           <button
             type="button"
             onClick={handleOpen}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className={SPRINTLY_PRIMARY_BTN_CLS}
           >
-            <Plus size={16} />
+            <Plus size={15} />
+            {t('addDepartment')}
+          </button>
+        </>
+      }
+    >
+      {/* ── Underline Tabs + Compact Filter Bar ──────────────────────────── */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800">
+        <SprintlyUnderlineTabs
+          activeTab={deptTab}
+          onChange={setDeptTab}
+          tabs={[
+            { key: 'all', label: 'هەموو بەشەکان', count: deptCounts.all },
+            { key: 'withHead', label: 'خاوەن سەرۆک', count: deptCounts.withHead },
+            { key: 'empty', label: 'بێ ستاف', count: deptCounts.empty },
+          ]}
+        />
+
+        <SprintlyFilterBar className="pb-2.5">
+          <div className="relative w-full sm:w-52">
+            <Search size={14} className="absolute top-1/2 -translate-y-1/2 right-2.5 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="گەڕانی بەش یان کۆد..."
+              className={`${SPRINTLY_CONTROL_CLS} w-full pr-8 pl-2.5`}
+            />
+          </div>
+
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'name' | 'capacity')}
+            aria-label="پۆلێنکردن"
+            className={`${SPRINTLY_CONTROL_CLS} min-w-[130px] cursor-pointer`}
+          >
+            <option value="name">بەپێی ناو</option>
+            <option value="capacity">بەپێی ستاف</option>
+          </select>
+
+          <div className="inline-flex items-center p-0.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900">
+            {(['table', 'grid'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setViewMode(m)}
+                aria-label={m === 'table' ? 'خشتە' : 'کارت'}
+                className={`h-8 w-8 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  viewMode === m
+                    ? 'bg-[#0d6e4f] text-white'
+                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+              >
+                {m === 'table' ? <ListIcon size={15} /> : <LayoutGrid size={15} />}
+              </button>
+            ))}
+          </div>
+        </SprintlyFilterBar>
+      </div>
+
+      {/* ── Content ───────────────────────────────────────────────────────── */}
+      {loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {Array.from({ length: 8 }).map((_, i) => <DeptCardSkeleton key={i} />)}
+        </div>
+      ) : sortedDepartments.length === 0 ? (
+        <div className="py-20 flex flex-col items-center justify-center text-center bg-white/70 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
+          <Building2 size={36} className="text-slate-300 mb-3" />
+          <h3 className="text-sm font-semibold text-slate-600 dark:text-slate-300 mb-1">{t('noDataAvailable')}</h3>
+          <p className="text-xs text-slate-400 mb-4">{t('addDepartmentPrompt')}</p>
+          <button type="button" onClick={handleOpen} className={SPRINTLY_PRIMARY_BTN_CLS}>
+            <Plus size={15} />
             {t('addDepartment')}
           </button>
         </div>
-      </div>
-
-      {/* â”€â”€ Department grid â”€â”€ */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-        {loading
-          ? Array.from({ length: 8 }).map((_, i) => <DeptCardSkeleton key={i} />)
-          : sortedDepartments.length > 0
-            ? sortedDepartments.map((dept, index) => (
-                <DeptCard
-                  key={dept.id}
-                  dept={dept}
-                  index={index}
-                  isDeleting={deleting === dept.id}
-                  onDelete={handleDelete}
-                  onViewDetails={openDetails}
-                  t={t}
-                />
-              ))
-            : (
-              <>
-                {GHOST_DEPTS.map((d, i) => (
-                  <motion.div
-                    key={d.code}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: i * 0.07 }}
-                    className="h-full"
-                  >
-                    <GhostCard name={d.name} code={d.code} count={d.count} t={t} />
-                  </motion.div>
-                ))}
-                <div className="col-span-full flex flex-col items-center justify-center py-10 text-center">
-                  <Building2 size={40} className="text-slate-300 mb-3" />
-                  <h3 className="text-base font-semibold text-slate-500 dark:text-slate-400 mb-1">{t('noDataAvailable')}</h3>
-                  <p className="text-sm text-slate-400 mb-4">{t('addDepartmentPrompt')}</p>
-                  <button
-                    type="button"
-                    onClick={handleOpen}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors shadow-sm"
-                  >
-                    <Plus size={16} />
-                    {t('addDepartment')}
-                  </button>
-                </div>
-              </>
-            )
-        }
-      </div>
+      ) : viewMode === 'table' ? (
+        <SprintlyTable minWidthClass="min-w-[780px]">
+          <SprintlyThead>
+            <th className="px-4 pb-1.5 font-medium">بەش</th>
+            <th className="px-4 pb-1.5 font-medium">کۆد</th>
+            <th className="px-4 pb-1.5 font-medium">سەرۆکی بەش</th>
+            <th className="px-4 pb-1.5 font-medium">ژمارەی ستاف</th>
+            <th className="px-4 pb-1.5 font-medium">بەرواری دروستکردن</th>
+            <th className="px-4 pb-1.5 font-medium text-center">کردارەکان</th>
+          </SprintlyThead>
+          <tbody>
+            {sortedDepartments.map((dept) => {
+              const { color, icon } = getDeptStyle(dept.name, dept.code);
+              const staffCount = dept._count?.employees ?? 0;
+              const headEmp = dept.employees?.find(e => e.id === dept.headId);
+              const isDeleting = deleting === dept.id;
+              return (
+                <SprintlyRow key={dept.id} className={isDeleting ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}>
+                  <SprintlyTd first onClick={() => openDetails(dept)} className="whitespace-nowrap">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="h-9 w-9 rounded-lg flex items-center justify-center flex-shrink-0"
+                        style={{ backgroundColor: `${color}15`, color }}
+                      >
+                        {icon}
+                      </div>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{dept.name}</span>
+                    </div>
+                  </SprintlyTd>
+                  <SprintlyTd onClick={() => openDetails(dept)} className="whitespace-nowrap">
+                    <SprintlyDotBadge variant="slate" label={dept.code} />
+                  </SprintlyTd>
+                  <SprintlyTd onClick={() => openDetails(dept)} className="whitespace-nowrap text-xs text-slate-600 dark:text-slate-300">
+                    {headEmp ? `${headEmp.firstName} ${headEmp.lastName}` : <span className="text-slate-300 dark:text-slate-600">—</span>}
+                  </SprintlyTd>
+                  <SprintlyTd onClick={() => openDetails(dept)} className="whitespace-nowrap">
+                    <SprintlyDotBadge
+                      variant={staffCount > 40 ? 'rose' : staffCount > 0 ? 'emerald' : 'amber'}
+                      label={`${staffCount} ${t('staff')}`}
+                      className="tabular-nums"
+                    />
+                  </SprintlyTd>
+                  <SprintlyTd onClick={() => openDetails(dept)} className="whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+                    {new Date(dept.createdAt).toLocaleDateString('ku', { day: 'numeric', month: 'long', year: 'numeric' })}
+                  </SprintlyTd>
+                  <SprintlyTd last className="text-center whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openDetails(dept)}
+                        className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:border-[#0d6e4f]/40 hover:text-[#0d6e4f] transition-colors cursor-pointer"
+                      >
+                        وردەکاری
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); handleDelete(dept); }}
+                        disabled={isDeleting}
+                        title={t('deleteDepartment')}
+                        className="h-8 w-8 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-400 hover:text-rose-600 hover:border-rose-200 inline-flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </SprintlyTd>
+                </SprintlyRow>
+              );
+            })}
+          </tbody>
+        </SprintlyTable>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {sortedDepartments.map((dept, index) => (
+            <DeptCard
+              key={dept.id}
+              dept={dept}
+              index={index}
+              isDeleting={deleting === dept.id}
+              onDelete={handleDelete}
+              onViewDetails={openDetails}
+              t={t}
+            />
+          ))}
+        </div>
+      )}
 
       {/* â”€â”€ Add Department Dialog â”€â”€ */}
       <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
@@ -709,6 +805,6 @@ export default function Departments() {
           );
         })()}
       </Dialog>
-    </div>
+    </SprintlyPageShell>
   );
 }

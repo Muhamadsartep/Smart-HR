@@ -1,19 +1,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  Box, Card, CardContent, Avatar, Button,
-  TextField, InputAdornment, useMediaQuery, useTheme,
-  CircularProgress, Alert, Dialog, DialogTitle, DialogContent,
-  DialogActions, Tooltip, Tabs, Tab, Divider,
-  Skeleton, MenuItem, Chip, Typography, Menu,
+  Box, Avatar, Button,
+  TextField, CircularProgress, Alert, Dialog, DialogTitle, DialogContent,
+  DialogActions, Tooltip, Skeleton, MenuItem, Typography, Menu, useMediaQuery, useTheme,
 } from '@mui/material';
-import AnimatedState from '../components/AnimatedState';
-import emptyImg from '@assets/empty.png';
 import {
-  Search, Plus, LayoutGrid, List as ListIcon, Briefcase, Clock,
+  Search, LayoutGrid, List as ListIcon, Briefcase, Clock,
   Archive, RotateCcw, AlertTriangle, Users, UserX, Edit2,
   Eye, Trash2, Phone, ChevronLeft, ChevronRight, UserCircle2, MoreVertical, UserPlus
 } from 'lucide-react';
+import {
+  SprintlyPageShell,
+  SprintlyUnderlineTabs,
+  SprintlyFilterBar,
+  SprintlyTable,
+  SprintlyThead,
+  SprintlyRow,
+  SprintlyTd,
+  SprintlyDotBadge,
+  SPRINTLY_CONTROL_CLS,
+  SPRINTLY_PRIMARY_BTN_CLS,
+  type SprintlyBadgeVariant,
+} from '../components/ui/SprintlyTable';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -23,20 +32,15 @@ import { UserRole } from '../types';
 import { toast } from '../lib/toast';
 
 // ── Status badge (pure Tailwind, fully Kurdish) ──────────────────────────────
-const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string; dot: string }> = {
-  ACTIVE:    { label: 'چالاک',        bg: 'bg-green-100',  text: 'text-green-700',  dot: 'bg-green-500'  },
-  ON_LEAVE:  { label: 'مۆڵەت',        bg: 'bg-amber-100',  text: 'text-amber-700',  dot: 'bg-amber-500'  },
-  SUSPENDED: { label: 'هاوەڵداخراو',  bg: 'bg-red-100',    text: 'text-red-700',    dot: 'bg-red-500'    },
-  PART_TIME: { label: 'نیوەکاتژمێر', bg: 'bg-purple-100', text: 'text-purple-700', dot: 'bg-purple-500' },
+const STATUS_CONFIG: Record<string, { label: string; variant: SprintlyBadgeVariant }> = {
+  ACTIVE:    { label: 'چالاک',        variant: 'emerald' },
+  ON_LEAVE:  { label: 'مۆڵەت',        variant: 'amber'   },
+  SUSPENDED: { label: 'هاوەڵداخراو',  variant: 'rose'    },
+  PART_TIME: { label: 'نیوەکاتژمێر', variant: 'violet'  },
 };
 function StatusBadge({ rawStatus }: { rawStatus: string }) {
-  const cfg = STATUS_CONFIG[rawStatus] ?? { label: rawStatus, bg: 'bg-gray-100 dark:bg-gray-800', text: 'text-gray-600 dark:text-gray-400', dot: 'bg-gray-400' };
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${cfg.bg} ${cfg.text}`}>
-      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${cfg.dot}`} />
-      {cfg.label}
-    </span>
-  );
+  const cfg = STATUS_CONFIG[rawStatus] ?? { label: rawStatus, variant: 'slate' as SprintlyBadgeVariant };
+  return <SprintlyDotBadge variant={cfg.variant} label={cfg.label} />;
 }
 
 // ── Custom RTL Pagination ────────────────────────────────────────────────────
@@ -64,32 +68,30 @@ function PaginationBar({ total, page, pageSize, onPageChange, onPageSizeChange, 
     pages.push(totalPages);
   }
 
-  const btnBase = 'inline-flex items-center justify-center w-8 h-8 rounded-lg text-sm font-medium transition-colors';
-  const btnActive = 'bg-indigo-600 text-white';
-  const btnIdle   = 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:bg-gray-800';
-  const btnDisabled = 'text-gray-300 cursor-not-allowed';
+  const btnBase = 'inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-medium transition-colors cursor-pointer tabular-nums';
+  const btnActive = 'bg-[#0d6e4f] text-white';
+  const btnIdle   = 'border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800';
+  const btnDisabled = 'border border-slate-200/60 dark:border-slate-800 text-slate-300 dark:text-slate-600 cursor-not-allowed';
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-5 pt-4 border-t border-gray-100 dark:border-gray-800" dir="rtl">
+    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2" dir="rtl">
       {/* Right: rows-per-page selector */}
-      <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-        <span className="font-medium">ڕیزەکان لە پەڕەیەکدا:</span>
+      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <span className="font-medium">پیشاندان:</span>
         <select
           value={pageSize}
           onChange={e => { onPageSizeChange(Number(e.target.value)); onPageChange(1); }}
-          className="border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 text-sm text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          className="h-8 border border-slate-200/80 dark:border-slate-700 rounded-lg px-2 text-xs text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 focus:outline-none focus:border-[#0d6e4f] tabular-nums"
         >
           {pageSizeOptions.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
       </div>
 
       {/* Center: summary */}
-      <span className="text-sm text-gray-500 dark:text-gray-400">
-        <span className="font-semibold text-gray-800 dark:text-gray-200">{start}</span>
-        {' '}بۆ{' '}
-        <span className="font-semibold text-gray-800 dark:text-gray-200">{end}</span>
-        {' '}لە کۆی{' '}
-        <span className="font-semibold text-gray-800 dark:text-gray-200">{total}</span>
+      <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        <span className="font-semibold text-slate-700 dark:text-slate-200">{start}–{end}</span>
+        {' '}لە{' '}
+        <span className="font-semibold text-slate-700 dark:text-slate-200">{total}</span>
       </span>
 
       {/* Left: page buttons */}
@@ -338,7 +340,7 @@ export default function StaffDirectory() {
         transition={{ duration: 0.22, delay: index * 0.03 }}
         className="h-full"
       >
-        <div className={`relative bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-800 h-full flex flex-col p-4 shadow-sm hover:shadow-md transition-shadow ${isArchived ? 'opacity-80' : ''}`}>
+        <div className={`relative bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 h-full flex flex-col p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)] hover:border-emerald-200 dark:hover:border-emerald-800/70 transition-colors ${isArchived ? 'opacity-80' : ''}`}>
           {isArchived && (
             <div className="absolute top-0 inset-x-0 bg-red-500 py-0.5 text-center rounded-t-xl">
               <span className="text-white text-[9px] font-bold tracking-widest uppercase">● {t('archived')}</span>
@@ -435,116 +437,93 @@ export default function StaffDirectory() {
 
   // ── Main render ──────────────────────────────────────────────────────────
   return (
-    <Box sx={{ p: { xs: 2, md: 4 } }} dir="rtl">
-
-      {/* ── Page header ───────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
-        <div>
-          <h1 className="text-2xl font-extrabold text-gray-900 dark:text-gray-100">{t('staffDirectory')}</h1>
-        </div>
-        {!isArchived && canAddEmployee && (
+    <SprintlyPageShell
+      parentLabel="کارمەندان"
+      title={t('staffDirectory')}
+      actions={
+        !isArchived && canAddEmployee ? (
           <button
+            type="button"
             onClick={() => navigate('/staff/add')}
-            className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md transition-all active:scale-95"
+            className={SPRINTLY_PRIMARY_BTN_CLS}
           >
-            <UserPlus size={18} />
+            <UserPlus size={16} />
             {t('addNewEmployee')}
           </button>
-        )}
-      </div>
+        ) : undefined
+      }
+    >
+      {/* ── Underline Tabs + Compact Filter Toolbar ──────────────────────── */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800">
+        <SprintlyUnderlineTabs
+          activeTab={activeTab === 0 ? 'active' : 'archived'}
+          onChange={(k) => setActiveTab(k === 'active' ? 0 : 1)}
+          tabs={[
+            {
+              key: 'active',
+              label: t('activeEmployees'),
+              icon: <Users size={15} />,
+              count: !loading && activeTab === 0 ? staffRows.length : undefined,
+            },
+            {
+              key: 'archived',
+              label: t('archivedEmployees'),
+              icon: <UserX size={15} />,
+              count: !loading && activeTab === 1 ? staffRows.length : undefined,
+            },
+          ]}
+        />
 
-      {/* ── Tabs + search + view toggle ───────────────────────────────────── */}
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 mb-5 overflow-hidden">
-        {/* Tabs */}
-        <div className="px-4 pt-1">
-          <Tabs
-            value={activeTab}
-            onChange={(_, v) => setActiveTab(v)}
-            sx={{
-              '& .MuiTabs-indicator': { height: 3, borderRadius: '3px 3px 0 0', backgroundColor: '#6366f1' },
-              '& .MuiTab-root': { fontWeight: 700, fontSize: '0.875rem', textTransform: 'none', minHeight: 52, px: 3, gap: 1 },
-              '& .Mui-selected': { color: '#6366f1 !important' },
-            }}
-          >
-            <Tab
-              icon={<Users size={16} />}
-              iconPosition="start"
-              label={
-                <div className="flex items-center gap-2">
-                  {t('activeEmployees')}
-                  {!loading && activeTab === 0 && (
-                    <span className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold">
-                      {staffRows.length}
-                    </span>
-                  )}
-                </div>
-              }
+        <SprintlyFilterBar className="pb-2.5">
+          <div className="relative w-full sm:w-56">
+            <Search size={14} className="absolute top-1/2 -translate-y-1/2 right-2.5 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={e => { setSearch(e.target.value); setGridPage(1); setListPage(1); }}
+              placeholder={`گەڕان لە ${isArchived ? t('archivedEmployees') : t('activeEmployees')}…`}
+              className={`${SPRINTLY_CONTROL_CLS} w-full pr-8 pl-2.5`}
+              dir="rtl"
             />
-            <Tab
-              icon={<UserX size={16} />}
-              iconPosition="start"
-              label={
-                <div className="flex items-center gap-2">
-                  {t('archivedEmployees')}
-                  {!loading && activeTab === 1 && (
-                    <span className="inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold">
-                      {staffRows.length}
-                    </span>
-                  )}
-                </div>
-              }
-            />
-          </Tabs>
-        </div>
-        <Divider />
-
-        {/* Search + view toggle */}
-        <div className="px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
-            <div className="relative w-full sm:w-72">
-              <Search size={15} className="absolute top-1/2 -translate-y-1/2 right-3 text-gray-400 pointer-events-none" />
-              <input
-                type="text"
-                value={search}
-                onChange={e => { setSearch(e.target.value); setGridPage(1); setListPage(1); }}
-                placeholder={`گەڕان لە ${isArchived ? t('archivedEmployees') : t('activeEmployees')}…`}
-                className="w-full pr-9 pl-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 dark:bg-gray-900 text-right"
-                dir="rtl"
-              />
-            </div>
-            {!isDeptHead && (
-              <select
-                value={selectedDepartment}
-                onChange={(e) => { setSelectedDepartment(e.target.value); setGridPage(1); setListPage(1); }}
-                className="w-full sm:w-48 px-3 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white dark:bg-gray-800"
-                dir="rtl"
-              >
-                <option value="">هەموو بەشەکان</option>
-                {departments.map((d: any) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
-            )}
           </div>
-          <div className="hidden sm:flex gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
+
+          {!isDeptHead && (
+            <select
+              value={selectedDepartment}
+              onChange={(e) => { setSelectedDepartment(e.target.value); setGridPage(1); setListPage(1); }}
+              className={`${SPRINTLY_CONTROL_CLS} min-w-[140px] cursor-pointer`}
+              dir="rtl"
+            >
+              <option value="">هەموو بەشەکان</option>
+              {departments.map((d: any) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+          )}
+
+          <div className="hidden sm:inline-flex items-center p-0.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900">
             {(['grid', 'list'] as const).map(m => (
               <button
                 key={m}
+                type="button"
                 onClick={() => setViewMode(m)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  viewMode === m ? 'bg-white dark:bg-gray-800 text-indigo-600 shadow-sm' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300'
+                aria-label={m === 'grid' ? 'کارت' : 'خشتە'}
+                className={`h-8 w-8 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer ${
+                  viewMode === m
+                    ? 'bg-[#0d6e4f] text-white'
+                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
               >
-                {m === 'grid' ? <LayoutGrid size={16} /> : <ListIcon size={16} />}
+                {m === 'grid' ? <LayoutGrid size={15} /> : <ListIcon size={15} />}
               </button>
             ))}
           </div>
-        </div>
+        </SprintlyFilterBar>
       </div>
 
       {/* ── Error ─────────────────────────────────────────────────────────── */}
       {error && (
-        <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>{error}</Alert>
+        <Alert severity="error" sx={{ borderRadius: 2 }}>{error}</Alert>
       )}
 
       {/* ── Content ───────────────────────────────────────────────────────── */}
@@ -561,152 +540,121 @@ export default function StaffDirectory() {
           >
 
             {/* ══════════════════════════════════════════════════
-                LIST VIEW — custom RTL table
+                LIST VIEW — Sprintly floating row cards
             ══════════════════════════════════════════════════ */}
             {viewMode === 'list' && !isMobile && (
-              <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden w-full max-w-full">
-                <div className="overflow-x-auto w-full">
-                  <table className="w-full text-sm" dir="rtl">
-                    <thead>
-                      <tr className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 text-right">
-                        {[
-                          { label: '#',               w: 'w-10'  },
-                          { label: 'ناو و ئیمەیڵ',    w: 'min-w-[200px]' },
-                          { label: 'ڕۆڵ',             w: 'min-w-[130px]' },
-                          { label: 'بەش',             w: 'min-w-[120px]' },
-                          { label: 'ژمارەی مۆبایل',   w: 'min-w-[130px]' },
-                          { label: 'ئەزموون',         w: 'w-24'  },
-                          { label: 'بارودۆخ',         w: 'w-32'  },
-                          { label: 'کردارەکان',       w: 'w-32'  },
-                        ].map(col => (
-                          <th
-                            key={col.label}
-                            className={`${col.w} px-4 py-3 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap`}
-                          >
-                            {col.label}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {paginatedListRows.length === 0 ? (
-                        <tr>
-                          <td colSpan={8}>
-                            <EmptyState archived={isArchived} />
-                          </td>
-                        </tr>
-                      ) : (
-                        paginatedListRows.map((person, i) => (
-                          <tr
-                            key={person.id}
-                            className="hover:bg-gray-50 dark:bg-gray-900 transition-colors"
-                          >
-                            {/* # */}
-                            <td className="px-4 py-3 text-xs text-gray-400 font-medium">
-                              {(listPage - 1) * listPageSize + i + 1}
-                            </td>
-
-                            {/* ناو و ئیمەیڵ */}
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-3">
-                                <Avatar
-                                  src={person.avatar || undefined}
-                                  alt={person.name}
-                                  sx={{
-                                    width: 36, height: 36, flexShrink: 0,
-                                    border: '1px solid #e5e7eb',
-                                    transition: 'all 0.3s ease',
-                                    '&:hover': { transform: 'scale(1.3)', zIndex: 10, boxShadow: 3 },
-                                    cursor: person.avatar ? 'pointer' : 'default',
-                                    bgcolor: person.avatar ? 'transparent' : 'primary.main',
-                                    color: 'white',
-                                    fontWeight: 'bold',
-                                    fontSize: 16
-                                  }}
-                                  onClick={(e) => { e.stopPropagation(); if (person.avatar) setEnlargedAvatar(person.avatar); }}
-                                >
-                                  {!person.avatar && person.firstName ? person.firstName.charAt(0).toUpperCase() : ''}
-                                </Avatar>
-                                <div>
-                                  <p className="font-semibold text-gray-900 dark:text-gray-100 whitespace-nowrap">{person.name}</p>
-                                  <p className="text-xs text-gray-400 mt-0.5">{person.email || person.employeeId}</p>
-                                </div>
-                              </div>
-                            </td>
-
-                            {/* ڕۆڵ */}
-                            <td className="px-4 py-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">{person.role}</td>
-
-                            {/* بەش */}
-                            <td className="px-4 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">{person.dept}</td>
-
-                            {/* ژمارەی مۆبایل */}
-                            <td className="px-4 py-3">
-                              {person.phone && person.phone !== '—' ? (
-                                <span className="flex items-center gap-1.5 text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                                  <Phone size={12} className="text-gray-400" />
-                                  {person.phone}
-                                </span>
-                              ) : (
-                                <span className="text-gray-300">—</span>
-                              )}
-                            </td>
-
-                            {/* ئەزموون */}
-                            <td className="px-4 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">{person.exp}</td>
-
-                            {/* بارودۆخ */}
-                            <td className="px-4 py-3">
-                              <StatusBadge rawStatus={person.rawStatus} />
-                            </td>
-
-                            {/* کردارەکان */}
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-0.5">
-                                <ActionBtn title="مشاهدەی پرۆفایل" onClick={() => navigate('/profile', { state: { staffMember: person } })}>
-                                  <Eye size={15} />
-                                </ActionBtn>
-
-                                {canManageArchive && !isArchived && (
-                                  <ActionBtn title="دەستکاریکردن" onClick={() => openEdit(person)}>
-                                    <Edit2 size={15} />
-                                  </ActionBtn>
-                                )}
-
-                                {canManageArchive && !isArchived && (
-                                  <ActionBtn title={t('deactivateEmployee')} onClick={() => setArchiveTarget(person)} danger>
-                                    <Trash2 size={15} />
-                                  </ActionBtn>
-                                )}
-
-                                {canManageArchive && isArchived && (
-                                  <ActionBtn title={t('reactivateEmployee')} onClick={() => restoreMutation.mutate(person.dbId)}>
-                                    <RotateCcw size={15} />
-                                  </ActionBtn>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* List pagination */}
-                {staffRows.length > 0 && (
-                  <div className="px-4 pb-4">
-                    <PaginationBar
-                      total={staffRows.length}
-                      page={listPage}
-                      pageSize={listPageSize}
-                      onPageChange={setListPage}
-                      onPageSizeChange={setListPageSize}
-                      pageSizeOptions={[10, 25, 50]}
-                    />
+              <>
+                {paginatedListRows.length === 0 ? (
+                  <div className="bg-white/70 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
+                    <EmptyState archived={isArchived} />
                   </div>
+                ) : (
+                  <SprintlyTable minWidthClass="min-w-[920px]">
+                    <SprintlyThead>
+                      <th className="px-4 pb-1.5 font-medium w-10">#</th>
+                      <th className="px-4 pb-1.5 font-medium">ناو و ئیمەیڵ</th>
+                      <th className="px-4 pb-1.5 font-medium">ڕۆڵ</th>
+                      <th className="px-4 pb-1.5 font-medium">بەش</th>
+                      <th className="px-4 pb-1.5 font-medium">ژمارەی مۆبایل</th>
+                      <th className="px-4 pb-1.5 font-medium">ئەزموون</th>
+                      <th className="px-4 pb-1.5 font-medium">بارودۆخ</th>
+                      <th className="px-4 pb-1.5 font-medium">کردارەکان</th>
+                    </SprintlyThead>
+                    <tbody>
+                      {paginatedListRows.map((person, i) => (
+                        <SprintlyRow key={person.id}>
+                          <SprintlyTd first className="text-xs text-slate-400 font-medium tabular-nums">
+                            {(listPage - 1) * listPageSize + i + 1}
+                          </SprintlyTd>
+
+                          <SprintlyTd className="whitespace-nowrap">
+                            <div className="flex items-center gap-3">
+                              <Avatar
+                                src={person.avatar || undefined}
+                                alt={person.name}
+                                sx={{
+                                  width: 36, height: 36, flexShrink: 0,
+                                  border: '1px solid #e5e7eb',
+                                  cursor: person.avatar ? 'pointer' : 'default',
+                                  bgcolor: person.avatar ? 'transparent' : '#0d6e4f',
+                                  color: 'white',
+                                  fontWeight: 'bold',
+                                  fontSize: 15,
+                                }}
+                                onClick={(e) => { e.stopPropagation(); if (person.avatar) setEnlargedAvatar(person.avatar); }}
+                              >
+                                {!person.avatar && person.firstName ? person.firstName.charAt(0).toUpperCase() : ''}
+                              </Avatar>
+                              <div>
+                                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{person.name}</p>
+                                <p className="text-[11px] text-slate-400 mt-0.5">{person.email || person.employeeId}</p>
+                              </div>
+                            </div>
+                          </SprintlyTd>
+
+                          <SprintlyTd className="text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">{person.role}</SprintlyTd>
+
+                          <SprintlyTd className="text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">{person.dept}</SprintlyTd>
+
+                          <SprintlyTd className="text-xs">
+                            {person.phone && person.phone !== '—' ? (
+                              <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums" dir="ltr">
+                                <Phone size={12} className="text-slate-400" />
+                                {person.phone}
+                              </span>
+                            ) : (
+                              <span className="text-slate-300 dark:text-slate-600">—</span>
+                            )}
+                          </SprintlyTd>
+
+                          <SprintlyTd className="text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">{person.exp}</SprintlyTd>
+
+                          <SprintlyTd className="whitespace-nowrap">
+                            <StatusBadge rawStatus={person.rawStatus} />
+                          </SprintlyTd>
+
+                          <SprintlyTd last className="whitespace-nowrap">
+                            <div className="flex items-center gap-0.5">
+                              <ActionBtn title="مشاهدەی پرۆفایل" onClick={() => navigate('/profile', { state: { staffMember: person } })}>
+                                <Eye size={15} />
+                              </ActionBtn>
+
+                              {canManageArchive && !isArchived && (
+                                <ActionBtn title="دەستکاریکردن" onClick={() => openEdit(person)}>
+                                  <Edit2 size={15} />
+                                </ActionBtn>
+                              )}
+
+                              {canManageArchive && !isArchived && (
+                                <ActionBtn title={t('deactivateEmployee')} onClick={() => setArchiveTarget(person)} danger>
+                                  <Trash2 size={15} />
+                                </ActionBtn>
+                              )}
+
+                              {canManageArchive && isArchived && (
+                                <ActionBtn title={t('reactivateEmployee')} onClick={() => restoreMutation.mutate(person.dbId)}>
+                                  <RotateCcw size={15} />
+                                </ActionBtn>
+                              )}
+                            </div>
+                          </SprintlyTd>
+                        </SprintlyRow>
+                      ))}
+                    </tbody>
+                  </SprintlyTable>
                 )}
-              </div>
+
+                {staffRows.length > 0 && (
+                  <PaginationBar
+                    total={staffRows.length}
+                    page={listPage}
+                    pageSize={listPageSize}
+                    onPageChange={setListPage}
+                    onPageSizeChange={setListPageSize}
+                    pageSizeOptions={[10, 25, 50]}
+                  />
+                )}
+              </>
             )}
 
             {/* ══════════════════════════════════════════════════
@@ -715,12 +663,12 @@ export default function StaffDirectory() {
             {(viewMode === 'grid' || isMobile) && (
               <>
                 {staffRows.length === 0 ? (
-                  <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700">
+                  <div className="bg-white/70 dark:bg-slate-900/50 rounded-lg border border-dashed border-slate-200 dark:border-slate-800">
                     <EmptyState archived={isArchived} />
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                       {paginatedGridRows.map((person, index) => (
                         <EmployeeCard key={person.id} person={person} index={index} />
                       ))}
@@ -866,6 +814,6 @@ export default function StaffDirectory() {
           )}
         </DialogContent>
       </Dialog>
-    </Box>
+    </SprintlyPageShell>
   );
 }

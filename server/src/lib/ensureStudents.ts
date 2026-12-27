@@ -142,6 +142,22 @@ export async function ensureStudentsSchema(): Promise<void> {
     `CREATE UNIQUE INDEX IF NOT EXISTS "StudentAttendanceRecord_studentId_date_key" ON "StudentAttendanceRecord"("studentId", "date")`,
     `CREATE INDEX IF NOT EXISTS "StudentAttendanceRecord_tenantId_date_idx" ON "StudentAttendanceRecord"("tenantId", "date")`,
     `CREATE INDEX IF NOT EXISTS "StudentAttendanceRecord_studentId_date_idx" ON "StudentAttendanceRecord"("studentId", "date")`,
+    `CREATE TABLE IF NOT EXISTS "ParentPushSubscription" (
+      "id" TEXT NOT NULL,
+      "guardianPhone" TEXT NOT NULL,
+      "endpoint" TEXT NOT NULL,
+      "p256dh" TEXT NOT NULL,
+      "auth" TEXT NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "ParentPushSubscription_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ParentPushSubscription_endpoint_key" ON "ParentPushSubscription"("endpoint")`,
+    `CREATE INDEX IF NOT EXISTS "ParentPushSubscription_guardianPhone_idx" ON "ParentPushSubscription"("guardianPhone")`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "lat" DOUBLE PRECISION`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "lng" DOUBLE PRECISION`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "boardedLat" DOUBLE PRECISION`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "boardedLng" DOUBLE PRECISION`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "boardedAt" TIMESTAMP(3)`,
   ];
 
   for (const sql of statements) {
@@ -153,7 +169,69 @@ export async function ensureStudentsSchema(): Promise<void> {
   }
 
   await backfillLegacyPassengersToStudents();
+  await backfillMissingStudentCodes();
   ready = true;
+}
+
+/**
+ * Generates a short 5-digit numeric code (10000–99999) unique within Student.studentCode.
+ */
+export async function generateUniqueStudentCode(): Promise<string> {
+  const existing = await prisma.student.findMany({
+    where: { studentCode: { not: null } },
+    select: { studentCode: true },
+  });
+  const used = new Set(existing.map((s) => (s.studentCode || '').trim()).filter(Boolean));
+  for (let i = 0; i < 200; i++) {
+    const candidate = String(10000 + Math.floor(Math.random() * 90000));
+    if (!used.has(candidate)) return candidate;
+  }
+  return String(Date.now()).slice(-6);
+}
+
+async function backfillMissingStudentCodes(): Promise<number> {
+  try {
+    const missing = await prisma.student.findMany({
+      where: {
+        OR: [{ studentCode: null }, { studentCode: '' }],
+      },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (missing.length === 0) return 0;
+
+    const existing = await prisma.student.findMany({
+      where: { studentCode: { not: null } },
+      select: { studentCode: true },
+    });
+    const used = new Set(existing.map((s) => (s.studentCode || '').trim()).filter(Boolean));
+
+    let count = 0;
+    for (const s of missing) {
+      let code = '';
+      for (let i = 0; i < 200; i++) {
+        const candidate = String(10000 + Math.floor(Math.random() * 90000));
+        if (!used.has(candidate)) {
+          code = candidate;
+          used.add(candidate);
+          break;
+        }
+      }
+      if (!code) code = String(100000 + count);
+      await prisma.student.update({
+        where: { id: s.id },
+        data: { studentCode: code },
+      });
+      count++;
+    }
+    if (count > 0) {
+      console.log(`✅ Backfilled studentCode for ${count} student(s).`);
+    }
+    return count;
+  } catch (err) {
+    console.warn('backfillMissingStudentCodes:', err);
+    return 0;
+  }
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   queueAutoSyncForNewEmployee,
   upsertUsbTemplateAndSync,
 } from '../lib/biometricSync.js';
+import { generateUniqueStudentCode } from '../lib/ensureStudents.js';
 
 const router = Router();
 
@@ -362,12 +363,22 @@ router.get('/finance/summary', async (req: Request, res: Response) => {
   try {
     const tenantId = resolveTenantId(req);
     const filter = String(req.query.filter || 'ALL').toUpperCase();
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
     const todayStart = baghdadDayStart(new Date());
 
     const [totalStudents, installments] = await Promise.all([
-      prisma.student.count({ where: { tenantId, status: StudentStatus.ACTIVE } }),
+      prisma.student.count({
+        where: {
+          tenantId,
+          status: StudentStatus.ACTIVE,
+          ...(classId ? { classId } : {}),
+        },
+      }),
       prisma.studentInstallment.findMany({
-        where: { tenantId },
+        where: {
+          tenantId,
+          ...(classId ? { student: { is: { classId } } } : {}),
+        },
         include: {
           student: {
             select: {
@@ -880,11 +891,16 @@ router.post('/', async (req: Request, res: Response) => {
     });
     if (!cls) return res.status(400).json({ error: 'پۆلی دیاریکراو نەدۆزرایەوە' });
 
+    const resolvedStudentCode =
+      studentCode && String(studentCode).trim()
+        ? String(studentCode).trim()
+        : await generateUniqueStudentCode();
+
     const created = await prisma.$transaction(async (tx) => {
       const student = await tx.student.create({
         data: {
           tenantId,
-          studentCode: studentCode ? String(studentCode).trim() : null,
+          studentCode: resolvedStudentCode,
           biometricEnrollId: cleanBiometricEnrollId,
           fullName: String(fullName).trim(),
           classId: cls.id,

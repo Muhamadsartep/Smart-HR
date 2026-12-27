@@ -11,7 +11,7 @@ import {
   Bus,
   MapPin,
   Users,
-  History,
+  User,
   Play,
   Square,
   Phone,
@@ -56,27 +56,27 @@ const busIcon = L.divIcon({
         className="animate-ping"
         style={{
           position: 'absolute',
-          inset: 2,
+          inset: 4,
           borderRadius: '50%',
-          background: 'rgba(5,150,105,0.4)',
+          background: 'rgba(13,110,79,0.28)',
         }}
       />
       <div
         style={{
           position: 'relative',
-          background: '#059669',
+          background: '#0d6e4f',
           color: '#fff',
           borderRadius: '50%',
-          width: 38,
-          height: 38,
+          width: 36,
+          height: 36,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           border: '3px solid #fff',
-          boxShadow: '0 4px 14px rgba(5,150,105,0.5)',
+          boxShadow: '0 4px 14px rgba(13,110,79,0.4)',
         }}
       >
-        <Bus size={18} />
+        <Bus size={17} />
       </div>
     </div>,
   ),
@@ -93,26 +93,26 @@ function numberedStopIcon(num: number): L.DivIcon {
     html: renderToStaticMarkup(
       <div
         style={{
-          background: '#4f46e5',
+          background: '#0f172a',
           color: '#fff',
           borderRadius: '50%',
-          width: 26,
-          height: 26,
+          width: 24,
+          height: 24,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          fontWeight: 800,
-          fontSize: 12,
+          fontWeight: 700,
+          fontSize: 11,
           border: '2px solid #fff',
-          boxShadow: '0 2px 8px rgba(79,70,229,0.4)',
+          boxShadow: '0 2px 8px rgba(15,23,42,0.3)',
         }}
       >
         {num}
       </div>,
     ),
     className: '',
-    iconSize: [26, 26],
-    iconAnchor: [13, 13],
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
   });
   stopIconCache.set(num, icon);
   return icon;
@@ -170,17 +170,38 @@ function fmtBaghdad(iso: string | null | undefined): string {
   });
 }
 
+function fmtDuration(minutes: number | null | undefined): string {
+  const m = Number(minutes);
+  if (!Number.isFinite(m) || m < 1) return '< ١ خولەک';
+  const total = Math.round(m);
+  if (total < 60) return `${total} خولەک`;
+  const h = Math.floor(total / 60);
+  const rem = total % 60;
+  if (rem === 0) return `${h} کاتژمێر`;
+  return `${h} کاتژمێر و ${rem} خولەک`;
+}
+
 type DriverTab = 'MAP' | 'STUDENTS' | 'ACCOUNT';
 type StudentFilter = 'ALL' | 'PENDING' | 'BOARDED' | 'ABSENT';
 
 export default function DriverPortal() {
   const queryClient = useQueryClient();
   const { user, logout } = useAuth();
-  const { mode, toggleMode } = useThemeMode();
+  const { mode, toggleTheme } = useThemeMode();
 
   const [tab, setTab] = useState<DriverTab>('MAP');
   const [studentFilter, setStudentFilter] = useState<StudentFilter>('ALL');
+  const [showAllTrips, setShowAllTrips] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [onboardBlockError, setOnboardBlockError] = useState<{ message: string; students: string[] } | null>(null);
+  const [geofencePrompt, setGeofencePrompt] = useState<{
+    studentId: string;
+    status: 'BOARDED' | 'DROPPED_OFF' | 'ABSENT';
+    busStopId?: string | null;
+    lat?: number;
+    lng?: number;
+    distanceMeters: number;
+  } | null>(null);
   const [recenterSignal, setRecenterSignal] = useState(0);
   const autoResumedTripIdRef = React.useRef<string | null>(null);
 
@@ -285,25 +306,63 @@ export default function DriverPortal() {
     onSuccess: () => {
       gps.setIsTracking(false);
       setConfirmEndOpen(false);
+      setOnboardBlockError(null);
       toast.success('گەشت کۆتایی هات');
       queryClient.invalidateQueries({ queryKey: ['driver-me'] });
     },
-    onError: (e: any) => toast.error(e?.message || 'کۆتاییهێنان سەرکەوتوو نەبوو'),
+    onError: (e: any) => {
+      if (e?.code === 'STUDENTS_STILL_ONBOARD') {
+        const list = Array.isArray(e?.data?.students) ? e.data.students : [];
+        setOnboardBlockError({
+          message: e?.message || 'ناتوانیت گەشتەکە کۆتایی پێبهێنیت؛ هێشتا خوێندکار لە ناو پاسدایە',
+          students: list,
+        });
+        setConfirmEndOpen(false);
+        return;
+      }
+      toast.error(e?.message || 'کۆتاییهێنان سەرکەوتوو نەبوو');
+    },
   });
 
   const boardingMut = useMutation({
-    mutationFn: (payload: { studentId: string; status: 'BOARDED' | 'DROPPED_OFF' | 'ABSENT'; busStopId?: string | null }) => {
+    mutationFn: (payload: {
+      studentId: string;
+      status: 'BOARDED' | 'DROPPED_OFF' | 'ABSENT';
+      busStopId?: string | null;
+      lat?: number;
+      lng?: number;
+      forceOverride?: boolean;
+    }) => {
       if (!activeTrip?.id) throw new Error('سەرەتا گەشت دەست پێبکە');
+      const lat = payload.lat ?? gps.lastCoords?.latitude;
+      const lng = payload.lng ?? gps.lastCoords?.longitude;
       return schoolTransportApi.logBoarding(activeTrip.id, {
         studentId: payload.studentId,
         status: payload.status,
         busStopId: payload.busStopId,
+        lat,
+        lng,
+        forceOverride: payload.forceOverride,
       });
     },
     onSuccess: () => {
+      setGeofencePrompt(null);
       queryClient.invalidateQueries({ queryKey: ['driver-me'] });
     },
-    onError: (e: any) => toast.error(e?.message || 'تۆمارکردن سەرکەوتوو نەبوو'),
+    onError: (e: any, vars) => {
+      if (e?.code === 'OUTSIDE_GEOFENCE') {
+        setGeofencePrompt({
+          studentId: vars.studentId,
+          status: vars.status,
+          busStopId: vars.busStopId,
+          lat: vars.lat ?? gps.lastCoords?.latitude,
+          lng: vars.lng ?? gps.lastCoords?.longitude,
+          distanceMeters: Number(e?.data?.distanceMeters ?? 0),
+        });
+        return;
+      }
+      toast.error(e?.message || 'تۆمارکردن سەرکەوتوو نەبوو');
+    },
   });
 
   // Group students by ordered BusStops
@@ -381,103 +440,38 @@ export default function DriverPortal() {
 
   if (driverQuery.isLoading) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-6 gap-3">
-        <div className="w-10 h-10 rounded-full border-4 border-indigo-200 border-t-indigo-600 animate-spin" />
-        <p className="text-sm font-bold text-slate-600 dark:text-slate-300">بارکردنی زانیاری پاس...</p>
+      <div className="flex-1 h-[100dvh] flex flex-col items-center justify-center p-6 gap-3 bg-[#f8fafc] dark:bg-slate-950">
+        <div className="w-9 h-9 rounded-full border-[3px] border-slate-200 dark:border-slate-800 border-t-[#0d6e4f] animate-spin" />
+        <p className="text-sm font-medium text-slate-600 dark:text-slate-300">بارکردنی زانیاری پاس...</p>
       </div>
     );
   }
 
+  const driverInitials = (user?.name || 'ش')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase();
+
   return (
-    <div className="flex flex-col h-[100dvh] w-full overflow-hidden">
+    <div dir="rtl" className="flex flex-col h-[100dvh] w-full overflow-hidden bg-[#f8fafc] dark:bg-slate-950 text-[#0f172a] dark:text-slate-100">
       {/* ── Content Area ──────────────────────────────────────────────────── */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* TAB 1: LIVE TRIP & MAP                                            */}
+        {/* TAB 1: FULL-BLEED MAP + FLOATING PILL + BOTTOM SHEET              */}
         {/* ══════════════════════════════════════════════════════════════════ */}
         {tab === 'MAP' && (
-          <div className="flex flex-col h-full">
-            {/* Compact Top Telemetry Bar */}
-            <div className="px-3.5 py-2.5 bg-white dark:bg-[#161920] border-b border-[#E2E8F0] dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-9 h-9 rounded-[10px] bg-indigo-600 text-white flex items-center justify-center flex-shrink-0">
-                  <Bus className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-sm font-extrabold truncate" dir="ltr">
-                      {vehicle?.plateNumber || 'بێ پاس'}
-                    </span>
-                    {activeTrip?.startedVia === 'AUTO_GPS' && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                        خۆکار - GPS
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {primaryRoute ? primaryRoute.name : 'هێڵ دیاری نەکراوە'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {/* Accuracy Badge */}
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-[8px] text-[11px] font-bold tabular-nums border ${
-                    gps.liveAccuracyM == null
-                      ? 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:border-slate-700'
-                      : gps.liveAccuracyM <= 30
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : gps.liveAccuracyM <= 100
-                      ? 'bg-amber-50 text-amber-700 border-amber-200'
-                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                  }`}
-                >
-                  <LocateFixed className="w-3 h-3" />
-                  {gps.liveAccuracyM != null ? `±${gps.liveAccuracyM} م` : 'GPS'}
-                </span>
-
-                {/* Wake Lock Badge */}
-                <span
-                  className={`inline-flex items-center justify-center w-8 h-8 rounded-[8px] border ${
-                    gps.wakeLockActive
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-slate-50 text-slate-400 border-slate-200 dark:bg-slate-800 dark:border-slate-700'
-                  }`}
-                  title={gps.wakeLockActive ? 'شاشە چالاکە (Wake Lock)' : 'Wake Lock ناچالاکە'}
-                >
-                  <Smartphone className="w-4 h-4" />
-                </span>
-
-                {/* Offline Queue Badge */}
-                {gps.offlineCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => gps.flushQueue()}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-[8px] text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
-                  >
-                    <Wifi className="w-3 h-3" />
-                    {gps.offlineCount}
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => driverQuery.refetch()}
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-[8px] border border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300"
-                  aria-label="نوێکردنەوە"
-                >
-                  <RefreshCw className={`w-4 h-4 ${driverQuery.isFetching ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
-            </div>
-
-            {/* Full-Bleed Map (~60-65% viewport) */}
-            <div className="relative flex-1 min-h-[340px] w-full">
-              <MapContainer center={mapCenter} zoom={14} style={{ height: '100%', width: '100%', zIndex: 1 }}>
+          <div className="flex flex-col h-full relative">
+            {/* Full-Bleed Map */}
+            <div className="relative flex-1 min-h-0 w-full">
+              <MapContainer center={mapCenter} zoom={14} zoomControl={false} style={{ height: '100%', width: '100%', zIndex: 1 }}>
                 <TileLayer
-                  attribution="&copy; OpenStreetMap"
-                  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  attribution="&copy; Google"
+                  url="https://mt{s}.google.com/vt/lyrs=y&hl=ar&x={x}&y={y}&z={z}"
+                  subdomains={['0', '1', '2', '3']}
+                  maxZoom={20}
                 />
                 <FitMapPointsOnce
                   points={allMapPoints}
@@ -509,87 +503,161 @@ export default function DriverPortal() {
                 ))}
 
                 {trailPoints.length > 1 && (
-                  <Polyline positions={trailPoints} pathOptions={{ color: '#2563eb', weight: 4, opacity: 0.85 }} />
+                  <Polyline positions={trailPoints} pathOptions={{ color: '#0d6e4f', weight: 4, opacity: 0.85 }} />
                 )}
               </MapContainer>
 
-              {/* Floating GPS error pill if needed */}
+              {/* Floating Top Pill */}
+              <div className="absolute top-3 inset-x-3 z-[500] flex items-center justify-between gap-2 pointer-events-none">
+                <div className="pointer-events-auto inline-flex items-center gap-2.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-sm rounded-full px-3.5 py-2 border border-slate-200/70 dark:border-slate-800 min-w-0 max-w-[78%]">
+                  <span className="relative inline-flex h-2.5 w-2.5 flex-shrink-0">
+                    {gps.isTracking && (
+                      <span className="absolute inline-flex h-full w-full rounded-full bg-[#0d6e4f] opacity-60 animate-ping" />
+                    )}
+                    <span
+                      className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
+                        gps.isTracking ? 'bg-[#0d6e4f]' : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
+                    />
+                  </span>
+                  <div className="min-w-0 flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-[#0f172a] dark:text-white tabular-nums whitespace-nowrap" dir="ltr">
+                      {vehicle?.plateNumber || 'بێ پاس'}
+                    </span>
+                    <span className="h-3 w-px bg-slate-200 dark:bg-slate-700 flex-shrink-0" />
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
+                      {primaryRoute ? primaryRoute.name : 'هێڵ دیاری نەکراوە'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pointer-events-auto flex items-center gap-1.5 flex-shrink-0">
+                  {gps.offlineCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => gps.flushQueue()}
+                      className="inline-flex items-center gap-1 h-9 px-2.5 rounded-full bg-amber-50/95 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 shadow-sm text-[11px] font-semibold tabular-nums cursor-pointer"
+                      title="ناردنی خاڵە پاشەکەوتکراوەکان"
+                    >
+                      <Wifi className="w-3.5 h-3.5" />
+                      {gps.offlineCount}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => driverQuery.refetch()}
+                    aria-label="نوێکردنەوە"
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-sm border border-slate-200/70 dark:border-slate-800 text-slate-600 dark:text-slate-300 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${driverQuery.isFetching ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Floating GPS Error Pill */}
               {gps.gpsError && (
-                <div className="absolute top-3 inset-x-3 z-[500] px-3 py-2 rounded-[10px] bg-rose-600 text-white text-xs font-bold shadow-lg flex items-center gap-2">
+                <div className="absolute top-16 inset-x-3 z-[500] px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-medium shadow-sm flex items-center gap-2">
                   <ShieldAlert className="w-4 h-4 flex-shrink-0" />
                   <span>{gps.gpsError}</span>
                 </div>
               )}
 
-              {/* Re-center on Bus floating button */}
+              {/* Floating Re-center Button */}
               <button
                 type="button"
                 onClick={() => setRecenterSignal((s) => s + 1)}
                 aria-label="سەنتەرکردن لەسەر پاس"
                 title="سەنتەرکردن لەسەر پاس"
-                className="absolute bottom-3 start-3 z-[500] inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] bg-white dark:bg-[#161920] text-[#0F172A] dark:text-slate-100 border border-[#CBD5E1] dark:border-slate-700 shadow-md text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+                className="absolute bottom-8 start-3.5 z-[500] inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-[#0f172a] dark:text-slate-100 border border-slate-200/80 dark:border-slate-700 shadow-sm cursor-pointer active:scale-95 transition-transform"
               >
-                <Crosshair className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <span>سەنتەرکردن لەسەر پاس</span>
+                <Crosshair className="w-5 h-5 text-[#0d6e4f] dark:text-emerald-400" />
               </button>
             </div>
 
-            {/* Bottom Action Dock (Thumb-friendly 48px+ targets) */}
-            <div className="px-4 py-3.5 bg-white dark:bg-[#161920] border-t border-[#E2E8F0] dark:border-slate-800 space-y-2.5">
+            {/* Clean Bottom Sheet */}
+            <div className="relative z-[400] -mt-5 bg-white dark:bg-slate-900 rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] border-t border-slate-200/70 dark:border-slate-800 px-5 pt-2.5 pb-4 space-y-3">
+              {/* Drag-handle pill */}
+              <div className="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto mb-1" />
+
               {!vehicle ? (
-                <div className="p-3 rounded-[10px] bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold text-center">
+                <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50 rounded-lg px-3 py-2.5 text-center font-medium">
                   هیچ پاس و هێڵێک بۆ تۆ تەرخان نەکراوە. تکایە پەیوەندی بە بەڕێوەبەرەوە بکە.
                 </div>
               ) : (
                 <>
-                  {/* Status line */}
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A] dark:text-slate-100">
-                      <span className="relative inline-flex h-2.5 w-2.5">
-                        {gps.isTracking && (
-                          <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75 animate-ping" />
+                  {/* Compact Route & Telemetry Row */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-sm font-bold text-[#0f172a] dark:text-white truncate">
+                        <span className="truncate">{primaryRoute?.name || vehicle.model}</span>
+                        {activeTrip?.startedVia === 'AUTO_GPS' && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            خۆکار
+                          </span>
                         )}
-                        <span
-                          className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-                            gps.isTracking ? 'bg-emerald-500' : 'bg-slate-400'
-                          }`}
-                        />
+                      </div>
+                      <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                        <span>{counts.total} خوێندکار</span>
+                        <span>•</span>
+                        <span>{mapStops.length} وێستگە</span>
+                        {activeTrip && gps.liveAccuracyM != null && (
+                          <>
+                            <span>•</span>
+                            <span className="inline-flex items-center gap-1 font-mono" dir="ltr">
+                              <LocateFixed className="w-3 h-3" />±{gps.liveAccuracyM}m
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <span
+                        className={`inline-flex items-center justify-center w-8 h-8 rounded-full border ${
+                          gps.wakeLockActive
+                            ? 'bg-slate-100 dark:bg-slate-800 text-[#0d6e4f] dark:text-emerald-400 border-slate-200/80 dark:border-slate-700'
+                            : 'bg-transparent text-slate-300 dark:text-slate-600 border-slate-200/60 dark:border-slate-800'
+                        }`}
+                        title={gps.wakeLockActive ? 'شاشە چالاکە' : 'Wake Lock ناچالاکە'}
+                      >
+                        <Smartphone className="w-4 h-4" />
                       </span>
-                      {gps.isTracking
-                        ? 'لە ئەرکدایە — شاشەکە بە کراوەیی بهێڵەوە'
-                        : activeTrip
-                        ? 'گەشت چالاکە — ناردنی GPS وەستاوە'
-                        : 'لە گەراجە'}
-                    </span>
-                    {gps.lastSentAt && (
-                      <span className="text-[11px] font-mono text-slate-500 tabular-nums" dir="ltr">
-                        {gps.lastSentAt.split(' ')[1]}
-                      </span>
-                    )}
+                      {activeTrip && gps.lastSentAt && (
+                        <span className="text-[11px] font-mono text-slate-400 tabular-nums" dir="ltr">
+                          {gps.lastSentAt.split(' ')[1]}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Primary Thumb Button */}
+                  {/* Single Primary Thumb Action */}
                   {activeTrip ? (
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => gps.setIsTracking((p) => !p)}
-                        className={`h-14 rounded-[12px] text-sm font-extrabold flex items-center justify-center gap-2 text-white cursor-pointer transition-colors ${
-                          gps.isTracking ? 'bg-amber-600 active:bg-amber-700' : 'bg-emerald-600 active:bg-emerald-700'
-                        }`}
-                      >
-                        <Radio className="w-5 h-5" />
-                        <span>{gps.isTracking ? 'ڕاگرتنی GPS' : 'چالاککردنی GPS'}</span>
-                      </button>
-
+                    <div className="space-y-2">
                       <button
                         type="button"
                         disabled={endTripMut.isPending}
                         onClick={() => setConfirmEndOpen(true)}
-                        className="h-14 rounded-[12px] text-sm font-extrabold flex items-center justify-center gap-2 text-white bg-rose-600 active:bg-rose-700 cursor-pointer disabled:opacity-50"
+                        className="w-full h-14 rounded-2xl text-base font-bold flex items-center justify-center gap-2 text-white bg-rose-600 active:bg-rose-700 cursor-pointer disabled:opacity-50 transition-colors"
                       >
-                        <Square className="w-4 h-4" />
+                        <Square className="w-4 h-4 fill-current" />
                         <span>کۆتاییهێنان بە گەشت</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => gps.setIsTracking((p) => !p)}
+                        className={`w-full h-10 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border cursor-pointer transition-colors ${
+                          gps.isTracking
+                            ? 'bg-slate-50 dark:bg-slate-800/70 text-[#0d6e4f] dark:text-emerald-400 border-slate-200/80 dark:border-slate-700'
+                            : 'bg-amber-50/70 text-amber-700 border-amber-200/60 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800/50'
+                        }`}
+                      >
+                        <Radio className={`w-3.5 h-3.5 ${gps.isTracking ? 'animate-pulse' : ''}`} />
+                        <span>
+                          {gps.isTracking
+                            ? 'ناردنی GPS چالاکە — ڕاگرتن'
+                            : 'ناردنی GPS وەستاوە — چالاککردن'}
+                        </span>
                       </button>
                     </div>
                   ) : (
@@ -598,9 +666,9 @@ export default function DriverPortal() {
                         type="button"
                         disabled={startTripMut.isPending}
                         onClick={() => startTripMut.mutate()}
-                        className="w-full h-14 rounded-[12px] text-base font-extrabold flex items-center justify-center gap-2 text-white bg-emerald-600 active:bg-emerald-700 cursor-pointer disabled:opacity-50"
+                        className="w-full h-14 rounded-2xl text-base font-bold flex items-center justify-center gap-2 text-white bg-[#0d6e4f] active:bg-[#0a583f] cursor-pointer disabled:opacity-50 transition-colors"
                       >
-                        <Play className="w-5 h-5" />
+                        <Play className="w-5 h-5 fill-current" />
                         <span>دەستپێکردنی گەشت</span>
                       </button>
 
@@ -608,25 +676,25 @@ export default function DriverPortal() {
                         <button
                           type="button"
                           onClick={() => gps.setIsTracking((p) => !p)}
-                          className={`w-full h-11 rounded-[10px] text-xs font-bold flex items-center justify-center gap-2 border cursor-pointer ${
+                          className={`w-full h-10 rounded-xl text-xs font-medium flex items-center justify-center gap-2 border cursor-pointer transition-colors ${
                             gps.isTracking
-                              ? 'bg-sky-50 text-sky-800 border-sky-300 dark:bg-sky-900/30 dark:text-sky-300'
-                              : 'bg-[#F8FAFC] text-slate-700 border-[#CBD5E1] dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+                              ? 'bg-slate-100 dark:bg-slate-800 text-[#0d6e4f] dark:text-emerald-400 border-slate-200 dark:border-slate-700'
+                              : 'bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700'
                           }`}
                         >
-                          <Radio className={`w-4 h-4 ${gps.isTracking ? 'animate-pulse text-sky-600' : ''}`} />
+                          <Radio className={`w-3.5 h-3.5 ${gps.isTracking ? 'animate-pulse' : ''}`} />
                           <span>
                             {gps.isTracking
                               ? 'چاودێری خۆکار چالاکە — ڕاگرتن'
-                              : 'چاودێری خۆکار لە کاتی دەوامدا'}
+                              : 'چاودێری خۆکار لە کاتی گەشتدا'}
                           </span>
                         </button>
                       )}
                     </div>
                   )}
 
-                  {gps.lastStatus && (
-                    <p className="text-[11px] text-center text-slate-500 dark:text-slate-400">
+                  {activeTrip && gps.lastStatus && (
+                    <p className="text-[11px] text-center text-slate-400 dark:text-slate-500">
                       {gps.lastStatus}
                     </p>
                   )}
@@ -637,71 +705,65 @@ export default function DriverPortal() {
         )}
 
         {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* TAB 2: STUDENT ATTENDANCE (GROUPED BY STOP)                       */}
+        {/* TAB 2: STUDENT ATTENDANCE (ONE-HANDED SPEED)                      */}
         {/* ══════════════════════════════════════════════════════════════════ */}
         {tab === 'STUDENTS' && (
-          <div className="p-4 space-y-4">
-            {/* Live Summary Strip */}
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { label: 'سواربوو', val: counts.boarded, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700/50' },
-                { label: 'دابەزی', val: counts.droppedOff, cls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700/50' },
-                { label: 'نەهات', val: counts.absent, cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-700/50' },
-                { label: 'ماوە', val: counts.pending, cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700' },
-              ].map((c) => (
-                <div key={c.label} className={`rounded-[12px] border py-2.5 text-center ${c.cls}`}>
-                  <div className="text-xl font-black tabular-nums leading-tight">{c.val}</div>
-                  <div className="text-[11px] font-bold mt-0.5">{c.label}</div>
-                </div>
-              ))}
+          <div className="p-4 space-y-4 pb-6">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-lg font-bold text-[#0f172a] dark:text-white">خوێندکاران</h1>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                {primaryRoute?.name || vehicle?.plateNumber || ''}
+              </span>
             </div>
 
-            {/* Quick Filter Chips */}
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            {/* Single Sleek Segmented Control (replaces 4 KPI boxes + chips) */}
+            <div className="bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl grid grid-cols-4 gap-1">
               {[
-                { id: 'ALL' as const, label: 'هەمووان' },
-                { id: 'PENDING' as const, label: 'ماوەکان' },
-                { id: 'BOARDED' as const, label: 'سواربوو' },
-                { id: 'ABSENT' as const, label: 'نەهات' },
-              ].map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setStudentFilter(chip.id)}
-                  className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap border cursor-pointer transition-colors ${
-                    studentFilter === chip.id
-                      ? 'bg-indigo-600 text-white border-indigo-600'
-                      : 'bg-white dark:bg-[#161920] text-slate-600 dark:text-slate-300 border-[#CBD5E1] dark:border-slate-700'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              ))}
+                { id: 'ALL' as const, label: 'هەمووان', count: counts.total },
+                { id: 'PENDING' as const, label: 'ماوە', count: counts.pending },
+                { id: 'BOARDED' as const, label: 'سواربوو', count: counts.boarded },
+                { id: 'ABSENT' as const, label: 'نەهات', count: counts.absent },
+              ].map((seg) => {
+                const active = studentFilter === seg.id;
+                return (
+                  <button
+                    key={seg.id}
+                    type="button"
+                    onClick={() => setStudentFilter(seg.id)}
+                    className={`h-9 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-all ${
+                      active
+                        ? 'bg-white dark:bg-slate-900 shadow-sm text-[#0d6e4f] dark:text-emerald-400'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <span>{seg.label}</span>
+                    <span className="tabular-nums opacity-75">({seg.count})</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Prompt if no active trip */}
+            {/* Thin Subtle Inline Note if no active trip */}
             {!activeTrip && (
-              <div className="p-4 rounded-[12px] bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/50 text-center space-y-2.5">
-                <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                  هیچ گەشتێکی چالاک نییە بۆ تۆمارکردنی خوێندکاران
-                </p>
+              <div className="flex items-center justify-between gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50 rounded-lg px-3 py-2">
+                <span>سەرەتا گەشت دەست پێبکە بۆ تۆمارکردنی خوێندکاران.</span>
                 {vehicle && (
                   <button
                     type="button"
                     disabled={startTripMut.isPending}
                     onClick={() => startTripMut.mutate()}
-                    className="h-12 px-6 rounded-[12px] text-sm font-extrabold text-white bg-emerald-600 active:bg-emerald-700 inline-flex items-center gap-2 cursor-pointer"
+                    className="h-7 px-3 rounded-md text-[11px] font-semibold text-white bg-[#0d6e4f] whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
-                    <Play className="w-4 h-4" />
-                    <span>دەستپێکردنی گەشت</span>
+                    دەستپێکردن
                   </button>
                 )}
               </div>
             )}
 
-            {/* Grouped by BusStop */}
+            {/* Grouped One-Handed Student Rows */}
             {stopGroups.length === 0 ? (
-              <div className="p-8 rounded-[12px] bg-white dark:bg-[#161920] border border-[#E2E8F0] dark:border-slate-800 text-center text-sm text-slate-500">
+              <div className="py-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-center text-sm text-slate-400">
                 هیچ خوێندکارێک بۆ ئەم هێڵە تۆمار نەکراوە.
               </div>
             ) : (
@@ -709,122 +771,124 @@ export default function DriverPortal() {
                 const visible = group.students.filter(filterStudent);
                 if (visible.length === 0) return null;
                 return (
-                  <div key={group.id} className="space-y-2.5">
+                  <div key={group.id} className="space-y-2">
                     <div className="flex items-center justify-between px-1">
                       <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-black flex items-center justify-center">
+                        <span className="w-5 h-5 rounded-full bg-[#0f172a] dark:bg-slate-700 text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                           {group.orderIndex === 999 ? '•' : group.orderIndex}
                         </span>
-                        <h3 className="text-sm font-extrabold text-[#0F172A] dark:text-slate-100">
+                        <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                           {group.name}
                         </h3>
                       </div>
                       {group.scheduledTime && (
-                        <span className="text-xs font-mono text-slate-500" dir="ltr">
+                        <span className="text-[11px] font-mono text-slate-400 tabular-nums" dir="ltr">
                           {group.scheduledTime}
                         </span>
                       )}
                     </div>
 
-                    {visible.map((student) => {
-                      const rawStatus = boardingMap[student.id]?.status;
-                      const isBoarded = rawStatus === 'BOARDED';
-                      const isDropped = rawStatus === 'DROPPED_OFF' || rawStatus === 'DROPPED';
-                      const isAbsent = rawStatus === 'ABSENT';
+                    <div className="space-y-2.5">
+                      {visible.map((student) => {
+                        const rawStatus = boardingMap[student.id]?.status;
+                        const isBoarded = rawStatus === 'BOARDED';
+                        const isDropped = rawStatus === 'DROPPED_OFF' || rawStatus === 'DROPPED';
+                        const isAbsent = rawStatus === 'ABSENT';
 
-                      return (
-                        <div
-                          key={student.id}
-                          className="p-3.5 rounded-[12px] bg-white dark:bg-[#161920] border border-[#E2E8F0] dark:border-slate-800 space-y-3"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <h4 className="text-base font-extrabold text-[#0F172A] dark:text-slate-100 truncate">
-                                {student.studentName}
-                              </h4>
-                              {student.guardianName && (
-                                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                  {student.guardianName}
+                        return (
+                          <div
+                            key={student.id}
+                            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-3"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <h4 className="text-[15px] font-semibold text-[#0f172a] dark:text-white truncate">
+                                  {student.studentName}
+                                </h4>
+                                <p className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                                  {group.name}
+                                  {student.guardianName ? ` · ${student.guardianName}` : ''}
                                 </p>
+                              </div>
+
+                              {student.guardianPhone && (
+                                <a
+                                  href={`tel:${student.guardianPhone}`}
+                                  aria-label={`پەیوەندی بە ${student.guardianPhone}`}
+                                  title={student.guardianPhone}
+                                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-[#0d6e4f] dark:text-emerald-400 border border-slate-200/70 dark:border-slate-700 flex-shrink-0 active:scale-95 transition-transform"
+                                >
+                                  <Phone className="w-4 h-4" />
+                                </a>
                               )}
                             </div>
 
-                            {student.guardianPhone && (
-                              <a
-                                href={`tel:${student.guardianPhone}`}
-                                className="inline-flex items-center justify-center gap-1.5 h-12 px-3.5 rounded-[10px] bg-slate-100 dark:bg-slate-800 text-[#0F172A] dark:text-slate-100 border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold flex-shrink-0"
+                            {/* Large Thumb-Friendly Action Buttons */}
+                            <div className="grid grid-cols-3 gap-2">
+                              <button
+                                type="button"
+                                disabled={!activeTrip || boardingMut.isPending}
+                                onClick={() =>
+                                  boardingMut.mutate({
+                                    studentId: student.id,
+                                    status: 'BOARDED',
+                                    busStopId: student.stopId,
+                                  })
+                                }
+                                className={`h-11 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border cursor-pointer disabled:opacity-40 transition-colors ${
+                                  isBoarded
+                                    ? 'bg-[#0d6e4f] text-white border-[#0d6e4f]'
+                                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 active:bg-slate-100'
+                                }`}
                               >
-                                <Phone className="w-4 h-4 text-emerald-600" />
-                                <span dir="ltr">{student.guardianPhone}</span>
-                              </a>
-                            )}
+                                <UserCheck className="w-4 h-4" />
+                                <span>سواربوو</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={!activeTrip || boardingMut.isPending}
+                                onClick={() =>
+                                  boardingMut.mutate({
+                                    studentId: student.id,
+                                    status: 'DROPPED_OFF',
+                                    busStopId: student.stopId,
+                                  })
+                                }
+                                className={`h-11 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border cursor-pointer disabled:opacity-40 transition-colors ${
+                                  isDropped
+                                    ? 'bg-[#0f172a] dark:bg-slate-100 text-white dark:text-slate-900 border-[#0f172a] dark:border-slate-100'
+                                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 active:bg-slate-100'
+                                }`}
+                              >
+                                <ArrowDownToLine className="w-4 h-4" />
+                                <span>دابەزی</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={!activeTrip || boardingMut.isPending}
+                                onClick={() =>
+                                  boardingMut.mutate({
+                                    studentId: student.id,
+                                    status: 'ABSENT',
+                                    busStopId: student.stopId,
+                                  })
+                                }
+                                className={`h-11 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border cursor-pointer disabled:opacity-40 transition-colors ${
+                                  isAbsent
+                                    ? 'bg-rose-600 text-white border-rose-600'
+                                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 active:bg-slate-100'
+                                }`}
+                              >
+                                <UserX className="w-4 h-4" />
+                                <span>نەهات</span>
+                              </button>
+                            </div>
                           </div>
-
-                          {/* 3 Large 48px+ 1-Tap Status Buttons */}
-                          <div className="grid grid-cols-3 gap-2">
-                            <button
-                              type="button"
-                              disabled={!activeTrip || boardingMut.isPending}
-                              onClick={() =>
-                                boardingMut.mutate({
-                                  studentId: student.id,
-                                  status: 'BOARDED',
-                                  busStopId: student.stopId,
-                                })
-                              }
-                              className={`h-12 rounded-[10px] text-xs font-extrabold flex items-center justify-center gap-1 border cursor-pointer disabled:opacity-45 transition-colors ${
-                                isBoarded
-                                  ? 'bg-emerald-600 text-white border-emerald-600'
-                                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/60'
-                              }`}
-                            >
-                              <UserCheck className="w-4 h-4" />
-                              <span>سواربوو</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={!activeTrip || boardingMut.isPending}
-                              onClick={() =>
-                                boardingMut.mutate({
-                                  studentId: student.id,
-                                  status: 'DROPPED_OFF',
-                                  busStopId: student.stopId,
-                                })
-                              }
-                              className={`h-12 rounded-[10px] text-xs font-extrabold flex items-center justify-center gap-1 border cursor-pointer disabled:opacity-45 transition-colors ${
-                                isDropped
-                                  ? 'bg-blue-600 text-white border-blue-600'
-                                  : 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800/60'
-                              }`}
-                            >
-                              <ArrowDownToLine className="w-4 h-4" />
-                              <span>دابەزی</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={!activeTrip || boardingMut.isPending}
-                              onClick={() =>
-                                boardingMut.mutate({
-                                  studentId: student.id,
-                                  status: 'ABSENT',
-                                  busStopId: student.stopId,
-                                })
-                              }
-                              className={`h-12 rounded-[10px] text-xs font-extrabold flex items-center justify-center gap-1 border cursor-pointer disabled:opacity-45 transition-colors ${
-                                isAbsent
-                                  ? 'bg-rose-600 text-white border-rose-600'
-                                  : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-800/60'
-                              }`}
-                            >
-                              <UserX className="w-4 h-4" />
-                              <span>نەهات</span>
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })
@@ -833,132 +897,146 @@ export default function DriverPortal() {
         )}
 
         {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* TAB 3: HISTORY & ACCOUNT (ZERO HR ITEMS)                          */}
+        {/* TAB 3: PROFILE & TRIPS (CLEAN NATIVE LIST)                     */}
         {/* ══════════════════════════════════════════════════════════════════ */}
         {tab === 'ACCOUNT' && (
-          <div className="p-4 space-y-4">
-            {/* Driver Identity & Bus Card */}
-            <div className="p-4 rounded-[12px] bg-white dark:bg-[#161920] border border-[#E2E8F0] dark:border-slate-800 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-[12px] bg-indigo-600 text-white flex items-center justify-center">
-                    <Bus className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-extrabold">{user?.name}</h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">شۆفێری پاسی مەکتەب</p>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  شۆفێر
-                </span>
-              </div>
+          <div className="p-4 space-y-5 pb-6">
+            {/* Driver Identity Header Card with Top-Left Theme Toggle */}
+            <div className="relative bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/70 dark:border-slate-800 p-5 flex flex-col items-center text-center space-y-2.5">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={mode === 'dark' ? 'دۆخی ڕووناک' : 'دۆخی تاریک'}
+                title={mode === 'dark' ? 'دۆخی ڕووناک' : 'دۆخی تاریک'}
+                className="absolute top-3.5 left-3.5 inline-flex items-center justify-center w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-amber-400 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition cursor-pointer"
+              >
+                {mode === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
 
-              <div className="p-3 rounded-[10px] bg-[#F8FAFC] dark:bg-slate-900/60 border border-[#E2E8F0] dark:border-slate-800 text-xs space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">پاس:</span>
-                  <span className="font-bold font-mono" dir="ltr">
-                    {vehicle ? `${vehicle.plateNumber} — ${vehicle.model}` : 'تەرخان نەکراوە'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">هێڵ:</span>
-                  <span className="font-bold">{primaryRoute?.name || 'تەرخان نەکراوە'}</span>
-                </div>
+              <div className="w-16 h-16 rounded-full bg-[#0f172a] dark:bg-slate-800 text-white text-lg font-bold flex items-center justify-center tracking-wide border-2 border-slate-100 dark:border-slate-700">
+                {driverInitials}
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-[#0f172a] dark:text-slate-100">{user?.name}</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {vehicle ? `${vehicle.model} · ${vehicle.plateNumber}` : 'بێ پاس'}
+                  {primaryRoute?.name ? ` — ${primaryRoute.name}` : ''}
+                </p>
+                {(primaryRoute?.driverPhone || (user as any)?.phone) && (
+                  <p className="text-xs font-mono text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums" dir="ltr">
+                    {primaryRoute?.driverPhone || (user as any)?.phone}
+                  </p>
+                )}
               </div>
             </div>
 
-            {/* Reward Stats */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-4 rounded-[12px] bg-white dark:bg-[#161920] border border-[#E2E8F0] dark:border-slate-800">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 mb-1">
-                  <Award className="w-4 h-4 text-amber-500" />
-                  <span>کۆی پاداشتەکان</span>
+            {/* Single-Row 3-Column Inline Stat Strip */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/70 dark:border-slate-800 grid grid-cols-3 divide-x divide-x-reverse divide-slate-200 dark:divide-slate-800 py-3.5 text-center">
+              <div className="px-2">
+                <div className="text-lg font-bold text-[#0f172a] dark:text-slate-100 tabular-nums">
+                  {recentTrips.length}
                 </div>
-                <div className="text-lg font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-                  {Number(rewards.totalRewardAmount || 0).toLocaleString()} د.ع
-                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">گەشتەکان</div>
               </div>
-              <div className="p-4 rounded-[12px] bg-white dark:bg-[#161920] border border-[#E2E8F0] dark:border-slate-800">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 mb-1">
-                  <CheckCircle2 className="w-4 h-4 text-indigo-500" />
-                  <span>گەشتە تەواوبووەکان</span>
+              <div className="px-2">
+                <div className="text-lg font-bold text-[#0f172a] dark:text-slate-100 tabular-nums">
+                  {rewards.rewardCount ?? 0}
                 </div>
-                <div className="text-lg font-black tabular-nums">{recentTrips.length}</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">خەڵات</div>
+              </div>
+              <div className="px-2">
+                <div className="text-base font-bold text-[#0d6e4f] dark:text-emerald-400 tabular-nums">
+                  {Number(rewards.totalRewardAmount || 0).toLocaleString()}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">د.ع پاداشت</div>
               </div>
             </div>
 
-            {/* Recent Trips */}
-            <div className="rounded-[12px] bg-white dark:bg-[#161920] border border-[#E2E8F0] dark:border-slate-800 overflow-hidden">
-              <div className="px-4 py-3 bg-[#F8FAFC] dark:bg-slate-900/60 border-b border-[#E2E8F0] dark:border-slate-800 flex items-center gap-2">
-                <History className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-sm font-bold">دواین گەشتەکان</h3>
+            {/* Recent Trips Mini-Cards */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  دوایین گەشتەکان
+                </h3>
+                {recentTrips.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllTrips((p) => !p)}
+                    className="text-[11px] font-semibold text-[#0d6e4f] dark:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    {showAllTrips ? 'پیشاندانی کەمتر' : `بینینی هەمووی (${recentTrips.length})`}
+                  </button>
+                )}
               </div>
+
               {recentTrips.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500">هێشتا هیچ گەشتێکی تەواوبوو نییە.</div>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/70 dark:border-slate-800 p-6 text-center text-xs text-slate-400">
+                  هێشتا هیچ گەشتێکی تەواوبوو نییە.
+                </div>
               ) : (
-                <div className="divide-y divide-[#F1F5F9] dark:divide-slate-800">
-                  {recentTrips.map((t) => (
-                    <div key={t.id} className="p-3.5 flex items-center justify-between gap-2 text-xs">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold">{t.route?.name || t.vehicle?.plateNumber || 'گەشت'}</span>
-                          {t.startedVia === 'AUTO_GPS' && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                              خۆکار
+                <div className="space-y-2.5">
+                  {(showAllTrips ? recentTrips : recentTrips.slice(0, 5)).map((t) => {
+                    const dist = Number(t.distanceKm ?? 0);
+                    const showDist = Number.isFinite(dist) && dist >= 0.05;
+                    const distText = Number.isInteger(dist) ? String(dist) : dist.toFixed(1).replace(/\.0$/, '');
+                    return (
+                      <div
+                        key={t.id}
+                        className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/70 dark:border-slate-800 px-4 py-3.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-[#0f172a] dark:text-slate-100 truncate">
+                            {t.route?.name || t.vehicle?.plateNumber || 'گەشت'}
+                          </span>
+                          <span dir="ltr" className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap flex-shrink-0">
+                            {fmtBaghdad(t.startedAt)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-[#0d6e4f] dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/50 whitespace-nowrap">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#0d6e4f] dark:bg-emerald-400" />
+                              {t.startedVia === 'AUTO_GPS' ? 'خۆکار' : 'تەواوبوو'}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              <Clock className="w-3 h-3 flex-shrink-0" />
+                              <span className="truncate">{fmtDuration(t.durationMinutes)}</span>
+                            </span>
+                          </div>
+
+                          {showDist && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-[#0f172a] dark:text-slate-100 tabular-nums whitespace-nowrap flex-shrink-0">
+                              {distText} کم
                             </span>
                           )}
                         </div>
-                        <div className="text-slate-500 flex items-center gap-2">
-                          <Clock className="w-3 h-3" />
-                          <span dir="ltr" className="font-mono">{fmtBaghdad(t.startedAt)}</span>
-                          <span>• {t.durationMinutes} خولەک</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-[11px] font-bold">
-                          <span className="text-emerald-700 dark:text-emerald-400">سوار: {t.boardingCounts?.boarded ?? 0}</span>
-                          <span className="text-blue-700 dark:text-blue-400">دابەزی: {t.boardingCounts?.droppedOff ?? 0}</span>
-                          <span className="text-rose-700 dark:text-rose-400">نەهات: {t.boardingCounts?.absent ?? 0}</span>
-                        </div>
                       </div>
-                      <span className="font-black text-sm tabular-nums whitespace-nowrap">
-                        {Number(t.distanceKm ?? 0)} کم
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
 
-            {/* Theme & Logout Controls */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                type="button"
-                onClick={toggleMode}
-                className="h-12 rounded-[12px] bg-white dark:bg-[#161920] border border-[#E2E8F0] dark:border-slate-800 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {mode === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-indigo-600" />}
-                <span>{mode === 'dark' ? 'ڕووناک' : 'تاریک'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => logout()}
-                className="h-12 rounded-[12px] bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>چوونەدەرەوە</span>
-              </button>
-            </div>
+            {/* Clean Mobile Destructive Logout Button */}
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="w-full py-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/50 font-semibold inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>چوونەدەرەوە</span>
+            </button>
           </div>
         )}
       </div>
 
-      {/* ── Fixed Bottom Navigation (Exactly 3 Tabs) ──────────────────────── */}
-      <nav className="grid grid-cols-3 bg-white dark:bg-[#161920] border-t border-[#E2E8F0] dark:border-slate-800 px-2 pb-[env(safe-area-inset-bottom)]">
+      {/* ── Modern Bottom Navigation Bar ──────────────────────────────────── */}
+      <nav className="grid grid-cols-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200/80 dark:border-slate-800 px-2 pb-[env(safe-area-inset-bottom)]">
         {[
-          { id: 'MAP' as const, label: 'گەشت و نەخشە', icon: MapPin },
+          { id: 'MAP' as const, label: 'نەخشە', icon: MapPin },
           { id: 'STUDENTS' as const, label: 'خوێندکاران', icon: Users, badge: counts.pending > 0 ? counts.pending : undefined },
-          { id: 'ACCOUNT' as const, label: 'گەشتەکان و هەژمار', icon: History },
+          { id: 'ACCOUNT' as const, label: 'پڕۆفایل', icon: User },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -967,20 +1045,22 @@ export default function DriverPortal() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`relative h-16 flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500 dark:text-slate-400'
+              className={`relative h-14 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                active ? 'text-[#0d6e4f] dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'
               }`}
             >
+              {active && (
+                <span className="absolute top-0 h-0.5 w-6 bg-[#0d6e4f] dark:bg-emerald-400 rounded-full" />
+              )}
               <div className="relative">
                 <Icon className="w-5 h-5" />
                 {item.badge != null && (
-                  <span className="absolute -top-1.5 -start-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  <span className="absolute -top-1.5 -start-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#0d6e4f] text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
                     {item.badge}
                   </span>
                 )}
               </div>
-              <span className="text-[11px] font-bold leading-tight">{item.label}</span>
-              {active && <span className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-indigo-600" />}
+              <span className="text-[11px] font-semibold leading-tight">{item.label}</span>
             </button>
           );
         })}
@@ -989,19 +1069,20 @@ export default function DriverPortal() {
       {/* ── End-Trip Confirmation Sheet ───────────────────────────────────── */}
       {confirmEndOpen && (
         <div
-          className="fixed inset-0 z-[1000] bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[1000] bg-slate-950/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => !endTripMut.isPending && setConfirmEndOpen(false)}
         >
           <div
-            className="w-full sm:max-w-sm rounded-t-[16px] sm:rounded-[12px] bg-white dark:bg-[#161920] border border-[#E2E8F0] dark:border-slate-800 p-5 space-y-4 shadow-2xl"
+            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200/70 dark:border-slate-800 px-5 pt-3 pb-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-base font-extrabold text-[#0F172A] dark:text-slate-100">
+                <h3 className="text-base font-bold text-[#0f172a] dark:text-white">
                   دڵنیایت لە کۆتاییهێنانی گەشت؟
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {primaryRoute?.name || vehicle?.plateNumber || 'گەشتی ئێستا'}
                 </p>
               </div>
@@ -1009,34 +1090,34 @@ export default function DriverPortal() {
                 type="button"
                 disabled={endTripMut.isPending}
                 onClick={() => setConfirmEndOpen(false)}
-                className="w-8 h-8 rounded-[8px] inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 aria-label="داخستن"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-4 gap-2 text-center text-[11px] font-bold">
-              <div className="p-2 rounded-[8px] bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-                <div className="text-base font-black tabular-nums">{counts.boarded}</div>
-                <div>سواربوو</div>
+            <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/70 dark:border-slate-700/70 grid grid-cols-4 divide-x divide-x-reverse divide-slate-200 dark:divide-slate-700 py-2.5 text-center">
+              <div>
+                <div className="text-base font-bold text-[#0d6e4f] dark:text-emerald-400 tabular-nums">{counts.boarded}</div>
+                <div className="text-[10px] text-slate-500">سواربوو</div>
               </div>
-              <div className="p-2 rounded-[8px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
-                <div className="text-base font-black tabular-nums">{counts.droppedOff}</div>
-                <div>دابەزی</div>
+              <div>
+                <div className="text-base font-bold text-[#0f172a] dark:text-white tabular-nums">{counts.droppedOff}</div>
+                <div className="text-[10px] text-slate-500">دابەزی</div>
               </div>
-              <div className="p-2 rounded-[8px] bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300">
-                <div className="text-base font-black tabular-nums">{counts.absent}</div>
-                <div>نەهات</div>
+              <div>
+                <div className="text-base font-bold text-rose-600 dark:text-rose-400 tabular-nums">{counts.absent}</div>
+                <div className="text-[10px] text-slate-500">نەهات</div>
               </div>
-              <div className="p-2 rounded-[8px] bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                <div className="text-base font-black tabular-nums">{counts.pending}</div>
-                <div>ماوە</div>
+              <div>
+                <div className="text-base font-bold text-slate-600 dark:text-slate-300 tabular-nums">{counts.pending}</div>
+                <div className="text-[10px] text-slate-500">ماوە</div>
               </div>
             </div>
 
             {counts.pending > 0 && (
-              <div className="p-2.5 rounded-[8px] bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/50 text-amber-800 dark:text-amber-200 text-xs font-semibold flex items-center gap-2">
+              <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/50 rounded-lg px-3 py-2 flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 flex-shrink-0" />
                 <span>هێشتا {counts.pending} خوێندکار تۆمار نەکراون.</span>
               </div>
@@ -1047,7 +1128,7 @@ export default function DriverPortal() {
                 type="button"
                 disabled={endTripMut.isPending}
                 onClick={() => setConfirmEndOpen(false)}
-                className="h-12 rounded-[10px] text-sm font-bold text-slate-700 dark:text-slate-200 bg-[#F1F5F9] dark:bg-slate-800 hover:bg-slate-200 cursor-pointer"
+                className="h-12 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
               >
                 پاشگەزبوونەوە
               </button>
@@ -1055,9 +1136,118 @@ export default function DriverPortal() {
                 type="button"
                 disabled={endTripMut.isPending}
                 onClick={() => endTripMut.mutate()}
-                className="h-12 rounded-[10px] text-sm font-extrabold text-white bg-rose-600 active:bg-rose-700 cursor-pointer disabled:opacity-50"
+                className="h-12 rounded-xl text-sm font-bold text-white bg-rose-600 active:bg-rose-700 cursor-pointer disabled:opacity-50"
               >
                 {endTripMut.isPending ? 'چاوەڕوانبە...' : 'بەڵێ، کۆتایی بهێنە'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ── Geofence Override Confirmation Modal ────────────────────────── */}
+      {geofencePrompt && (
+        <div
+          className="fixed inset-0 z-[1050] bg-slate-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => !boardingMut.isPending && setGeofencePrompt(null)}
+        >
+          <div
+            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200/70 dark:border-slate-800 px-5 pt-3 pb-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#0f172a] dark:text-white">
+                  دەرەوەی بازنەی وێستگە
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                  پاسەکە {geofencePrompt.distanceMeters} مەتر دوورە لە وێستگە. دڵنیایت دەتەوێت تۆماری بکەیت؟
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={boardingMut.isPending}
+                onClick={() => setGeofencePrompt(null)}
+                className="h-11 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 cursor-pointer"
+              >
+                پاشگەزبوونەوە
+              </button>
+              <button
+                type="button"
+                disabled={boardingMut.isPending}
+                onClick={() =>
+                  boardingMut.mutate({
+                    studentId: geofencePrompt.studentId,
+                    status: geofencePrompt.status,
+                    busStopId: geofencePrompt.busStopId,
+                    lat: geofencePrompt.lat,
+                    lng: geofencePrompt.lng,
+                    forceOverride: true,
+                  })
+                }
+                className="h-11 rounded-xl text-sm font-bold text-white bg-[#0d6e4f] active:bg-[#0a583f] cursor-pointer disabled:opacity-50"
+              >
+                {boardingMut.isPending ? 'چاوەڕوانبە...' : 'بەڵێ، تۆماری بکە'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Students Still Onboard Warning Modal ──────────────────────────── */}
+      {onboardBlockError && (
+        <div
+          className="fixed inset-0 z-[1050] bg-slate-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setOnboardBlockError(null)}
+        >
+          <div
+            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border-t sm:border border-rose-200 dark:border-rose-900/60 px-5 pt-3 pb-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-slate-200 dark:bg-slate-700 rounded-full mx-auto sm:hidden" />
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-rose-700 dark:text-rose-300">
+                  {onboardBlockError.message}
+                </h3>
+                {onboardBlockError.students.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-xs font-medium text-slate-700 dark:text-slate-200">
+                    {onboardBlockError.students.map((name, i) => (
+                      <li key={i} className="flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 flex-shrink-0" />
+                        <span>{name}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setOnboardBlockError(null)}
+                className="h-11 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 cursor-pointer"
+              >
+                داخستن
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnboardBlockError(null);
+                  setStudentFilter('BOARDED');
+                  setTab('STUDENTS');
+                }}
+                className="h-11 rounded-xl text-sm font-bold text-white bg-[#0d6e4f] active:bg-[#0a583f] cursor-pointer"
+              >
+                چوون بۆ خوێندکاران
               </button>
             </div>
           </div>

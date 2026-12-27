@@ -161,10 +161,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   // Boot: prime the CSRF cookie, then attempt to restore the session.
-  // A 4-second hard timeout ensures that when the network is unreachable
-  // (common on Android before the backend responds), `ready` is still set
-  // and the user sees the Login page instead of a blank white screen.
+  // Skip completely on the isolated public Parent Portal (/parent) so it
+  // never hits /api/auth/me or redirects parents to /login.
   useEffect(() => {
+    if (window.location.pathname.startsWith('/parent')) {
+      setReady(true);
+      return;
+    }
+
     let cancelled = false;
     const BOOT_TIMEOUT_MS = 4000;
 
@@ -203,6 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // cannot remain on a protected page with a stale session.
   useEffect(() => {
     const unsub = sessionStore.subscribe(() => {
+      if (window.location.pathname.startsWith('/parent')) return;
       clearPersistedTokens();
       setUser(null);
       if (window.location.pathname !== '/login') {
@@ -217,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // frontend state without logging them out.
   useEffect(() => {
     const unsub = sessionStore.subscribeForbidden(() => {
+      if (window.location.pathname.startsWith('/parent')) return;
       if (!userRef.current) return;
       authApi.me().then(({ user: u }) => {
         setUser(userFromPayload(u));
@@ -288,6 +294,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const updateSession = async () => {
+    if (window.location.pathname.startsWith('/parent')) return;
     try {
       const { user: u } = await authApi.me();
       setUser(userFromPayload(u));

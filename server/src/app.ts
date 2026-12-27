@@ -43,6 +43,7 @@ import biometricRoutes from './routes/biometric.js';
 import schoolTransportRoutes from './routes/schoolTransport.js';
 import studentAttendanceRoutes from './routes/studentAttendance.js';
 import studentsRoutes from './routes/students.js';
+import parentPortalRoutes from './routes/parentPortal.js';
 import overtimeRoutes from './routes/overtime.js';
 import { requireFeature } from './middleware/requireFeature.js';
 import { fileURLToPath } from 'url';
@@ -159,6 +160,7 @@ app.use('/api', maintenanceGuard);
 // /api/system/maintenance — read is public, POST is super-admin gated.
 app.use('/api/system', systemRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/parent', parentPortalRoutes);
 
 // ── All routes below require a valid JWT with tenantId ────────────────────────
 app.use('/api', apiLimiter);

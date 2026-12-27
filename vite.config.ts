@@ -33,6 +33,7 @@ export default defineConfig(({ mode }) => {
         workbox: {
           skipWaiting: true,
           clientsClaim: true,
+          importScripts: ['/sw-push.js'],
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 15 * 1024 * 1024, // Increased to 15MB for large images
         },
@@ -76,6 +77,9 @@ export default defineConfig(({ mode }) => {
     },
     optimizeDeps: {
       include: ['jspdf', 'jspdf-autotable', 'xlsx'],
+    },
+    preview: {
+      allowedHosts: true,
     },
     server: {
       host: true,
@@ -123,4 +127,4 @@ export default defineConfig(({ mode }) => {
       },
     },
   };
-});
+});

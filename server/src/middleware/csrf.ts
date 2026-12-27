@@ -91,7 +91,8 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   if (
     req.originalUrl.startsWith('/api/project-sites') ||
     req.originalUrl.startsWith('/api/attendance') ||
-    req.originalUrl.startsWith('/api/vehicles')
+    req.originalUrl.startsWith('/api/vehicles') ||
+    req.originalUrl.startsWith('/api/parent')
   ) {
     return next();
   }

@@ -196,6 +196,11 @@ export async function ensureSchoolTransportSchema(): Promise<void> {
     // Phase 6: DRIVER portal boarding upsert support (busStopId, note, updatedAt, unique tripId+studentId)
     `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "busStopId" TEXT`,
     `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "note" TEXT`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "lat" DOUBLE PRECISION`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "lng" DOUBLE PRECISION`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "boardedLat" DOUBLE PRECISION`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "boardedLng" DOUBLE PRECISION`,
+    `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "boardedAt" TIMESTAMP(3)`,
     `ALTER TABLE "TransportBoardingLog" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
     `DELETE FROM "TransportBoardingLog" WHERE id IN (
        SELECT id FROM (

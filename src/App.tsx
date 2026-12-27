@@ -70,6 +70,7 @@ const SchoolTransport     = lazyWithRetry(() => import('./pages/SchoolTransport'
 const Students            = lazyWithRetry(() => import('./pages/Students'));
 const StudentAttendance   = lazyWithRetry(() => import('./pages/StudentAttendance'));
 const DriverPortal        = lazyWithRetry(() => import('./pages/driver/DriverPortal'));
+const ParentPortal        = lazyWithRetry(() => import('./pages/ParentPortal'));
 const YardInventory       = lazyWithRetry(() => import('./pages/YardInventory'));
 const AddMaterial         = lazyWithRetry(() => import('./pages/AddMaterial'));
 const Inventory           = lazyWithRetry(() => import('./pages/Inventory'));
@@ -135,6 +136,7 @@ function RouteWatcher() {
   const location = useLocation();
 
   useEffect(() => {
+    if (location.pathname.startsWith('/parent')) return;
     if (isAuthenticated) {
       updateSession();
     }
@@ -157,6 +159,7 @@ function AppRoutes() {
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/parent" element={<ParentPortal />} />
             <Route path="/super-admin" element={<SuperAdminLogin />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
@@ -174,6 +177,7 @@ function AppRoutes() {
             <Route path="/driver" element={<DriverLayout />}>
               <Route index element={<DriverPortal />} />
             </Route>
+            <Route path="/parent" element={<ParentPortal />} />
             <Route path="*" element={<Navigate to="/driver" replace />} />
           </Routes>
         </Suspense>
@@ -188,6 +192,7 @@ function AppRoutes() {
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/login" element={<Navigate to="/" replace />} />
+              <Route path="/parent" element={<ParentPortal />} />
               {/* Authenticated /super-admin: render the master console for
                   platform admins, otherwise bounce to the regular app. */}
               <Route path="/super-admin" element={<SuperAdminGuard />} />

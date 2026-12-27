@@ -974,6 +974,11 @@ model TransportBoardingLog {
   eventType  BoardingEventType
   busStopId  String?
   note       String?
+  lat        Float?
+  lng        Float?
+  boardedLat Float?
+  boardedLng Float?
+  boardedAt  DateTime?
   recordedAt DateTime          @default(now())
   updatedAt  DateTime          @default(now()) @updatedAt
   trip       TransportTrip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
@@ -1097,6 +1102,17 @@ model StudentAttendanceRecord {
   @@unique([studentId, date])
   @@index([tenantId, date])
   @@index([studentId, date])
+}
+
+model ParentPushSubscription {
+  id            String   @id @default(cuid())
+  guardianPhone String
+  endpoint      String   @unique
+  p256dh        String
+  auth          String
+  createdAt     DateTime @default(now())
+
+  @@index([guardianPhone])
 }
 
 model StudentFeePlan {

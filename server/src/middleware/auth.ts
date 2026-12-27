@@ -60,6 +60,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const payload = jwt.verify(token, JWT_SECRET!) as any;
 
+    // Strictly reject dedicated Parent Portal tokens from all admin/HR/driver routes
+    if (payload?.role === 'PARENT') {
+      return res.status(403).json({
+        error: 'Forbidden: parent tokens cannot access internal routes.',
+        code: 'PARENT_RESTRICTED',
+      });
+    }
+
     req.user = {
       id:              payload.sub,
       

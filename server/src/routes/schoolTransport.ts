@@ -3,7 +3,8 @@ import prisma from '../prisma.js';
 import { isDriverRole, isHrManager, isStrictAdmin } from '../middleware/rbac.js';
 import { ensureSchoolTransportSchema } from '../lib/ensureSchoolTransport.js';
 import { distanceMetres } from '../lib/haversine.js';
-import { addBaghdadDays, baghdadDateKey, baghdadDayStart } from '../businessLogic.js';
+import { notifyParentWebPushByPhone } from '../lib/parentWebPush.js';
+import { ATTENDANCE_TIMEZONE, addBaghdadDays, baghdadDateKey, baghdadDayStart } from '../businessLogic.js';
 
 const router = Router();
 
@@ -26,6 +27,7 @@ function canAccessTransport(req: Request): boolean {
 
 function normalizeBoardingStatus(raw: unknown): 'BOARDED' | 'DROPPED' | 'DROPPED_OFF' | 'ABSENT' | null {
   const s = String(raw || '').toUpperCase().trim();
+  if (s === 'ALIGHTED') return 'DROPPED_OFF';
   if (s === 'BOARDED' || s === 'DROPPED' || s === 'DROPPED_OFF' || s === 'ABSENT') {
     return s;
   }
@@ -1504,15 +1506,18 @@ router.post('/trips/:id/boarding', async (req: Request, res: Response) => {
   }
   try {
     const id = String(req.params.id);
-    const { studentId, status, eventType, busStopId, note } = req.body || {};
+    const { studentId, status, eventType, busStopId, note, lat, lng, forceOverride } = req.body || {};
     const normalized = normalizeBoardingStatus(status ?? eventType);
     if (!studentId || !normalized) {
-      return res.status(400).json({ error: 'studentId and status (BOARDED | DROPPED_OFF | ABSENT) are required' });
+      return res.status(400).json({ error: 'studentId and status (BOARDED | ALIGHTED | DROPPED_OFF | ABSENT) are required' });
     }
 
     const [trip, student] = await Promise.all([
       prisma.transportTrip.findUnique({ where: { id } }),
-      prisma.studentPassenger.findUnique({ where: { id: String(studentId) } }),
+      prisma.studentPassenger.findUnique({
+        where: { id: String(studentId) },
+        include: { stop: true },
+      }),
     ]);
     if (!trip) return res.status(404).json({ error: 'Trip not found' });
     if (trip.status !== 'ACTIVE') return res.status(400).json({ error: 'Trip is not active' });
@@ -1522,13 +1527,106 @@ router.post('/trips/:id/boarding', async (req: Request, res: Response) => {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
+    // Geofence verification against student's assigned BusStop when coordinates are supplied
     const now = new Date();
+    const coords = lat != null && lng != null ? parseCoords(lat, lng) : null;
+    const targetStopId = busStopId ? String(busStopId) : student.stopId;
+    const assignedStop =
+      targetStopId && student.stop?.id === targetStopId
+        ? student.stop
+        : targetStopId
+          ? await prisma.busStop.findUnique({ where: { id: targetStopId } })
+          : student.stop ?? null;
+
+    if (
+      coords &&
+      assignedStop &&
+      Number.isFinite(assignedStop.latitude) &&
+      Number.isFinite(assignedStop.longitude)
+    ) {
+      const allowedMeters = assignedStop.radiusMeters || 150;
+      const distMeters = Math.round(
+        distanceMetres(coords.lat, coords.lng, assignedStop.latitude, assignedStop.longitude),
+      );
+      if (distMeters > allowedMeters) {
+        if (!forceOverride) {
+          return res.status(409).json({
+            code: 'OUTSIDE_GEOFENCE',
+            distanceMeters: distMeters,
+            allowedMeters,
+            message: 'پاسەکە لە بازنەی وێستگەی ئەم خوێندکارەدا نییە',
+          });
+        }
+
+        // Driver explicitly forced override — log WARNING alert for admin audit
+        await prisma.transportAlert.create({
+          data: {
+            tripId: trip.id,
+            routeId: trip.routeId ?? null,
+            vehicleId: trip.vehicleId,
+            driverEmployeeId: trip.driverEmployeeId,
+            type: 'GEOFENCE_OVERRIDE',
+            severity: 'WARNING',
+            message: `پێشێلکردنی بازنەی وێستگە بۆ ${student.studentName} (${distMeters} مەتر دوور لە وێستگە)`,
+            latitude: coords.lat,
+            longitude: coords.lng,
+            createdAt: now,
+          },
+        });
+      }
+    }
+
+    // Use driver-submitted coordinates; if missing, fall back to active trip's latest location
+    let eventCoords = coords;
+    if (!eventCoords) {
+      const latestLoc = await prisma.transportLocationLog.findFirst({
+        where: { tripId: trip.id },
+        orderBy: { recordedAt: 'desc' },
+        select: { latitude: true, longitude: true },
+      });
+      if (latestLoc && Number.isFinite(latestLoc.latitude) && Number.isFinite(latestLoc.longitude)) {
+        eventCoords = { lat: latestLoc.latitude, lng: latestLoc.longitude };
+      } else {
+        const vehicle = await prisma.vehicle.findUnique({
+          where: { id: trip.vehicleId },
+          select: { currentLatitude: true, currentLongitude: true },
+        });
+        if (
+          vehicle &&
+          vehicle.currentLatitude != null &&
+          vehicle.currentLongitude != null &&
+          Number.isFinite(vehicle.currentLatitude) &&
+          Number.isFinite(vehicle.currentLongitude)
+        ) {
+          eventCoords = { lat: vehicle.currentLatitude, lng: vehicle.currentLongitude };
+        }
+      }
+    }
+
+    const isBoarded = normalized === 'BOARDED';
+    const isAbsent = normalized === 'ABSENT';
+
     const log = await prisma.transportBoardingLog.upsert({
       where: { tripId_studentId: { tripId: trip.id, studentId: student.id } },
       update: {
         eventType: normalized,
         busStopId: busStopId !== undefined ? (busStopId ? String(busStopId) : null) : undefined,
         note: note !== undefined ? (note ? String(note).trim() : null) : undefined,
+        lat: eventCoords?.lat ?? null,
+        lng: eventCoords?.lng ?? null,
+        ...(isBoarded
+          ? {
+              boardedLat: eventCoords?.lat ?? null,
+              boardedLng: eventCoords?.lng ?? null,
+              boardedAt: now,
+            }
+          : isAbsent
+            ? {
+                boardedLat: null,
+                boardedLng: null,
+                boardedAt: null,
+              }
+            : {}),
         recordedAt: now,
       },
       create: {
@@ -1537,10 +1635,35 @@ router.post('/trips/:id/boarding', async (req: Request, res: Response) => {
         eventType: normalized,
         busStopId: busStopId ? String(busStopId) : (student.stopId ?? null),
         note: note ? String(note).trim() : null,
+        lat: eventCoords?.lat ?? null,
+        lng: eventCoords?.lng ?? null,
+        boardedLat: isBoarded ? (eventCoords?.lat ?? null) : null,
+        boardedLng: isBoarded ? (eventCoords?.lng ?? null) : null,
+        boardedAt: isBoarded ? now : null,
         recordedAt: now,
       },
       include: { student: true },
     });
+
+    // Fire-and-forget Web Push to parent
+    const hhmm = now.toLocaleTimeString('en-GB', {
+      timeZone: ATTENDANCE_TIMEZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const statusText =
+      normalized === 'BOARDED'
+        ? 'سواربوو'
+        : normalized === 'ABSENT'
+          ? 'نەهاتوو تۆمارکرا'
+          : 'دابەزی';
+    notifyParentWebPushByPhone(student.guardianPhone, {
+      title: 'پاسی مەکتەب',
+      body: `${student.studentName} کاتژمێر ${hhmm} ${statusText}`,
+      url: '/parent',
+    });
+
     res.status(201).json({ ...log, status: log.eventType });
   } catch (error) {
     console.error('POST /school-transport/trips/:id/boarding error:', error);
@@ -1560,13 +1683,42 @@ router.post('/trips/:id/end', async (req: Request, res: Response) => {
       where: { id },
       include: {
         locationLogs: { orderBy: { recordedAt: 'asc' } },
+        boardingLogs: {
+          include: { student: { select: { id: true, studentName: true } } },
+          orderBy: { updatedAt: 'desc' },
+        },
       },
     });
     if (!trip) return res.status(404).json({ error: 'Trip not found' });
     if (trip.status !== 'ACTIVE') return res.status(400).json({ error: 'Trip is already closed' });
 
-    if (!canManageTransport(req) && trip.driverEmployeeId !== req.user.id) {
+    const isAdminOrHr = canManageTransport(req);
+    if (!isAdminOrHr && trip.driverEmployeeId !== req.user.id) {
       return res.status(403).json({ error: 'Forbidden: you may only end your own trip' });
+    }
+
+    // Child-left-behind safety lock for drivers (Admin Emergency Force End stays allowed)
+    if (!isAdminOrHr) {
+      const latestByStudent = new Map<string, { eventType: string; studentName: string }>();
+      for (const bl of trip.boardingLogs) {
+        if (!latestByStudent.has(bl.studentId)) {
+          latestByStudent.set(bl.studentId, {
+            eventType: bl.eventType,
+            studentName: bl.student?.studentName ?? 'خوێندکار',
+          });
+        }
+      }
+      const stillOnboard = Array.from(latestByStudent.values())
+        .filter((item) => item.eventType === 'BOARDED')
+        .map((item) => item.studentName);
+      if (stillOnboard.length > 0) {
+        return res.status(409).json({
+          code: 'STUDENTS_STILL_ONBOARD',
+          count: stillOnboard.length,
+          students: stillOnboard,
+          message: 'ناتوانیت گەشتەکە کۆتایی پێبهێنیت؛ هێشتا خوێندکار لە ناو پاسدایە',
+        });
+      }
     }
 
     const coords = (endLat != null && endLng != null) ? parseCoords(endLat, endLng) : null;

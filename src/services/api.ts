@@ -48,8 +48,11 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   else if (input instanceof URL) urlStr = input.toString();
   else if (input instanceof Request) urlStr = input.url;
 
-  // Intercept requests to our API or relative paths
-  if (urlStr.startsWith('http') ? (urlStr.includes(window.location.hostname) || urlStr.includes('localhost') || (API_BASE && urlStr.startsWith(API_BASE))) : true) {
+  // Intercept requests to our API or relative paths (except isolated /api/parent portal)
+  const isParentContext =
+    urlStr.includes('/api/parent') ||
+    (typeof window !== 'undefined' && window.location.pathname.startsWith('/parent'));
+  if (!isParentContext && (urlStr.startsWith('http') ? (urlStr.includes(window.location.hostname) || urlStr.includes('localhost') || (API_BASE && urlStr.startsWith(API_BASE))) : true)) {
     const token = getStoredAuthToken();
     const newHeaders = new Headers(init?.headers || (input instanceof Request ? input.headers : {}));
     
@@ -325,12 +328,23 @@ export class ApiError extends Error {
   status: number;
   details: ApiFieldIssue[];
   rawMessage: string;
-  constructor(message: string, status: number, details: ApiFieldIssue[], raw: string) {
+  code?: string;
+  data?: any;
+  constructor(
+    message: string,
+    status: number,
+    details: ApiFieldIssue[],
+    raw: string,
+    code?: string,
+    data?: any,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.details = details;
     this.rawMessage = raw;
+    this.code = code;
+    this.data = data;
   }
 }
 
@@ -341,28 +355,40 @@ async function buildApiError(res: Response): Promise<ApiError & { csrfError?: Cs
   let raw = '';
   let code: string | undefined;
   let details: ApiFieldIssue[] = [];
+  let parsedBody: any = null;
   try {
-    const body = await res.json();
-    raw = body?.error || '';
-    code = body?.code;
-    if (Array.isArray(body?.details)) details = body.details;
+    parsedBody = await res.json();
+    raw = parsedBody?.error || parsedBody?.message || '';
+    code = parsedBody?.code;
+    if (Array.isArray(parsedBody?.details)) details = parsedBody.details;
   } catch {
     /* non-JSON body */
   }
   // Signal session expiry globally so AuthContext can clear state and
   // redirect to /login. De-bounced inside sessionStore — safe to call on
   // every 401, including concurrent inflight requests.
-  if (res.status === 401) {
-    sessionStore.signalExpired();
-  } else if (res.status === 403) {
-    // CSRF errors are recoverable (stale token) — do NOT treat them as a
-    // permission-denied event. The retry logic in request() handles them.
-    const isCsrfError = code === 'CSRF_MISSING' || code === 'CSRF_INVALID';
-    if (!isCsrfError) {
-      sessionStore.signalForbidden();
+  const isParentRoute =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/parent');
+  if (!isParentRoute) {
+    if (res.status === 401) {
+      sessionStore.signalExpired();
+    } else if (res.status === 403) {
+      // CSRF errors are recoverable (stale token) — do NOT treat them as a
+      // permission-denied event. The retry logic in request() handles them.
+      const isCsrfError = code === 'CSRF_MISSING' || code === 'CSRF_INVALID';
+      if (!isCsrfError) {
+        sessionStore.signalForbidden();
+      }
     }
   }
-  const err = new ApiError(translateError(raw, res.status), res.status, details, raw || `HTTP ${res.status}`) as ApiError & { csrfError?: CsrfErrorCode };
+  const err = new ApiError(
+    translateError(raw, res.status),
+    res.status,
+    details,
+    raw || `HTTP ${res.status}`,
+    code,
+    parsedBody,
+  ) as ApiError & { csrfError?: CsrfErrorCode };
   if (code === 'CSRF_MISSING' || code === 'CSRF_INVALID') {
     err.csrfError = code as CsrfErrorCode;
   }
@@ -1542,10 +1568,13 @@ export const schoolTransportApi = {
     tripId: string,
     data: {
       studentId: string;
-      status?: 'BOARDED' | 'DROPPED_OFF' | 'ABSENT' | 'DROPPED';
-      eventType?: 'BOARDED' | 'DROPPED_OFF' | 'ABSENT' | 'DROPPED';
+      status?: 'BOARDED' | 'ALIGHTED' | 'DROPPED_OFF' | 'ABSENT' | 'DROPPED';
+      eventType?: 'BOARDED' | 'ALIGHTED' | 'DROPPED_OFF' | 'ABSENT' | 'DROPPED';
       busStopId?: string | null;
       note?: string;
+      lat?: number;
+      lng?: number;
+      forceOverride?: boolean;
     },
   ) =>
     request<any>(`/school-transport/trips/${tripId}/boarding`, { method: 'POST', body: JSON.stringify(data) }),
@@ -1657,8 +1686,11 @@ export const studentsApi = {
       notes?: string;
     },
   ) => request<any>(`/students/installments/${installmentId}/pay`, { method: 'POST', body: JSON.stringify(data) }),
-  getFinanceSummary: (filter: 'ALL' | 'UNPAID' | 'OVERDUE' = 'ALL') =>
-    request<{ kpis: any; installments: any[] }>(`/students/finance/summary?filter=${filter}`),
+  getFinanceSummary: (filter: 'ALL' | 'UNPAID' | 'OVERDUE' = 'ALL', classId?: string) => {
+    const qs = new URLSearchParams({ filter });
+    if (classId) qs.set('classId', classId);
+    return request<{ kpis: any; installments: any[] }>(`/students/finance/summary?${qs.toString()}`);
+  },
 };
 
 // ─────────────────────────────────────────────────

@@ -50,6 +50,8 @@ import {
   ChevronLeft,
   ChevronDown,
   ChevronUp,
+  Search,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, Circle, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
@@ -725,6 +727,90 @@ const DIALOG_PAPER_SX = {
   boxShadow: '0 20px 50px rgba(15,23,42,0.12)',
 };
 
+function buildPageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages: Array<number | 'ellipsis'> = [1];
+  const left = Math.max(2, current - 1);
+  const right = Math.min(total - 1, current + 1);
+  if (left > 2) pages.push('ellipsis');
+  for (let i = left; i <= right; i++) pages.push(i);
+  if (right < total - 1) pages.push('ellipsis');
+  pages.push(total);
+  return pages;
+}
+
+function SimplePagination({
+  page,
+  total,
+  pageSize,
+  onChange,
+}: {
+  page: number;
+  total: number;
+  pageSize: number;
+  onChange: (nextPage: number) => void;
+}) {
+  if (total <= 0) return null;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const from = (safePage - 1) * pageSize + 1;
+  const to = Math.min(total, safePage * pageSize);
+  const pageNumbers = buildPageNumbers(safePage, totalPages);
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        پیشاندانی {from}–{to} لە کۆی {total}
+      </span>
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={safePage <= 1}
+          onClick={() => onChange(Math.max(1, safePage - 1))}
+          className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+        >
+          <ChevronRight className="w-3.5 h-3.5" />
+          <span>پێشوو</span>
+        </button>
+
+        {pageNumbers.map((item, idx) =>
+          item === 'ellipsis' ? (
+            <span key={`el-${idx}`} className="px-1.5 text-xs text-slate-400 select-none">
+              ...
+            </span>
+          ) : (
+            <button
+              key={item}
+              type="button"
+              onClick={() => onChange(item)}
+              className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+                safePage === item
+                  ? 'bg-[#0d6e4f] text-white'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {item}
+            </button>
+          ),
+        )}
+
+        <button
+          type="button"
+          disabled={safePage >= totalPages}
+          onClick={() => onChange(Math.min(totalPages, safePage + 1))}
+          className="h-8 px-2.5 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+        >
+          <span>دواتر</span>
+          <ChevronLeft className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const ROWS_PER_PAGE = 15;
+
 export default function SchoolTransport() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -736,6 +822,15 @@ export default function SchoolTransport() {
     user?.isPlatformAdmin;
 
   const [tab, setTab] = useState<0 | 1 | 2 | 3>(0);
+
+  // Tab 0 unified table filters & pagination
+  const [showRouteFilters, setShowRouteFilters] = useState(false);
+  const [routeSearch, setRouteSearch] = useState('');
+  const [routeStatusFilter, setRouteStatusFilter] = useState<'ALL' | 'LIVE' | 'GARAGE'>('ALL');
+  const [unifiedPage, setUnifiedPage] = useState(1);
+
+  // Tab 1 history pagination
+  const [historyPage, setHistoryPage] = useState(1);
 
   // Live map modal state (ONLY opened for buses with an ACTIVE trip)
   const [liveMapBusId, setLiveMapBusId] = useState<string | null>(null);
@@ -1136,12 +1231,162 @@ export default function SchoolTransport() {
       alertFilter.to,
   );
 
-  const resetHistoryFilters = () =>
+  const resetHistoryFilters = () => {
     setHistFilter({ routeId: '', vehicleId: '', driverEmployeeId: '', from: '', to: '' });
+    setHistoryPage(1);
+  };
+
+  const resetRouteFilters = () => {
+    setRouteSearch('');
+    setRouteStatusFilter('ALL');
+    setUnifiedPage(1);
+  };
+
+  const routeActiveFilterCount =
+    (routeSearch.trim() ? 1 : 0) + (routeStatusFilter !== 'ALL' ? 1 : 0);
+
+  const liveBuses = useMemo(
+    () => buses.filter((b: any) => b.activeTrip?.status === 'ACTIVE'),
+    [buses],
+  );
+
+  const unifiedRows = useMemo(() => {
+    const busById = new Map<string, any>(buses.map((b: any) => [b.id, b]));
+    const activeTripByRouteId = new Map<string, { bus: any; trip: any }>();
+    for (const b of buses) {
+      if (b.activeTrip?.status === 'ACTIVE' && b.activeTrip?.route?.id) {
+        activeTripByRouteId.set(b.activeTrip.route.id, { bus: b, trip: b.activeTrip });
+      }
+    }
+
+    const usedVehicleIds = new Set<string>();
+    const items: Array<{
+      key: string;
+      route: any | null;
+      vehicle: any | null;
+      bus: any | null;
+      activeTrip: any | null;
+      isLive: boolean;
+      driverName: string | null;
+      driverPhone: string | null;
+      stopsCount: number;
+      studentsCount: number;
+    }> = [];
+
+    for (const route of routes) {
+      const linkedBus = route.vehicleId ? busById.get(route.vehicleId) ?? null : null;
+      if (linkedBus) usedVehicleIds.add(linkedBus.id);
+      const routeTripMatch = activeTripByRouteId.get(route.id);
+      const activeTrip =
+        linkedBus?.activeTrip?.status === 'ACTIVE'
+          ? linkedBus.activeTrip
+          : routeTripMatch?.trip ?? null;
+      const effectiveBus = linkedBus ?? routeTripMatch?.bus ?? null;
+      if (effectiveBus) usedVehicleIds.add(effectiveBus.id);
+
+      const driverName =
+        route.driverName ||
+        (effectiveBus?.activeAssignment?.employee
+          ? `${effectiveBus.activeAssignment.employee.firstName} ${effectiveBus.activeAssignment.employee.lastName}`
+          : null);
+
+      items.push({
+        key: `route-${route.id}`,
+        route,
+        vehicle: route.vehicle ?? effectiveBus ?? null,
+        bus: effectiveBus,
+        activeTrip,
+        isLive: Boolean(activeTrip),
+        driverName,
+        driverPhone: route.driverPhone || null,
+        stopsCount: route.stops?.length ?? 0,
+        studentsCount: route.passengers?.length ?? route._count?.passengers ?? 0,
+      });
+    }
+
+    for (const b of buses) {
+      if (usedVehicleIds.has(b.id)) continue;
+      const activeTrip = b.activeTrip?.status === 'ACTIVE' ? b.activeTrip : null;
+      const driverName = b.activeAssignment?.employee
+        ? `${b.activeAssignment.employee.firstName} ${b.activeAssignment.employee.lastName}`
+        : null;
+      items.push({
+        key: `bus-${b.id}`,
+        route: null,
+        vehicle: b,
+        bus: b,
+        activeTrip,
+        isLive: Boolean(activeTrip),
+        driverName,
+        driverPhone: null,
+        stopsCount: 0,
+        studentsCount: 0,
+      });
+    }
+
+    // Active/live buses always float to the top
+    items.sort((a, b) => {
+      if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+      if (Boolean(a.route) !== Boolean(b.route)) return a.route ? -1 : 1;
+      const nameA = a.route?.name || a.vehicle?.plateNumber || '';
+      const nameB = b.route?.name || b.vehicle?.plateNumber || '';
+      return nameA.localeCompare(nameB);
+    });
+
+    return items;
+  }, [buses, routes]);
+
+  const filteredUnifiedRows = useMemo(() => {
+    const q = routeSearch.trim().toLowerCase();
+    return unifiedRows.filter((row) => {
+      if (routeStatusFilter === 'LIVE' && !row.isLive) return false;
+      if (routeStatusFilter === 'GARAGE' && row.isLive) return false;
+      if (!q) return true;
+      const haystack = [
+        row.route?.name,
+        row.route?.code,
+        row.driverName,
+        row.driverPhone,
+        row.vehicle?.plateNumber,
+        row.vehicle?.model,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [unifiedRows, routeSearch, routeStatusFilter]);
+
+  const safeUnifiedPage = Math.min(
+    unifiedPage,
+    Math.max(1, Math.ceil(filteredUnifiedRows.length / ROWS_PER_PAGE)),
+  );
+  const paginatedUnifiedRows = useMemo(
+    () =>
+      filteredUnifiedRows.slice(
+        (safeUnifiedPage - 1) * ROWS_PER_PAGE,
+        safeUnifiedPage * ROWS_PER_PAGE,
+      ),
+    [filteredUnifiedRows, safeUnifiedPage],
+  );
+
+  const safeHistoryPage = Math.min(
+    historyPage,
+    Math.max(1, Math.ceil(historyTrips.length / ROWS_PER_PAGE)),
+  );
+  const paginatedHistoryTrips = useMemo(
+    () =>
+      historyTrips.slice(
+        (safeHistoryPage - 1) * ROWS_PER_PAGE,
+        safeHistoryPage * ROWS_PER_PAGE,
+      ),
+    [historyTrips, safeHistoryPage],
+  );
 
   return (
     <SprintlyPageShell
-      parentLabel="خشتەکان"
+      parentLabel="خوێندکاران"
+      onParentClick={() => navigate('/students')}
       title="پاسی مەکتەب"
       subtitle={
         activeBusCount > 0 ? (
@@ -1182,8 +1427,8 @@ export default function SchoolTransport() {
         </>
       }
     >
-      {/* ── Underline Tabs & Inline Stats ────────────────────────────────── */}
-      <div className="border-b border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* ── Underline Tabs & Inline Stats / Filter Toggle ────────────────── */}
+      <div className="border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-end justify-between gap-2">
         <SprintlyUnderlineTabs<'0' | '1' | '2' | '3'>
           activeTab={String(tab) as '0' | '1' | '2' | '3'}
           onChange={(k) => setTab(Number(k) as 0 | 1 | 2 | 3)}
@@ -1191,7 +1436,7 @@ export default function SchoolTransport() {
             {
               key: '0',
               label: 'پاسەکان و هێڵەکان',
-              count: buses.length,
+              count: unifiedRows.length,
               icon: <Bus className="w-3.5 h-3.5" />,
             },
             {
@@ -1214,358 +1459,339 @@ export default function SchoolTransport() {
         />
 
         {tab === 0 && (
-          <div className="flex items-center gap-4 pb-2.5 text-xs text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1.5">
+          <div className="flex items-center gap-3 pb-2 text-xs text-slate-500 dark:text-slate-400">
+            <span className="hidden sm:inline-flex items-center gap-1.5">
               <RouteIcon className="w-3.5 h-3.5 text-slate-400" />
               <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{routes.length}</strong> هێڵ
             </span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="hidden sm:inline-flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-slate-400" />
               <strong className="text-slate-800 dark:text-slate-200 tabular-nums">{totalStudentsCount}</strong> خوێندکار
             </span>
+            <button
+              type="button"
+              onClick={() => setShowRouteFilters((v) => !v)}
+              className={`${SPRINTLY_SECONDARY_BTN_CLS} !h-8 !px-2.5 ${
+                showRouteFilters || routeActiveFilterCount > 0
+                  ? '!border-[#0d6e4f]/50 !text-[#0d6e4f] dark:!text-emerald-400'
+                  : ''
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>فلتەر</span>
+              {routeActiveFilterCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d6e4f] text-white text-[10px] font-semibold tabular-nums leading-none">
+                  {routeActiveFilterCount}
+                </span>
+              )}
+            </button>
           </div>
         )}
       </div>
 
       {/* ════════════════════════════════════════════════════════════════════ */}
-      {/* TAB 0: BUS CARDS GRID + ROUTES SETUP                                */}
+      {/* TAB 0: UNIFIED BUSES & ROUTES TABLE                                 */}
       {/* ════════════════════════════════════════════════════════════════════ */}
       {tab === 0 && (
-        <div className="space-y-6">
-          {/* Buses Card Grid */}
-          {busesQuery.isLoading ? (
+        <div className="space-y-4">
+          {/* Compact Conditional Live-Trips Strip (renders ONLY when >= 1 bus is live) */}
+          {liveBuses.length > 0 && (
+            <div className="bg-emerald-50/75 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 rounded-lg px-4 py-2.5 flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0d6e4f] dark:text-emerald-300 whitespace-nowrap">
+                <LiveDot />
+                <span>گەشتە زیندووەکان ({liveBuses.length}):</span>
+              </span>
+
+              <div className="flex flex-wrap items-center gap-2 flex-1">
+                {liveBuses.map((bus: any) => {
+                  const activeTrip = bus.activeTrip;
+                  const liveRoute = activeTrip?.route ?? bus.routes?.[0] ?? null;
+                  return (
+                    <div
+                      key={bus.id}
+                      className="inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-800/60 rounded-lg px-2.5 py-1 text-xs"
+                    >
+                      <span dir="ltr" className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                        {bus.plateNumber}
+                      </span>
+                      {liveRoute && (
+                        <span className="text-slate-500 dark:text-slate-400 truncate max-w-[140px]">
+                          · {liveRoute.name}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setLiveMapBusId(bus.id)}
+                        className="inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium text-white bg-[#0d6e4f] hover:bg-[#0a583f] transition-colors cursor-pointer"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>نەخشەی زیندوو</span>
+                      </button>
+                      {canManage && activeTrip && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForceEndTarget({ tripId: activeTrip.id, plateNumber: bus.plateNumber })
+                          }
+                          disabled={endTripMut.isPending}
+                          className="inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <Square className="w-2.5 h-2.5" />
+                          <span>کۆتاییهێنان</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Collapsible Filter Bar */}
+          {showRouteFilters && (
+            <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 p-3">
+              <SprintlyFilterBar>
+                <div className="relative flex-1 min-w-[220px] max-w-sm">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={routeSearch}
+                    onChange={(e) => {
+                      setRouteSearch(e.target.value);
+                      setUnifiedPage(1);
+                    }}
+                    placeholder="گەڕان بە هێڵ، شۆفێر، یان ژمارەی پاس..."
+                    className={`${SPRINTLY_CONTROL_CLS} w-full pe-9`}
+                  />
+                </div>
+
+                {[
+                  { key: 'ALL' as const, label: 'هەمووی' },
+                  { key: 'LIVE' as const, label: 'لە گەشتدایە' },
+                  { key: 'GARAGE' as const, label: 'لە گەراجە' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setRouteStatusFilter(opt.key);
+                      setUnifiedPage(1);
+                    }}
+                    className={`h-9 px-3.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                      routeStatusFilter === opt.key
+                        ? 'bg-[#0d6e4f] text-white border-[#0d6e4f]'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+
+                {routeActiveFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetRouteFilters}
+                    className={SPRINTLY_SECONDARY_BTN_CLS}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>پاککردنەوە</span>
+                  </button>
+                )}
+              </SprintlyFilterBar>
+            </div>
+          )}
+
+          {/* Unified Buses & Routes Floating Table */}
+          {busesQuery.isLoading && routesQuery.isLoading ? (
             <div className={`${PANEL_CLS} py-14 flex items-center justify-center`}>
               <CircularProgress size={26} />
             </div>
-          ) : buses.length === 0 ? (
+          ) : paginatedUnifiedRows.length === 0 ? (
             <div className={`${PANEL_CLS} py-14 px-6 text-center`}>
               <div className="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
                 <Bus className="w-6 h-6" />
               </div>
               <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-1">
-                هیچ پاسێک لە بەشی ئۆتۆمبێلەکان نییە
+                {routeActiveFilterCount > 0
+                  ? 'هیچ پاس یان هێڵێک بەپێی ئەم فلتەرە نەدۆزرایەوە'
+                  : 'هێشتا هیچ پاس یان هێڵێک تۆمار نەکراوە'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-4 max-w-sm mx-auto">
-                سەرەتا ئۆتۆمبێلەکان لە بەشی ئۆتۆمبێلەکان تۆمار بکە تاکو لێرە وەک پاسی مەکتەب هێڵیان بۆ دیاری بکەیت.
+                {routeActiveFilterCount > 0
+                  ? 'فلتەرەکان پاکبکەرەوە بۆ بینینی هەموو تۆمارەکان.'
+                  : 'هێڵێک زیاد بکە و پاسی گونجاوی لە بەشی ئۆتۆمبێلەکان بۆ هەڵبژێرە.'}
               </p>
-              <button
-                type="button"
-                onClick={() => navigate('/fleet')}
-                className={SPRINTLY_PRIMARY_BTN_CLS}
-              >
-                <Car className="w-3.5 h-3.5" />
-                <span>چوون بۆ ئۆتۆمبێلەکان</span>
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {buses.map((bus: any) => {
-                const activeTrip = bus.activeTrip;
-                const isOutOnTrip = activeTrip?.status === 'ACTIVE';
-                const primaryRoute = activeTrip?.route ?? bus.routes?.[0] ?? null;
-                const linkedRoutes: any[] = bus.routes ?? [];
-                const studentCount = linkedRoutes.reduce(
-                  (sum: number, r: any) => sum + (r._count?.passengers ?? 0),
-                  0,
-                );
-                const driverLabel =
-                  primaryRoute?.driverName ||
-                  (bus.activeAssignment?.employee
-                    ? `${bus.activeAssignment.employee.firstName} ${bus.activeAssignment.employee.lastName}`
-                    : null);
-
-                return (
-                  <div
-                    key={bus.id}
-                    className={`bg-white dark:bg-slate-900 rounded-lg border flex flex-col justify-between overflow-hidden transition-colors ${
-                      isOutOnTrip
-                        ? 'border-emerald-300 dark:border-emerald-700/60'
-                        : 'border-slate-200/70 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    {/* Subtle Top Status Bar */}
-                    <div
-                      className={`h-0.5 w-full ${
-                        isOutOnTrip ? 'bg-[#0d6e4f] dark:bg-emerald-500' : 'bg-transparent'
-                      }`}
-                    />
-
-                    <div className="p-4 flex-1 flex flex-col gap-3.5">
-                      {/* Row 1: Plate + Model + Status Badge */}
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span
-                              dir="ltr"
-                              className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
-                            >
-                              {bus.plateNumber}
-                            </span>
-                            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-                              {bus.model}
-                            </span>
-                          </div>
-                          {bus.year && (
-                            <p className="text-[11px] text-slate-400 mt-1 tabular-nums">ساڵی {bus.year}</p>
-                          )}
-                        </div>
-
-                        {isOutOnTrip ? (
-                          <div className="flex flex-col items-end gap-1">
-                            <SprintlyDotBadge variant="emerald" label="لە گەشتدایە" />
-                            {activeTrip.startedVia === 'AUTO_GPS' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60 whitespace-nowrap">
-                                <Radio className="w-2.5 h-2.5" />
-                                خۆکار - GPS
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <SprintlyDotBadge variant="slate" label="لە گەراجە" />
-                        )}
-                      </div>
-
-                      {/* Row 2: Route / Driver / Student count */}
-                      <div className="rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 p-3 space-y-2 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
-                            <RouteIcon className="w-3.5 h-3.5" />
-                            هێڵ:
-                          </span>
-                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                            {primaryRoute ? `${primaryRoute.name} (${primaryRoute.code})` : 'تەرخان نەکراوە'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
-                            <Bus className="w-3.5 h-3.5" />
-                            شۆفێر:
-                          </span>
-                          <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
-                            {driverLabel || '—'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60">
-                          <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
-                            <Users className="w-3.5 h-3.5" />
-                            خوێندکاران:
-                          </span>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-[#0d6e4f] dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 tabular-nums">
-                            {studentCount} خوێندکار
-                          </span>
-                        </div>
-                      </div>
-
-                      {isOutOnTrip && (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] text-[#0d6e4f] dark:text-emerald-400 px-1">
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              دەستپێک:
-                            </span>
-                            <span className="font-mono tabular-nums" dir="ltr">
-                              {fmtBaghdad(activeTrip.startedAt)}
-                            </span>
-                          </div>
-                          {activeTrip.boardingCounts && (
-                            <div className="flex items-center gap-1.5 flex-wrap px-1 text-[10px] font-medium">
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 tabular-nums">
-                                سوار: {activeTrip.boardingCounts.boarded}
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70 tabular-nums">
-                                دابەزی: {activeTrip.boardingCounts.droppedOff}
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/70 tabular-nums">
-                                نەهات: {activeTrip.boardingCounts.absent}
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200/70 tabular-nums">
-                                ماوە: {activeTrip.boardingCounts.pending}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Row 3: Actions Footer (Admin monitoring only — driver controls live in /driver) */}
-                    <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 flex-wrap">
-                      {isOutOnTrip && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => setLiveMapBusId(bus.id)}
-                            className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-2 h-8 px-3 rounded-lg text-xs font-medium text-white bg-[#0d6e4f] hover:bg-[#0a583f] transition-colors cursor-pointer"
-                          >
-                            <LiveDot color="bg-emerald-200" />
-                            <MapPin className="w-3.5 h-3.5" />
-                            <span>نەخشەی زیندوو</span>
-                          </button>
-
-                          {canManage && (
-                            <Tooltip title="داخستنی زۆرەملێی گەشتی گیرخواردوو">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setForceEndTarget({ tripId: activeTrip.id, plateNumber: bus.plateNumber })
-                                }
-                                disabled={endTripMut.isPending}
-                                className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg text-[11px] font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                <Square className="w-3 h-3" />
-                                <span>داخستنی زۆرەملێ</span>
-                              </button>
-                            </Tooltip>
-                          )}
-                        </>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(primaryRoute?.id ? `/students?routeId=${primaryRoute.id}` : '/students')
-                        }
-                        className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer ${
-                          isOutOnTrip ? '' : 'flex-1'
-                        }`}
-                      >
-                        <Users className="w-3.5 h-3.5 text-[#0d6e4f] dark:text-emerald-400" />
-                        <span>خوێندکاران</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Routes & Stops Management Section */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <RouteIcon className="w-4 h-4 text-[#0d6e4f] dark:text-emerald-400" />
-                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  هێڵ و وێستگەکان
-                </h2>
-                <span className="px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-200/60 text-slate-600 dark:bg-slate-800 dark:text-slate-400 tabular-nums">
-                  {routes.length}
-                </span>
-              </div>
-              {canManage && (
+              {routeActiveFilterCount > 0 ? (
                 <button
                   type="button"
-                  onClick={openCreateRouteModal}
+                  onClick={resetRouteFilters}
                   className={SPRINTLY_SECONDARY_BTN_CLS}
                 >
-                  <Plus className="w-3.5 h-3.5 text-[#0d6e4f] dark:text-emerald-400" />
-                  <span>زیادکردنی هێڵ</span>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>پاککردنەوە</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate('/fleet')}
+                  className={SPRINTLY_PRIMARY_BTN_CLS}
+                >
+                  <Car className="w-3.5 h-3.5" />
+                  <span>چوون بۆ ئۆتۆمبێلەکان</span>
                 </button>
               )}
             </div>
-
-            {routes.length === 0 ? (
-              <div className={`${PANEL_CLS} py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400`}>
-                هێشتا هیچ هێڵێک دروست نەکراوە. هێڵێک زیاد بکە و پاسی گونجاوی بۆ هەڵبژێرە.
-              </div>
-            ) : (
-              <SprintlyTable minWidthClass="min-w-[740px]">
+          ) : (
+            <>
+              <SprintlyTable minWidthClass="min-w-[920px]">
                 <SprintlyThead>
+                  <th className="px-4 pb-2 font-medium text-right w-12">#</th>
                   <th className="px-4 pb-2 font-medium text-right">هێڵ</th>
                   <th className="px-4 pb-2 font-medium text-right">پاسی تەرخانکراو</th>
+                  <th className="px-4 pb-2 font-medium text-right">دۆخ</th>
                   <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
                   <th className="px-4 pb-2 font-medium text-right">وێستگە</th>
                   <th className="px-4 pb-2 font-medium text-right">خوێندکار</th>
                   <th className="px-4 pb-2 font-medium text-right">کردارەکان</th>
                 </SprintlyThead>
                 <tbody>
-                  {routes.map((route: any) => (
-                    <SprintlyRow key={route.id}>
-                      <SprintlyTd first>
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">{route.name}</div>
-                        <div className="text-[11px] font-mono text-slate-400" dir="ltr">
-                          {route.code}
-                        </div>
-                      </SprintlyTd>
-                      <SprintlyTd>
-                        {route.vehicle ? (
-                          <span
-                            dir="ltr"
-                            className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-xs font-medium font-mono text-slate-700 dark:text-slate-200"
-                          >
-                            {route.vehicle.plateNumber} — {route.vehicle.model}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">تەرخان نەکراوە</span>
-                        )}
-                      </SprintlyTd>
-                      <SprintlyTd>
-                        <div className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200">
-                          {route.driverName || '—'}
-                        </div>
-                        {route.driverPhone && (
-                          <div className="text-[11px] text-slate-500 inline-flex items-center gap-1 font-mono" dir="ltr">
-                            <Phone className="w-3 h-3" />
-                            {route.driverPhone}
+                  {paginatedUnifiedRows.map((row, idx) => {
+                    const rowNumber = (safeUnifiedPage - 1) * ROWS_PER_PAGE + idx + 1;
+                    const { route, vehicle, bus, activeTrip, isLive } = row;
+                    return (
+                      <SprintlyRow
+                        key={row.key}
+                        tone={isLive ? 'emerald' : 'default'}
+                      >
+                        <SprintlyTd first className="text-xs text-slate-400 font-mono tabular-nums">
+                          {rowNumber}
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          {route ? (
+                            <div>
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                {route.name}
+                              </div>
+                              <div className="text-[11px] font-mono text-slate-400" dir="ltr">
+                                {route.code}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">بێ هێڵ</span>
+                          )}
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          {vehicle ? (
+                            <span
+                              dir="ltr"
+                              className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-xs font-medium font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                            >
+                              {vehicle.model} · {vehicle.plateNumber}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">تەرخان نەکراوە</span>
+                          )}
+                        </SprintlyTd>
+                        <SprintlyTd className="whitespace-nowrap">
+                          {isLive ? (
+                            <div className="flex flex-col items-start gap-1">
+                              <SprintlyDotBadge variant="emerald" label="لە گەشتدایە" />
+                              {activeTrip?.startedVia === 'AUTO_GPS' && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
+                                  <Radio className="w-2.5 h-2.5" />
+                                  خۆکار - GPS
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <SprintlyDotBadge variant="slate" label="لە گەراجە" />
+                          )}
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          <div className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-200">
+                            {row.driverName || '—'}
                           </div>
-                        )}
-                      </SprintlyTd>
-                      <SprintlyTd>
-                        <span className="tabular-nums font-medium text-slate-700 dark:text-slate-300">
-                          {route.stops?.length ?? 0} وێستگە
-                        </span>
-                      </SprintlyTd>
-                      <SprintlyTd>
-                        <span className="tabular-nums font-medium text-[#0d6e4f] dark:text-emerald-400">
-                          {route.passengers?.length ?? 0} خوێندکار
-                        </span>
-                      </SprintlyTd>
-                      <SprintlyTd last>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/students?routeId=${route.id}`)}
-                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
-                          >
-                            <Users className="w-3.5 h-3.5" />
-                            <span>خوێندکاران</span>
-                          </button>
-                          {canManage && (
-                            <>
+                          {row.driverPhone && (
+                            <div
+                              className="text-[11px] text-slate-500 inline-flex items-center gap-1 font-mono"
+                              dir="ltr"
+                            >
+                              <Phone className="w-3 h-3" />
+                              {row.driverPhone}
+                            </div>
+                          )}
+                        </SprintlyTd>
+                        <SprintlyTd className="tabular-nums text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                          {row.stopsCount}
+                        </SprintlyTd>
+                        <SprintlyTd className="tabular-nums text-xs sm:text-sm font-medium text-[#0d6e4f] dark:text-emerald-400 whitespace-nowrap">
+                          {row.studentsCount}
+                        </SprintlyTd>
+                        <SprintlyTd last>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {isLive && bus && (
                               <button
                                 type="button"
-                                onClick={() => openStopsModal(route)}
-                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer"
+                                onClick={() => setLiveMapBusId(bus.id)}
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-white bg-[#0d6e4f] hover:bg-[#0a583f] transition-colors cursor-pointer"
                               >
                                 <MapPin className="w-3.5 h-3.5" />
-                                <span>وێستگە</span>
+                                <span>نەخشە</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditRouteModal(route)}
-                                title="دەستکاری هێڵ"
-                                className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => deleteRouteMut.mutate(route.id)}
-                                title="سڕینەوە"
-                                className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </SprintlyTd>
-                    </SprintlyRow>
-                  ))}
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(route ? `/students?routeId=${route.id}` : '/students')
+                              }
+                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
+                            >
+                              <Users className="w-3.5 h-3.5" />
+                              <span>خوێندکاران</span>
+                            </button>
+                            {canManage && route && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openStopsModal(route)}
+                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer"
+                                >
+                                  <MapPin className="w-3.5 h-3.5" />
+                                  <span>وێستگە</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditRouteModal(route)}
+                                  title="دەستکاری هێڵ"
+                                  className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteRouteMut.mutate(route.id)}
+                                  title="سڕینەوە"
+                                  className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </SprintlyTd>
+                      </SprintlyRow>
+                    );
+                  })}
                 </tbody>
               </SprintlyTable>
-            )}
-          </div>
+              <SimplePagination
+                page={safeUnifiedPage}
+                total={filteredUnifiedRows.length}
+                pageSize={ROWS_PER_PAGE}
+                onChange={setUnifiedPage}
+              />
+            </>
+          )}
         </div>
       )}
 
@@ -1605,7 +1831,10 @@ export default function SchoolTransport() {
           <SprintlyFilterBar>
             <select
               value={histFilter.routeId}
-              onChange={(e) => setHistFilter({ ...histFilter, routeId: e.target.value })}
+              onChange={(e) => {
+                setHistFilter({ ...histFilter, routeId: e.target.value });
+                setHistoryPage(1);
+              }}
               className={`${SPRINTLY_CONTROL_CLS} min-w-[140px]`}
             >
               <option value="">هەموو هێڵەکان</option>
@@ -1617,7 +1846,10 @@ export default function SchoolTransport() {
             </select>
             <select
               value={histFilter.vehicleId}
-              onChange={(e) => setHistFilter({ ...histFilter, vehicleId: e.target.value })}
+              onChange={(e) => {
+                setHistFilter({ ...histFilter, vehicleId: e.target.value });
+                setHistoryPage(1);
+              }}
               className={`${SPRINTLY_CONTROL_CLS} min-w-[130px]`}
             >
               <option value="">هەموو پاسەکان</option>
@@ -1629,7 +1861,10 @@ export default function SchoolTransport() {
             </select>
             <select
               value={histFilter.driverEmployeeId}
-              onChange={(e) => setHistFilter({ ...histFilter, driverEmployeeId: e.target.value })}
+              onChange={(e) => {
+                setHistFilter({ ...histFilter, driverEmployeeId: e.target.value });
+                setHistoryPage(1);
+              }}
               className={`${SPRINTLY_CONTROL_CLS} min-w-[140px]`}
             >
               <option value="">هەموو شۆفێرەکان</option>
@@ -1642,14 +1877,20 @@ export default function SchoolTransport() {
             <input
               type="date"
               value={histFilter.from}
-              onChange={(e) => setHistFilter({ ...histFilter, from: e.target.value })}
+              onChange={(e) => {
+                setHistFilter({ ...histFilter, from: e.target.value });
+                setHistoryPage(1);
+              }}
               title="لە بەرواری"
               className={SPRINTLY_CONTROL_CLS}
             />
             <input
               type="date"
               value={histFilter.to}
-              onChange={(e) => setHistFilter({ ...histFilter, to: e.target.value })}
+              onChange={(e) => {
+                setHistFilter({ ...histFilter, to: e.target.value });
+                setHistoryPage(1);
+              }}
               title="بۆ بەرواری"
               className={SPRINTLY_CONTROL_CLS}
             />
@@ -1695,93 +1936,101 @@ export default function SchoolTransport() {
               )}
             </div>
           ) : (
-            <SprintlyTable minWidthClass="min-w-[820px]">
-              <SprintlyThead>
-                <th className="px-4 pb-2 font-medium text-right">پاس</th>
-                <th className="px-4 pb-2 font-medium text-right">هێڵ</th>
-                <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
-                <th className="px-4 pb-2 font-medium text-right">دەستپێک</th>
-                <th className="px-4 pb-2 font-medium text-right">کۆتایی / دۆخ</th>
-                <th className="px-4 pb-2 font-medium text-right">ماوە</th>
-                <th className="px-4 pb-2 font-medium text-right">مەودا</th>
-                <th className="px-4 pb-2 font-medium text-right">وردەکاری</th>
-              </SprintlyThead>
-              <tbody>
-                {historyTrips.map((t: any) => (
-                  <SprintlyRow
-                    key={t.id}
-                    tone={t.status === 'ACTIVE' ? 'emerald' : 'default'}
-                  >
-                    <SprintlyTd first className="font-mono font-semibold whitespace-nowrap">
-                      <div className="flex flex-col items-start gap-1">
-                        <span dir="ltr" className="text-slate-900 dark:text-white">
-                          {t.vehicle?.plateNumber || '—'}
-                        </span>
-                        {t.startedVia === 'AUTO_GPS' && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium font-sans bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
-                            <Radio className="w-2.5 h-2.5" />
-                            خۆکار - GPS
-                          </span>
-                        )}
-                      </div>
-                    </SprintlyTd>
-                    <SprintlyTd className="text-slate-700 dark:text-slate-200">
-                      {t.route?.name || '—'}
-                    </SprintlyTd>
-                    <SprintlyTd className="text-slate-700 dark:text-slate-200">
-                      {t.driver ? `${t.driver.firstName} ${t.driver.lastName}` : '—'}
-                    </SprintlyTd>
-                    <SprintlyTd className="text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap text-xs font-mono">
-                      <span dir="ltr">{fmtBaghdad(t.startedAt)}</span>
-                    </SprintlyTd>
-                    <SprintlyTd className="tabular-nums whitespace-nowrap">
-                      {t.status === 'ACTIVE' ? (
-                        <SprintlyDotBadge variant="emerald" label="لە گەشتدایە" />
-                      ) : (
+            <>
+              <SprintlyTable minWidthClass="min-w-[820px]">
+                <SprintlyThead>
+                  <th className="px-4 pb-2 font-medium text-right">پاس</th>
+                  <th className="px-4 pb-2 font-medium text-right">هێڵ</th>
+                  <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
+                  <th className="px-4 pb-2 font-medium text-right">دەستپێک</th>
+                  <th className="px-4 pb-2 font-medium text-right">کۆتایی / دۆخ</th>
+                  <th className="px-4 pb-2 font-medium text-right">ماوە</th>
+                  <th className="px-4 pb-2 font-medium text-right">مەودا</th>
+                  <th className="px-4 pb-2 font-medium text-right">وردەکاری</th>
+                </SprintlyThead>
+                <tbody>
+                  {paginatedHistoryTrips.map((t: any) => (
+                    <SprintlyRow
+                      key={t.id}
+                      tone={t.status === 'ACTIVE' ? 'emerald' : 'default'}
+                    >
+                      <SprintlyTd first className="font-mono font-semibold whitespace-nowrap">
                         <div className="flex flex-col items-start gap-1">
-                          <SprintlyDotBadge variant="emerald" label="تەواوبوو" />
-                          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
-                            {fmtBaghdad(t.endedAt)}
+                          <span dir="ltr" className="text-slate-900 dark:text-white">
+                            {t.vehicle?.plateNumber || '—'}
                           </span>
+                          {t.startedVia === 'AUTO_GPS' && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium font-sans bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
+                              <Radio className="w-2.5 h-2.5" />
+                              خۆکار - GPS
+                            </span>
+                          )}
                         </div>
-                      )}
-                    </SprintlyTd>
-                    <SprintlyTd className="tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
-                      {t.durationMinutes != null ? `${t.durationMinutes} خولەک` : '—'}
-                    </SprintlyTd>
-                    <SprintlyTd className="font-semibold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
-                      <div>{formatDistanceKm(t.distanceKm)}</div>
-                      {t.boardingCounts &&
-                        (t.boardingCounts.boarded > 0 ||
-                          t.boardingCounts.droppedOff > 0 ||
-                          t.boardingCounts.absent > 0) && (
-                          <div className="text-[10px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5">
-                            <span className="text-emerald-700 dark:text-emerald-400">
-                              سوار:{t.boardingCounts.boarded}
-                            </span>
-                            <span className="text-blue-700 dark:text-blue-400">
-                              دابەزی:{t.boardingCounts.droppedOff}
-                            </span>
-                            <span className="text-rose-700 dark:text-rose-400">
-                              نەهات:{t.boardingCounts.absent}
+                      </SprintlyTd>
+                      <SprintlyTd className="text-slate-700 dark:text-slate-200">
+                        {t.route?.name || '—'}
+                      </SprintlyTd>
+                      <SprintlyTd className="text-slate-700 dark:text-slate-200">
+                        {t.driver ? `${t.driver.firstName} ${t.driver.lastName}` : '—'}
+                      </SprintlyTd>
+                      <SprintlyTd className="text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap text-xs font-mono">
+                        <span dir="ltr">{fmtBaghdad(t.startedAt)}</span>
+                      </SprintlyTd>
+                      <SprintlyTd className="tabular-nums whitespace-nowrap">
+                        {t.status === 'ACTIVE' ? (
+                          <SprintlyDotBadge variant="emerald" label="لە گەشتدایە" />
+                        ) : (
+                          <div className="flex flex-col items-start gap-1">
+                            <SprintlyDotBadge variant="emerald" label="تەواوبوو" />
+                            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
+                              {fmtBaghdad(t.endedAt)}
                             </span>
                           </div>
                         )}
-                    </SprintlyTd>
-                    <SprintlyTd last>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedHistoryTrip(t)}
-                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>بینین</span>
-                      </button>
-                    </SprintlyTd>
-                  </SprintlyRow>
-                ))}
-              </tbody>
-            </SprintlyTable>
+                      </SprintlyTd>
+                      <SprintlyTd className="tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
+                        {t.durationMinutes != null ? `${t.durationMinutes} خولەک` : '—'}
+                      </SprintlyTd>
+                      <SprintlyTd className="font-semibold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
+                        <div>{formatDistanceKm(t.distanceKm)}</div>
+                        {t.boardingCounts &&
+                          (t.boardingCounts.boarded > 0 ||
+                            t.boardingCounts.droppedOff > 0 ||
+                            t.boardingCounts.absent > 0) && (
+                            <div className="text-[10px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5">
+                              <span className="text-emerald-700 dark:text-emerald-400">
+                                سوار:{t.boardingCounts.boarded}
+                              </span>
+                              <span className="text-blue-700 dark:text-blue-400">
+                                دابەزی:{t.boardingCounts.droppedOff}
+                              </span>
+                              <span className="text-rose-700 dark:text-rose-400">
+                                نەهات:{t.boardingCounts.absent}
+                              </span>
+                            </div>
+                          )}
+                      </SprintlyTd>
+                      <SprintlyTd last>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedHistoryTrip(t)}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>بینین</span>
+                        </button>
+                      </SprintlyTd>
+                    </SprintlyRow>
+                  ))}
+                </tbody>
+              </SprintlyTable>
+              <SimplePagination
+                page={safeHistoryPage}
+                total={historyTrips.length}
+                pageSize={ROWS_PER_PAGE}
+                onChange={setHistoryPage}
+              />
+            </>
           )}
         </div>
       )}

@@ -301,8 +301,8 @@ export default function Students() {
   });
 
   const financeQuery = useQuery({
-    queryKey: ['students-finance-summary', financeFilter],
-    queryFn: () => studentsApi.getFinanceSummary(financeFilter),
+    queryKey: ['students-finance-summary', financeFilter, classFilter],
+    queryFn: () => studentsApi.getFinanceSummary(financeFilter, classFilter || undefined),
     enabled: tab === 2,
   });
 
@@ -313,6 +313,10 @@ export default function Students() {
   });
 
   const classes = classesQuery.data ?? [];
+  const visibleClasses = useMemo(
+    () => (classFilter ? classes.filter((c: any) => c.id === classFilter) : classes),
+    [classes, classFilter],
+  );
   const routes = routesQuery.data ?? [];
   const students = studentsQuery.data ?? [];
   const financeKpis = financeQuery.data?.kpis ?? {
@@ -836,9 +840,13 @@ export default function Students() {
                         <SprintlyTd first>
                           <div className="font-semibold text-slate-900 dark:text-white">{s.fullName}</div>
                           {s.studentCode && (
-                            <div className="text-[11px] text-slate-400 font-mono tabular-nums" dir="ltr">
-                              #{s.studentCode}
-                            </div>
+                            <span
+                              dir="ltr"
+                              title="کۆدی چوونەژوورەوەی دایک و باوک (/parent)"
+                              className="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums"
+                            >
+                              {s.studentCode}
+                            </span>
                           )}
                         </SprintlyTd>
                         <SprintlyTd>
@@ -943,7 +951,47 @@ export default function Students() {
       {/* TAB 1: CLASSES                                                    */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       {tab === 1 && (
-        <div>
+        <div className="space-y-4">
+          {classes.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <select
+                  value={classFilter}
+                  onChange={(e) => {
+                    setClassFilter(e.target.value);
+                    setStudentsPage(1);
+                    setFinancePage(1);
+                  }}
+                  className={`${SPRINTLY_CONTROL_CLS} min-w-[180px]`}
+                >
+                  <option value="">هەموو پۆلەکان</option>
+                  {classes.map((c: any) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.section}) — {c.academicYear}
+                    </option>
+                  ))}
+                </select>
+                {classFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClassFilter('');
+                      setStudentsPage(1);
+                      setFinancePage(1);
+                    }}
+                    className={SPRINTLY_SECONDARY_BTN_CLS}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>پاککردنەوە</span>
+                  </button>
+                )}
+              </div>
+              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                {visibleClasses.length} پۆل
+              </span>
+            </div>
+          )}
+
           {classesQuery.isLoading ? (
             <div className={`${PANEL_CLS} py-16 flex justify-center`}>
               <CircularProgress size={26} />
@@ -967,7 +1015,7 @@ export default function Students() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {classes.map((c: any) => {
+              {visibleClasses.map((c: any) => {
                 const pct = c.capacityUsagePct ?? 0;
                 const barColor =
                   pct >= 95 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-[#0d6e4f] dark:bg-emerald-500';
@@ -1101,6 +1149,23 @@ export default function Students() {
             </div>
 
             <SprintlyFilterBar>
+              <select
+                value={classFilter}
+                onChange={(e) => {
+                  setClassFilter(e.target.value);
+                  setFinancePage(1);
+                  setStudentsPage(1);
+                }}
+                className={`${SPRINTLY_CONTROL_CLS} min-w-[165px]`}
+              >
+                <option value="">هەموو پۆلەکان</option>
+                {classes.map((c: any) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.section}) — {c.academicYear}
+                  </option>
+                ))}
+              </select>
+
               {[
                 { key: 'OVERDUE' as const, label: 'دواکەوتووەکان' },
                 { key: 'UNPAID' as const, label: 'نەدراوەکان' },
@@ -1254,14 +1319,22 @@ export default function Students() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">کۆدی خوێندکار</label>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
+                  کۆدی خوێندکار (پۆرتاڵی دایک و باوک)
+                </label>
                 <input
                   type="text"
                   dir="ltr"
+                  placeholder="خۆکار"
                   value={studentForm.studentCode}
                   onChange={(e) => setStudentForm({ ...studentForm, studentCode: e.target.value })}
-                  className={`${INPUT_CLS} text-right`}
+                  className={`${INPUT_CLS} text-right font-mono tabular-nums`}
                 />
+                {editingStudent && studentForm.studentCode && (
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    لینک: <span dir="ltr" className="font-mono">/parent</span>
+                  </p>
+                )}
               </div>
             </div>
 

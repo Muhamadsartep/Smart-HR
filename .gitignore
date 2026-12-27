@@ -13,3 +13,5 @@ coverage/
 .claude/
 .cursor/
 .gemini/
+
+.unslop-anything/

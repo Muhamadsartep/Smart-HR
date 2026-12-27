@@ -333,6 +333,25 @@
 /* Tabular numbers helper */
 .tabular { font-variant-numeric: tabular-nums; }
 
+/* Hide scrollbars cleanly while keeping scrollability */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Honor user reduced-motion preference globally */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Soft section title */
 .section-title {
   font-size: 14px; font-weight: 700; color: #1E293B;

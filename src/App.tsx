@@ -404,7 +404,21 @@ function ForceUpdateGate({ children }: { children: React.ReactNode }) {
             }
 
             // Clear localStorage and sessionStorage to ensure a clean state
+            // Preserve parent_auth_token so parents are never logged out on app updates
+            let savedParentToken: string | null = null;
+            try {
+              savedParentToken = localStorage.getItem('parent_auth_token');
+            } catch {
+              savedParentToken = null;
+            }
             localStorage.clear();
+            if (savedParentToken) {
+              try {
+                localStorage.setItem('parent_auth_token', savedParentToken);
+              } catch {
+                /* ignore storage write failure before reload */
+              }
+            }
             sessionStorage.clear();
 
             // Force hard reload
@@ -426,12 +440,15 @@ function ForceUpdateGate({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const [showSplash, setShowSplash] = useState(true);
+  const isParentRoute =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/parent');
+  const [showSplash, setShowSplash] = useState(!isParentRoute);
 
   useEffect(() => {
+    if (isParentRoute) return;
     const timer = setTimeout(() => setShowSplash(false), 1200);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isParentRoute]);
 
   if (showSplash) {
     return <SplashScreen />;

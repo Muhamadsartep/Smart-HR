@@ -86,7 +86,7 @@ export interface UseDriverLiveTrackingOptions {
   target: LiveTrackingTarget | null;
   onAutoStarted?: (tripId: string) => void;
   onTripLogged?: (tripId: string) => void;
-  onLocationSent?: () => void;
+  onLocationSent?: (point: { latitude: number; longitude: number; timestamp: string }) => void;
 }
 
 /**
@@ -320,7 +320,7 @@ export function useDriverLiveTracking({
           });
           if (cancelled) return;
           setLastStatus('شوێن نێردرا');
-          callbacksRef.current.onLocationSent?.();
+          callbacksRef.current.onLocationSent?.({ latitude: lat, longitude: lng, timestamp });
         } else {
           const resp = await schoolTransportApi.driverPing({
             routeId: curTarget.routeId,

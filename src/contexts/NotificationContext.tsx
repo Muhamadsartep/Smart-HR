@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import { UserRole } from '../types';
 import { documentsApi, shiftSwapsApi, announcementsApi } from '../services/api';
 
 export type NotificationType = 'info' | 'warning' | 'success' | 'error';
@@ -61,14 +63,27 @@ function saveLocalReadIds(ids: Set<string>) {
 
 export const NotificationProvider: React.FC<NotificationProviderProps> = ({ children }) => {
   const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [readAnnouncementIds, setReadAnnouncementIds] = useState<Set<string>>(() => getLocalReadIds());
 
   const fetchedRef = useRef(false);
 
+  const isDriverUser =
+    user?.role === UserRole.DRIVER ||
+    (user?.roleName || '').toUpperCase() === 'DRIVER' ||
+    user?.roleName === 'شۆفێر';
+  const isPortalRoute =
+    location.pathname.startsWith('/driver') ||
+    location.pathname.startsWith('/parent') ||
+    (typeof window !== 'undefined' &&
+      (window.location.pathname.startsWith('/driver') ||
+        window.location.pathname.startsWith('/parent')));
+  const skipHrRequests = !isAuthenticated || !user || isDriverUser || isPortalRoute;
+
   // ── Fetch announcements as notifications ──────────────────────────────────
   const fetchAnnouncements = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (skipHrRequests) return;
     try {
       const announcements = await announcementsApi.getAll();
       const localReads = getLocalReadIds();
@@ -105,10 +120,10 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     } catch (err) {
       console.error('Failed to fetch announcements for notifications:', err);
     }
-  }, [isAuthenticated]);
+  }, [skipHrRequests]);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (skipHrRequests) {
       fetchedRef.current = false;
       setNotifications([]);
       return;
@@ -116,11 +131,11 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     fetchAnnouncements();
     const interval = setInterval(fetchAnnouncements, 45_000);
     return () => clearInterval(interval);
-  }, [isAuthenticated, fetchAnnouncements]);
+  }, [skipHrRequests, fetchAnnouncements]);
 
   // ── Fetch expiry notifications ─────────────────────────────────────────────
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (skipHrRequests) {
       fetchedRef.current = false;
       setNotifications(prev => prev.filter(n => !n.id.startsWith('expiry-')));
       return;
@@ -153,13 +168,13 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     };
 
     fetchExpiryNotifications();
-  }, [isAuthenticated]);
+  }, [skipHrRequests]);
 
   // ── Shift-swap status change notifications (poll every 30s) ────────────────
   const swapStatusRef = useRef<Record<string, string>>({});
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
+    if (skipHrRequests || !user?.id) return;
 
     const STATUS_LABELS: Record<string, { title: string; message: string; type: NotificationType }> = {
       PENDING_DEPT_HEAD: {
@@ -221,7 +236,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     checkSwaps();
     const interval = setInterval(checkSwaps, 30_000);
     return () => clearInterval(interval);
-  }, [isAuthenticated, user?.id]);
+  }, [skipHrRequests, user?.id]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -250,7 +265,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
       return next;
     });
 
-    if (id.startsWith('ann-') || !id.includes('-')) {
+    if (!skipHrRequests && (id.startsWith('ann-') || !id.includes('-'))) {
       announcementsApi.markAsRead(rawAnnId).catch(() => {});
     }
   };
@@ -269,7 +284,9 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
       return next;
     });
 
-    announcementsApi.markAllAsRead().catch(() => {});
+    if (!skipHrRequests) {
+      announcementsApi.markAllAsRead().catch(() => {});
+    }
   };
 
   // ── Announcement specific helpers for Announcements page ────────────────────

@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { leavesApi } from '../services/api';
 import { useAuth } from './AuthContext';
+import { UserRole } from '../types';
 
 export type LeaveStatus = 'PENDING_HEAD' | 'PENDING_HR' | 'APPROVED' | 'REJECTED';
 export type LeaveType = 'ANNUAL' | 'SICK' | 'MATERNITY' | 'EMERGENCY' | 'UNPAID' | 'HOURLY';
@@ -48,10 +50,24 @@ const LeaveContext = createContext<LeaveContextType | undefined>(undefined);
 export function LeaveProvider({ children }: { children: ReactNode }) {
   const [leaveRequests, setLeaveRequests] = useState<DbLeave[]>([]);
   const [loading, setLoading] = useState(true);
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  const isDriverUser =
+    user?.role === UserRole.DRIVER ||
+    (user?.roleName || '').toUpperCase() === 'DRIVER' ||
+    user?.roleName === 'شۆفێر';
+  const isPortalRoute =
+    location.pathname.startsWith('/driver') ||
+    location.pathname.startsWith('/parent') ||
+    (typeof window !== 'undefined' &&
+      (window.location.pathname.startsWith('/driver') ||
+        window.location.pathname.startsWith('/parent')));
+  const skipHrRequests = !isAuthenticated || !user || isDriverUser || isPortalRoute;
 
   const refresh = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (skipHrRequests) {
+      setLeaveRequests([]);
       setLoading(false);
       return;
     }
@@ -64,7 +80,7 @@ export function LeaveProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [skipHrRequests]);
 
   useEffect(() => {
     refresh();

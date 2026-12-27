@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   Dialog,
@@ -90,18 +90,18 @@ const busMapIcon = L.divIcon({
   html: renderToStaticMarkup(
     <div style={{ position: 'relative', width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <span
-        className="animate-ping"
+        className="animate-ping motion-reduce:hidden"
         style={{
           position: 'absolute',
           inset: 2,
           borderRadius: '50%',
-          background: 'rgba(217,119,6,0.4)',
+          background: 'rgba(13,110,79,0.32)',
         }}
       />
       <div
         style={{
           position: 'relative',
-          background: '#d97706',
+          background: '#0d6e4f',
           color: '#fff',
           borderRadius: '50%',
           width: 34,
@@ -110,7 +110,7 @@ const busMapIcon = L.divIcon({
           alignItems: 'center',
           justifyContent: 'center',
           border: '3px solid #fff',
-          boxShadow: '0 4px 12px rgba(217,119,6,0.5)',
+          boxShadow: '0 4px 12px rgba(15,23,42,0.35)',
         }}
       >
         <Bus size={18} />
@@ -126,12 +126,12 @@ const stopMapIcon = L.divIcon({
   html: renderToStaticMarkup(
     <div
       style={{
-        background: '#4f46e5',
+        background: '#0f172a',
         color: '#fff',
         borderRadius: '50%',
         padding: 4,
         border: '2px solid #fff',
-        boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
+        boxShadow: '0 2px 6px rgba(15,23,42,0.3)',
       }}
     >
       <MapPin size={14} />
@@ -168,7 +168,7 @@ function LiveMapBounds({
 
 const playbackStartIcon = L.divIcon({
   html: renderToStaticMarkup(
-    <div style={{ background: '#16a34a', color: '#fff', borderRadius: '50%', width: 18, height: 18, border: '3px solid #fff', boxShadow: '0 2px 6px rgba(22,163,74,0.45)' }} />,
+    <div style={{ background: '#0d6e4f', color: '#fff', borderRadius: '50%', width: 18, height: 18, border: '3px solid #fff', boxShadow: '0 2px 6px rgba(15,23,42,0.35)' }} />,
   ),
   className: '',
   iconSize: [18, 18],
@@ -177,7 +177,7 @@ const playbackStartIcon = L.divIcon({
 
 const playbackEndIcon = L.divIcon({
   html: renderToStaticMarkup(
-    <div style={{ background: '#dc2626', color: '#fff', borderRadius: '50%', width: 18, height: 18, border: '3px solid #fff', boxShadow: '0 2px 6px rgba(220,38,38,0.45)' }} />,
+    <div style={{ background: '#dc2626', color: '#fff', borderRadius: '50%', width: 18, height: 18, border: '3px solid #fff', boxShadow: '0 2px 6px rgba(15,23,42,0.35)' }} />,
   ),
   className: '',
   iconSize: [18, 18],
@@ -194,21 +194,26 @@ function computeBearingDeg(lat1: number, lon1: number, lat2: number, lon2: numbe
   return (toDeg(Math.atan2(y, x)) + 360) % 360;
 }
 
+const ICON_CACHE_LIMIT = 50;
 const playbackBusIconCache = new Map<number, L.DivIcon>();
 function getDirectionalPlaybackBusIcon(headingDeg: number): L.DivIcon {
   const q = ((Math.round(headingDeg / 5) * 5) % 360 + 360) % 360;
   const cached = playbackBusIconCache.get(q);
   if (cached) return cached;
+  if (playbackBusIconCache.size >= ICON_CACHE_LIMIT) {
+    const oldest = playbackBusIconCache.keys().next().value;
+    if (oldest !== undefined) playbackBusIconCache.delete(oldest);
+  }
   const busSvgMarkup = renderToStaticMarkup(<Bus size={16} />);
   const icon = L.divIcon({
     html: `<div style="position:relative;width:54px;height:54px;display:flex;align-items:center;justify-content:center;">
-      <span class="animate-ping" style="position:absolute;inset:6px;border-radius:50%;background:rgba(37,99,235,0.35);"></span>
+      <span class="animate-ping motion-reduce:hidden" style="position:absolute;inset:6px;border-radius:50%;background:rgba(13,110,79,0.3);"></span>
       <div style="position:absolute;inset:0;transform:rotate(${q}deg);display:flex;justify-content:center;align-items:flex-start;pointer-events:none;">
         <svg width="16" height="12" viewBox="0 0 16 12" style="margin-top:-2px;filter:drop-shadow(0 1px 2px rgba(15,23,42,0.45));">
-          <path d="M8 0 L15 11 L8 8 L1 11 Z" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
+          <path d="M8 0 L15 11 L8 8 L1 11 Z" fill="#0d6e4f" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
         </svg>
       </div>
-      <div style="position:relative;background:#2563eb;color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 14px rgba(37,99,235,0.55);">
+      <div style="position:relative;background:#0d6e4f;color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(15,23,42,0.35);">
         ${busSvgMarkup}
       </div>
     </div>`,
@@ -224,9 +229,13 @@ const playbackStopIconCache = new Map<number, L.DivIcon>();
 function getPlaybackStopIcon(num: number): L.DivIcon {
   const cached = playbackStopIconCache.get(num);
   if (cached) return cached;
+  if (playbackStopIconCache.size >= ICON_CACHE_LIMIT) {
+    const oldest = playbackStopIconCache.keys().next().value;
+    if (oldest !== undefined) playbackStopIconCache.delete(oldest);
+  }
   const icon = L.divIcon({
     html: renderToStaticMarkup(
-      <div style={{ background: '#4f46e5', color: '#fff', borderRadius: '50%', width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 11, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(79,70,229,0.4)' }}>
+      <div style={{ background: '#0f172a', color: '#fff', borderRadius: '50%', width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(15,23,42,0.35)' }}>
         {num}
       </div>,
     ),
@@ -425,20 +434,20 @@ function TripPlaybackSection({
     <div className="rounded-[10px] border border-[#E2E8F0] overflow-hidden bg-white">
       <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-bold text-[#0F172A] inline-flex items-center gap-1.5">
-          <Play className="w-3.5 h-3.5 text-indigo-600" />
+          <Play className="w-3.5 h-3.5 text-[#0d6e4f]" aria-hidden="true" />
           <span>لێدانەوەی گەشت لەسەر نەخشە</span>
         </span>
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono tabular-nums" dir="ltr">
-            {fmtBaghdadTimeOnly(currentPt?.recordedAt)}
+        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono tabular-nums">
+            <bdi dir="ltr">{fmtBaghdadTimeOnly(currentPt?.recordedAt)}</bdi>
           </span>
-          <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 tabular-nums">
+          <span className="px-2 py-0.5 rounded bg-emerald-50 text-[#0d6e4f] tabular-nums">
             {currentPt?.speed != null ? `${currentPt.speed} کم/ک` : '— کم/ک'}
           </span>
-          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 tabular-nums" dir="ltr">
-            {currentPt?.accuracy != null ? `±${Math.round(currentPt.accuracy)}m` : '±—m'}
+          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 tabular-nums">
+            <bdi dir="ltr">{currentPt?.accuracy != null ? `±${Math.round(currentPt.accuracy)}m` : '±—m'}</bdi>
           </span>
-          <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 tabular-nums">
+          <span className="px-2 py-0.5 rounded bg-emerald-50 text-[#0d6e4f] tabular-nums">
             خاڵی {safeIdx + 1} لە {logs.length}
           </span>
         </div>
@@ -466,9 +475,9 @@ function TripPlaybackSection({
             <Polyline positions={fullPath} pathOptions={{ color: '#64748b', weight: 3, opacity: 0.65, dashArray: '6 8' }} />
           )}
 
-          {/* Smoothly extending traversed path bold solid blue */}
+          {/* Smoothly extending traversed path bold solid emerald */}
           {traversedPath.length > 1 && (
-            <Polyline positions={traversedPath} pathOptions={{ color: '#2563eb', weight: 4.5, opacity: 0.95 }} />
+            <Polyline positions={traversedPath} pathOptions={{ color: '#0d6e4f', weight: 4.5, opacity: 0.95 }} />
           )}
 
           {/* Numbered route stops */}
@@ -508,13 +517,14 @@ function TripPlaybackSection({
       {/* Controls Bar */}
       <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-t border-[#E2E8F0] space-y-2">
         {!canPlay && (
-          <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-[6px] px-2.5 py-1.5">
-            بۆ لێدانەوە لانیکەم ٢ خاڵی GPS پێویستە.
+          <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-[6px] px-2.5 py-1.5">
+            بۆ لێدانەوە لانیکەم 2 خاڵی GPS پێویستە.
           </p>
         )}
         <div className="flex items-center gap-2">
           <input
             type="range"
+            aria-label="پێشکەوتنی لێدانەوەی گەشت"
             min={0}
             max={maxIdx}
             step={0.01}
@@ -531,7 +541,7 @@ function TripPlaybackSection({
                 onPlaybackIdxChange(fIdx);
               }
             }}
-            className="flex-1 accent-indigo-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex-1 accent-[#0d6e4f] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           />
         </div>
 
@@ -542,18 +552,19 @@ function TripPlaybackSection({
               disabled={!canPlay || safeIdx <= 0}
               onClick={() => jumpToIndex(safeIdx - 1)}
               className="inline-flex items-center justify-center w-8 h-8 rounded-[6px] border border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+              aria-label="هەنگاوی پێشوو"
               title="هەنگاوی پێشوو"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <button
               type="button"
               disabled={!canPlay}
               onClick={handleTogglePlay}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[6px] bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[6px] bg-[#0d6e4f] hover:bg-[#0a583f] text-white text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              {isPlaying ? <Pause className="w-3.5 h-3.5" aria-hidden="true" /> : <Play className="w-3.5 h-3.5" aria-hidden="true" />}
               <span>{isPlaying ? 'وەستان' : 'لێدان'}</span>
             </button>
 
@@ -562,22 +573,23 @@ function TripPlaybackSection({
               disabled={!canPlay || safeIdx >= maxIdx}
               onClick={() => jumpToIndex(safeIdx + 1)}
               className="inline-flex items-center justify-center w-8 h-8 rounded-[6px] border border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+              aria-label="هەنگاوی دواتر"
               title="هەنگاوی دواتر"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <button
               type="button"
               onClick={() => setFollowBus((f) => !f)}
-              className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-[6px] text-[11px] font-bold border cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-[6px] text-xs font-bold border cursor-pointer transition-colors ${
                 followBus
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  ? 'bg-emerald-50 text-[#0d6e4f] border-emerald-200 hover:bg-emerald-100'
                   : 'bg-white text-slate-600 border-[#CBD5E1] hover:bg-slate-100'
               }`}
               title="شوێنکەوتنی پاس لەسەر نەخشە لە کاتی لێدانەوەدا"
             >
-              <LocateFixed className="w-3.5 h-3.5" />
+              <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
               <span>شوێنکەوتنی پاس</span>
             </button>
           </div>
@@ -588,9 +600,9 @@ function TripPlaybackSection({
                 key={sp}
                 type="button"
                 onClick={() => setSpeed(sp)}
-                className={`h-7 px-2 rounded-[6px] text-[11px] font-bold border cursor-pointer tabular-nums ${
+                className={`h-8 px-2.5 rounded-[6px] text-xs font-bold border cursor-pointer tabular-nums ${
                   speed === sp
-                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    ? 'bg-[#0d6e4f] text-white border-[#0d6e4f]'
                     : 'bg-white text-slate-600 border-[#CBD5E1] hover:bg-slate-100'
                 }`}
               >
@@ -625,7 +637,7 @@ const selectedStopMapIcon = L.divIcon({
         borderRadius: '50%',
         padding: 5,
         border: '2px solid #fff',
-        boxShadow: '0 2px 10px rgba(220,38,38,0.45)',
+        boxShadow: '0 2px 8px rgba(15,23,42,0.35)',
       }}
     >
       <MapPin size={16} />
@@ -645,7 +657,7 @@ const alertMapIcon = L.divIcon({
         borderRadius: '50%',
         padding: 6,
         border: '2px solid #fff',
-        boxShadow: '0 2px 10px rgba(234,88,12,0.45)',
+        boxShadow: '0 2px 8px rgba(15,23,42,0.35)',
       }}
     >
       <AlertTriangle size={16} />
@@ -695,25 +707,42 @@ function formatDistanceKm(value: number | null | undefined): string {
   return `${rounded} کم`;
 }
 
+function fmtDuration(minutes: number | null | undefined): string {
+  if (minutes == null) return '—';
+  const m = Number(minutes);
+  if (!Number.isFinite(m) || m < 1) return '< 1 خولەک';
+  const total = Math.round(m);
+  if (total < 60) return `${total} خولەک`;
+  const h = Math.floor(total / 60);
+  const rem = total % 60;
+  if (rem === 0) return `${h} کاتژمێر`;
+  return `${h} کاتژمێر و ${rem} خولەک`;
+}
+
+const EMERALD_CHECKBOX_SX = {
+  color: '#64748b',
+  '&.Mui-checked': { color: '#0d6e4f' },
+};
+
 // Reusable Sprintly Tailwind tokens (flat white panels without triggering index.css 20px !important override)
 const PANEL_CLS =
   'bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800';
 
 const INPUT_CLS =
-  'w-full h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0d6e4f] dark:focus:border-emerald-500 transition-colors';
+  'w-full h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#0d6e4f] focus-visible:border-[#0d6e4f] dark:focus-visible:border-emerald-500 transition-colors';
 
 const TH_CLS =
-  'px-4 py-2.5 text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/70 dark:border-slate-800 whitespace-nowrap text-right';
+  'px-4 py-2.5 text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/70 dark:border-slate-800 whitespace-nowrap text-start';
 
 const TD_CLS =
   'px-4 py-3 text-sm text-slate-700 dark:text-slate-200 border-b border-slate-100 dark:border-slate-800/80';
 
 function LiveDot({ color = 'bg-emerald-500', ping = true }: { color?: string; ping?: boolean }) {
   return (
-    <span className="relative inline-flex h-2 w-2 flex-shrink-0">
+    <span className="relative inline-flex h-2 w-2 flex-shrink-0" aria-hidden="true">
       {ping && (
         <span
-          className={`absolute inline-flex h-full w-full rounded-full ${color} opacity-75 animate-ping`}
+          className={`absolute inline-flex h-full w-full rounded-full ${color} opacity-75 animate-ping motion-reduce:hidden`}
         />
       )}
       <span className={`relative inline-flex h-2 w-2 rounded-full ${color}`} />
@@ -810,10 +839,24 @@ function SimplePagination({
 }
 
 const ROWS_PER_PAGE = 15;
+const TAB_SLUGS: Record<0 | 1 | 2 | 3, string> = {
+  0: 'routes',
+  1: 'history',
+  2: 'rewards',
+  3: 'alerts',
+};
+
+function parseTabParam(raw: string | null): 0 | 1 | 2 | 3 {
+  if (raw === '1' || raw === 'history') return 1;
+  if (raw === '2' || raw === 'rewards') return 2;
+  if (raw === '3' || raw === 'alerts') return 3;
+  return 0;
+}
 
 export default function SchoolTransport() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const canManage =
     user?.role === UserRole.SUPER_ADMIN ||
@@ -821,7 +864,17 @@ export default function SchoolTransport() {
     user?.isTenantAdmin ||
     user?.isPlatformAdmin;
 
-  const [tab, setTab] = useState<0 | 1 | 2 | 3>(0);
+  const tab = parseTabParam(searchParams.get('tab'));
+  const setTab = (next: 0 | 1 | 2 | 3) => {
+    setSearchParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        updated.set('tab', TAB_SLUGS[next]);
+        return updated;
+      },
+      { replace: true },
+    );
+  };
 
   // Tab 0 unified table filters & pagination
   const [showRouteFilters, setShowRouteFilters] = useState(false);
@@ -829,8 +882,13 @@ export default function SchoolTransport() {
   const [routeStatusFilter, setRouteStatusFilter] = useState<'ALL' | 'LIVE' | 'GARAGE'>('ALL');
   const [unifiedPage, setUnifiedPage] = useState(1);
 
-  // Tab 1 history pagination
+  // Tab 1 history & Tab 3 alerts pagination
   const [historyPage, setHistoryPage] = useState(1);
+  const [alertsPage, setAlertsPage] = useState(1);
+
+  // Destructive delete confirmations
+  const [confirmDeleteRoute, setConfirmDeleteRoute] = useState<{ id: string; name: string } | null>(null);
+  const [confirmDeleteStop, setConfirmDeleteStop] = useState<{ id: string; name: string } | null>(null);
 
   // Live map modal state (ONLY opened for buses with an ACTIVE trip)
   const [liveMapBusId, setLiveMapBusId] = useState<string | null>(null);
@@ -1011,6 +1069,7 @@ export default function SchoolTransport() {
     mutationFn: (id: string) => schoolTransportApi.deleteRoute(id),
     onSuccess: () => {
       toast.success('هێڵ سڕایەوە');
+      setConfirmDeleteRoute(null);
       invalidateAll();
     },
     onError: (e: any) => toast.error(e?.message || 'سڕینەوە سەرکەوتوو نەبوو'),
@@ -1064,6 +1123,7 @@ export default function SchoolTransport() {
     mutationFn: (id: string) => schoolTransportApi.deleteStop(id),
     onSuccess: () => {
       toast.success('وێستگە سڕایەوە');
+      setConfirmDeleteStop(null);
       invalidateAll();
     },
     onError: (e: any) => toast.error(e?.message || 'سڕینەوە سەرکەوتوو نەبوو'),
@@ -1219,8 +1279,10 @@ export default function SchoolTransport() {
     }
   };
 
-  const resetAlertFilters = () =>
+  const resetAlertFilters = () => {
     setAlertFilter({ type: '', routeId: '', vehicleId: '', unreadOnly: false, from: '', to: '' });
+    setAlertsPage(1);
+  };
 
   const hasActiveAlertFilters = Boolean(
     alertFilter.type ||
@@ -1383,6 +1445,19 @@ export default function SchoolTransport() {
     [historyTrips, safeHistoryPage],
   );
 
+  const safeAlertsPage = Math.min(
+    alertsPage,
+    Math.max(1, Math.ceil(alertsList.length / ROWS_PER_PAGE)),
+  );
+  const paginatedAlerts = useMemo(
+    () =>
+      alertsList.slice(
+        (safeAlertsPage - 1) * ROWS_PER_PAGE,
+        safeAlertsPage * ROWS_PER_PAGE,
+      ),
+    [alertsList, safeAlertsPage],
+  );
+
   return (
     <SprintlyPageShell
       parentLabel="خوێندکاران"
@@ -1408,10 +1483,11 @@ export default function SchoolTransport() {
           <button
             type="button"
             onClick={invalidateAll}
+            aria-label="نوێکردنەوە"
             title="نوێکردنەوە"
             className={`${SPRINTLY_SECONDARY_BTN_CLS} !px-2.5`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${busesQuery.isFetching ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${busesQuery.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
           </button>
 
           {canManage && (
@@ -1480,7 +1556,7 @@ export default function SchoolTransport() {
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>فلتەر</span>
               {routeActiveFilterCount > 0 && (
-                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d6e4f] text-white text-[10px] font-semibold tabular-nums leading-none">
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#0d6e4f] text-white text-xs font-semibold tabular-nums leading-none">
                   {routeActiveFilterCount}
                 </span>
               )}
@@ -1522,9 +1598,9 @@ export default function SchoolTransport() {
                       <button
                         type="button"
                         onClick={() => setLiveMapBusId(bus.id)}
-                        className="inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium text-white bg-[#0d6e4f] hover:bg-[#0a583f] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium text-white bg-[#0d6e4f] hover:bg-[#0a583f] transition-colors cursor-pointer"
                       >
-                        <MapPin className="w-3 h-3" />
+                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>نەخشەی زیندوو</span>
                       </button>
                       {canManage && activeTrip && (
@@ -1534,9 +1610,9 @@ export default function SchoolTransport() {
                             setForceEndTarget({ tripId: activeTrip.id, plateNumber: bus.plateNumber })
                           }
                           disabled={endTripMut.isPending}
-                          className="inline-flex items-center gap-1 h-6 px-2 rounded-md text-[11px] font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 hover:bg-rose-100 transition-colors cursor-pointer disabled:opacity-50"
                         >
-                          <Square className="w-2.5 h-2.5" />
+                          <Square className="w-3 h-3" aria-hidden="true" />
                           <span>کۆتاییهێنان</span>
                         </button>
                       )}
@@ -1552,9 +1628,10 @@ export default function SchoolTransport() {
             <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800 p-3">
               <SprintlyFilterBar>
                 <div className="relative flex-1 min-w-[220px] max-w-sm">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 end-3 pointer-events-none" aria-hidden="true" />
                   <input
                     type="text"
+                    aria-label="گەڕان بە هێڵ، شۆفێر، یان ژمارەی پاس"
                     value={routeSearch}
                     onChange={(e) => {
                       setRouteSearch(e.target.value);
@@ -1604,7 +1681,22 @@ export default function SchoolTransport() {
           {/* Unified Buses & Routes Floating Table */}
           {busesQuery.isLoading && routesQuery.isLoading ? (
             <div className={`${PANEL_CLS} py-14 flex items-center justify-center`}>
-              <CircularProgress size={26} />
+              <CircularProgress size={26} sx={{ color: '#0d6e4f' }} />
+            </div>
+          ) : (busesQuery.isError || routesQuery.isError) && unifiedRows.length === 0 ? (
+            <div role="alert" className={`${PANEL_CLS} py-14 px-6 text-center space-y-3`}>
+              <AlertTriangle className="w-7 h-7 text-rose-600 mx-auto" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                نەتوانرا زانیارییەکانی پاس و هێڵەکان بهێنرێت
+              </h3>
+              <button
+                type="button"
+                onClick={invalidateAll}
+                className={SPRINTLY_PRIMARY_BTN_CLS}
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>دووبارە هەوڵبدەرەوە</span>
+              </button>
             </div>
           ) : paginatedUnifiedRows.length === 0 ? (
             <div className={`${PANEL_CLS} py-14 px-6 text-center`}>
@@ -1645,14 +1737,14 @@ export default function SchoolTransport() {
             <>
               <SprintlyTable minWidthClass="min-w-[920px]">
                 <SprintlyThead>
-                  <th className="px-4 pb-2 font-medium text-right w-12">#</th>
-                  <th className="px-4 pb-2 font-medium text-right">هێڵ</th>
-                  <th className="px-4 pb-2 font-medium text-right">پاسی تەرخانکراو</th>
-                  <th className="px-4 pb-2 font-medium text-right">دۆخ</th>
-                  <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
-                  <th className="px-4 pb-2 font-medium text-right">وێستگە</th>
-                  <th className="px-4 pb-2 font-medium text-right">خوێندکار</th>
-                  <th className="px-4 pb-2 font-medium text-right">کردارەکان</th>
+                  <th className="w-12">#</th>
+                  <th>هێڵ</th>
+                  <th>پاسی تەرخانکراو</th>
+                  <th>دۆخ</th>
+                  <th>شۆفێر</th>
+                  <th>وێستگە</th>
+                  <th>خوێندکار</th>
+                  <th>کردارەکان</th>
                 </SprintlyThead>
                 <tbody>
                   {paginatedUnifiedRows.map((row, idx) => {
@@ -1663,33 +1755,32 @@ export default function SchoolTransport() {
                         key={row.key}
                         tone={isLive ? 'emerald' : 'default'}
                       >
-                        <SprintlyTd first className="text-xs text-slate-400 font-mono tabular-nums">
+                        <SprintlyTd first className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                           {rowNumber}
                         </SprintlyTd>
                         <SprintlyTd>
                           {route ? (
-                            <div>
+                            <div className="text-start">
                               <div className="font-semibold text-slate-900 dark:text-slate-100">
                                 {route.name}
                               </div>
-                              <div className="text-[11px] font-mono text-slate-400" dir="ltr">
-                                {route.code}
+                              <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                                <bdi dir="ltr">{route.code}</bdi>
                               </div>
                             </div>
                           ) : (
-                            <span className="text-xs text-slate-400">بێ هێڵ</span>
+                            <span className="text-xs text-slate-500">بێ هێڵ</span>
                           )}
                         </SprintlyTd>
                         <SprintlyTd>
                           {vehicle ? (
                             <span
-                              dir="ltr"
                               className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 text-xs font-medium font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap"
                             >
-                              {vehicle.model} · {vehicle.plateNumber}
+                              <bdi dir="ltr">{vehicle.model} · {vehicle.plateNumber}</bdi>
                             </span>
                           ) : (
-                            <span className="text-xs text-slate-400">تەرخان نەکراوە</span>
+                            <span className="text-xs text-slate-500">تەرخان نەکراوە</span>
                           )}
                         </SprintlyTd>
                         <SprintlyTd className="whitespace-nowrap">
@@ -1697,9 +1788,9 @@ export default function SchoolTransport() {
                             <div className="flex flex-col items-start gap-1">
                               <SprintlyDotBadge variant="emerald" label="لە گەشتدایە" />
                               {activeTrip?.startedVia === 'AUTO_GPS' && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
-                                  <Radio className="w-2.5 h-2.5" />
-                                  خۆکار - GPS
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-cyan-50 text-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
+                                  <Radio className="w-3 h-3" aria-hidden="true" />
+                                  خۆکار (GPS)
                                 </span>
                               )}
                             </div>
@@ -1712,12 +1803,9 @@ export default function SchoolTransport() {
                             {row.driverName || '—'}
                           </div>
                           {row.driverPhone && (
-                            <div
-                              className="text-[11px] text-slate-500 inline-flex items-center gap-1 font-mono"
-                              dir="ltr"
-                            >
-                              <Phone className="w-3 h-3" />
-                              {row.driverPhone}
+                            <div className="text-xs text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 font-mono">
+                              <Phone className="w-3 h-3" aria-hidden="true" />
+                              <bdi dir="ltr">{row.driverPhone}</bdi>
                             </div>
                           )}
                         </SprintlyTd>
@@ -1733,9 +1821,9 @@ export default function SchoolTransport() {
                               <button
                                 type="button"
                                 onClick={() => setLiveMapBusId(bus.id)}
-                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-white bg-[#0d6e4f] hover:bg-[#0a583f] transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium text-white bg-[#0d6e4f] hover:bg-[#0a583f] transition-colors cursor-pointer"
                               >
-                                <MapPin className="w-3.5 h-3.5" />
+                                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                                 <span>نەخشە</span>
                               </button>
                             )}
@@ -1744,9 +1832,9 @@ export default function SchoolTransport() {
                               onClick={() =>
                                 navigate(route ? `/students?routeId=${route.id}` : '/students')
                               }
-                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
+                              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
                             >
-                              <Users className="w-3.5 h-3.5" />
+                              <Users className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>خوێندکاران</span>
                             </button>
                             {canManage && route && (
@@ -1754,26 +1842,28 @@ export default function SchoolTransport() {
                                 <button
                                   type="button"
                                   onClick={() => openStopsModal(route)}
-                                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer"
+                                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer"
                                 >
-                                  <MapPin className="w-3.5 h-3.5" />
+                                  <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                                   <span>وێستگە</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => openEditRouteModal(route)}
+                                  aria-label={`دەستکاری هێڵی ${route.name}`}
                                   title="دەستکاری هێڵ"
-                                  className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                  className="inline-flex items-center justify-center w-8 h-8 rounded-md text-slate-600 hover:text-slate-900 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                                 >
-                                  <Edit2 className="w-3.5 h-3.5" />
+                                  <Edit2 className="w-4 h-4" aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => deleteRouteMut.mutate(route.id)}
+                                  onClick={() => setConfirmDeleteRoute({ id: route.id, name: route.name })}
+                                  aria-label={`سڕینەوەی هێڵی ${route.name}`}
                                   title="سڕینەوە"
-                                  className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                                  className="inline-flex items-center justify-center w-8 h-8 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <Trash2 className="w-4 h-4" aria-hidden="true" />
                                 </button>
                               </>
                             )}
@@ -1874,26 +1964,36 @@ export default function SchoolTransport() {
                 </option>
               ))}
             </select>
-            <input
-              type="date"
-              value={histFilter.from}
-              onChange={(e) => {
-                setHistFilter({ ...histFilter, from: e.target.value });
-                setHistoryPage(1);
-              }}
-              title="لە بەرواری"
-              className={SPRINTLY_CONTROL_CLS}
-            />
-            <input
-              type="date"
-              value={histFilter.to}
-              onChange={(e) => {
-                setHistFilter({ ...histFilter, to: e.target.value });
-                setHistoryPage(1);
-              }}
-              title="بۆ بەرواری"
-              className={SPRINTLY_CONTROL_CLS}
-            />
+            <div className="inline-flex items-center gap-1.5">
+              <label htmlFor="st-hist-from" className="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                لە
+              </label>
+              <input
+                id="st-hist-from"
+                type="date"
+                value={histFilter.from}
+                onChange={(e) => {
+                  setHistFilter({ ...histFilter, from: e.target.value });
+                  setHistoryPage(1);
+                }}
+                className={SPRINTLY_CONTROL_CLS}
+              />
+            </div>
+            <div className="inline-flex items-center gap-1.5">
+              <label htmlFor="st-hist-to" className="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                بۆ
+              </label>
+              <input
+                id="st-hist-to"
+                type="date"
+                value={histFilter.to}
+                onChange={(e) => {
+                  setHistFilter({ ...histFilter, to: e.target.value });
+                  setHistoryPage(1);
+                }}
+                className={SPRINTLY_CONTROL_CLS}
+              />
+            </div>
             {hasActiveHistoryFilters && (
               <button
                 type="button"
@@ -1909,7 +2009,22 @@ export default function SchoolTransport() {
           {/* Floating History Table */}
           {historyQuery.isLoading ? (
             <div className={`${PANEL_CLS} py-14 flex items-center justify-center`}>
-              <CircularProgress size={26} />
+              <CircularProgress size={26} sx={{ color: '#0d6e4f' }} />
+            </div>
+          ) : historyQuery.isError ? (
+            <div role="alert" className={`${PANEL_CLS} py-14 px-4 text-center space-y-3`}>
+              <AlertTriangle className="w-7 h-7 text-rose-600 mx-auto" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                نەتوانرا مێژووی گەشتەکان بهێنرێت
+              </h3>
+              <button
+                type="button"
+                onClick={() => historyQuery.refetch()}
+                className={SPRINTLY_PRIMARY_BTN_CLS}
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>دووبارە هەوڵبدەرەوە</span>
+              </button>
             </div>
           ) : historyTrips.length === 0 ? (
             <div className={`${PANEL_CLS} py-14 px-4 text-center`}>
@@ -1939,14 +2054,14 @@ export default function SchoolTransport() {
             <>
               <SprintlyTable minWidthClass="min-w-[820px]">
                 <SprintlyThead>
-                  <th className="px-4 pb-2 font-medium text-right">پاس</th>
-                  <th className="px-4 pb-2 font-medium text-right">هێڵ</th>
-                  <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
-                  <th className="px-4 pb-2 font-medium text-right">دەستپێک</th>
-                  <th className="px-4 pb-2 font-medium text-right">کۆتایی / دۆخ</th>
-                  <th className="px-4 pb-2 font-medium text-right">ماوە</th>
-                  <th className="px-4 pb-2 font-medium text-right">مەودا</th>
-                  <th className="px-4 pb-2 font-medium text-right">وردەکاری</th>
+                  <th>پاس</th>
+                  <th>هێڵ</th>
+                  <th>شۆفێر</th>
+                  <th>دەستپێک</th>
+                  <th>کۆتایی / دۆخ</th>
+                  <th>ماوە</th>
+                  <th>مەودا</th>
+                  <th>وردەکاری</th>
                 </SprintlyThead>
                 <tbody>
                   {paginatedHistoryTrips.map((t: any) => (
@@ -1956,13 +2071,13 @@ export default function SchoolTransport() {
                     >
                       <SprintlyTd first className="font-mono font-semibold whitespace-nowrap">
                         <div className="flex flex-col items-start gap-1">
-                          <span dir="ltr" className="text-slate-900 dark:text-white">
-                            {t.vehicle?.plateNumber || '—'}
+                          <span className="text-slate-900 dark:text-white">
+                            <bdi dir="ltr">{t.vehicle?.plateNumber || '—'}</bdi>
                           </span>
                           {t.startedVia === 'AUTO_GPS' && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium font-sans bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
-                              <Radio className="w-2.5 h-2.5" />
-                              خۆکار - GPS
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium font-sans bg-cyan-50 text-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-300 border border-cyan-200/70 dark:border-cyan-800/60">
+                              <Radio className="w-3 h-3" aria-hidden="true" />
+                              خۆکار (GPS)
                             </span>
                           )}
                         </div>
@@ -1974,7 +2089,7 @@ export default function SchoolTransport() {
                         {t.driver ? `${t.driver.firstName} ${t.driver.lastName}` : '—'}
                       </SprintlyTd>
                       <SprintlyTd className="text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap text-xs font-mono">
-                        <span dir="ltr">{fmtBaghdad(t.startedAt)}</span>
+                        <bdi dir="ltr">{fmtBaghdad(t.startedAt)}</bdi>
                       </SprintlyTd>
                       <SprintlyTd className="tabular-nums whitespace-nowrap">
                         {t.status === 'ACTIVE' ? (
@@ -1982,41 +2097,38 @@ export default function SchoolTransport() {
                         ) : (
                           <div className="flex flex-col items-start gap-1">
                             <SprintlyDotBadge variant="emerald" label="تەواوبوو" />
-                            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
-                              {fmtBaghdad(t.endedAt)}
+                            <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                              <bdi dir="ltr">{fmtBaghdad(t.endedAt)}</bdi>
                             </span>
                           </div>
                         )}
                       </SprintlyTd>
-                      <SprintlyTd className="tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
-                        {t.durationMinutes != null ? `${t.durationMinutes} خولەک` : '—'}
+                      <SprintlyTd className="tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300 text-xs sm:text-sm">
+                        {fmtDuration(t.durationMinutes)}
                       </SprintlyTd>
                       <SprintlyTd className="font-semibold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                         <div>{formatDistanceKm(t.distanceKm)}</div>
-                        {t.boardingCounts &&
-                          (t.boardingCounts.boarded > 0 ||
-                            t.boardingCounts.droppedOff > 0 ||
-                            t.boardingCounts.absent > 0) && (
-                            <div className="text-[10px] font-medium text-slate-500 flex items-center gap-1.5 mt-0.5">
-                              <span className="text-emerald-700 dark:text-emerald-400">
-                                سوار:{t.boardingCounts.boarded}
-                              </span>
-                              <span className="text-blue-700 dark:text-blue-400">
-                                دابەزی:{t.boardingCounts.droppedOff}
-                              </span>
-                              <span className="text-rose-700 dark:text-rose-400">
-                                نەهات:{t.boardingCounts.absent}
-                              </span>
-                            </div>
-                          )}
+                        {t.boardingCounts && (
+                          <div className="text-xs font-medium text-slate-500 flex items-center gap-2 mt-0.5">
+                            <span className="text-[#0d6e4f] dark:text-emerald-400">
+                              سوار {t.boardingCounts.boarded ?? 0}
+                            </span>
+                            <span className="text-[#2563eb] dark:text-blue-400">
+                              دابەزی {t.boardingCounts.droppedOff ?? 0}
+                            </span>
+                            <span className="text-rose-700 dark:text-rose-400">
+                              نەهات {t.boardingCounts.absent ?? 0}
+                            </span>
+                          </div>
+                        )}
                       </SprintlyTd>
                       <SprintlyTd last>
                         <button
                           type="button"
                           onClick={() => setSelectedHistoryTrip(t)}
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>بینین</span>
                         </button>
                       </SprintlyTd>
@@ -2051,8 +2163,11 @@ export default function SchoolTransport() {
               <div className="p-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">شۆفێر</label>
+                    <label htmlFor="st-reward-driver" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                      شۆفێر *
+                    </label>
                     <select
+                      id="st-reward-driver"
                       value={rewardForm.driverEmployeeId}
                       onChange={(e) => {
                         const d = drivers.find((x: any) => x.id === e.target.value);
@@ -2073,10 +2188,11 @@ export default function SchoolTransport() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      بڕی خەڵات (د.ع)
+                    <label htmlFor="st-reward-amount" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                      بڕی خەڵات (د.ع) *
                     </label>
                     <input
+                      id="st-reward-amount"
                       type="number"
                       value={rewardForm.amount}
                       onChange={(e) => setRewardForm({ ...rewardForm, amount: e.target.value })}
@@ -2085,10 +2201,11 @@ export default function SchoolTransport() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                    <label htmlFor="st-reward-trip" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                       گەشتی پەیوەندیدار (ئارەزوومەندانە)
                     </label>
                     <select
+                      id="st-reward-trip"
                       value={rewardForm.tripId}
                       onChange={(e) => setRewardForm({ ...rewardForm, tripId: e.target.value })}
                       className={INPUT_CLS}
@@ -2096,16 +2213,17 @@ export default function SchoolTransport() {
                       <option value="">بێ گەشتی دیاریکراو</option>
                       {historyTrips.slice(0, 20).map((t: any) => (
                         <option key={t.id} value={t.id}>
-                          {t.vehicle?.plateNumber} — {fmtBaghdad(t.startedAt)}
+                          {t.vehicle?.plateNumber} ({fmtBaghdad(t.startedAt)})
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                      هۆکاری خەڵات
+                    <label htmlFor="st-reward-reason" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                      هۆکاری خەڵات *
                     </label>
                     <input
+                      id="st-reward-reason"
                       type="text"
                       value={rewardForm.reason}
                       onChange={(e) => setRewardForm({ ...rewardForm, reason: e.target.value })}
@@ -2120,6 +2238,7 @@ export default function SchoolTransport() {
                     control={
                       <Checkbox
                         size="small"
+                        sx={EMERALD_CHECKBOX_SX}
                         checked={rewardForm.syncToPayrollBonus}
                         onChange={(e) =>
                           setRewardForm({ ...rewardForm, syncToPayrollBonus: e.target.checked })
@@ -2136,6 +2255,7 @@ export default function SchoolTransport() {
                     type="button"
                     disabled={
                       awardRewardMut.isPending ||
+                      !rewardForm.driverEmployeeId ||
                       !rewardForm.reason.trim() ||
                       !rewardForm.amount ||
                       Number(rewardForm.amount) <= 0
@@ -2143,7 +2263,7 @@ export default function SchoolTransport() {
                     onClick={() => awardRewardMut.mutate()}
                     className={SPRINTLY_PRIMARY_BTN_CLS}
                   >
-                    <CheckCircle2 className="w-4 h-4" />
+                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                     <span>تۆمارکردنی خەڵات</span>
                   </button>
                 </div>
@@ -2156,26 +2276,41 @@ export default function SchoolTransport() {
             <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
               کورتەی کارایی شۆفێرەکان
             </h2>
-            {driverSummaries.length === 0 ? (
+            {rewardsQuery.isError ? (
+              <div role="alert" className={`${PANEL_CLS} py-10 px-4 text-center space-y-3`}>
+                <AlertTriangle className="w-6 h-6 text-rose-600 mx-auto" aria-hidden="true" />
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  نەتوانرا ئامار و خەڵاتەکانی شۆفێران بهێنرێت
+                </p>
+                <button
+                  type="button"
+                  onClick={() => rewardsQuery.refetch()}
+                  className={SPRINTLY_SECONDARY_BTN_CLS}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>دووبارە هەوڵبدەرەوە</span>
+                </button>
+              </div>
+            ) : driverSummaries.length === 0 ? (
               <div className={`${PANEL_CLS} py-10 text-center text-xs text-slate-500`}>
                 هێشتا هیچ ئامارێکی شۆفێر تۆمار نەکراوە.
               </div>
             ) : (
               <SprintlyTable minWidthClass="min-w-[600px]">
                 <SprintlyThead>
-                  <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
-                  <th className="px-4 pb-2 font-medium text-right">ژمارەی گەشت</th>
-                  <th className="px-4 pb-2 font-medium text-right">کۆی مەودا</th>
-                  <th className="px-4 pb-2 font-medium text-right">کۆی خەڵاتەکان</th>
+                  <th>شۆفێر</th>
+                  <th>ژمارەی گەشت</th>
+                  <th>کۆی مەودا</th>
+                  <th>کۆی خەڵاتەکان</th>
                 </SprintlyThead>
                 <tbody>
                   {driverSummaries.map((s: any) => (
-                    <SprintlyRow key={s.driverEmployeeId}>
+                    <SprintlyRow key={s.driverEmployeeId || s.driverName}>
                       <SprintlyTd first className="font-semibold text-slate-900 dark:text-white">
                         {s.driverName}
                       </SprintlyTd>
                       <SprintlyTd className="tabular-nums text-slate-700 dark:text-slate-300">
-                        {s.tripCount}
+                        {s.completedTrips ?? s.tripCount ?? 0}
                       </SprintlyTd>
                       <SprintlyTd className="tabular-nums text-slate-700 dark:text-slate-300">
                         {formatDistanceKm(s.totalDistanceKm)}
@@ -2184,7 +2319,7 @@ export default function SchoolTransport() {
                         last
                         className="font-semibold text-[#0d6e4f] dark:text-emerald-400 tabular-nums"
                       >
-                        {Number(s.totalRewardAmount || 0).toLocaleString()} د.ع ({s.rewardCount})
+                        <bdi dir="ltr">{Number(s.totalRewardAmount || 0).toLocaleString()}</bdi> د.ع ({s.rewardCount ?? 0})
                       </SprintlyTd>
                     </SprintlyRow>
                   ))}
@@ -2205,27 +2340,27 @@ export default function SchoolTransport() {
             ) : (
               <SprintlyTable minWidthClass="min-w-[680px]">
                 <SprintlyThead>
-                  <th className="px-4 pb-2 font-medium text-right">بەروار</th>
-                  <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
-                  <th className="px-4 pb-2 font-medium text-right">بڕ</th>
-                  <th className="px-4 pb-2 font-medium text-right">هۆکار</th>
-                  <th className="px-4 pb-2 font-medium text-right">گەشت</th>
+                  <th>بەروار</th>
+                  <th>شۆفێر</th>
+                  <th>بڕ</th>
+                  <th>هۆکار</th>
+                  <th>گەشت</th>
                 </SprintlyThead>
                 <tbody>
                   {rewardsList.map((r: any) => (
                     <SprintlyRow key={r.id}>
                       <SprintlyTd first className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                        <span dir="ltr">{fmtBaghdad(r.awardedAt)}</span>
+                        <bdi dir="ltr">{fmtBaghdad(r.awardedAt)}</bdi>
                       </SprintlyTd>
                       <SprintlyTd className="font-semibold text-slate-900 dark:text-white">
                         {r.driverName}
                       </SprintlyTd>
                       <SprintlyTd className="font-semibold text-[#0d6e4f] dark:text-emerald-400 tabular-nums whitespace-nowrap">
-                        {Number(r.amount).toLocaleString()} د.ع
+                        <bdi dir="ltr">{Number(r.amount).toLocaleString()}</bdi> د.ع
                       </SprintlyTd>
                       <SprintlyTd className="text-slate-700 dark:text-slate-300">{r.reason}</SprintlyTd>
                       <SprintlyTd last className="font-mono text-xs text-slate-600 dark:text-slate-400">
-                        <span dir="ltr">{r.trip?.vehicle?.plateNumber || '—'}</span>
+                        <bdi dir="ltr">{r.trip?.vehicle?.plateNumber || '—'}</bdi>
                       </SprintlyTd>
                     </SprintlyRow>
                   ))}
@@ -2277,20 +2412,36 @@ export default function SchoolTransport() {
                   </option>
                 ))}
               </select>
-              <input
-                type="date"
-                value={alertFilter.from}
-                onChange={(e) => setAlertFilter({ ...alertFilter, from: e.target.value })}
-                title="لە بەرواری"
-                className={SPRINTLY_CONTROL_CLS}
-              />
-              <input
-                type="date"
-                value={alertFilter.to}
-                onChange={(e) => setAlertFilter({ ...alertFilter, to: e.target.value })}
-                title="بۆ بەرواری"
-                className={SPRINTLY_CONTROL_CLS}
-              />
+              <div className="inline-flex items-center gap-1.5">
+                <label htmlFor="st-alert-from" className="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  لە
+                </label>
+                <input
+                  id="st-alert-from"
+                  type="date"
+                  value={alertFilter.from}
+                  onChange={(e) => {
+                    setAlertFilter({ ...alertFilter, from: e.target.value });
+                    setAlertsPage(1);
+                  }}
+                  className={SPRINTLY_CONTROL_CLS}
+                />
+              </div>
+              <div className="inline-flex items-center gap-1.5">
+                <label htmlFor="st-alert-to" className="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  بۆ
+                </label>
+                <input
+                  id="st-alert-to"
+                  type="date"
+                  value={alertFilter.to}
+                  onChange={(e) => {
+                    setAlertFilter({ ...alertFilter, to: e.target.value });
+                    setAlertsPage(1);
+                  }}
+                  className={SPRINTLY_CONTROL_CLS}
+                />
+              </div>
               <label className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -2330,12 +2481,27 @@ export default function SchoolTransport() {
           {/* Alerts Floating Table */}
           {alertsQuery.isLoading ? (
             <div className={`${PANEL_CLS} py-14 flex justify-center`}>
-              <CircularProgress size={26} />
+              <CircularProgress size={26} sx={{ color: '#0d6e4f' }} />
+            </div>
+          ) : alertsQuery.isError ? (
+            <div role="alert" className={`${PANEL_CLS} py-14 px-4 text-center space-y-3`}>
+              <AlertTriangle className="w-7 h-7 text-rose-600 mx-auto" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                نەتوانرا ئاگادارییەکان بهێنرێت
+              </h3>
+              <button
+                type="button"
+                onClick={() => alertsQuery.refetch()}
+                className={SPRINTLY_PRIMARY_BTN_CLS}
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>دووبارە هەوڵبدەرەوە</span>
+              </button>
             </div>
           ) : alertsList.length === 0 ? (
             <div className={`${PANEL_CLS} py-14 px-4 text-center`}>
               <div className="w-12 h-12 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 inline-flex items-center justify-center mb-3">
-                <Bell className="w-6 h-6" />
+                <Bell className="w-6 h-6" aria-hidden="true" />
               </div>
               <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 mb-1">
                 هیچ ئاگادارییەک نییە
@@ -2347,85 +2513,98 @@ export default function SchoolTransport() {
               </p>
             </div>
           ) : (
-            <SprintlyTable minWidthClass="min-w-[860px]">
-              <SprintlyThead>
-                <th className="px-4 pb-2 font-medium text-right">جۆر</th>
-                <th className="px-4 pb-2 font-medium text-right">پەیام</th>
-                <th className="px-4 pb-2 font-medium text-right">پاس و هێڵ</th>
-                <th className="px-4 pb-2 font-medium text-right">شۆفێر</th>
-                <th className="px-4 pb-2 font-medium text-right">کات</th>
-                <th className="px-4 pb-2 font-medium text-right">دۆخ</th>
-                <th className="px-4 pb-2 font-medium text-right">کردارەکان</th>
-              </SprintlyThead>
-              <tbody>
-                {alertsList.map((a: any) => {
-                  const isOffRoute = a.type === 'OFF_ROUTE';
-                  const isResolved = Boolean(a.resolvedAt);
-                  return (
-                    <SprintlyRow key={a.id} tone={!a.isRead ? 'rose' : 'default'}>
-                      <SprintlyTd first className="whitespace-nowrap">
-                        {isOffRoute ? (
-                          <SprintlyDotBadge variant="amber" label="دەرچوون لە هێڵ" />
-                        ) : (
-                          <SprintlyDotBadge variant="rose" label="پچڕانی GPS / ئینتەرنێت" />
-                        )}
-                      </SprintlyTd>
-                      <SprintlyTd>
-                        <span
-                          className={`${!a.isRead ? 'font-semibold' : 'font-normal'} text-slate-800 dark:text-slate-100`}
-                        >
-                          {a.message}
-                        </span>
-                      </SprintlyTd>
-                      <SprintlyTd>
-                        <div className="font-mono text-xs font-semibold text-slate-900 dark:text-white" dir="ltr">
-                          {a.vehicle?.plateNumber || '—'}
-                        </div>
-                        <div className="text-[11px] text-slate-500">{a.route?.name || '—'}</div>
-                      </SprintlyTd>
-                      <SprintlyTd className="text-slate-700 dark:text-slate-300">
-                        {a.driverName || '—'}
-                      </SprintlyTd>
-                      <SprintlyTd className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                        <span dir="ltr">{fmtBaghdad(a.createdAt)}</span>
-                      </SprintlyTd>
-                      <SprintlyTd className="whitespace-nowrap">
-                        {isResolved ? (
-                          <SprintlyDotBadge variant="emerald" label="چارەسەرکرا" />
-                        ) : (
-                          <SprintlyDotBadge variant="rose" label="چالاک" />
-                        )}
-                      </SprintlyTd>
-                      <SprintlyTd last>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {a.latitude != null && a.longitude != null && (
-                            <button
-                              type="button"
-                              onClick={() => setSelectedAlert(a)}
-                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
-                            >
-                              <MapPin className="w-3.5 h-3.5" />
-                              <span>نەخشە</span>
-                            </button>
+            <>
+              <SprintlyTable minWidthClass="min-w-[860px]">
+                <SprintlyThead>
+                  <th>جۆر</th>
+                  <th>پەیام</th>
+                  <th>پاس و هێڵ</th>
+                  <th>شۆفێر</th>
+                  <th>کات</th>
+                  <th>دۆخ</th>
+                  <th>کردارەکان</th>
+                </SprintlyThead>
+                <tbody>
+                  {paginatedAlerts.map((a: any) => {
+                    const isOffRoute = a.type === 'OFF_ROUTE';
+                    const isResolved = Boolean(a.resolvedAt);
+                    return (
+                      <SprintlyRow key={a.id} tone={!a.isRead ? 'rose' : 'default'}>
+                        <SprintlyTd first className="whitespace-nowrap">
+                          {isResolved ? (
+                            <SprintlyDotBadge
+                              variant="slate"
+                              label={isOffRoute ? 'دەرچوون لە هێڵ' : 'پچڕانی GPS / ئینتەرنێت'}
+                            />
+                          ) : isOffRoute ? (
+                            <SprintlyDotBadge variant="amber" label="دەرچوون لە هێڵ" />
+                          ) : (
+                            <SprintlyDotBadge variant="rose" label="پچڕانی GPS / ئینتەرنێت" />
                           )}
-                          {!a.isRead && (
-                            <button
-                              type="button"
-                              onClick={() => markAlertReadMut.mutate(a.id)}
-                              disabled={markAlertReadMut.isPending}
-                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
-                            >
-                              <CheckCheck className="w-3.5 h-3.5" />
-                              <span>وەک خوێندراوە</span>
-                            </button>
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          <span
+                            className={`${!a.isRead ? 'font-semibold' : 'font-normal'} text-slate-800 dark:text-slate-100`}
+                          >
+                            {a.message}
+                          </span>
+                        </SprintlyTd>
+                        <SprintlyTd>
+                          <div className="font-mono text-xs font-semibold text-slate-900 dark:text-white">
+                            <bdi dir="ltr">{a.vehicle?.plateNumber || '—'}</bdi>
+                          </div>
+                          <div className="text-xs text-slate-500">{a.route?.name || '—'}</div>
+                        </SprintlyTd>
+                        <SprintlyTd className="text-slate-700 dark:text-slate-300">
+                          {a.driverName || '—'}
+                        </SprintlyTd>
+                        <SprintlyTd className="text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                          <bdi dir="ltr">{fmtBaghdad(a.createdAt)}</bdi>
+                        </SprintlyTd>
+                        <SprintlyTd className="whitespace-nowrap">
+                          {isResolved ? (
+                            <SprintlyDotBadge variant="emerald" label="چارەسەرکرا" />
+                          ) : (
+                            <SprintlyDotBadge variant="rose" label="چالاک" />
                           )}
-                        </div>
-                      </SprintlyTd>
-                    </SprintlyRow>
-                  );
-                })}
-              </tbody>
-            </SprintlyTable>
+                        </SprintlyTd>
+                        <SprintlyTd last>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {a.latitude != null && a.longitude != null && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedAlert(a)}
+                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium text-[#0d6e4f] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 hover:bg-emerald-100/80 cursor-pointer"
+                              >
+                                <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>نەخشە</span>
+                              </button>
+                            )}
+                            {!a.isRead && (
+                              <button
+                                type="button"
+                                onClick={() => markAlertReadMut.mutate(a.id)}
+                                disabled={markAlertReadMut.isPending}
+                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                              >
+                                <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>وەک خوێندراوە</span>
+                              </button>
+                            )}
+                          </div>
+                        </SprintlyTd>
+                      </SprintlyRow>
+                    );
+                  })}
+                </tbody>
+              </SprintlyTable>
+              <SimplePagination
+                page={safeAlertsPage}
+                total={alertsList.length}
+                pageSize={ROWS_PER_PAGE}
+                onChange={setAlertsPage}
+              />
+            </>
           )}
         </div>
       )}
@@ -2446,11 +2625,11 @@ export default function SchoolTransport() {
           <div className="flex items-center gap-2">
             <LiveDot />
             <span className="text-base font-bold">
-              نەخشەی زیندوو — <span dir="ltr">{liveBus?.plateNumber}</span>
+              نەخشەی زیندوو: <bdi dir="ltr">{liveBus?.plateNumber}</bdi>
             </span>
           </div>
           {liveBus?.activeTrip?.route && (
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-[#0d6e4f] border border-emerald-200">
               {liveBus.activeTrip.route.name}
             </span>
           )}
@@ -2506,7 +2685,7 @@ export default function SchoolTransport() {
                         l.latitude,
                         l.longitude,
                       ])}
-                      pathOptions={{ color: '#2563eb', weight: 4, opacity: 0.8 }}
+                      pathOptions={{ color: '#0d6e4f', weight: 4, opacity: 0.85 }}
                     />
                   )}
                 </MapContainer>
@@ -2543,7 +2722,7 @@ export default function SchoolTransport() {
         PaperProps={{ sx: DIALOG_PAPER_SX }}
       >
         <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem' }}>
-          داخستنی زۆرەملێی گەشت — <span dir="ltr">{forceEndTarget?.plateNumber}</span>
+          داخستنی زۆرەملێی گەشت: <bdi dir="ltr">{forceEndTarget?.plateNumber}</bdi>
         </DialogTitle>
         <DialogContent dividers>
           <div className="space-y-2.5 text-sm text-slate-700" dir="rtl">
@@ -2606,7 +2785,7 @@ export default function SchoolTransport() {
                   value={routeForm.code}
                   onChange={(e) => setRouteForm({ ...routeForm, code: e.target.value })}
                   placeholder="R-01"
-                  className={`${INPUT_CLS} text-right font-mono`}
+                  className={`${INPUT_CLS} text-start font-mono`}
                 />
               </div>
             </div>
@@ -2623,8 +2802,7 @@ export default function SchoolTransport() {
                 <option value="">هیچ ئۆتۆمبێلێک</option>
                 {fleetVehicles.map((v: any) => (
                   <option key={v.id} value={v.id}>
-                    {v.plateNumber} — {v.model}
-                    {v.year ? ` (${v.year})` : ''}
+                    {v.plateNumber} ({v.model}{v.year ? ` ${v.year}` : ''})
                   </option>
                 ))}
               </select>
@@ -2662,7 +2840,7 @@ export default function SchoolTransport() {
                   value={routeForm.driverPhone}
                   onChange={(e) => setRouteForm({ ...routeForm, driverPhone: e.target.value })}
                   placeholder="0750xxxxxxx"
-                  className={`${INPUT_CLS} text-right`}
+                  className={`${INPUT_CLS} text-start`}
                 />
               </div>
             </div>
@@ -2673,6 +2851,7 @@ export default function SchoolTransport() {
                 control={
                   <Checkbox
                     size="small"
+                    sx={EMERALD_CHECKBOX_SX}
                     checked={routeForm.autoStartEnabled}
                     onChange={(e) => setRouteForm({ ...routeForm, autoStartEnabled: e.target.checked })}
                   />
@@ -2724,9 +2903,9 @@ export default function SchoolTransport() {
                                   : [...prev.shiftDays, day.id],
                               }))
                             }
-                            className={`h-7 px-2.5 rounded-[6px] text-[11px] font-bold border transition-colors cursor-pointer ${
+                            className={`h-8 px-2.5 rounded-[6px] text-xs font-bold border transition-colors cursor-pointer ${
                               selected
-                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                ? 'bg-[#0d6e4f] text-white border-[#0d6e4f]'
                                 : 'bg-white text-slate-600 border-[#CBD5E1] hover:bg-slate-100'
                             }`}
                           >
@@ -2782,7 +2961,7 @@ export default function SchoolTransport() {
             type="button"
             onClick={() => saveRouteMut.mutate()}
             disabled={!routeForm.name.trim() || !routeForm.code.trim() || saveRouteMut.isPending}
-            className="h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+            className="h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-[#0d6e4f] hover:bg-[#0a583f] disabled:opacity-50 cursor-pointer"
           >
             {editingRouteId ? 'نوێکردنەوە' : 'پاشەکەوتکردن'}
           </button>
@@ -2813,20 +2992,23 @@ export default function SchoolTransport() {
                   className="flex items-center justify-between px-3 py-2 rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC]"
                 >
                   <div className="text-xs text-[#0F172A] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="font-bold">#{s.orderIndex} — {s.name}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px] tabular-nums">
+                    <span className="font-bold">#{s.orderIndex} {s.name}</span>
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-[#0d6e4f] font-bold text-xs tabular-nums">
                       بازنە: {s.radiusMeters ?? 150} م
                     </span>
                     {s.scheduledTime && (
-                      <span className="text-slate-500 font-mono" dir="ltr">{s.scheduledTime}</span>
+                      <span className="text-slate-500 font-mono">
+                        <bdi dir="ltr">{s.scheduledTime}</bdi>
+                      </span>
                     )}
                   </div>
                   <button
                     type="button"
-                    onClick={() => deleteStopMut.mutate(s.id)}
-                    className="w-7 h-7 rounded-[6px] inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 cursor-pointer flex-shrink-0"
+                    aria-label={`سڕینەوەی وێستگەی ${s.name}`}
+                    onClick={() => setConfirmDeleteStop({ id: s.id, name: s.name })}
+                    className="w-8 h-8 rounded-[6px] inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 cursor-pointer flex-shrink-0"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               ))}
@@ -2843,7 +3025,7 @@ export default function SchoolTransport() {
                   type="button"
                   onClick={handleUseCurrentGpsForStop}
                   disabled={locatingStopGps}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[8px] text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[8px] text-xs font-bold text-[#0d6e4f] bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 cursor-pointer disabled:opacity-50"
                 >
                   <LocateFixed className={`w-3.5 h-3.5 ${locatingStopGps ? 'animate-spin' : ''}`} />
                   <span>شوێنی ئێستام</span>
@@ -2889,7 +3071,7 @@ export default function SchoolTransport() {
                     <Circle
                       center={[stopForm.latitude, stopForm.longitude]}
                       radius={stopForm.radiusMeters}
-                      pathOptions={{ color: '#4f46e5', fillColor: '#4f46e5', fillOpacity: 0.16, weight: 2 }}
+                      pathOptions={{ color: '#0d6e4f', fillColor: '#0d6e4f', fillOpacity: 0.16, weight: 2 }}
                     />
                   </MapContainer>
                 )}
@@ -2930,7 +3112,7 @@ export default function SchoolTransport() {
                     dir="ltr"
                     value={stopForm.scheduledTime}
                     onChange={(e) => setStopForm({ ...stopForm, scheduledTime: e.target.value })}
-                    className={`${INPUT_CLS} font-mono text-right`}
+                    className={`${INPUT_CLS} font-mono text-start`}
                   />
                 </div>
               </div>
@@ -2938,18 +3120,19 @@ export default function SchoolTransport() {
               <div className="p-3 rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-center gap-3">
                 <div className="flex items-center justify-between sm:justify-start gap-2 min-w-[180px]">
                   <span className="text-xs font-bold text-[#0F172A]">سنووری ڕێگەپێدراو:</span>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-[#0d6e4f] tabular-nums">
                     {stopForm.radiusMeters} مەتر
                   </span>
                 </div>
                 <input
                   type="range"
+                  aria-label="سنووری ڕێگەپێدراو بە مەتر"
                   min={50}
                   max={1000}
                   step={10}
                   value={stopForm.radiusMeters}
                   onChange={(e) => setStopForm({ ...stopForm, radiusMeters: Number(e.target.value) })}
-                  className="flex-1 accent-indigo-600 cursor-pointer"
+                  className="flex-1 accent-[#0d6e4f] cursor-pointer"
                 />
                 <input
                   type="number"
@@ -2970,7 +3153,7 @@ export default function SchoolTransport() {
                 type="button"
                 disabled={!stopForm.name.trim() || addStopMut.isPending}
                 onClick={() => addStopMut.mutate()}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-[#0d6e4f] hover:bg-[#0a583f] disabled:opacity-50 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>زیادکردنی وێستگە</span>
@@ -3005,7 +3188,7 @@ export default function SchoolTransport() {
               <WifiOff className="w-4 h-4 text-rose-600" />
             )}
             <span>
-              شوێنی ئاگاداری — <span dir="ltr">{selectedAlert?.vehicle?.plateNumber || ''}</span>
+              شوێنی ئاگاداری: <bdi dir="ltr">{selectedAlert?.vehicle?.plateNumber || ''}</bdi>
             </span>
           </span>
           <span className="text-xs font-mono text-slate-500" dir="ltr">
@@ -3050,7 +3233,7 @@ export default function SchoolTransport() {
                       <Circle
                         center={[s.latitude, s.longitude]}
                         radius={s.radiusMeters ?? 150}
-                        pathOptions={{ color: '#4f46e5', fillColor: '#4f46e5', fillOpacity: 0.12, weight: 1.5 }}
+                        pathOptions={{ color: '#0d6e4f', fillColor: '#0d6e4f', fillOpacity: 0.12, weight: 1.5 }}
                       />
                     </React.Fragment>
                   ))}
@@ -3084,7 +3267,7 @@ export default function SchoolTransport() {
       >
         <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span>
-            وردەکاری گەشت — <span dir="ltr">{selectedHistoryTrip?.vehicle?.plateNumber}</span>
+            وردەکاری گەشت: <bdi dir="ltr">{selectedHistoryTrip?.vehicle?.plateNumber}</bdi>
           </span>
           {selectedHistoryTrip?.startedVia === 'AUTO_GPS' && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
@@ -3127,15 +3310,28 @@ export default function SchoolTransport() {
                   </div>
                   <div>
                     <span className="text-slate-500">ماوە: </span>
-                    <strong className="text-[#0F172A] tabular-nums">{details.durationMinutes ?? 0} خولەک</strong>
+                    <strong className="text-[#0F172A] tabular-nums">{fmtDuration(details.durationMinutes)}</strong>
                   </div>
                 </div>
 
-                {/* Loading indicator while fetching full trip details */}
+                {/* Loading / Error indicator while fetching full trip details */}
                 {tripDetailsQuery.isLoading && (
                   <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-500">
-                    <CircularProgress size={18} />
+                    <CircularProgress size={18} sx={{ color: '#0d6e4f' }} />
                     <span>بارکردنی وردەکارییەکانی گەشت...</span>
+                  </div>
+                )}
+
+                {tripDetailsQuery.isError && (
+                  <div role="alert" className="py-4 px-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center justify-between gap-2">
+                    <span>نەتوانرا وردەکارییەکانی گەشت بهێنرێت.</span>
+                    <button
+                      type="button"
+                      onClick={() => tripDetailsQuery.refetch()}
+                      className="font-bold underline cursor-pointer"
+                    >
+                      دووبارە
+                    </button>
                   </div>
                 )}
 
@@ -3154,7 +3350,7 @@ export default function SchoolTransport() {
                   <div className="rounded-[10px] border border-[#E2E8F0] overflow-hidden">
                     <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-indigo-600" />
+                        <Users className="w-3.5 h-3.5 text-[#0d6e4f]" aria-hidden="true" />
                         <span>ئامادەبوونی خوێندکاران</span>
                       </span>
                       <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
@@ -3223,7 +3419,7 @@ export default function SchoolTransport() {
                       <p className="p-3 text-xs text-slate-500">هیچ خاڵێکی GPS تۆمار نەکراوە.</p>
                     ) : (
                       <div className="max-h-[260px] overflow-auto border-t border-[#E2E8F0]">
-                        <table className="w-full text-right border-collapse">
+                        <table className="w-full text-start border-collapse">
                           <thead className="sticky top-0 z-10">
                             <tr>
                               <th className={TH_CLS}>#</th>
@@ -3240,17 +3436,24 @@ export default function SchoolTransport() {
                               return (
                                 <tr
                                   key={l.id}
-                                  onClick={() => setPlaybackIdx(idx)}
-                                  className={`cursor-pointer transition-colors ${
+                                  className={`transition-colors ${
                                     isActiveRow
-                                      ? 'bg-indigo-50 dark:bg-indigo-900/30 font-bold ring-1 ring-inset ring-indigo-300'
+                                      ? 'bg-emerald-50 dark:bg-emerald-900/30 font-bold ring-1 ring-inset ring-[#0d6e4f]/40'
                                       : 'hover:bg-[#F8FAFC]'
                                   }`}
                                 >
                                   <td className={`${TD_CLS} tabular-nums text-xs`}>
-                                    <span className={`inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded text-[11px] font-bold ${isActiveRow ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                    <button
+                                      type="button"
+                                      aria-current={isActiveRow ? 'true' : undefined}
+                                      aria-label={`چوون بۆ خاڵی GPS ${idx + 1}`}
+                                      onClick={() => setPlaybackIdx(idx)}
+                                      className={`inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded text-xs font-bold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0d6e4f] ${
+                                        isActiveRow ? 'bg-[#0d6e4f] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                      }`}
+                                    >
                                       {idx + 1}
-                                    </span>
+                                    </button>
                                   </td>
                                   <td className={`${TD_CLS} font-mono tabular-nums`} dir="ltr">
                                     {fmtBaghdad(l.recordedAt)}
@@ -3291,6 +3494,77 @@ export default function SchoolTransport() {
             className="h-9 px-4 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
           >
             داخستن
+          </button>
+        </DialogActions>
+      </Dialog>
+      {/* Delete Route Confirmation Dialog */}
+      <Dialog
+        open={Boolean(confirmDeleteRoute)}
+        onClose={() => !deleteRouteMut.isPending && setConfirmDeleteRoute(null)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: DIALOG_PAPER_SX }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem' }}>
+          سڕینەوەی هێڵ
+        </DialogTitle>
+        <DialogContent dividers>
+          <p className="text-sm text-slate-700" dir="rtl">
+            دڵنیایت دەتەوێت هێڵی <strong>{confirmDeleteRoute?.name}</strong> بسڕیتەوە؟
+          </p>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+          <button
+            type="button"
+            disabled={deleteRouteMut.isPending}
+            onClick={() => setConfirmDeleteRoute(null)}
+            className="h-9 px-4 rounded-[8px] text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+          >
+            پاشگەزبوونەوە
+          </button>
+          <button
+            type="button"
+            disabled={deleteRouteMut.isPending}
+            onClick={() => confirmDeleteRoute && deleteRouteMut.mutate(confirmDeleteRoute.id)}
+            className="h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+          >
+            {deleteRouteMut.isPending ? 'سڕینەوە...' : 'بەڵێ، بیسڕەوە'}
+          </button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Delete Stop Confirmation Dialog */}
+      <Dialog
+        open={Boolean(confirmDeleteStop)}
+        onClose={() => !deleteStopMut.isPending && setConfirmDeleteStop(null)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: DIALOG_PAPER_SX }}
+      >
+        <DialogTitle sx={{ fontWeight: 700, fontSize: '1rem' }}>
+          سڕینەوەی وێستگە
+        </DialogTitle>
+        <DialogContent dividers>
+          <p className="text-sm text-slate-700" dir="rtl">
+            دڵنیایت دەتەوێت وێستگەی <strong>{confirmDeleteStop?.name}</strong> بسڕیتەوە؟
+          </p>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, py: 2, gap: 1 }}>
+          <button
+            type="button"
+            disabled={deleteStopMut.isPending}
+            onClick={() => setConfirmDeleteStop(null)}
+            className="h-9 px-4 rounded-[8px] text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+          >
+            پاشگەزبوونەوە
+          </button>
+          <button
+            type="button"
+            disabled={deleteStopMut.isPending}
+            onClick={() => confirmDeleteStop && deleteStopMut.mutate(confirmDeleteStop.id)}
+            className="h-9 px-4 rounded-[8px] text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+          >
+            {deleteStopMut.isPending ? 'سڕینەوە...' : 'بەڵێ، بیسڕەوە'}
           </button>
         </DialogActions>
       </Dialog>

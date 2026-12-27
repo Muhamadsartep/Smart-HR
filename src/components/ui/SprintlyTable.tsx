@@ -11,16 +11,16 @@ export type SprintlyBadgeVariant =
   | 'cyan';
 
 export const SPRINTLY_CONTROL_CLS =
-  'h-9 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-[#0d6e4f] dark:focus:border-emerald-500 transition-colors';
+  'h-9 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#0d6e4f] focus-visible:border-[#0d6e4f] dark:focus-visible:border-emerald-500 transition-colors';
 
 export const SPRINTLY_PRIMARY_BTN_CLS =
-  'h-9 px-4 rounded-lg bg-[#0d6e4f] hover:bg-[#0a583f] text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed';
+  'h-9 px-4 rounded-lg bg-[#0d6e4f] hover:bg-[#0a583f] text-white text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d6e4f]';
 
 export const SPRINTLY_SECONDARY_BTN_CLS =
-  'h-9 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed';
+  'h-9 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d6e4f]';
 
 export const SPRINTLY_CELL_CLS =
-  'px-4 py-3 align-middle bg-white dark:bg-slate-900 border-y border-slate-200/60 dark:border-slate-800 group-hover:border-emerald-200 dark:group-hover:border-emerald-800/70 transition-colors print:border print:border-slate-300 print:px-2 print:py-1.5 print:rounded-none print:bg-white';
+  'px-4 py-3 text-start align-middle bg-white dark:bg-slate-900 border-y border-slate-200/60 dark:border-slate-800 group-hover:border-emerald-200 dark:group-hover:border-emerald-800/70 transition-colors print:border print:border-slate-300 print:px-2 print:py-1.5 print:rounded-none print:bg-white';
 
 interface SprintlyPageShellProps {
   parentLabel?: string;
@@ -139,7 +139,7 @@ export function SprintlyUnderlineTabs<T extends string>({
             <span>{tab.label}</span>
             {tab.count !== undefined && (
               <span
-                className={`px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums leading-none ${
+                className={`px-1.5 py-0.5 rounded-md text-xs font-medium tabular-nums leading-none ${
                   active
                     ? 'bg-[#0d6e4f]/10 text-[#0d6e4f] dark:bg-emerald-500/15 dark:text-emerald-300'
                     : 'bg-slate-200/60 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
@@ -182,7 +182,7 @@ export function SprintlyTable({
   return (
     <div className={`overflow-x-auto print:overflow-visible -mx-1 px-1 ${className}`}>
       <table
-        className={`w-full text-right border-separate border-spacing-y-2 ${minWidthClass} print:border-collapse print:border-spacing-0 print:min-w-0`}
+        className={`w-full text-start border-separate border-spacing-y-2 ${minWidthClass} print:border-collapse print:border-spacing-0 print:min-w-0`}
       >
         {children}
       </table>
@@ -199,7 +199,7 @@ export function SprintlyThead({ children, className = '' }: SprintlyTheadProps) 
   return (
     <thead>
       <tr
-        className={`text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap ${className}`}
+        className={`text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap [&>th]:px-4 [&>th]:pb-2 [&>th]:text-start [&>th]:align-middle ${className}`}
       >
         {children}
       </tr>
@@ -250,7 +250,7 @@ export function SprintlyTd({
   children,
   ...rest
 }: SprintlyTdProps) {
-  const edgeCls = `${first ? 'border-r rounded-r-lg' : ''} ${last ? 'border-l rounded-l-lg' : ''}`;
+  const edgeCls = `${first ? 'border-s rounded-s-lg' : ''} ${last ? 'border-e rounded-e-lg' : ''}`;
   return (
     <td className={`${SPRINTLY_CELL_CLS} ${edgeCls} ${className}`} {...rest}>
       {children}
@@ -305,7 +305,7 @@ export function SprintlyDotBadge({
   const s = BADGE_VARIANTS[variant];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap ${s.wrap} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${s.wrap} ${className}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${s.dot}`} />
       {label}
